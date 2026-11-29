@@ -1,7 +1,7 @@
 import os
 import hashlib
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from fastapi import Request, HTTPException, Depends, status
 
@@ -101,6 +101,30 @@ def _workspace_of_caller(request: Request, user: User, token_workspace_id: Optio
     return token_workspace_id
 
 
+# A client that keeps sending an expired token is counted at most this often
+REFUSAL_RECORD_SECONDS = 60
+
+
+def _record_refusal(session, token_id: int) -> None:
+    """Note that an expired token was used: its last_refused_at, and one more in
+    refused_count unless one was counted in the last REFUSAL_RECORD_SECONDS, so a client
+    retrying in a loop writes once a minute. For the token_refused alert condition."""
+    from sqlalchemy import or_
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    try:
+        session.query(PersonalAccessToken).filter(
+            PersonalAccessToken.id == token_id,
+            or_(PersonalAccessToken.last_refused_at.is_(None),
+                PersonalAccessToken.last_refused_at < now - timedelta(seconds=REFUSAL_RECORD_SECONDS)),
+        ).update({PersonalAccessToken.last_refused_at: now,
+                  PersonalAccessToken.refused_count: PersonalAccessToken.refused_count + 1},
+                 synchronize_session=False)
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        logger.warning("Could not record the refusal of expired token %s: %s", token_id, e)
+
+
 # A plain function, as are the routes and dependencies that query the database: FastAPI
 # runs it in its thread pool, so the lookups don't hold the event loop that every other
 # request, an agent's reply streaming to a client included, waits on.
@@ -148,6 +172,7 @@ def get_pat_user(request: Request) -> User:
                 if token_record:
                     # Check expiration
                     if token_record.expires_at and token_record.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+                        _record_refusal(session, token_record.id)
                         raise HTTPException(
                             status_code=status.HTTP_401_UNAUTHORIZED,
                             detail="Personal Access Token has expired",

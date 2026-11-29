@@ -79,6 +79,8 @@
                         <option value="budget_threshold">Budget threshold</option>
                         <option value="guardrail_count">Guardrail hits</option>
                         <option value="model_fallback_count">Fallback model used</option>
+                        <option value="token_expiring">Personal access token expiring</option>
+                        <option value="token_refused">Expired personal access token used</option>
                     </select>
                 </div>
                 <div>
@@ -101,12 +103,12 @@
             <!-- Count-based conditions -->
             <div id="countFields" class="grid grid-cols-2 gap-2">
                 <div>
-                    <label for="formThreshold" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Threshold (count)</label>
+                    <label for="formThreshold" id="formThresholdLabel" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Threshold (count)</label>
                     <input type="number" id="formThreshold" min="1" value="5"
                            class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
                 </div>
                 <div>
-                    <label for="formWindow" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Window (minutes)</label>
+                    <label for="formWindow" id="formWindowLabel" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Window (minutes)</label>
                     <input type="number" id="formWindow" min="1" value="15"
                            class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
                 </div>
@@ -182,7 +184,7 @@
     </div>
 </div>
 
-<script src="/static/js/alerts-page.js?v=5"></script>
+<script src="/static/js/alerts-page.js?v=6"></script>
 <script nonce="{{ request.state.csp_nonce }}">
     document.addEventListener('DOMContentLoaded', function () { AlertPage.init(); });
 </script>

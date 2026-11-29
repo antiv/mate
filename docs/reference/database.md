@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**41** tables defined in `shared/utils/models.py`; migrations are at **V055**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**41** tables defined in `shared/utils/models.py`; migrations are at **V056**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -73,6 +73,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V053 | add model groups | ✓ | ✓ | ✓ |
 | V054 | usage model group | ✓ | ✓ | ✓ |
 | V055 | eval result model | ✓ | ✓ | ✓ |
+| V056 | token refusals | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -612,6 +613,8 @@ Model `PersonalAccessToken`. Model for user Personal Access Tokens (PATs).
 | `created_at` | `DateTime` | not null | `(computed)` | — |
 | `last_used_at` | `DateTime` | — | — | — |
 | `expires_at` | `DateTime` | — | — | — |
+| `last_refused_at` | `DateTime` | — | — | A request with the token after it expired: the last one, and how many, counted at most once a minute (server/pat_auth.py), for the token_refused alert |
+| `refused_count` | `Integer` | not null | `0` | — |
 
 ## `rate_limit_config`
 

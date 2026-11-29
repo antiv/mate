@@ -20,7 +20,11 @@ const AlertPage = (function () {
         budget_threshold: 'Budget threshold',
         guardrail_count: 'Guardrail hits',
         model_fallback_count: 'Fallback model used',
+        token_expiring: 'Personal access token expiring',
+        token_refused: 'Expired personal access token used',
     };
+    // Tokens are a user's, of the workspace: no agent or project scope
+    const TOKEN_CONDITIONS = ['token_expiring', 'token_refused'];
 
     const esc = s => String(s === null || s === undefined ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -55,6 +59,12 @@ const AlertPage = (function () {
         const c = rule.condition_config || {};
         if (rule.condition_type === 'budget_threshold') {
             return `${esc(c.threshold_pct ?? 90)}% of ${esc(c.period || 'day')} ${c.unit === 'usd' ? 'dollar' : 'token'} budget`;
+        }
+        if (rule.condition_type === 'token_expiring') {
+            return `${esc(c.threshold ?? 1)} token(s) in use expiring within ${esc(c.days ?? 7)} days`;
+        }
+        if (rule.condition_type === 'token_refused') {
+            return `${esc(c.threshold ?? 1)} expired token(s) sent in ${esc(c.window_minutes ?? 60)} min`;
         }
         return `${esc(c.threshold ?? '?')} in ${esc(c.window_minutes ?? '?')} min`;
     }
@@ -104,9 +114,19 @@ const AlertPage = (function () {
     }
 
     function onConditionChange() {
-        const isBudget = document.getElementById('formCondition').value === 'budget_threshold';
+        const condition = document.getElementById('formCondition').value;
+        const isBudget = condition === 'budget_threshold';
         document.getElementById('budgetFields').classList.toggle('hidden', !isBudget);
         document.getElementById('countFields').classList.toggle('hidden', isBudget);
+        const isToken = TOKEN_CONDITIONS.includes(condition);
+        document.getElementById('formThresholdLabel').textContent = isToken ? 'Threshold (tokens)' : 'Threshold (count)';
+        document.getElementById('formWindowLabel').textContent =
+            condition === 'token_expiring' ? 'Expiring within (days)' : 'Window (minutes)';
+        const scope = document.getElementById('formScope');
+        for (const value of ['agent', 'project']) {
+            scope.querySelector(`option[value="${value}"]`).disabled = isToken;
+        }
+        if (isToken && !['global', 'user'].includes(scope.value)) scope.value = 'global';
     }
 
     // Dollar budgets exist per day and per month only, as on the Rate Limits page
@@ -155,8 +175,10 @@ const AlertPage = (function () {
         document.getElementById('formDestination').value = rule.destination_type;
 
         const c = rule.condition_config || {};
-        document.getElementById('formThreshold').value = c.threshold ?? 5;
-        document.getElementById('formWindow').value = c.window_minutes ?? 15;
+        const isToken = TOKEN_CONDITIONS.includes(rule.condition_type);
+        document.getElementById('formThreshold').value = c.threshold ?? (isToken ? 1 : 5);
+        document.getElementById('formWindow').value = rule.condition_type === 'token_expiring'
+            ? (c.days ?? 7) : (c.window_minutes ?? (isToken ? 60 : 15));
         document.getElementById('formThresholdPct').value = c.threshold_pct ?? 90;
         document.getElementById('formBudgetUnit').value = c.unit === 'usd' ? 'usd' : 'tokens';
         onBudgetUnitChange();
@@ -195,6 +217,11 @@ const AlertPage = (function () {
             } else if (limit) {
                 conditionConfig.token_limit = parseInt(limit, 10);
             }
+        } else if (conditionType === 'token_expiring') {
+            conditionConfig = {
+                threshold: parseInt(document.getElementById('formThreshold').value, 10),
+                days: parseInt(document.getElementById('formWindow').value, 10),
+            };
         } else {
             conditionConfig = {
                 threshold: parseInt(document.getElementById('formThreshold').value, 10),

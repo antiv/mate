@@ -22,14 +22,19 @@ from sqlalchemy import func
 
 from .config_secrets import HiddenValue, require_config
 from .database_client import get_database_client
-from .models import DEFAULT_WORKSPACE_ID, AgentConfig, AlertRule, AuditLog, RateLimitConfig
+from .models import DEFAULT_WORKSPACE_ID, AgentConfig, AlertRule, AuditLog, PersonalAccessToken, RateLimitConfig
 from .notify import DESTINATION_TYPES, deliver
 from .workspaces import rows_of
 
 logger = logging.getLogger(__name__)
 
 CONDITION_TYPES = ('agent_error_count', 'budget_threshold', 'guardrail_count',
-                   'model_fallback_count')
+                   'model_fallback_count', 'token_expiring', 'token_refused')
+# Personal access tokens belong to a user of the workspace, not to an agent or a project
+TOKEN_CONDITIONS = ('token_expiring', 'token_refused')
+TOKEN_SCOPES = ('global', 'user')
+# token_expiring: only a token in use, one used within this many days, is worth a warning
+TOKEN_IN_USE_DAYS = 30
 # 'global' is the whole workspace of the rule ("Whole workspace" on the Alerts page)
 SCOPES = ('user', 'agent', 'project', 'global')
 
@@ -224,6 +229,10 @@ class AlertService:
             return self._measure_budget(session, rule, config)
         if rule.condition_type == 'model_fallback_count':
             return self._measure_fallback_count(session, rule, config)
+        if rule.condition_type == 'token_expiring':
+            return self._measure_token_expiring(session, rule, config)
+        if rule.condition_type == 'token_refused':
+            return self._measure_token_refused(session, rule, config)
         logger.warning("Unknown condition_type '%s' on rule %s", rule.condition_type, rule.id)
         return None
 
@@ -293,6 +302,63 @@ class AlertService:
                 query = query.filter(AuditLog.resource_id.in_(agent_names))
         return {'value': int(query.scalar() or 0), 'threshold': threshold,
                 'detail': {'window_minutes': window_minutes}}
+
+    def _tokens(self, session, rule: AlertRule):
+        """The personal access tokens a token rule covers: the workspace's, or one user's
+        there. None for an agent or project scope, which tokens don't have."""
+        if rule.scope not in TOKEN_SCOPES:
+            return None
+        query = session.query(PersonalAccessToken).filter(
+            PersonalAccessToken.workspace_id == rule.workspace_id)
+        if rule.scope == 'user':
+            query = query.filter(PersonalAccessToken.user_id == rule.scope_id)
+        return query
+
+    @staticmethod
+    def _describe_token(token: PersonalAccessToken) -> Dict[str, Any]:
+        def iso(value):
+            return value.isoformat() if value else None
+        return {'id': token.id, 'name': token.name, 'prefix': token.token_prefix, 'user_id': token.user_id,
+                'expires_at': iso(token.expires_at), 'last_used_at': iso(token.last_used_at),
+                'last_refused_at': iso(token.last_refused_at), 'refused_count': token.refused_count or 0}
+
+    def _measure_token_expiring(self, session, rule: AlertRule,
+                                config: dict) -> Optional[Dict[str, Any]]:
+        """Tokens used within TOKEN_IN_USE_DAYS that expire within `days`, each counted
+        once for its expiry: extending a token makes its new expiry count again."""
+        query = self._tokens(session, rule)
+        if query is None:
+            return None
+        days = int(config.get('days', 7))
+        threshold = int(config.get('threshold', 1))
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        tokens = query.filter(PersonalAccessToken.expires_at.isnot(None),
+                              PersonalAccessToken.expires_at > now,
+                              PersonalAccessToken.expires_at <= now + timedelta(days=days),
+                              PersonalAccessToken.last_used_at >= now - timedelta(days=TOKEN_IN_USE_DAYS)
+                              ).order_by(PersonalAccessToken.expires_at).all()
+        notified = rule.get_last_state().get('notified') or {}
+        new = [t for t in tokens if notified.get(str(t.id)) != t.expires_at.isoformat()]
+        return {'value': len(new), 'threshold': threshold,
+                'detail': {'days': days, 'tokens': [self._describe_token(t) for t in new],
+                           'notified': {str(t.id): t.expires_at.isoformat() for t in new}}}
+
+    def _measure_token_refused(self, session, rule: AlertRule,
+                               config: dict) -> Optional[Dict[str, Any]]:
+        """Expired tokens still sent within the window (server/pat_auth.py records it). A
+        token extended since doesn't count."""
+        query = self._tokens(session, rule)
+        if query is None:
+            return None
+        window_minutes = int(config.get('window_minutes', 60))
+        threshold = int(config.get('threshold', 1))
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        tokens = query.filter(PersonalAccessToken.last_refused_at >= now - timedelta(minutes=window_minutes),
+                              PersonalAccessToken.expires_at < now
+                              ).order_by(PersonalAccessToken.last_refused_at.desc()).all()
+        return {'value': len(tokens), 'threshold': threshold,
+                'detail': {'window_minutes': window_minutes,
+                           'tokens': [self._describe_token(t) for t in tokens]}}
 
     def _measure_budget(self, session, rule: AlertRule, config: dict) -> Optional[Dict[str, Any]]:
         from .token_usage_service import get_token_usage_service
@@ -455,6 +521,21 @@ class AlertService:
             event = 'agent_error_alert'
             message = (f"{subject} recorded {measurement['value']} errors in "
                        f"the last {detail.get('window_minutes')} minutes")
+        elif rule.condition_type in TOKEN_CONDITIONS:
+            names = "; ".join(
+                f"{t['name']} ({t['prefix']}…, {t['user_id']}, "
+                f"{'expires' if rule.condition_type == 'token_expiring' else 'expired'} "
+                f"{(t['expires_at'] or '')[:10]})" for t in detail.get('tokens', []))
+            if rule.condition_type == 'token_expiring':
+                event = 'token_expiring_alert'
+                message = (f"{measurement['value']} personal access token(s) in use expire within "
+                           f"{detail.get('days')} days: {names}. Extend them in Personal Tokens before "
+                           f"the clients using them start failing")
+            else:
+                event = 'token_refused_alert'
+                message = (f"Expired personal access token(s) were sent in the last "
+                           f"{detail.get('window_minutes')} minutes: {names}. The clients using them "
+                           f"get 401 until the token is extended in Personal Tokens")
         elif rule.condition_type == 'model_fallback_count':
             event = 'model_fallback_alert'
             message = (f"The fallback model answered for {subject} "
@@ -476,7 +557,8 @@ class AlertService:
             'threshold': measurement['threshold'],
             'message': message,
             'fired_at': datetime.now(timezone.utc).isoformat(),
-            **detail,
+            # notified is bookkeeping (_fire), not news
+            **{key: value for key, value in detail.items() if key != 'notified'},
         }
 
     def _deliver(self, rule: AlertRule, payload: Dict[str, Any]) -> tuple:
@@ -577,6 +659,11 @@ class AlertService:
 
         if rule.condition_type == 'budget_threshold' and period:
             state.setdefault('fired_thresholds', []).append(measurement['threshold'])
+        if rule.condition_type == 'token_expiring' and ok:
+            # Each token once for its expiry; a token past its expiry needs no entry
+            now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
+            kept = {k: v for k, v in (state.get('notified') or {}).items() if v > now}
+            state['notified'] = {**kept, **((measurement.get('detail') or {}).get('notified') or {})}
         state['last_value'] = measurement['value']
         try:
             rule.set_last_state(state)

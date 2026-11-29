@@ -9382,7 +9382,7 @@ class DashboardServer:
 
         def _validate_alert_rule(body: dict, partial: bool = False) -> dict:
             """Shared validation for create and update. Raises HTTPException on bad input."""
-            from shared.utils.alert_service import CONDITION_TYPES, DESTINATION_TYPES, SCOPES
+            from shared.utils.alert_service import CONDITION_TYPES, DESTINATION_TYPES, SCOPES, TOKEN_CONDITIONS, TOKEN_SCOPES
 
             fields = {}
             for key in ("name", "description", "scope", "scope_id", "condition_type",
@@ -9414,6 +9414,10 @@ class DashboardServer:
             if condition_type == 'guardrail_count' and scope == 'user':
                 raise HTTPException(status_code=400,
                                     detail="guardrail_count cannot be scoped to a user")
+            # A token is a user's, of the workspace: no agent or project scope
+            if condition_type in TOKEN_CONDITIONS and scope is not None and scope not in TOKEN_SCOPES:
+                raise HTTPException(status_code=400,
+                                    detail=f"{condition_type} covers the whole workspace or one user")
 
             destination_config = body.get("destination_config")
             if destination_config is not None:
