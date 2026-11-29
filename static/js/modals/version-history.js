@@ -223,6 +223,7 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
                     <span class="text-red-500">${data.failed || 0} failed</span>
                     <span class="text-gray-500">avg <strong>${avg}</strong></span>
                     <span class="text-gray-500">pass rate <strong>${passRate}</strong></span>
+                    ${(data.models || []).length ? `<span class="text-gray-500">on <span class="font-mono">${_escHtml(data.models.join('; '))}</span></span>` : ''}
                     ${regressionHtml}
                 </div>`;
             resultEl.classList.remove('hidden');

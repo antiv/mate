@@ -37,7 +37,7 @@ from shared.utils.eval_agent_runner import (AdkSnapshotAgent, ReplyCollector, Sn
                                             config_from_snapshot, is_eval_run)
 from shared.utils.langgraph.snapshot_agent import LangGraphSnapshotAgent
 from shared.utils.models import (AgentConfig, AgentConfigVersion, Base, EvalResult, Project,
-                                 TestCase)
+                                 TestCase, TokenUsageLog)
 from shared.test.request_context_helpers import as_caller
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
@@ -303,8 +303,11 @@ class FakeSnapshotAgent:
     async def __aexit__(self, *exc):
         return None
 
-    async def ask(self, input_text, timeout=120.0):
+    async def ask(self, input_text, timeout=120.0, events=None):
         FakeSnapshotAgent.runs.append((self.snapshot["instruction"], input_text))
+        if events is not None:
+            # The run id the token rows of this run carry
+            events.append({"invocation_id": f"inv-{input_text}", "author": self.snapshot["name"]})
         return self.snapshot["instruction"]
 
 
@@ -390,6 +393,53 @@ class TestEvalEndpoints(unittest.TestCase):
                                 json={"version_id": self.v1, "actual_output": "VERSION ONE"})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(FakeSnapshotAgent.runs, [])
+        self.assertIsNone(resp.json()["result"]["model_name"])
+
+    def _usage(self, *rows):
+        session = self.Session()
+        for agent_name, model, group, status in rows:
+            session.add(TokenUsageLog(request_id="inv-hours?", agent_name=agent_name, model_name=model,
+                                      model_group=group, status=status))
+        session.commit()
+        session.close()
+
+    def _stored(self):
+        session = self.Session()
+        try:
+            return [(r.model_name, r.model_group) for r in session.query(EvalResult).order_by(EvalResult.id)]
+        finally:
+            session.close()
+
+    def test_a_result_records_the_model_that_answered_and_its_group(self):
+        # A failed call first, then the fallback; a sub-agent's call doesn't count
+        self._usage(("support_bot", "openai/gpt-4.1", "standard", "ERROR"),
+                    ("support_bot", "gemini/gemini-2.5-flash", "standard", "SUCCESS"),
+                    ("helper_bot", "ollama_chat/qwen3", None, "SUCCESS"),
+                    ("support_bot", "anthropic/claude-sonnet-4-5", "standard", "SUCCESS"))
+        single = self.client.post(f"/dashboard/api/evals/{self.tc}/run", json={"version_id": self.v1})
+        suite = self.client.post(f"/dashboard/api/evals/version/{self.v1}/run", json={"results": []})
+        both = "gemini/gemini-2.5-flash, anthropic/claude-sonnet-4-5"
+        self.assertEqual(single.json()["result"]["model_name"], both)
+        self.assertEqual(single.json()["result"]["model_group"], "standard")
+        self.assertEqual(suite.json()["results"][0]["model_name"], both)
+        self.assertEqual(suite.json()["models"], [both])
+        self.assertEqual(self._stored(), [(both, "standard")] * 2)
+
+    def test_a_sub_agents_model_counts_when_the_agent_made_no_call(self):
+        self._usage(("helper_bot", "ollama_chat/qwen3", None, "SUCCESS"))
+        resp = self.client.post(f"/dashboard/api/evals/{self.tc}/run", json={"version_id": self.v1})
+        self.assertEqual(resp.json()["result"]["model_name"], "ollama_chat/qwen3")
+
+    def test_without_token_rows_the_group_comes_from_the_config(self):
+        import json
+        session = self.Session()
+        version = session.get(AgentConfigVersion, self.v1)
+        version.config_snapshot = json.dumps(_snapshot("VERSION ONE", model_name="group/coding"))
+        session.commit()
+        session.close()
+        resp = self.client.post(f"/dashboard/api/evals/{self.tc}/run", json={"version_id": self.v1})
+        result = resp.json()["result"]
+        self.assertEqual((result["model_name"], result["model_group"]), (None, "coding"))
 
 
 if __name__ == "__main__":
