@@ -67,6 +67,7 @@ _LANG_NAMES: dict = {
 
 
 import base64
+from server.request_body import raw_body
 
 # Each PDF of a message may take pdf_text.TIMEOUT_SECONDS
 MAX_PDFS_PER_MESSAGE = 5
@@ -312,6 +313,25 @@ def _check_origin(request: Request, widget_key: WidgetApiKey, require_origin: bo
     raise HTTPException(status_code=403, detail="Origin not allowed for this widget key")
 
 
+def _agent_model_and_debug(app_name: str):
+    """The agent's model_name ("" when none) and debug_mode. Blocking: call it in a thread."""
+    try:
+        from shared.utils.database_client import get_database_client
+        from shared.utils.models import AgentConfig
+        session = get_database_client().get_session()
+        if not session:
+            return "", False
+        try:
+            agent_config = session.query(AgentConfig).filter_by(name=app_name).first()
+            if not agent_config:
+                return "", False
+            return agent_config.model_name or "", bool(getattr(agent_config, "debug_mode", False))
+        finally:
+            session.close()
+    except Exception:
+        return "", False
+
+
 def verify_widget_key(request: Request) -> WidgetApiKey:
     """FastAPI dependency: validate the public widget key and origin."""
     api_key = _extract_api_key(request)
@@ -470,7 +490,7 @@ def widget_admin_page(request: Request, key: str = Query(...)):
 # ---------------------------------------------------------------------------
 
 @router.post("/api/feedback")
-async def widget_feedback(request: Request, sender: tuple = Depends(verify_feedback_sender)):
+def widget_feedback(request: Request, sender: tuple = Depends(verify_feedback_sender), request_raw: bytes = Depends(raw_body)):
     """Record a visitor's thumbs up/down on one agent response.
 
     Rating is a visitor action, so it is scoped by the widget's public key. The agent
@@ -486,7 +506,7 @@ async def widget_feedback(request: Request, sender: tuple = Depends(verify_feedb
 
     wk, from_build = sender
 
-    body = await request.json()
+    body = json.loads(request_raw)
     session_id = (body.get("session_id") or "").strip()
     message_id = (body.get("message_id") or "").strip()
     rating = (body.get("rating") or "").strip()
@@ -557,23 +577,8 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
             if not injected:
                 message_parts.insert(0, {"text": prefix})
 
-    # Load agent config from database (model name, debug_mode, etc.)
-    model_name = ""
-    debug_mode = False
-    try:
-        from shared.utils.database_client import get_database_client
-        from shared.utils.models import AgentConfig
-        db = get_database_client()
-        session = db.get_session()
-        if session:
-            agent_config = session.query(AgentConfig).filter_by(name=app_name).first()
-            if agent_config:
-                model_name = agent_config.model_name
-                debug_mode = bool(getattr(agent_config, "debug_mode", False))
-            session.close()
-    except Exception as e:
-        pass
-    
+    # The agent's model and debug_mode, read off the event loop, which serves every other request
+    model_name, debug_mode = await asyncio.to_thread(_agent_model_and_debug, app_name)
     if not model_name:
         model_name = os.getenv("MODEL_NAME", "")
 
@@ -717,9 +722,9 @@ def get_widget_config_admin(wk: WidgetApiKey = Depends(verify_widget_admin_key))
 
 
 @admin_api_router.put("/widget-config")
-async def update_widget_config(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def update_widget_config(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key), request_raw: bytes = Depends(raw_body)):
     """Update allowed widget appearance/behaviour fields."""
-    data = await request.json()
+    data = json.loads(request_raw)
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -785,9 +790,9 @@ def get_widget_agent(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
 
 
 @admin_api_router.put("/agent")
-async def update_widget_agent(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def update_widget_agent(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key), request_raw: bytes = Depends(raw_body)):
     """Update limited agent fields (instruction, model_name, description)."""
-    data = await request.json()
+    data = json.loads(request_raw)
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -865,8 +870,8 @@ def list_widget_memory_blocks(
 
 
 @admin_api_router.post("/memory-blocks")
-async def create_widget_memory_block(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
-    data = await request.json()
+def create_widget_memory_block(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key), request_raw: bytes = Depends(raw_body)):
+    data = json.loads(request_raw)
     from shared.utils.memory_blocks_service import MemoryBlocksService
     db = get_database_client()
     svc = MemoryBlocksService(db)
@@ -889,10 +894,11 @@ async def create_widget_memory_block(request: Request, wk: WidgetApiKey = Depend
 
 
 @admin_api_router.put("/memory-blocks/{block_id}")
-async def update_widget_memory_block(
-    block_id: str, request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key)
+def update_widget_memory_block(
+    block_id: str, request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key),
+    request_raw: bytes = Depends(raw_body)
 ):
-    data = await request.json()
+    data = json.loads(request_raw)
     from shared.utils.memory_blocks_service import MemoryBlocksService
     db = get_database_client()
     svc = MemoryBlocksService(db)
@@ -1053,11 +1059,12 @@ def list_widget_keys(
 
 
 @dashboard_widget_router.post("/widget-keys", tags=["Dashboard - Widget Keys"])
-async def create_widget_key(
+def create_widget_key(
     request: Request,
     ctx: RequestContext = Depends(get_api_request_context),
+    request_raw: bytes = Depends(raw_body)
 ):
-    data = await request.json()
+    data = json.loads(request_raw)
     project_id = data.get("project_id")
     agent_name = (data.get("agent_name") or "").strip()
     label = data.get("label", "")
@@ -1108,12 +1115,13 @@ async def create_widget_key(
 
 
 @dashboard_widget_router.put("/widget-keys/{key_id}", tags=["Dashboard - Widget Keys"])
-async def update_widget_key(
+def update_widget_key(
     key_id: int,
     request: Request,
     ctx: RequestContext = Depends(get_api_request_context),
+    request_raw: bytes = Depends(raw_body)
 ):
-    data = await request.json()
+    data = json.loads(request_raw)
     db = get_database_client()
     session = db.get_session()
     if not session:

@@ -10,6 +10,7 @@ All write endpoints are authenticated by an opaque per-session token created at
 per-IP in process.
 """
 
+import json
 import logging
 import secrets
 import time
@@ -18,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
@@ -45,6 +46,7 @@ def _tier_has_template(tier_id: str) -> bool:
     return bool(template_id) and _template_service.get_template(template_id) is not None
 
 import os
+from server.request_body import raw_body
 
 TRIAL_TTL_DAYS = int(os.getenv("WIZARD_TRIAL_TTL_DAYS", "7"))
 TRIAL_TTL_DAYS_TIER3 = int(os.getenv("WIZARD_TIER3_TRIAL_TTL_DAYS", "2"))
@@ -239,7 +241,7 @@ def get_session_state(token: str):
 
 
 @router.post("/api/session/start")
-async def start_session(request: Request):
+def start_session(request: Request, request_raw: bytes = Depends(raw_body)):
     """Create a wizard session and return its opaque token."""
     ip = _client_ip(request)
     if _rate_limited("start", ip):
@@ -247,7 +249,7 @@ async def start_session(request: Request):
 
     body = {}
     try:
-        body = await request.json()
+        body = json.loads(request_raw)
     except Exception:
         pass
     tier = body.get("tier")
@@ -284,9 +286,9 @@ async def start_session(request: Request):
 
 
 @router.post("/api/session/step")
-async def save_step(request: Request):
+def save_step(request: Request, request_raw: bytes = Depends(raw_body)):
     """Merge step inputs into the session's accumulated step_data."""
-    body = await request.json()
+    body = json.loads(request_raw)
     token = body.get("session_token")
     tier = body.get("tier")
     data = body.get("data") or {}
@@ -425,7 +427,7 @@ async def provision(request: Request):
 
 
 @router.post("/api/session/abandon")
-async def wizard_session_abandon(request: Request):
+def wizard_session_abandon(request: Request, request_raw: bytes = Depends(raw_body)):
     """Release an unused trial when the user leaves the wizard without submitting a lead.
 
     Called via navigator.sendBeacon on pagehide. Only acts when:
@@ -435,7 +437,7 @@ async def wizard_session_abandon(request: Request):
     Always returns 204; sendBeacon ignores the response body.
     """
     try:
-        body = await request.body()
+        body = request_raw
         import json as _json
         data = _json.loads(body) if body else {}
     except Exception:
@@ -474,9 +476,9 @@ async def wizard_session_abandon(request: Request):
 
 
 @router.post("/api/lead")
-async def submit_lead(request: Request):
+def submit_lead(request: Request, request_raw: bytes = Depends(raw_body)):
     """Capture the prospect's contact details as a lead and snapshot the price estimate."""
-    body = await request.json()
+    body = json.loads(request_raw)
     token = body.get("session_token")
     email = (body.get("email") or "").strip()
     if not email or "@" not in email:

@@ -4,6 +4,7 @@ Authentication API routes for MATE auth server.
 Handles token generation, revocation, login/logout, and the login page.
 """
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -22,6 +23,7 @@ from server.auth import (
     verify_credentials, verify_bearer_token, get_auth_user,
     credentials_match, AUTH_USERNAME, AUTH_PASSWORD,
 )
+from server.request_body import raw_body
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +108,7 @@ def revoke_auth_token_delete(request: Request, username: str = Depends(get_auth_
 
 
 @router.post("/auth/logout", tags=["Authentication"])
-async def logout(request: Request) -> JSONResponse:
+def logout(request: Request, request_raw: bytes = Depends(raw_body)) -> JSONResponse:
     """Logout endpoint - clears session, revokes token, invalidates basic auth."""
     import base64
 
@@ -146,7 +148,7 @@ async def logout(request: Request) -> JSONResponse:
         revoke_token(token)
 
     try:
-        body = await request.json()
+        body = json.loads(request_raw)
         if not username and "username" in body and "password" in body:
             u = body["username"]
             p = body["password"]

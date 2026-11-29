@@ -63,6 +63,7 @@ def sanitize_agent_text(text: Optional[str]) -> Optional[str]:
 # Defined with the other secret handling in shared.utils.utils, so tool code that
 # returns configs to a model can mask them without importing the dashboard
 from shared.utils.utils import STORED_SECRET_SENTINEL, mask_api_key, mask_config_secrets  # noqa: F401
+from server.request_body import raw_body
 
 
 # What a clone's suffix may hold: an agent name's characters
@@ -4549,11 +4550,11 @@ class DashboardServer:
                 session.close()
 
         @self.app.patch("/dashboard/api/wizard/leads/{lead_id}", tags=["Dashboard - Wizard"])
-        async def update_wizard_lead(lead_id: int, request: Request,
-                                     ctx: RequestContext = Depends(get_request_context)):
+        def update_wizard_lead(lead_id: int, request: Request,
+                                     ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Update a lead's status (new|contacted|converted|archived)."""
             from shared.utils.models import WizardLead
-            body = await request.json()
+            body = json.loads(request_raw)
             new_status = (body.get("status") or "").strip()
             if new_status not in {"new", "contacted", "converted", "archived"}:
                 raise HTTPException(status_code=400, detail="Invalid status")
@@ -4615,12 +4616,12 @@ class DashboardServer:
             return pricing.get_pricing_config_for_admin(partner or None)
 
         @self.app.put("/dashboard/api/wizard/pricing", tags=["Dashboard - Wizard"])
-        async def update_wizard_pricing(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def update_wizard_pricing(request: Request, ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Save wizard tier prices + default currency, global or for a partner (admin only)."""
             if not ctx.is_platform_admin:
                 raise HTTPException(status_code=403, detail="Admin only")
             from shared.utils.wizard import pricing
-            body = await request.json()
+            body = json.loads(request_raw)
             try:
                 saved = pricing.save_pricing_config(
                     self.db_client,
@@ -4640,12 +4641,12 @@ class DashboardServer:
             return {"partners": partners_svc.list_partners()}
 
         @self.app.post("/dashboard/api/wizard/partners", tags=["Dashboard - Wizard"])
-        async def upsert_wizard_partner(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def upsert_wizard_partner(request: Request, ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Create or update a partner (admin only)."""
             if not ctx.is_platform_admin:
                 raise HTTPException(status_code=403, detail="Admin only")
             from shared.utils.wizard import partners as partners_svc
-            body = await request.json()
+            body = json.loads(request_raw)
             res = partners_svc.upsert_partner(
                 partner_key=(body.get("partner_key") or "").strip(),
                 name=body.get("name"),
@@ -4707,11 +4708,11 @@ class DashboardServer:
                 session.close()
 
         @self.app.patch("/dashboard/api/shop/orders/{order_pk}", tags=["Dashboard - Wizard"])
-        async def update_shop_order(order_pk: int, request: Request,
-                                    ctx: RequestContext = Depends(get_request_context)):
+        def update_shop_order(order_pk: int, request: Request,
+                                    ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Update an order's status (new|contacted|fulfilled|cancelled)."""
             from shared.utils.models import ShopOrder
-            body = await request.json()
+            body = json.loads(request_raw)
             new_status = (body.get("status") or "").strip()
             if new_status not in {"new", "contacted", "fulfilled", "cancelled"}:
                 raise HTTPException(status_code=400, detail="Invalid status")
@@ -4745,14 +4746,14 @@ class DashboardServer:
                 session.close()
 
         @self.app.post("/dashboard/api/wizard/leads/{lead_id}/convert", tags=["Dashboard - Wizard"])
-        async def convert_wizard_lead(lead_id: int, request: Request,
-                                      ctx: RequestContext = Depends(get_request_context)):
+        def convert_wizard_lead(lead_id: int, request: Request,
+                                      ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Convert a lead's live trial into a permanent agent (rename project + keep widget)."""
             if not ctx.is_platform_admin:
                 raise HTTPException(status_code=403, detail="Admin only")
             from shared.utils.models import WizardLead
             from shared.utils.wizard.provisioning_service import WizardProvisioningService
-            body = await request.json()
+            body = json.loads(request_raw)
             session = self.db_client.get_session()
             try:
                 lead = session.query(WizardLead).filter(WizardLead.id == lead_id).first()
@@ -4917,14 +4918,15 @@ class DashboardServer:
             }
 
         @self.app.post("/dashboard/api/rate-limits", tags=["Dashboard - Rate Limits"])
-        async def upsert_rate_limit_api(
+        def upsert_rate_limit_api(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Create or update rate limit config. A workspace budget (scope workspace)
             is the current workspace's, whatever scope_id says."""
             from shared.utils.rate_limit_service import NOT_FOR_WORKSPACE, SCOPES, get_rate_limit_service
-            body = await request.json()
+            body = json.loads(request_raw)
             scope = body.get("scope")
             if scope == "workspace":
                 body["scope_id"] = str(ctx.workspace_id)
@@ -5162,14 +5164,15 @@ class DashboardServer:
 
         # ---------- Personal Access Tokens API ----------
         @self.app.post("/dashboard/api/feedback", tags=["Dashboard - Feedback"])
-        async def submit_feedback(
+        def submit_feedback(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Record a thumbs up/down from the workroom chat."""
             from shared.utils.feedback_service import get_feedback_service
 
-            body = await request.json()
+            body = json.loads(request_raw)
             session_id = (body.get("session_id") or "").strip()
             message_id = (body.get("message_id") or "").strip()
             rating = (body.get("rating") or "").strip()
@@ -5350,14 +5353,15 @@ class DashboardServer:
                 session.close()
 
         @self.app.put("/dashboard/api/agents/{config_id}/expose", tags=["Dashboard - Agents"])
-        async def expose_agent(
+        def expose_agent(
             config_id: int,
             request: Request,
-            ctx: RequestContext = Depends(get_request_context)
+            ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Toggle or set agent's expose_as_model flag."""
             self._require_in_workspace(ctx, config_id=config_id)
-            body = await request.json()
+            body = json.loads(request_raw)
             expose = body.get("expose", False)
             db = self.db_client
             session = db.get_session()
@@ -5546,16 +5550,17 @@ class DashboardServer:
                 build_entry["error"] = str(e)
 
         @self.app.post("/dashboard/api/agents/build-binary", tags=["Dashboard - Agents"])
-        async def start_build_binary(
+        def start_build_binary(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Start a standalone binary build in the background. Returns a build_id for polling."""
             import tempfile
             import threading
             import uuid
 
-            body = await request.json()
+            body = json.loads(request_raw)
             root_agent = body.get("root_agent")
             project_id = body.get("project_id")
             app_name = body.get("app_name", "MATEAgent")
@@ -5653,16 +5658,17 @@ class DashboardServer:
             )
 
         @self.app.post("/dashboard/api/agents/{agent_name}/clone", tags=["Dashboard - Agents"])
-        async def clone_agent_tree(
+        def clone_agent_tree(
             agent_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Deep-copy a root agent and its sub-agent tree into another project."""
             if not ctx.is_admin:
                 raise HTTPException(status_code=403, detail="Forbidden")
             self._require_in_workspace(ctx, agent_name=agent_name)
-            body = await request.json()
+            body = json.loads(request_raw)
             try:
                 target_project_id = int(body.get("target_project_id"))
             except (TypeError, ValueError):
@@ -5683,14 +5689,15 @@ class DashboardServer:
             return result
 
         @self.app.post("/dashboard/api/agents/import", tags=["Dashboard - Agents"])
-        async def import_agents(
+        def import_agents(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
-            overwrite: bool = False
+            overwrite: bool = False,
+            request_raw: bytes = Depends(raw_body)
         ):
             """Import agent configurations from JSON."""
             try:
-                import_data = await request.json()
+                import_data = json.loads(request_raw)
                 result = self._import_agent_configs(import_data, overwrite, ctx.workspace_id,
                                                     ctx.is_platform_admin)
                 
@@ -5767,13 +5774,14 @@ class DashboardServer:
             return {"success": True}
 
         @self.app.post("/dashboard/api/templates/import", tags=["Dashboard - Templates"])
-        async def import_template(
+        def import_template(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """One-click import: create project, agents, memory blocks from template."""
             try:
-                body = await request.json()
+                body = json.loads(request_raw)
                 template_id = body.get("template_id")
                 project_name = body.get("project_name")
                 if not template_id:
@@ -5809,13 +5817,14 @@ class DashboardServer:
                 raise HTTPException(status_code=400, detail=str(e))
 
         @self.app.post("/dashboard/api/templates/create-from-agents", tags=["Dashboard - Templates"])
-        async def create_template_from_agents(
+        def create_template_from_agents(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Create a template from existing agents (project + root agent hierarchy)."""
             try:
-                body = await request.json()
+                body = json.loads(request_raw)
                 project_id = body.get("project_id")
                 root_agent = body.get("root_agent")
                 template_id = body.get("template_id")
@@ -5872,13 +5881,14 @@ class DashboardServer:
             return result
 
         @self.app.post("/dashboard/api/templates/sync", tags=["Dashboard - Templates"])
-        async def sync_template(
+        def sync_template(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Sync a project with its source template: add new agents, update changed agents."""
             try:
-                body = await request.json()
+                body = json.loads(request_raw)
                 project_id = body.get("project_id")
                 if not project_id:
                     raise HTTPException(status_code=400, detail="project_id is required")
@@ -6327,10 +6337,10 @@ class DashboardServer:
             return {"success": False, "message": "Failed to rollback agent"}
 
         @self.app.put("/dashboard/api/agents/versions/{version_id}/tag", tags=["Dashboard - Agent Versions"])
-        async def tag_agent_version(version_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def tag_agent_version(version_id: int, request: Request, ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Set or clear a tag on a specific version."""
             self._require_in_workspace(ctx, version_id=version_id)
-            body = await request.json()
+            body = json.loads(request_raw)
             tag = body.get("tag", "")
             success = self._tag_agent_version(version_id, tag)
             return {
@@ -6460,9 +6470,10 @@ class DashboardServer:
             return {"success": success, "message": message, "needs_reload": success}
         
         @self.app.post("/dashboard/api/file-search/stores/create", tags=["Dashboard - File Search"])
-        async def create_file_search_store(
+        def create_file_search_store(
             request: Request,
-            ctx: RequestContext = Depends(get_request_context)
+            ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Create a new file search store and optionally assign it to an agent."""
             from shared.utils.file_search_service import FileSearchService
@@ -6471,7 +6482,7 @@ class DashboardServer:
             
             # Parse JSON body
             try:
-                data = await request.json()
+                data = json.loads(request_raw)
                 display_name = data.get("display_name")
                 project_id = data.get("project_id")
                 description = data.get("description")
@@ -7163,10 +7174,11 @@ class DashboardServer:
                 session.close()
 
         @self.app.post("/dashboard/api/approvals/{approval_id}/decide", tags=["Dashboard - Approvals"])
-        async def decide_approval(
+        def decide_approval(
             approval_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Approve or reject a waiting request, then resume its run in the background.
 
@@ -7177,7 +7189,7 @@ class DashboardServer:
             from shared.utils import approval_resume, approval_service
             from shared.utils.models import ApprovalRequest
             try:
-                body = await request.json()
+                body = json.loads(request_raw)
             except Exception:
                 body = None
             body = body if isinstance(body, dict) else {}
@@ -8021,9 +8033,9 @@ class DashboardServer:
             return {"success": True, "agent_name": name, "fields": fields, "memory_blocks": block_versions}
 
         @self.app.post("/dashboard/api/evals", tags=["Dashboard - Evals"])
-        async def create_test_case(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def create_test_case(request: Request, ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Create a new test case."""
-            body = await request.json()
+            body = json.loads(request_raw)
             agent_name = body.get("agent_name", "").strip()
             input_text = body.get("input", "").strip()
             expected = body.get("expected_output", "").strip()
@@ -8090,10 +8102,10 @@ class DashboardServer:
                 session.close()
 
         @self.app.put("/dashboard/api/evals/{test_case_id}", tags=["Dashboard - Evals"])
-        async def update_test_case(test_case_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def update_test_case(test_case_id: int, request: Request, ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Update a test case's fields."""
             self._require_in_workspace(ctx, test_case_id=test_case_id)
-            body = await request.json()
+            body = json.loads(request_raw)
             if body.get("version_id") is not None:
                 self._require_in_workspace(ctx, version_id=body["version_id"])
             if not self.db_client:
@@ -8656,10 +8668,11 @@ class DashboardServer:
                 return {"success": False, "error": str(e)}
 
         @self.app.post("/dashboard/api/system-jobs/{job_id}/reschedule", tags=["Dashboard - Triggers"])
-        async def reschedule_system_job(
+        def reschedule_system_job(
             job_id: str,
             request: Request,
-            ctx: RequestContext = Depends(get_request_context)
+            ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Reschedule a system background job using a standard cron expression."""
             if not ctx.is_platform_admin:
@@ -8667,7 +8680,7 @@ class DashboardServer:
                 raise HTTPException(status_code=403, detail="Forbidden")
             
             try:
-                body = await request.json()
+                body = json.loads(request_raw)
                 cron_expr = body.get("cron_expression")
                 if not cron_expr:
                     return {"success": False, "error": "Missing cron_expression"}
@@ -8700,9 +8713,10 @@ class DashboardServer:
                 return {"success": False, "error": str(e)}
 
         @self.app.post("/dashboard/api/triggers", tags=["Dashboard - Triggers"])
-        async def create_trigger(
+        def create_trigger(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Create a new trigger.
 
@@ -8716,7 +8730,7 @@ class DashboardServer:
 
             if not self.db_client:
                 raise HTTPException(status_code=500, detail="Database unavailable")
-            body = await request.json()
+            body = json.loads(request_raw)
             trigger_type = body.get("trigger_type", "cron")
             # Nothing fires these, so creating one only produces a row that looks
             # like automation and never runs. Refuse rather than store it.
@@ -8795,10 +8809,11 @@ class DashboardServer:
                 session.close()
 
         @self.app.put("/dashboard/api/triggers/{trigger_id}", tags=["Dashboard - Triggers"])
-        async def update_trigger(
+        def update_trigger(
             trigger_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Update a trigger.
 
@@ -8811,7 +8826,7 @@ class DashboardServer:
 
             if not self.db_client:
                 raise HTTPException(status_code=500, detail="Database unavailable")
-            body = await request.json()
+            body = json.loads(request_raw)
             session = self.db_client.get_session()
             if not session:
                 raise HTTPException(status_code=500, detail="Database unavailable")
@@ -8953,10 +8968,11 @@ class DashboardServer:
                 session.close()
 
         @self.app.post("/dashboard/api/triggers/{trigger_id}/test-fire", tags=["Dashboard - Triggers"])
-        async def test_fire_trigger(
+        def test_fire_trigger(
             trigger_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Immediately execute a trigger and return the result.
 
@@ -8973,7 +8989,7 @@ class DashboardServer:
             finally:
                 session.close()
             try:
-                payload = await request.json()
+                payload = json.loads(request_raw)
             except Exception:
                 payload = None
             result = get_trigger_runner().execute_trigger(trigger_id, payload)
@@ -9267,15 +9283,16 @@ class DashboardServer:
                 scope=scope, condition_type=condition_type, workspace_id=ctx.workspace_id)}
 
         @self.app.post("/dashboard/api/alert-rules", tags=["Dashboard - Alerts"])
-        async def create_alert_rule(
+        def create_alert_rule(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Create an alert rule."""
             if not ctx.is_admin:
                 raise HTTPException(status_code=403, detail="Forbidden")
             from shared.utils.alert_service import get_alert_service
-            body = await request.json()
+            body = json.loads(request_raw)
             fields = _validate_alert_rule(body)
             self._keep_hidden_values(fields, None)
             fields.setdefault("created_by", ctx.user_id)
@@ -9287,16 +9304,17 @@ class DashboardServer:
             return {"alert_rule": rule}
 
         @self.app.put("/dashboard/api/alert-rules/{rule_id}", tags=["Dashboard - Alerts"])
-        async def update_alert_rule(
+        def update_alert_rule(
             rule_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
         ):
             """Update an alert rule."""
             if not ctx.is_admin:
                 raise HTTPException(status_code=403, detail="Forbidden")
             from shared.utils.alert_service import get_alert_service
-            body = await request.json()
+            body = json.loads(request_raw)
             fields = _validate_alert_rule(body, partial=True)
             service = get_alert_service()
             current = service.get_rule(rule_id, workspace_id=ctx.workspace_id)
@@ -9349,7 +9367,7 @@ class DashboardServer:
             return {"result": result}
 
         @self.app.post("/triggers/{trigger_id}/fire", tags=["Dashboard - Triggers"])
-        async def fire_trigger_webhook(trigger_id: int, request: Request):
+        def fire_trigger_webhook(trigger_id: int, request: Request, request_raw: bytes = Depends(raw_body)):
             """
             Webhook fire endpoint — authenticate with X-MATE-Trigger-Key header,
             ?key= query param, or standard dashboard bearer/basic auth.
@@ -9365,7 +9383,7 @@ class DashboardServer:
             # Read the raw body before anything parses it: the signature is over
             # exactly these bytes, and re-serialising parsed JSON would not
             # reproduce them. Starlette caches it, so request.json() still works.
-            raw_body = await request.body()
+            raw_body = request_raw
 
             session = self.db_client.get_session()
             if not session:
@@ -9445,7 +9463,7 @@ class DashboardServer:
             # webhooks fire with nothing, and those triggers ran before payloads
             # existed and must keep running.
             try:
-                payload = await request.json()
+                payload = json.loads(request_raw)
             except Exception:
                 payload = None
 

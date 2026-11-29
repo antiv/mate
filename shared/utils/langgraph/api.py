@@ -7,15 +7,17 @@ OpenAI-compat layer expect from adk_main.py: /list-apps, session CRUD under
 artifact fetch, and the agent cache reload endpoints.
 """
 
+import json
 import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from shared.utils.langgraph.session_store import get_session_store
+from server.request_body import raw_body
 
 logger = logging.getLogger(__name__)
 
@@ -71,10 +73,10 @@ def create_app(allow_origins: Optional[List[str]] = None) -> FastAPI:
         return list_apps()
 
     @app.post("/apps/{app_name}/users/{user_id}/sessions")
-    async def create_session(app_name: str, user_id: str, request: Request):
+    def create_session(app_name: str, user_id: str, request: Request, request_raw: bytes = Depends(raw_body)):
         state = None
         try:
-            body = await request.json()
+            body = json.loads(request_raw)
             if isinstance(body, dict):
                 state = body.get("state")
         except Exception:
@@ -116,11 +118,11 @@ def create_app(allow_origins: Optional[List[str]] = None) -> FastAPI:
         return session
 
     @app.patch("/apps/{app_name}/users/{user_id}/sessions/{session_id}")
-    async def update_session(app_name: str, user_id: str, session_id: str, request: Request):
+    def update_session(app_name: str, user_id: str, session_id: str, request: Request, request_raw: bytes = Depends(raw_body)):
         """Merge stateDelta into the session's state without a run, as ADK does. The
         Work Room keeps a conversation's name there."""
         try:
-            body = await request.json()
+            body = json.loads(request_raw)
         except Exception:
             body = None
         delta = (body.get("stateDelta") or body.get("state_delta")) if isinstance(body, dict) else None
@@ -143,8 +145,8 @@ def create_app(allow_origins: Optional[List[str]] = None) -> FastAPI:
         return {}
 
     @app.post("/run_sse")
-    async def run_sse(request: Request):
-        payload = await request.json()
+    def run_sse(request: Request, request_raw: bytes = Depends(raw_body)):
+        payload = json.loads(request_raw)
         app_name = payload.get("app_name") or payload.get("appName")
         user_id = payload.get("user_id") or payload.get("userId")
         session_id = payload.get("session_id") or payload.get("sessionId")

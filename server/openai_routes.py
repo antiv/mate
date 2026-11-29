@@ -19,6 +19,7 @@ from typing import (Any, AsyncGenerator, Dict, List, NamedTuple, Optional, Set,
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from server.openai_translate import (build_runtime_turns, consumed_index,
@@ -349,7 +350,7 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
 
     yield final_chunk(completion_id, agent_name, created,
                       "tool_calls" if saw_tool_call else "stop",
-                      _turn_usage(invocation_ids))
+                      await run_in_threadpool(_turn_usage, invocation_ids))
 
 
 @router.post("/chat/completions")
@@ -366,7 +367,8 @@ async def chat_completions(
     if not messages:
         raise HTTPException(status_code=400, detail="Messages list cannot be empty")
 
-    project_id, model_name = _load_exposed_agent(agent_name, workspace_id)
+    # Database work runs in the thread pool: the event loop serves every other request
+    project_id, model_name = await run_in_threadpool(_load_exposed_agent, agent_name, workspace_id)
     await _enforce_rate_limit(user.user_id, agent_name, project_id)
 
     client_tools = normalize_client_tools(body.tools, body.tool_choice)
