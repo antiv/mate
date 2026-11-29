@@ -324,7 +324,10 @@ The `hallucination_check` guardrail uses the same LLM-as-judge infrastructure as
 }
 ```
 
-Without a `model` the check is skipped. `threshold` defaults to 0.7.
+Without a `model` the check is skipped. `threshold` defaults to 0.7. So is it when
+`model_groups.aside_refusal()` refuses the judge for the agent's context, as the eval
+judge (the case's result reads "Skipped: not judged by ...") and `propose_instruction()`
+(an `ImproveError`) are ([Agent runtime](agent-runtime.md#model-groups)).
 
 The guardrail scores the agent's response for factual consistency on a `0.0–1.0` scale. If `score < threshold`, the response is flagged (`triggered=True`) and can be blocked or logged depending on your guardrail action setting.
 

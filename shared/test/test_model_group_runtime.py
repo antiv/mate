@@ -551,12 +551,14 @@ class TestChoosing(_Groups):
     def test_an_agent_puts_another_on_a_group(self) -> None:
         made = self._tool("create_agent", "child", "d", "i", model="group/g")
         self.assertEqual((made["status"], self._stored("child")), ("success", "group/g"), made)
-        self.assertEqual(self._tool("update_agent", "child", model="group/local")["status"], "success")
-        self.assertEqual(self._stored("child"), "group/local")
+        self.assertEqual(self._tool("update_agent", "child", model="group/g", description="e")["status"], "success")
+        # Its parent, which made it, is on a model of its own: the child's conversations
+        # wouldn't stay on the installation's servers (test_model_group_own_servers.py)
+        self.assertIn("one agent tree", self._tool("update_agent", "child", model="group/local")["error_message"])
         for bad in ("group/bare", "group/gone"):
             self.assertIn(bad, self._tool("update_agent", "child", model=bad)["error_message"])
             self.assertIn(bad, self._tool("create_agent", "child_two", "d", "i", model=bad)["error_message"])
-        self.assertEqual((self._stored("child"), self._stored("child_two")), ("group/local", None))
+        self.assertEqual((self._stored("child"), self._stored("child_two")), ("group/g", None))
 
 
 class TestStandalone(_Groups):

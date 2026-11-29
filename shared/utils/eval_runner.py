@@ -119,9 +119,22 @@ class EvalRunner:
                         eval_method=method,
                         details="Skipped: EVAL_JUDGE_MODEL not configured",
                     )
+                from .model_groups import aside_refusal
+                judge_context = ModelContext(agent_name=test_case.agent_name)
+                refusal = aside_refusal(judge_model, judge_context)
+                if refusal:
+                    return EvalRunResult(
+                        test_case_id=test_case.id,
+                        version_id=version_id,
+                        actual_output=actual_output,
+                        score=None,
+                        passed=None,
+                        eval_method=method,
+                        details=f"Skipped: not judged by {judge_model}, as {refusal}",
+                    )
                 score, reasoning = self.llm_judge_eval(
                     test_case.input, test_case.expected_output, actual_output, judge_model,
-                    ModelContext(agent_name=test_case.agent_name),
+                    judge_context,
                 )
                 details = f"score={score:.3f} model={judge_model} reasoning={reasoning}"
             else:

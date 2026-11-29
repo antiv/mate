@@ -55,6 +55,9 @@ affects anyone.
   in the JSON, with the judge `model` and a `threshold` (0.7 if not set). It runs on
   the key of the agent's workspace for the judge's provider. If the judge model
   cannot be reached, or the workspace has no key for it, the answer is let through.
+  For an agent that keeps its conversations on your own servers (a model group with
+  Own servers only), a judge elsewhere is never sent the answer: the check is skipped,
+  and its log says why.
 - **A guardrail that fails does not block.** If a check raises an error, the message
   passes and the error is logged.
 - Every check adds a little time to each message; the hallucination check adds a

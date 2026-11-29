@@ -67,9 +67,21 @@ def check_hallucination(
             details="Hallucination check skipped: no model configured",
         )
 
+    from shared.utils.model_groups import aside_refusal
+    from shared.utils.utils import ModelContext
+    refusal = aside_refusal(model, context or ModelContext())
+    if refusal:
+        logger.warning("Hallucination check skipped: %s", refusal)
+        return GuardrailResult(
+            triggered=False,
+            guardrail_type="hallucination_check",
+            action=action,
+            phase=phase,
+            details=f"Hallucination check skipped: {refusal}",
+        )
+
     try:
         from shared.utils.provider_keys import completion
-        from shared.utils.utils import ModelContext
 
         response = completion(
             context or ModelContext(),

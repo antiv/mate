@@ -18,6 +18,12 @@ The rest of this module is what makes a list good for its group:
   is taken; where it says nothing, the administrator's word is, kept as "confirmed";
 - with Own servers only, its endpoint is the installation's own, which the provider's name
   doesn't tell (own_server_refusal).
+
+An agent on a group with Own servers only keeps its tree there: the agents linked to it by
+parent_agents see one conversation, so each of them that has a model is on such a group
+(tree_refusal: on save, and again when the agent is built). What MATE sends a conversation
+to beside the agent's own model (a title, a summary, a judge, a guardrail, embeddings) is
+asked of aside_refusal() first.
 """
 
 import json
@@ -27,7 +33,7 @@ import re
 import socket
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
@@ -315,18 +321,24 @@ def _usable(name: str, models: List[str], own_servers_only: bool,
             continue
         keyed = isinstance(credentials, Credentials)
         if own_servers_only:
-            if not keyed:
-                refusal = own_server_refusal(model)
-            elif _is_ollama_cloud(model):
-                refusal = f"{model} runs on Ollama's servers"
-            else:
-                refusal = _address_refusal(credentials.base_url)
+            refusal = _endpoint_refusal(model, credentials)
             if refusal:
                 logger.warning("Model group %s%s: %s left out (%s)", PREFIX, name, model, refusal)
                 continue
         if not keyed and not _environment_has_key(model):
             continue
         yield model
+
+
+def _endpoint_refusal(model: str, credentials: Any) -> Optional[str]:
+    """Why a call of the model, sent with these credentials (the workspace's, or None for
+    the environment), doesn't stay on the installation's own servers; None when it does."""
+    from .provider_keys import Credentials
+    if not isinstance(credentials, Credentials):
+        return own_server_refusal(model)
+    if _is_ollama_cloud(model):
+        return f"{model} runs on Ollama's servers"
+    return _address_refusal(credentials.base_url)
 
 
 def groups_for(session: Session, workspace_id: int) -> List[Dict[str, Any]]:
@@ -377,16 +389,191 @@ def save_refusal(session: Session, config: Dict[str, Any], stored: Optional[Dict
     if group_of(value("fallback_model")) is not None:
         return "A fallback model is a model; a group brings its own fallbacks"
     name = group_of(value("model_name"))
-    if name is None:
+    if name is not None:
+        if value("model_base_url") or value("model_api_key"):
+            return "A model group takes no Model Base URL or Model API Key; those belong to one model"
+        group = session.query(ModelGroup).filter(ModelGroup.name == name).first()
+        if group is None:
+            return f"There is no model group {PREFIX}{name}; choose another group or a model"
+        if not models_of(group):
+            return f"The model group {PREFIX}{name} has no models; choose another group or a model"
+    return _saved_tree_refusal(session, config, stored)
+
+
+def _saved_tree_refusal(session: Session, config: Dict[str, Any], stored: Optional[Dict[str, Any]]) -> Optional[str]:
+    """tree_refusal() for the workspace's agents with this config stored."""
+    merged = {**(stored or {}), **config}
+    name = (merged.get("name") or "").strip()
+    from .workspaces import workspace_of_project
+    workspace_id = workspace_of_project(session, merged.get("project_id"))
+    if not name or workspace_id is None:
         return None
-    if value("model_base_url") or value("model_api_key"):
-        return "A model group takes no Model Base URL or Model API Key; those belong to one model"
-    group = session.query(ModelGroup).filter(ModelGroup.name == name).first()
-    if group is None:
-        return f"There is no model group {PREFIX}{name}; choose another group or a model"
-    if not models_of(group):
-        return f"The model group {PREFIX}{name} has no models; choose another group or a model"
+    agents = _workspace_agents(session, workspace_id)
+    agents.pop((stored or {}).get("name"), None)
+    agents[name] = _agent_entry(merged.get("model_name"), merged.get("parent_agents"), merged.get("type"))
+    return _tree_refusal(agents, name, _own_groups(session))
+
+
+def _parents(value: Any) -> List[str]:
+    """parent_agents as stored (JSON text) or as given (a list)."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value) if value.strip() else []
+        except json.JSONDecodeError:
+            return []
+    return [p for p in value if isinstance(p, str)] if isinstance(value, list) else []
+
+
+def _agent_entry(model_name: Any, parent_agents: Any, agent_type: Any) -> Dict[str, Any]:
+    return {"model_name": (model_name or "").strip() if isinstance(model_name, str) else "",
+            "parents": _parents(parent_agents),
+            # graph and loop agents have no model of their own: their sub-agents answer
+            "has_model": (agent_type or "llm").lower() == "llm"}
+
+
+def _workspace_agents(session: Session, workspace_id: int) -> Dict[str, Dict[str, Any]]:
+    """{name: _agent_entry} for every agent of the workspace, disabled ones too: an agent
+    turned on again doesn't pass a save."""
+    rows = session.query(AgentConfig.name, AgentConfig.model_name, AgentConfig.parent_agents,
+                         AgentConfig.type).join(Project, Project.id == AgentConfig.project_id).filter(
+        Project.workspace_id == workspace_id)
+    return {name: _agent_entry(model, parents, kind) for name, model, parents, kind in rows}
+
+
+def _own_groups(session: Session) -> Set[str]:
+    return {name for (name,) in session.query(ModelGroup.name).filter(ModelGroup.own_servers_only.is_(True))}
+
+
+def _tree(agents: Dict[str, Dict[str, Any]], name: str) -> Set[str]:
+    """The agent and every agent linked to it by parent_agents, either way."""
+    found, todo = {name}, [name]
+    while todo:
+        current = todo.pop()
+        linked = [p for p in agents[current]["parents"] if p in agents]
+        linked += [a for a, entry in agents.items() if current in entry["parents"]]
+        for other in linked:
+            if other not in found:
+                found.add(other)
+                todo.append(other)
+    return found
+
+
+def _tree_refusal(agents: Dict[str, Dict[str, Any]], name: str, own: Set[str]) -> Optional[str]:
+    members = sorted(_tree(agents, name))
+    local = [m for m in members if group_of(agents[m]["model_name"]) in own]
+    if not local:
+        return None
+    for member in members:
+        entry = agents[member]
+        if entry["has_model"] and group_of(entry["model_name"]) not in own:
+            return (f"{member} is in one agent tree with {local[0]}, which is on {agents[local[0]]['model_name']} "
+                    f"and keeps its conversations on your own servers; {member} is on "
+                    f"{entry['model_name'] or 'the default model'}. Put it in a group with Own servers only too")
     return None
+
+
+def tree_refusal(session: Session, agent_name: str, own: Optional[Set[str]] = None) -> Optional[str]:
+    """Why the agent's tree leaves the installation's own servers, or None: an agent of it
+    is on a group with Own servers only (own: those groups' names, else as stored), and
+    another, which has a model, is not."""
+    from .workspaces import agent_workspace
+    workspace_id = agent_workspace(session, agent_name)
+    if workspace_id is None:
+        return None
+    agents = _workspace_agents(session, workspace_id)
+    return _tree_refusal(agents, agent_name, _own_groups(session) if own is None else own)
+
+
+def build_refusal(config: Dict[str, Any]) -> Optional[str]:
+    """Why an agent isn't built, or None: an agent of its tree is on a group with Own
+    servers only, and it is not. Asked again when it is built, as a tree can come from
+    where no save was checked (the database, an older version)."""
+    name, model_name = config.get("name"), config.get("model_name")
+    if not name:
+        return None
+    from .database_client import get_database_client
+    db = get_database_client()
+    session = db.get_session() if db else None
+    if session is None:
+        return None
+    try:
+        own = _own_groups(session)
+        if not own or group_of(model_name) in own:
+            return None
+        from .workspaces import agent_workspace
+        workspace_id = agent_workspace(session, name)
+        if workspace_id is None:
+            return None
+        agents = _workspace_agents(session, workspace_id)
+        local = sorted(m for m in _tree(agents, name) if group_of(agents[m]["model_name"]) in own)
+    finally:
+        session.close()
+    if not local:
+        return None
+    return (f"{name} is in one agent tree with {local[0]}, which keeps its conversations on your own "
+            f"servers, and {name} is on {model_name or 'the default model'}: it is not built until it "
+            "is on a group with Own servers only")
+
+
+def own_servers_refusal(session: Session, group: ModelGroup) -> Optional[str]:
+    """Why Own servers only can't be turned on for the group: an agent on it is in one tree
+    with an agent that would leave it."""
+    own = _own_groups(session) | {group.name}
+    for agent in agents_of(session, group):
+        refusal = tree_refusal(session, agent.name, own)
+        if refusal:
+            return refusal
+    return None
+
+
+def stays_on_own_servers(session: Session, context: ModelContext) -> bool:
+    """Whether the context's conversation is kept on the installation's own servers: an
+    agent of its tree is on a group with Own servers only. For a project without an agent
+    (memory blocks, which its agents share): an agent of the project is."""
+    own = _own_groups(session)
+    if not own:
+        return False
+    if context.agent_name:
+        from .workspaces import agent_workspace
+        workspace_id = agent_workspace(session, context.agent_name)
+        if workspace_id is None:
+            return False
+        agents = _workspace_agents(session, workspace_id)
+        return any(group_of(agents[m]["model_name"]) in own for m in _tree(agents, context.agent_name))
+    return session.query(AgentConfig.id).filter(
+        AgentConfig.project_id == context.project_id,
+        AgentConfig.model_name.in_([PREFIX + name for name in own])).first() is not None
+
+
+def aside_refusal(model_name: Optional[str], context: ModelContext) -> Optional[str]:
+    """Why MATE may not send this context's conversation to a model it calls beside the
+    agent's own (a title, a summary, a judge, a guardrail, embeddings), or None: the
+    conversation stays on the installation's own servers, and a call of the model, with
+    the key and endpoint it would be sent with, doesn't."""
+    if not model_name or (not context.agent_name and context.project_id is None):
+        return None
+    from .database_client import get_database_client
+    from .provider_keys import NoProviderKey, litellm_provider_of, model_credentials
+    db = get_database_client()
+    session = db.get_session() if db else None
+    if session is None:
+        return None
+    try:
+        if not stays_on_own_servers(session, context):
+            return None
+    finally:
+        session.close()
+    name = model_name.strip()
+    provider = litellm_provider_of(name)
+    if "/" not in name and provider and provider != "google":
+        name = f"{provider}/{name}"  # a bare name, as litellm places it: gpt-4o-mini is OpenAI's
+    try:
+        credentials = model_credentials(context, name, provider=provider)
+    except NoProviderKey:
+        return None  # the call fails on its own, and sends nothing
+    refusal = _endpoint_refusal(name, credentials)
+    who = context.agent_name or "this project's agents"
+    return f"{who} keep conversations on your own servers, and {refusal}" if refusal else None
 
 
 def leaves_own_servers(parent_model: Optional[str], model_name: str) -> Optional[str]:

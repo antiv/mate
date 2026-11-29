@@ -170,6 +170,10 @@ def propose_instruction(current_instruction: str, description: str, question: st
         expected=expected or "(not given)",
         comment=comment or "(none)",
     )
+    from .model_groups import aside_refusal
+    refusal = aside_refusal(model, context or ModelContext())
+    if refusal:
+        raise ImproveError(f"Not sent to {model}: {refusal}")
     from .provider_keys import completion
     try:
         # On the key of the agent's workspace
