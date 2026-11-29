@@ -6,6 +6,8 @@ The docs tree has two kinds of pages:
 * ``docs/reference/*.md`` is generated from the code by this script and is
   never edited by hand. It cannot drift: CI regenerates it and fails when the
   committed copy differs.
+* ``llms.txt`` at the repo root lists the guides and the reference for AI
+  agents (https://llmstxt.org). It is generated and checked the same way.
 * ``docs/user/*.md`` and ``docs/dev/*.md`` are guides written by people (or by
   an agent and reviewed by people). Each one declares, in its frontmatter, the
   code it describes (``covers:``). When that code changes and the guide does
@@ -13,7 +15,7 @@ The docs tree has two kinds of pages:
 
 Usage::
 
-    python scripts/gen_docs.py                 # regenerate docs/reference/
+    python scripts/gen_docs.py                 # regenerate docs/reference/ and llms.txt
     python scripts/gen_docs.py --check         # CI: reference up to date + guides well-formed
     python scripts/gen_docs.py drift --base origin/main [--strict]
     python scripts/gen_docs.py coverage        # which source files no guide covers
@@ -767,12 +769,79 @@ def build_reference() -> Dict[str, str]:
 
 
 # --------------------------------------------------------------------------- #
+# llms.txt: the docs, listed for AI agents                                     #
+# --------------------------------------------------------------------------- #
+
+# Links point at the raw Markdown on GitHub, which is what an agent reads best.
+RAW_BASE = "https://raw.githubusercontent.com/antiv/mate/main/"
+
+LLMS_INTRO = """\
+# MATE
+
+> MATE is a self-hosted, open-source control layer for AI agents in production, on Google ADK or LangGraph. Agents, their models, prompts, tools and who may use them are configured in a web dashboard, without a code change or a redeploy. It adds workspaces for several organisations on one installation, cost in US dollars with budgets and alerts, approvals before sensitive tool calls, guardrails, evals and a Playground, an embeddable chat widget, Slack, MCP, A2A and an OpenAI-compatible API, and an audit trail toward the EU AI Act.
+
+Source: https://github.com/antiv/mate (Apache 2.0). Run it with `docker run -p 8000:8000 -e AUTH_PASSWORD=change-me -e GOOGLE_API_KEY=your-key ghcr.io/antiv/mate:latest` and open http://localhost:8000.
+
+The links below are the documentation in the repository, as Markdown. Each page starts with a short YAML header (title, summary, and the code it covers). The reference pages are generated from the code.
+"""
+
+
+def llms_line(path: str, meta: Dict[str, Any]) -> str:
+    title = meta.get("title") or Path(path).stem
+    summary = " ".join(str(meta.get("summary") or "").split())
+    return f"- [{title}]({RAW_BASE}{path})" + (f": {summary}" if summary else "")
+
+
+def render_llms_txt(reference: Dict[str, str]) -> str:
+    """``llms.txt`` (https://llmstxt.org): the guides and the reference, with each page's summary."""
+    sections: Dict[str, List[Tuple[int, str, str]]] = {"user": [], "dev": []}
+    for guide in guides():
+        meta, _ = read_frontmatter(guide)
+        path = guide.relative_to(DOCS_DIR).as_posix()
+        section = path.split("/", 1)[0]
+        if section in sections:
+            order = int(meta["order"]) if str(meta.get("order", "")).isdigit() else 999
+            sections[section].append((order, path, llms_line(f"docs/{path}", meta)))
+    reference_lines = []
+    for name, content in reference.items():
+        meta, _ = parse_frontmatter(content)
+        order = int(meta["order"]) if str(meta.get("order", "")).isdigit() else 999
+        reference_lines.append((order, name, llms_line(f"docs/reference/{name}", meta)))
+
+    def block(heading: str, lines: List[Tuple[int, str, str]]) -> str:
+        return f"## {heading}\n\n" + "\n".join(line for _, _, line in sorted(lines)) + "\n"
+
+    parts = [
+        LLMS_INTRO,
+        block("User guides", sections["user"]),
+        block("Developer guides", sections["dev"]),
+        block("Reference", reference_lines),
+        "## Optional\n\n"
+        f"- [README]({RAW_BASE}README.md): features, screenshots and quick start\n"
+        f"- [Changelog]({RAW_BASE}CHANGELOG.md): what changed in each release\n"
+        f"- [.env.example]({RAW_BASE}.env.example): every environment variable, commented\n",
+    ]
+    return "\n".join(parts)
+
+
+def build_outputs() -> Dict[Path, str]:
+    """Every generated file: the reference pages and ``llms.txt``."""
+    reference = build_reference()
+    outputs = {REFERENCE_DIR / name: content for name, content in reference.items()}
+    outputs[ROOT / "llms.txt"] = render_llms_txt(reference)
+    return outputs
+
+
+# --------------------------------------------------------------------------- #
 # Guides: frontmatter, lint, drift                                             #
 # --------------------------------------------------------------------------- #
 
 def read_frontmatter(path: Path) -> Tuple[Dict[str, Any], str]:
     """Parse the small YAML subset guides use: scalars, ``[a, b]`` and ``- item`` lists."""
-    text = path.read_text(encoding="utf-8")
+    return parse_frontmatter(path.read_text(encoding="utf-8"))
+
+
+def parse_frontmatter(text: str) -> Tuple[Dict[str, Any], str]:
     if not text.startswith("---\n"):
         return {}, text
     end = text.find("\n---", 4)
@@ -945,20 +1014,20 @@ def coverage_report(files: Sequence[str]) -> Tuple[List[str], List[str]]:
 # --------------------------------------------------------------------------- #
 
 def cmd_generate(check: bool) -> int:
-    reference = build_reference()
+    outputs = build_outputs()
+    reference = [target for target in outputs if target.parent == REFERENCE_DIR]
     stale: List[str] = []
-    for name, content in reference.items():
-        target = REFERENCE_DIR / name
+    for target, content in outputs.items():
         current = target.read_text(encoding="utf-8") if target.is_file() else None
         if current == content:
             continue
-        stale.append(rel(target) if target.exists() else f"docs/reference/{name}")
+        stale.append(target.relative_to(ROOT).as_posix())
         if not check:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")
 
     if not check:
-        print(f"docs/reference: {len(reference)} pages, {len(stale)} updated")
+        print(f"docs/reference: {len(reference)} pages, llms.txt; {len(stale)} updated")
         return 0
 
     failed = False

@@ -52,6 +52,20 @@ Currently only `TIKTOKEN_CACHE_DIR` is exempt from the template requirement:
 `build_standalone_agent.py` sets it rather than operators. The exception does not
 suppress conflicting defaults or remove the variable from the reference page.
 
+## llms.txt is generated too
+
+The same command writes `llms.txt` at the root of the repository, in the format of
+[llmstxt.org](https://llmstxt.org): a short description of MATE, then one line per
+user guide, developer guide and reference page, with its `title` and `summary` and a
+link to its raw Markdown on GitHub (`main`). Coding agents such as Claude Code or
+Cursor read it to find the page they need. The description at the top is
+`LLMS_INTRO` in `scripts/gen_docs.py`.
+
+The guides are listed by `order` within each folder, as in the sidebar. Adding a
+guide, or changing a guide's `title`, `summary` or `order`, changes `llms.txt`, so
+run `python scripts/gen_docs.py` and commit it: `--check` fails on a stale
+`llms.txt` as it does on a stale reference page.
+
 ## Guides declare what they describe
 
 Every page under `user/` and `dev/` starts with frontmatter:

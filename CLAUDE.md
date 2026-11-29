@@ -130,7 +130,7 @@ The same applies to everything posted on GitHub: PR descriptions, issues, commen
 
 `docs/` is served by the dashboard and is part of every change. See `docs/README.md`.
 
-- `docs/reference/` is generated. Never edit it by hand. After changing a route, an env var, a model or the tool registry, run `python scripts/gen_docs.py` and commit the result; CI fails on a stale reference (`--check`).
+- `docs/reference/` and `llms.txt` are generated. Never edit them by hand. After changing a route, an env var, a model or the tool registry, or adding a guide or changing a guide's `title`, `summary` or `order`, run `python scripts/gen_docs.py` and commit the result; CI fails on a stale reference or `llms.txt` (`--check`).
 - `docs/user/` and `docs/dev/` are guides. Before finishing a task, run `python scripts/gen_docs.py drift --base origin/main`. For each guide it lists, read the guide against your change and either update it in the same commit or say in the PR description why it still holds.
 - A new feature needs a user guide (what to click, what happens) and, if it has internals worth knowing, a dev guide. Give each a `covers:` list. Describe what the code does, not what it is meant to do.
 
