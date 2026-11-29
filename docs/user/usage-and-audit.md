@@ -145,7 +145,8 @@ What is recorded:
 - sign-ins and sign-outs
 - **every refusal of a person by an agent's role check**
 - each approval given or refused for a tool that asks first, in a chat or by an
-  administrator, and each one that expired or was cancelled with its agent
+  administrator (in the inbox, or with Slack's buttons, the Slack user beside it), and
+  each one that expired or was cancelled with its agent
   (`approval.approved`, `approval.rejected`, `approval.expired`,
   `approval.cancelled`; see [Tools and MCP servers](tools-and-mcp.md))
 - widget keys and rate limits created, changed and deleted
