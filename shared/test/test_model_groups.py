@@ -140,7 +140,9 @@ class TestOwnServers(_Costs):
                 check_models([{"model": "ollama/llama3.1"}, {"model": "openai/gpt-4o"}], ["tools"], True)
 
 
-class TestRoutes(_TwoWorkspaces):
+class _GroupRoutes(_TwoWorkspaces):
+    """The routes' helpers, without tests of their own."""
+
     API = "/dashboard/api/platform/model-groups"
 
     def setUp(self) -> None:
@@ -190,6 +192,9 @@ class TestRoutes(_TwoWorkspaces):
                     for r in session.query(AuditLog).filter_by(action=action).order_by(AuditLog.id)]
         finally:
             session.close()
+
+
+class TestRoutes(_GroupRoutes):
 
     def test_made_changed_and_deleted(self) -> None:
         group = self._create(needs_tools=True, description="Code")
@@ -285,6 +290,98 @@ class TestRoutes(_TwoWorkspaces):
             found = self._ok("GET", "/check?model=%20openai/gpt-4o")
             self.assertEqual((found["model"], found["known"]), ("openai/gpt-4o", {"tools": True, "images": True}))
             self._refused(400, "GET", "/check?model=nobody/model")
+
+
+class FakeSnapshotAgent:
+    """Stands in for SnapshotAgent; records the group lists its runs would see."""
+
+    seen: List[Any] = []
+
+    def __init__(self, snapshot: Dict[str, Any], manager: Any = None) -> None:
+        self.snapshot = snapshot
+
+    async def __aenter__(self) -> "FakeSnapshotAgent":
+        return self
+
+    async def __aexit__(self, *exc: Any) -> None:
+        return None
+
+    async def ask(self, input_text: str, timeout: float = 120.0, events: Any = None) -> str:
+        from shared.utils.model_groups import _PROPOSED
+        FakeSnapshotAgent.seen.append((self.snapshot["name"], dict(_PROPOSED.get())))
+        return input_text
+
+
+class TestGroupEvals(_GroupRoutes):
+    """Running a group's agents' suites on a changed list before it is saved."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        from shared.utils.models import EvalResult, TestCase
+        self._create()
+        self.agents = self._names_the_group("coding")
+        session = self.Session()
+        try:
+            session.add(TestCase(agent_name="ws_a_root", input="hello", expected_output="hello",
+                                 eval_method="exact_match", workspace_id=1))
+            b_case = session.query(TestCase).filter_by(agent_name=self.agents[1]).one()
+            version = AgentConfigVersion(agent_config_id=1, version_number=99, config_snapshot="{}")
+            session.add(version)
+            session.flush()
+            session.add(EvalResult(test_case_id=b_case.id, version_id=version.id, score=0.5, passed=False,
+                                   eval_method="exact_match", model_name="openai/gpt-4o", model_group="coding"))
+            session.commit()
+        finally:
+            session.close()
+        FakeSnapshotAgent.seen = []
+        patcher = patch("shared.utils.eval_agent_runner.SnapshotAgent", FakeSnapshotAgent)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _results(self) -> int:
+        from shared.utils.models import EvalResult
+        session = self.Session()
+        try:
+            return session.query(EvalResult).count()
+        finally:
+            session.close()
+
+    def test_lists_the_agents_with_suites_and_their_last_result(self) -> None:
+        agents = {a["name"]: a for a in self._ok("GET", "/coding/evals")["agents"]}
+        self.assertEqual(sorted(agents), self.agents)
+        self.assertTrue(agents["ws_a_root"]["default_workspace"])
+        self.assertFalse(agents[self.agents[1]]["default_workspace"])
+        self.assertEqual(agents["ws_a_root"]["last"]["results"], 0)
+        last = agents[self.agents[1]]["last"]
+        self.assertEqual((last["results"], last["avg_score"], last["models"]), (1, 0.5, ["openai/gpt-4o"]))
+
+    def test_runs_on_the_list_as_it_would_be_saved_and_stores_nothing(self) -> None:
+        before = self._results()
+        body = {"agents": ["ws_a_root"], "models": [{"model": "gemini/gemini-2.5-flash"}, {"model": "openai/gpt-4o"}]}
+        agent = self._ok("POST", "/coding/evals", json=body)["agents"][0]
+        self.assertEqual(FakeSnapshotAgent.seen,
+                         [("ws_a_root", {"coding": (["gemini/gemini-2.5-flash", "openai/gpt-4o"], False)})])
+        self.assertEqual((agent["name"], agent["proposed"]["passed"], agent["results"][0]["passed"]),
+                         ("ws_a_root", 1, True))
+        self.assertEqual(self._results(), before)
+        self.assertEqual([m["model"] for m in self._group("coding")["models"]], ["openai/gpt-4o"])
+        from shared.utils.model_groups import _PROPOSED
+        self.assertEqual(_PROPOSED.get(), {})
+        audit = self._audit("model_group.evals_run")
+        self.assertEqual([(a["resource"], a["details"]["agents"], a["details"]["models"]) for a in audit],
+                         [("coding", ["ws_a_root"], ["gemini/gemini-2.5-flash", "openai/gpt-4o"])])
+
+    def test_refused(self) -> None:
+        models = [{"model": "openai/gpt-4o"}]
+        self._refused(400, "POST", "/coding/evals", json={"agents": [], "models": models})
+        self.assertIn("other_root", self._refused(400, "POST", "/coding/evals",
+                                                  json={"agents": ["other_root"], "models": models}))
+        self._refused(400, "POST", "/coding/evals", json={"agents": ["ws_a_root"], "models": []})
+        self._refused(404, "POST", "/missing/evals", json={"agents": ["ws_a_root"], "models": models})
+        with patch("server.model_group_routes.EVAL_MAX_CASES", 1):
+            self.assertIn("at most 1", self._refused(400, "POST", "/coding/evals",
+                                                     json={"agents": self.agents, "models": models}))
+        self.assertEqual(FakeSnapshotAgent.seen, [])
 
 
 class TestSeeds(unittest.TestCase):

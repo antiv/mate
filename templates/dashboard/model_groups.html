@@ -68,6 +68,20 @@
                 </form>
                 <p class="m-hint">Written as in an agent's Model Name. The first model is the group's first choice.</p>
             </div>
+
+            <!-- A changed list changes its agents at once: their evals can run on it first -->
+            <div id="groupEvals" class="m-field" hidden>
+                <span class="m-label" id="groupEvalsLabel">Try it on their evals first</span>
+                <p class="m-hint">Saving changes the agents that use this group at once, without a new version of them. Run their eval suites on the list above first. Nothing is saved; the calls are real, on each agent's workspace keys, and show on Usage under <code class="m-code">eval_runner</code>.</p>
+                <ul id="groupEvalsAgents" class="m-list" aria-labelledby="groupEvalsLabel"></ul>
+                <p id="groupEvalsNone" class="m-hint" hidden>None of its agents has eval test cases.</p>
+                <div class="m-row">
+                    <button type="button" id="groupEvalsRun" data-click="ModelGroupsPage.runEvals" class="m-btn m-btn-secondary">
+                        <i class="fas fa-flask" aria-hidden="true"></i>Run their evals on this list
+                    </button>
+                </div>
+                <div id="groupEvalsResult" class="m-table-wrap" aria-live="polite"></div>
+            </div>
             <p id="groupError" class="m-error" role="alert" hidden></p>
         </div>
         <div class="m-dialog-foot">
@@ -105,5 +119,5 @@
     </div>
 </div>
 
-<script src="/static/js/model-groups-page.js?v=1"></script>
+<script src="/static/js/model-groups-page.js?v=2"></script>
 {% endblock %}
