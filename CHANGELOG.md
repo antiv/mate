@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The auth server waited on the dashboard** - every request of the auth server runs on one event loop, a client's call of the OpenAI-compatible API, the proxy to the agents and the widget included. 196 async routes awaited nothing and queried the database on it, as did PAT authentication on every API and MCP call, so each held every other request for as long as its queries took. The Sessions page read the whole sessions table and scanned the events table once per row, long enough for the reverse proxy to answer **502 Bad Gateway**:
+  - routes that await nothing, and PAT and MCP authentication, are plain functions, which FastAPI runs in its thread pool; 43 that awaited only their body take it from `server/request_body.py` and are plain functions too;
+  - the async ones run their database work and eval scoring (an LLM judge, embeddings) in a thread: the OpenAI-compatible API's agent lookup and usage, the proxy's agent model and an SSO user's roles, the widget's chat, eval runs and the Playground, the Work Room's search, agent edits;
+  - **Sessions** counts, orders and pages in the database, reads a page row's events by the session's whole key, which ADK's index on `events` serves, and uses one engine instead of a new connection pool per call; sessions of both runtimes are ordered by time again (a datetime `update_time` sorted as 0);
+  - `shared/test/test_routes_do_not_block.py` fails on an async route that awaits nothing.
+
+### Added
+
+- **Event loop lag** - the log warns `Event loop blocked for N ms; requests in flight: ...` when the auth server's loop is held longer than `EVENT_LOOP_LAG_WARN_MS` (250), naming the requests in flight, and `/metrics` has `mate_event_loop_lag_seconds`. See `docs/dev/deployment.md`
+
 ## [2.1.0] - 2026-11-23
 
 **Published again on 2026-11-24,** with the Work Room's new chat, names for its conversations and small fixes to the dashboard (#419, #421). If you took 2.1.0 before that, pull the image or the tag again: `docker pull ghcr.io/antiv/mate:2.1.0`, `git fetch --tags --force`.

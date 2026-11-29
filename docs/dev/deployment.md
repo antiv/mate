@@ -130,6 +130,19 @@ one process. Several instances behind a load balancer are not supported while cr
 triggers are in use, since each instance would fire them; `REDIS_URL` shares the
 request counters only.
 
+One process also means one event loop. Every request waits while anything holds
+it: a dashboard page and a client's streamed reply alike, and long enough is a 502
+from the proxy. Routes that query the database are plain functions, which FastAPI
+runs in its thread pool, and the async ones keep their database work in a thread
+(`shared/test/test_routes_do_not_block.py` fails on an async route that awaits
+nothing). To see whether the loop is held in a running instance:
+
+- The log warns `Event loop blocked for N ms; requests in flight: ...` when it is held
+  longer than `EVENT_LOOP_LAG_WARN_MS` (250 by default, `0` turns it off). The request
+  that held it is among those listed, the longest-running first.
+- `/metrics` has the histogram `mate_event_loop_lag_seconds`: how late a 100 ms timer
+  woke. Its high buckets filling is the loop being held, whatever held it.
+
 ### Behind a reverse proxy
 
 Terminate TLS at the proxy and forward to port 8000. Chat responses are

@@ -23,12 +23,12 @@ class GoogleDriveMCPServer:
         """Register all Google Drive MCP endpoints"""
         
         @self.app.get("/gdrive/mcp/health", tags=["MCP - Google Drive"])
-        async def gdrive_mcp_health_check():
+        def gdrive_mcp_health_check():
             """Google Drive MCP server health check (no auth required)"""
             return self.mcp_handler.get_mcp_health()
 
         @self.app.post("/gdrive/mcp/initialize", tags=["MCP - Google Drive"])
-        async def gdrive_mcp_initialize(request: Request, user: str = Depends(require_drive_user)):
+        def gdrive_mcp_initialize(request: Request, user: str = Depends(require_drive_user)):
             """Google Drive MCP protocol initialize endpoint"""
             return self.mcp_handler.get_mcp_initialize()
 
@@ -38,7 +38,7 @@ class GoogleDriveMCPServer:
             return await self.mcp_handler.get_mcp_sse_stream()
 
         @self.app.post("/gdrive/mcp/tools/list", tags=["MCP - Google Drive"])
-        async def gdrive_mcp_list_tools(request: Request, user: str = Depends(require_drive_user)):
+        def gdrive_mcp_list_tools(request: Request, user: str = Depends(require_drive_user)):
             """Google Drive MCP protocol tools/list endpoint"""
             return self.mcp_handler.get_mcp_tools_list()
 
@@ -63,7 +63,7 @@ class GoogleDriveMCPServer:
                 }
 
         @self.app.get("/gdrive/mcp", tags=["MCP - Google Drive"])
-        async def gdrive_mcp_info(request: Request, user: str = Depends(require_drive_user)):
+        def gdrive_mcp_info(request: Request, user: str = Depends(require_drive_user)):
             """Google Drive MCP server info endpoint"""
             if wants_stream(request):
                 return no_stream()
@@ -75,12 +75,12 @@ class GoogleDriveMCPServer:
             return await self.mcp_handler.handle_mcp_request(request)
 
         @self.app.options("/gdrive/mcp")
-        async def gdrive_mcp_options():
+        def gdrive_mcp_options():
             """Handle CORS preflight requests"""
             return self.mcp_handler.get_cors_options_response()
 
         @self.app.options("/gdrive/mcp/sse")
-        async def gdrive_mcp_sse_options():
+        def gdrive_mcp_sse_options():
             """Handle CORS preflight requests for SSE"""
             return self.mcp_handler.get_sse_cors_options_response()
     

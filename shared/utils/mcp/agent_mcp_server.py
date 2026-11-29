@@ -35,12 +35,12 @@ class AgentMCPServer:
             return user_id
         
         @self.app.get(f"{base_path}/health", tags=[f"MCP - Agent: {self.agent_name}"])
-        async def agent_mcp_health_check():
+        def agent_mcp_health_check():
             """Agent MCP server health check (no auth required)"""
             return self.mcp_handler.get_mcp_health()
 
         @self.app.post(f"{base_path}/initialize", tags=[f"MCP - Agent: {self.agent_name}"])
-        async def agent_mcp_initialize(request: Request, user: str = Depends(require_user)):
+        def agent_mcp_initialize(request: Request, user: str = Depends(require_user)):
             """Agent MCP protocol initialize endpoint"""
             return self.mcp_handler.get_mcp_initialize()
 
@@ -50,7 +50,7 @@ class AgentMCPServer:
             return await self.mcp_handler.get_mcp_sse_stream()
 
         @self.app.post(f"{base_path}/tools/list", tags=[f"MCP - Agent: {self.agent_name}"])
-        async def agent_mcp_list_tools(request: Request, user: str = Depends(require_user)):
+        def agent_mcp_list_tools(request: Request, user: str = Depends(require_user)):
             """Agent MCP protocol tools/list endpoint"""
             return self.mcp_handler.get_mcp_tools_list()
 
@@ -75,7 +75,7 @@ class AgentMCPServer:
                 }
 
         @self.app.get(f"{base_path}", tags=[f"MCP - Agent: {self.agent_name}"])
-        async def agent_mcp_info(request: Request, user: str = Depends(require_user)):
+        def agent_mcp_info(request: Request, user: str = Depends(require_user)):
             """Agent MCP server info endpoint"""
             if wants_stream(request):
                 return no_stream()
@@ -87,11 +87,11 @@ class AgentMCPServer:
             return await self.mcp_handler.handle_mcp_request(request, user)
 
         @self.app.options(f"{base_path}")
-        async def agent_mcp_options():
+        def agent_mcp_options():
             """Handle CORS preflight requests"""
             return self.mcp_handler.get_cors_options_response()
 
         @self.app.options(f"{base_path}/sse")
-        async def agent_mcp_sse_options():
+        def agent_mcp_sse_options():
             """Handle CORS preflight requests for SSE"""
             return self.mcp_handler.get_sse_cors_options_response()

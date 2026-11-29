@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import shutil
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Set, Tuple
@@ -20,6 +21,7 @@ from fastapi import Body, FastAPI, Request, HTTPException, Depends, Form, File, 
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from shared.utils import audit_service, config_secrets
 from ..ai_disclosure import resolve_disclosure, validate_waiver
@@ -116,6 +118,9 @@ class DashboardServer:
         self.adk_host = adk_config["adk_host"]
         self.adk_port = adk_config["adk_port"]
         self.session_service_uri = adk_config["session_service_uri"]
+        self._adk_engine = None  # _adk_session_engine(), for _adk_engine_uri
+        self._adk_engine_uri = None
+        self._adk_engine_lock = threading.Lock()
         
         # Initialize database services
         self._initialize_services()
@@ -817,18 +822,15 @@ class DashboardServer:
                           else str(updated or "").replace(" ", "T")})
 
         try:
-            from sqlalchemy import bindparam, create_engine, text
-            engine = create_engine(self._adk_session_sync_uri())
-            try:
-                with engine.connect() as conn:
-                    for row in conn.execute(
-                            text("SELECT id, app_name, state, update_time FROM sessions "
-                                 "WHERE user_id = :uid AND app_name IN :apps ORDER BY update_time DESC LIMIT :n")
-                            .bindparams(bindparam("apps", expanding=True)),
-                            {"uid": user_id, "apps": sorted(app_names), "n": limit}):
-                        add(*row)
-            finally:
-                engine.dispose()
+            from sqlalchemy import bindparam, text
+            engine = self._adk_session_engine()
+            with engine.connect() as conn:
+                for row in conn.execute(
+                        text("SELECT id, app_name, state, update_time FROM sessions "
+                             "WHERE user_id = :uid AND app_name IN :apps ORDER BY update_time DESC LIMIT :n")
+                        .bindparams(bindparam("apps", expanding=True)),
+                        {"uid": user_id, "apps": sorted(app_names), "n": limit}):
+                    add(*row)
         except Exception as e:
             logger.debug("Recent ADK sessions left out: %s", e)
 
@@ -3749,18 +3751,15 @@ class DashboardServer:
                 return None
 
         try:
-            from sqlalchemy import create_engine, text
-            engine = create_engine(self._adk_session_sync_uri())
-            try:
-                with engine.connect() as conn:
-                    rows = conn.execute(
-                        text("SELECT session_id, event_data, timestamp FROM events "
-                             "WHERE app_name = :app AND user_id = :uid ORDER BY timestamp DESC LIMIT :n"),
-                        {"app": app_name, "uid": user_id, "n": self.SESSION_SEARCH_MAX_EVENTS}).fetchall()
-                for session_id, raw, when in rows:
-                    consider(session_id, parse(raw), when)
-            finally:
-                engine.dispose()
+            from sqlalchemy import text
+            engine = self._adk_session_engine()
+            with engine.connect() as conn:
+                rows = conn.execute(
+                    text("SELECT session_id, event_data, timestamp FROM events "
+                         "WHERE app_name = :app AND user_id = :uid ORDER BY timestamp DESC LIMIT :n"),
+                    {"app": app_name, "uid": user_id, "n": self.SESSION_SEARCH_MAX_EVENTS}).fetchall()
+            for session_id, raw, when in rows:
+                consider(session_id, parse(raw), when)
         except Exception as e:
             logger.debug("ADK session search skipped: %s", e)
 
@@ -3782,80 +3781,134 @@ class DashboardServer:
 
         return sorted(found.values(), key=lambda f: str(f["updated_at"] or ""), reverse=True)[:limit]
 
+    def _adk_session_engine(self):
+        """One synchronous engine on the ADK session database, made on first use. An
+        engine per request opened a connection pool each time and left its connections
+        open until the garbage collector came by."""
+        uri = self._adk_session_sync_uri()
+        with self._adk_engine_lock:
+            if self._adk_engine is None or self._adk_engine_uri != uri:
+                from sqlalchemy import create_engine
+                if self._adk_engine is not None:
+                    self._adk_engine.dispose()
+                self._adk_engine = create_engine(uri, pool_pre_ping=True)
+                self._adk_engine_uri = uri
+            return self._adk_engine
+
+    @staticmethod
+    def _sort_ts(value: Any) -> float:
+        """A session's time as seconds, whether the store keeps a number, a datetime or
+        its text (naive ones are UTC)."""
+        from datetime import datetime, timezone
+        if isinstance(value, (int, float)):
+            return float(value)
+        if isinstance(value, str):
+            # SQLite hands a raw query's DATETIME back as text
+            try:
+                value = datetime.fromisoformat(value)
+            except ValueError:
+                return 0.0
+        if isinstance(value, datetime):
+            return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).timestamp()
+        return 0.0
+
+    @staticmethod
+    def _iso(value: Any) -> Optional[str]:
+        from datetime import datetime, timezone
+        if value is None:
+            return None
+        if isinstance(value, (int, float)):
+            return datetime.fromtimestamp(value, tz=timezone.utc).isoformat()
+        return value.isoformat() if isinstance(value, datetime) else str(value)
+
+    @staticmethod
+    def _preview(content: Any) -> str:
+        """The first text of an event's content, cut to 120 characters."""
+        import json
+        if isinstance(content, str):
+            try:
+                content = json.loads(content)
+            except ValueError:
+                return ""
+        if not isinstance(content, dict):
+            return ""
+        for part in content.get("parts") or []:
+            if isinstance(part, dict) and part.get("text"):
+                return part["text"][:120]
+            if isinstance(part, str):
+                return part[:120]
+        return ""
+
     def _get_sessions(self, runtime: str = "all", app_name: Optional[str] = None,
                       user_id: Optional[str] = None, search: Optional[str] = None,
                       page: int = 1, limit: int = 50,
                       workspace_id: Optional[int] = None,
                       is_platform_admin: bool = False, exact_app: bool = False) -> Dict[str, Any]:
-        """Fetch and aggregate active and historical sessions from LangGraph and ADK stores with optimized pagination.
+        """Sessions of both runtimes, newest first, a page at a time.
 
         app_name matches part of the name, or, with exact_app, the whole of it (an
         agent page's Sessions tab).
 
         With `workspace_id`, only the sessions of the workspace's agents (app_name is the
         root agent); a session of an agent with no config is the default workspace's,
-        for a platform administrator only (agents_outside)."""
-        import json
-        from datetime import datetime, timezone
+        for a platform administrator only (agents_outside).
 
-        raw_items = []  # lightweight metadata dicts: id, app_name, user_id, created_at, updated_at, sort_ts, runtime
+        The database does the counting, the ordering and the paging: each runtime gives
+        its total and its first offset + limit sessions, and the page comes from those.
+        A page's event counts and previews are read by the whole key of each session,
+        which ADK's events index starts with; by session id alone they scanned the
+        events table once for each."""
+        import math
+        from sqlalchemy import func, or_, text
 
-        # 1. Collect LangGraph sessions metadata (fast lightweight query)
+        offset = (page - 1) * limit
+        wanted = offset + limit
+        found: List[Dict[str, Any]] = []
+        total = 0
+
+        def outside_of(names: List[str]) -> List[str]:
+            if workspace_id is None or not names or not self.db_client:
+                return []
+            db_session = self.db_client.get_session()
+            try:
+                return sorted(agents_outside(db_session, workspace_id, sorted(set(names)),
+                                             is_platform_admin=is_platform_admin))
+            finally:
+                db_session.close()
+
+        # 1. LangGraph
         if runtime in ("all", "langgraph") and self.db_client:
             db_session = self.db_client.get_session()
             if db_session:
                 try:
-                    from shared.utils.models import LangGraphSession
-                    q = db_session.query(
-                        LangGraphSession.id,
-                        LangGraphSession.app_name,
-                        LangGraphSession.user_id,
-                        LangGraphSession.created_at,
-                        LangGraphSession.updated_at
-                    )
+                    from shared.utils.models import LangGraphSession as LG
+                    q = db_session.query(LG)
                     if app_name:
-                        q = q.filter(LangGraphSession.app_name == app_name if exact_app
-                                     else LangGraphSession.app_name.ilike(f"%{app_name}%"))
+                        q = q.filter(LG.app_name == app_name if exact_app else LG.app_name.ilike(f"%{app_name}%"))
                     if user_id:
-                        q = q.filter(LangGraphSession.user_id.ilike(f"%{user_id}%"))
+                        q = q.filter(LG.user_id.ilike(f"%{user_id}%"))
                     if search:
                         s_like = f"%{search.strip()}%"
-                        from sqlalchemy import or_
-                        q = q.filter(or_(
-                            LangGraphSession.id.ilike(s_like),
-                            LangGraphSession.app_name.ilike(s_like),
-                            LangGraphSession.user_id.ilike(s_like)
-                        ))
-
-                    rows = q.order_by(LangGraphSession.updated_at.desc()).all()
-                    for r in rows:
-                        up_dt = r.updated_at
-                        up_ts = up_dt.timestamp() if up_dt else 0
-                        raw_items.append({
-                            "id": r.id,
-                            "app_name": r.app_name,
-                            "user_id": r.user_id,
-                            "runtime": "langgraph",
-                            "created_at": r.created_at.isoformat() if r.created_at else None,
-                            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
-                            "sort_ts": up_ts
-                        })
+                        q = q.filter(or_(LG.id.ilike(s_like), LG.app_name.ilike(s_like), LG.user_id.ilike(s_like)))
+                    outside = outside_of([n for (n,) in q.with_entities(LG.app_name).distinct()])
+                    if outside:
+                        q = q.filter(LG.app_name.notin_(outside))
+                    total += q.with_entities(func.count(LG.id)).scalar() or 0
+                    rows = (q.with_entities(LG.id, LG.app_name, LG.user_id, LG.created_at, LG.updated_at)
+                            .order_by(LG.updated_at.desc()).limit(wanted).all())
+                    found += [{"id": r.id, "app_name": r.app_name, "user_id": r.user_id, "runtime": "langgraph",
+                               "created_at": self._iso(r.created_at), "updated_at": self._iso(r.updated_at),
+                               "sort_ts": self._sort_ts(r.updated_at)} for r in rows]
                 except Exception as e:
-                    logger.warning(f"Error querying LangGraph sessions metadata: {e}")
+                    logger.warning("Error querying LangGraph sessions: %s", e)
                 finally:
                     db_session.close()
 
-        # 2. Collect ADK sessions metadata (fast lightweight query)
+        # 2. ADK
         if runtime in ("all", "adk"):
             try:
-                from sqlalchemy import create_engine, text
-                uri = self._adk_session_sync_uri()
-
-                engine = create_engine(uri)
-                with engine.connect() as conn:
-                    query_str = "SELECT id, app_name, user_id, create_time, update_time FROM sessions"
-                    params = {}
-                    conditions = []
+                with self._adk_session_engine().connect() as conn:
+                    conditions, params = [], {}
                     if app_name:
                         conditions.append("app_name = :app_name" if exact_app else "app_name LIKE :app_name")
                         params["app_name"] = app_name if exact_app else f"%{app_name}%"
@@ -3865,104 +3918,67 @@ class DashboardServer:
                     if search:
                         conditions.append("(id LIKE :search OR app_name LIKE :search OR user_id LIKE :search)")
                         params["search"] = f"%{search.strip()}%"
-
-                    if conditions:
-                        query_str += " WHERE " + " AND ".join(conditions)
-                    query_str += " ORDER BY update_time DESC"
-
-                    rows = conn.execute(text(query_str), params).fetchall()
-                    for r in rows:
-                        s_id, s_app, s_user, c_time, u_time = r[0], r[1], r[2], r[3], r[4]
-                        u_ts = u_time if isinstance(u_time, (int, float)) else 0
-                        created_str = datetime.fromtimestamp(c_time, tz=timezone.utc).isoformat() if isinstance(c_time, (int, float)) else str(c_time)
-                        updated_str = datetime.fromtimestamp(u_time, tz=timezone.utc).isoformat() if isinstance(u_time, (int, float)) else str(u_time)
-
-                        raw_items.append({
-                            "id": s_id,
-                            "app_name": s_app,
-                            "user_id": s_user,
-                            "runtime": "adk",
-                            "created_at": created_str,
-                            "updated_at": updated_str,
-                            "sort_ts": u_ts
-                        })
+                    where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+                    names = [r[0] for r in conn.execute(text(f"SELECT DISTINCT app_name FROM sessions{where}"), params)]
+                    outside = outside_of(names)
+                    if outside:
+                        keys = {f"out{i}": name for i, name in enumerate(outside)}
+                        where += (" AND " if where else " WHERE ") + f"app_name NOT IN ({', '.join(':' + k for k in keys)})"
+                        params.update(keys)
+                    total += conn.execute(text(f"SELECT COUNT(*) FROM sessions{where}"), params).scalar() or 0
+                    rows = conn.execute(text(f"SELECT id, app_name, user_id, create_time, update_time FROM sessions"
+                                             f"{where} ORDER BY update_time DESC LIMIT :wanted"),
+                                        {**params, "wanted": wanted}).fetchall()
+                    found += [{"id": r[0], "app_name": r[1], "user_id": r[2], "runtime": "adk",
+                               "created_at": self._iso(r[3]), "updated_at": self._iso(r[4]),
+                               "sort_ts": self._sort_ts(r[4])} for r in rows]
             except Exception as e:
-                pass
+                logger.warning("Error querying ADK sessions: %s", e)
 
-        if workspace_id is not None and raw_items and self.db_client:
-            db_session = self.db_client.get_session()
-            try:
-                outside = set(agents_outside(db_session, workspace_id,
-                                             sorted({item["app_name"] for item in raw_items}),
-                                             is_platform_admin=is_platform_admin))
-            finally:
-                db_session.close()
-            raw_items = [item for item in raw_items if item["app_name"] not in outside]
+        found.sort(key=lambda x: x["sort_ts"], reverse=True)
+        page_items = found[offset:offset + limit]
 
-        # Sort all session metadata by last updated timestamp descending
-        raw_items.sort(key=lambda x: x.get("sort_ts") or 0, reverse=True)
-
-        total = len(raw_items)
-        offset = (page - 1) * limit
-        page_items = raw_items[offset:offset + limit]
-
-        # 3. Populate event_count and last_preview ONLY for page_items (max 50)
+        # 3. A page's event counts and last messages
         final_sessions = []
-        
-        lg_db = self.db_client.get_session() if self.db_client else None
+        lg_db = self.db_client.get_session() if self.db_client and any(
+            i["runtime"] == "langgraph" for i in page_items) else None
         adk_conn = None
-        try:
-            from sqlalchemy import create_engine, text
-            uri = self._adk_session_sync_uri()
-            adk_engine = create_engine(uri)
-            adk_conn = adk_engine.connect()
-        except Exception:
-            pass
-
+        if any(i["runtime"] == "adk" for i in page_items):
+            try:
+                adk_conn = self._adk_session_engine().connect()
+            except Exception as e:
+                logger.warning("Error connecting to the ADK session store: %s", e)
         try:
             for item in page_items:
-                s_id = item["id"]
-                rt = item["runtime"]
-                events_count = 0
-                last_preview = ""
-
-                if rt == "langgraph" and lg_db:
+                events_count, last_preview = 0, ""
+                if item["runtime"] == "langgraph" and lg_db:
                     try:
                         from shared.utils.models import LangGraphEvent
-                        events_count = lg_db.query(LangGraphEvent.id).filter(LangGraphEvent.session_id == s_id).count()
-                        last_event = lg_db.query(LangGraphEvent).filter(LangGraphEvent.session_id == s_id).order_by(LangGraphEvent.timestamp.desc()).first()
+                        events_count = lg_db.query(LangGraphEvent.id).filter(
+                            LangGraphEvent.session_id == item["id"]).count()
+                        last_event = lg_db.query(LangGraphEvent).filter(
+                            LangGraphEvent.session_id == item["id"]).order_by(LangGraphEvent.timestamp.desc()).first()
                         if last_event and last_event.content:
-                            content_dict = json.loads(last_event.content)
-                            if isinstance(content_dict, dict) and "parts" in content_dict:
-                                for part in content_dict["parts"]:
-                                    if isinstance(part, dict) and "text" in part and part["text"]:
-                                        last_preview = part["text"][:120]
-                                        break
-                                    elif isinstance(part, str):
-                                        last_preview = part[:120]
-                                        break
+                            last_preview = self._preview(last_event.content)
                     except Exception:
                         pass
-                elif rt == "adk" and adk_conn:
+                elif item["runtime"] == "adk" and adk_conn:
                     try:
-                        evt_count_res = adk_conn.execute(text("SELECT COUNT(*) FROM events WHERE session_id = :sid"), {"sid": s_id}).fetchone()
-                        events_count = evt_count_res[0] if evt_count_res else 0
-
-                        last_evt = adk_conn.execute(text("SELECT event_data FROM events WHERE session_id = :sid ORDER BY timestamp DESC LIMIT 1"), {"sid": s_id}).fetchone()
-                        if last_evt and last_evt[0]:
-                            evt_data = json.loads(last_evt[0]) if isinstance(last_evt[0], str) else last_evt[0]
-                            if isinstance(evt_data, dict) and "content" in evt_data and evt_data["content"]:
-                                parts = evt_data["content"].get("parts", [])
-                                for p in parts:
-                                    if isinstance(p, dict) and p.get("text"):
-                                        last_preview = p["text"][:120]
-                                        break
-                                    elif isinstance(p, str):
-                                        last_preview = p[:120]
-                                        break
+                        key = {"app": item["app_name"], "uid": item["user_id"], "sid": item["id"]}
+                        by_key = "app_name = :app AND user_id = :uid AND session_id = :sid"
+                        events_count = adk_conn.execute(text(f"SELECT COUNT(*) FROM events WHERE {by_key}"),
+                                                        key).scalar() or 0
+                        last = adk_conn.execute(text(f"SELECT event_data FROM events WHERE {by_key} "
+                                                     "ORDER BY timestamp DESC LIMIT 1"), key).fetchone()
+                        if last and last[0]:
+                            data = last[0]
+                            if isinstance(data, str):
+                                import json
+                                data = json.loads(data)
+                            if isinstance(data, dict):
+                                last_preview = self._preview(data.get("content"))
                     except Exception:
                         pass
-
                 item_copy = dict(item)
                 item_copy.pop("sort_ts", None)
                 item_copy["event_count"] = events_count
@@ -3974,7 +3990,6 @@ class DashboardServer:
             if adk_conn:
                 adk_conn.close()
 
-        import math
         return {
             "sessions": final_sessions,
             "total": total,
@@ -4000,10 +4015,8 @@ class DashboardServer:
 
         if runtime in ("adk", "auto"):
             try:
-                from sqlalchemy import create_engine, text
-                uri = self._adk_session_sync_uri()
-
-                engine = create_engine(uri)
+                from sqlalchemy import text
+                engine = self._adk_session_engine()
                 with engine.connect() as conn:
                     # ADK keys a session by (app_name, user_id, id), and a client may
                     # choose the id: narrow by what the caller named, and read only
@@ -4101,10 +4114,8 @@ class DashboardServer:
 
         if runtime in ("adk", "auto"):
             try:
-                from sqlalchemy import create_engine, text
-                uri = self._adk_session_sync_uri()
-
-                engine = create_engine(uri)
+                from sqlalchemy import text
+                engine = self._adk_session_engine()
                 key = {"sid": session_id, "app": app_name, "uid": user_id}
                 with engine.begin() as conn:
                     # The whole key: another app or user may hold a session of this id
@@ -4898,7 +4909,7 @@ class DashboardServer:
             if workspace:
                 usage = await asyncio.to_thread(svc.get_workspace_usage, ctx.workspace_id)
             else:
-                self._require_in_workspace(ctx, agent_name=agent_name, project_id=project_id)
+                await run_in_threadpool(self._require_in_workspace, ctx, agent_name=agent_name, project_id=project_id)
                 usage = svc.get_usage_snapshot(
                     user_id=user_id,
                     agent_name=agent_name,
@@ -6121,7 +6132,7 @@ class DashboardServer:
             debug_mode: bool = Form(False)
         ):
             """Update an agent configuration."""
-            self._require_in_workspace(ctx, config_id=config_id)
+            await run_in_threadpool(self._require_in_workspace, ctx, config_id=config_id)
             if not description or not description.strip():
                 raise HTTPException(status_code=400, detail="Description is required")
             if not instruction or not instruction.strip():
@@ -6168,20 +6179,20 @@ class DashboardServer:
             if model_api_key != STORED_SECRET_SENTINEL:
                 config_data["model_api_key"] = model_api_key or None
             if config_data["project_id"] is not None:
-                self._require_in_workspace(ctx, project_id=config_data["project_id"])
-            self._check_agent_names(ctx, name, parent_agents_list, config_id)
-            stored = self._agent_config_dict(config_id)
-            self._keep_hidden_values(config_data, stored)
-            self._refuse_platform_only(ctx, config_data, stored)
-            self._refuse_bad_approval_config(config_data)
+                await run_in_threadpool(self._require_in_workspace, ctx, project_id=config_data["project_id"])
+            await run_in_threadpool(self._check_agent_names, ctx, name, parent_agents_list, config_id)
+            stored = await run_in_threadpool(self._agent_config_dict, config_id)
+            await run_in_threadpool(self._keep_hidden_values, config_data, stored)
+            await run_in_threadpool(self._refuse_platform_only, ctx, config_data, stored)
+            await run_in_threadpool(self._refuse_bad_approval_config, config_data)
             # Read before writing: switching the Art. 50 notice off, or back on, is
             # a compliance decision and gets its own entry rather than hiding
             # inside a generic agent.update.
-            previous_waiver = self._get_disclosure_waiver(config_id)
-            success = self._update_agent_config(config_id, config_data, changed_by=ctx.user_id)
+            previous_waiver = await run_in_threadpool(self._get_disclosure_waiver, config_id)
+            success = await run_in_threadpool(self._update_agent_config, config_id, config_data, changed_by=ctx.user_id)
             if success:
                 audit_service.log(ctx.user_id, audit_service.ACTION_AGENT_UPDATE, audit_service.RESOURCE_AGENT, resource_id=name, details={"config_id": config_id}, request=request)
-                self._audit_disclosure_change(
+                await run_in_threadpool(self._audit_disclosure_change,
                     ctx.user_id, name, previous_waiver, ai_disclosure_waiver, request)
                 # Auto-reinitialize agent on agent server so configuration changes take effect immediately
                 try:
@@ -6277,7 +6288,7 @@ class DashboardServer:
         @self.app.post("/dashboard/api/agents/{agent_name}/reinitialize", tags=["Dashboard - Agents"])
         async def reinitialize_agent(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Reinitialize a specific agent with fresh configuration from database by proxying to ADK server."""
-            self._require_in_workspace(ctx, agent_name=agent_name)
+            await run_in_threadpool(self._require_in_workspace, ctx, agent_name=agent_name)
             import httpx
             from shared.utils.utils import get_adk_config
             
@@ -6538,7 +6549,7 @@ class DashboardServer:
             agent_name: str = Form(None)
         ):
             """Upload a file to a file search store."""
-            self._require_in_workspace(ctx, store_name=store_name, agent_name=agent_name or None)
+            await run_in_threadpool(self._require_in_workspace, ctx, store_name=store_name, agent_name=agent_name or None)
             import tempfile
             from shared.utils.tools.file_search_tools import upload_file_to_store
             from shared.utils.file_search_service import FileSearchService
@@ -7674,8 +7685,8 @@ class DashboardServer:
                     tool_config = json.loads(config.tool_config) if config.tool_config else {}
                 except (json.JSONDecodeError, TypeError):
                     tool_config = {}
-                uses_blocks = self._has_memory_blocks(tool_config or {})
-                snapshot = self._build_config_snapshot(config)
+                uses_blocks = await run_in_threadpool(self._has_memory_blocks, tool_config or {})
+                snapshot = await run_in_threadpool(self._build_config_snapshot, config)
                 shared_with = []
                 for other in session.query(self.AgentConfig).filter(
                         self.AgentConfig.project_id == project_id, self.AgentConfig.name != config.name):
@@ -7742,7 +7753,7 @@ class DashboardServer:
             try:
                 config = _agent_row(session, agent_name if isinstance(agent_name, str) else "", ctx.workspace_id)
                 project_id = config.project_id
-                before = self._build_config_snapshot(config)
+                before = await run_in_threadpool(self._build_config_snapshot, config)
                 cases = (session.query(self.TestCase)
                          .filter(self.TestCase.agent_name == config.name,
                                  self.TestCase.workspace_id == ctx.workspace_id,
@@ -7768,7 +7779,7 @@ class DashboardServer:
                             results[tc.id] = {"output": None, "score": None, "passed": False,
                                               "error": f"{type(e).__name__}: {e}"}
                             continue
-                        r = runner.score_output(tc, output, None)
+                        r = await run_in_threadpool(runner.score_output, tc, output, None)
                         results[tc.id] = {"output": output, "score": r.score, "passed": r.passed,
                                           "error": r.error}
                 return results
@@ -7867,7 +7878,7 @@ class DashboardServer:
                 raise HTTPException(status_code=503, detail="Database not available")
             try:
                 config = _agent_row(session, agent_name if isinstance(agent_name, str) else "", ctx.workspace_id)
-                current = self._build_config_snapshot(config)
+                current = await run_in_threadpool(self._build_config_snapshot, config)
                 variants = []
                 for i, raw in enumerate(raw_variants):
                     if not isinstance(raw, dict):
@@ -7920,7 +7931,6 @@ class DashboardServer:
                 session.close()
 
             import hashlib
-            from starlette.concurrency import run_in_threadpool
             from shared.utils.audit_service import ACTION_PLAYGROUND_RUN, RESOURCE_AGENT, log
 
             # Before the run, so a run that fails or never ends is recorded too.
@@ -8001,7 +8011,8 @@ class DashboardServer:
 
             fields = []
             if instruction != current or not blocks:
-                if not self._update_agent_config(config_id, {"instruction": instruction}, changed_by=ctx.user_id):
+                if not await run_in_threadpool(self._update_agent_config, config_id, {"instruction": instruction},
+                                               changed_by=ctx.user_id):
                     raise HTTPException(status_code=500, detail="Failed to update the agent")
                 fields.append("instruction")
             from shared.utils.memory_blocks_service import MemoryBlocksService
@@ -8170,7 +8181,7 @@ class DashboardServer:
             If results is empty, returns a dry-run response with the list of inputs
             that need to be evaluated (for the version history modal "Run Evals" flow).
             """
-            self._require_in_workspace(ctx, version_id=version_id)
+            await run_in_threadpool(self._require_in_workspace, ctx, version_id=version_id)
             body = await request.json()
             # submitted is optional — if absent or empty, agent is invoked automatically
             submitted = body.get("results", [])
@@ -8222,7 +8233,7 @@ class DashboardServer:
                 persisted = []
                 for tc in test_cases:
                     actual_output = output_map.get(tc.id)
-                    run_result = runner.score_output(tc, actual_output, version_id)
+                    run_result = await run_in_threadpool(runner.score_output, tc, actual_output, version_id)
                     er = self.EvalResult(
                         test_case_id=run_result.test_case_id,
                         version_id=run_result.version_id,
@@ -8332,7 +8343,7 @@ class DashboardServer:
             Body: {"version_id": int, "actual_output"?: str}
             If actual_output is omitted the agent is invoked automatically.
             """
-            self._require_in_workspace(ctx, test_case_id=test_case_id)
+            await run_in_threadpool(self._require_in_workspace, ctx, test_case_id=test_case_id)
             body = await request.json()
             actual_output = (body.get("actual_output") or "").strip()
             version_id = body.get("version_id")
@@ -8340,7 +8351,7 @@ class DashboardServer:
             if not version_id:
                 raise HTTPException(status_code=400, detail="version_id is required")
             # The result is stored against the version, a given actual_output too
-            self._require_in_workspace(ctx, version_id=version_id)
+            await run_in_threadpool(self._require_in_workspace, ctx, version_id=version_id)
 
             if not self.db_client:
                 raise HTTPException(status_code=503, detail="Database not available")
@@ -8369,7 +8380,7 @@ class DashboardServer:
 
                 from shared.utils.eval_runner import EvalRunner
                 runner = EvalRunner()
-                run_result = runner.score_output(tc, actual_output, version_id)
+                run_result = await run_in_threadpool(runner.score_output, tc, actual_output, version_id)
 
                 er = self.EvalResult(
                     test_case_id=run_result.test_case_id,
@@ -8481,11 +8492,12 @@ class DashboardServer:
                                            ctx: RequestContext = Depends(get_request_context)):
             """The caller's own sessions with an agent of their workspace whose messages
             hold every word of q: the Work Room's session search."""
-            self._require_in_workspace(ctx, agent_name=agent)
+            await run_in_threadpool(self._require_in_workspace, ctx, agent_name=agent)
             # As the Work Room offers it: an agent the caller may not use is not found
-            config = next((a for a in self._get_all_agent_configs(workspace_id=ctx.workspace_id)
-                           if a.get("name") == agent), None)
-            if config is not None and not roles_allow(self._caller_access(ctx), config.get("allowed_for_roles")):
+            configs = await run_in_threadpool(self._get_all_agent_configs, workspace_id=ctx.workspace_id)
+            config = next((a for a in configs if a.get("name") == agent), None)
+            if config is not None and not roles_allow(await run_in_threadpool(self._caller_access, ctx),
+                                                      config.get("allowed_for_roles")):
                 raise HTTPException(status_code=404, detail="Agent not found")
             matches = await asyncio.to_thread(self._search_session_messages, agent, ctx.user_id, q)
             return {"sessions": matches}
@@ -8504,7 +8516,7 @@ class DashboardServer:
             # own, as the proxy allows, on an agent of their workspace
             if user_id != ctx.user_id and not ctx.is_admin:
                 raise HTTPException(status_code=404, detail="Session not found")
-            self._require_in_workspace(ctx, agent_name=agent)
+            await run_in_threadpool(self._require_in_workspace, ctx, agent_name=agent)
 
             # Each part escaped whole: httpx resolves '..' in a path, so an unescaped
             # session_id could name another agent's session
@@ -9126,7 +9138,6 @@ class DashboardServer:
             """Every model used or priced by hand: its price per million tokens, where it comes from, and calls without a cost."""
             if not ctx.is_platform_admin:
                 raise HTTPException(status_code=403, detail="Forbidden")
-            from starlette.concurrency import run_in_threadpool
             return await run_in_threadpool(_with_session, _price_rows)
 
         @self.app.put("/dashboard/api/settings/model-prices", tags=["Dashboard - Settings"])
@@ -9165,7 +9176,6 @@ class DashboardServer:
                 _audit_price(ctx.user_id, request, model_name, before, prices)
                 return _price_rows(session)
 
-            from starlette.concurrency import run_in_threadpool
             return await run_in_threadpool(_with_session, work)
 
         @self.app.delete("/dashboard/api/settings/model-prices", tags=["Dashboard - Settings"])
@@ -9188,7 +9198,6 @@ class DashboardServer:
                 _audit_price(ctx.user_id, request, model, before, None)
                 return _price_rows(session)
 
-            from starlette.concurrency import run_in_threadpool
             return await run_in_threadpool(_with_session, work)
 
         @self.app.post("/dashboard/api/settings/model-prices/fill-missing", tags=["Dashboard - Settings"])
@@ -9202,7 +9211,6 @@ class DashboardServer:
                 priced = recompute_costs(session, only_missing=True)
                 return {"priced": priced, **_price_rows(session)}
 
-            from starlette.concurrency import run_in_threadpool
             return await run_in_threadpool(_with_session, work)
 
         def _validate_alert_rule(body: dict, partial: bool = False) -> dict:

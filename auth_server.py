@@ -289,6 +289,10 @@ if os.getenv("RATE_LIMIT_ENABLED", "false").lower() in ("true", "1", "yes"):
     from server.rate_limit_middleware import RateLimitMiddleware
     app.add_middleware(RateLimitMiddleware)
 
+# Outermost: how long the event loop is held and by which requests (EVENT_LOOP_LAG_WARN_MS)
+from server.loop_monitor import LoopMonitorMiddleware
+app.add_middleware(LoopMonitorMiddleware)
+
 from shared.utils.server_control_service import ServerControlService
 
 # Initialize servers after app setup
