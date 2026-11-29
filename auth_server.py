@@ -104,13 +104,17 @@ if not _SECRET_KEY:
 from shared.utils import secret_box
 secret_box.check_key_at_startup(_ENFORCE_SECURE)
 
-if AUTH_PASSWORD == settings.DEFAULT_AUTH_PASSWORD:
+if settings.is_documented_auth_password(AUTH_PASSWORD):
     if _ENFORCE_SECURE:
         raise RuntimeError(
-            "AUTH_PASSWORD is still the default ('mate'). Set AUTH_PASSWORD, or set "
+            "AUTH_PASSWORD is the default or a password shown in the docs, which every "
+            "installation that copied it shares. Set your own AUTH_PASSWORD, or set "
             "MATE_ALLOW_INSECURE_DEFAULTS=true to override."
         )
-    logger.warning("Using default AUTH_PASSWORD. Set AUTH_PASSWORD env var for production use.")
+    logger.warning(
+        "AUTH_PASSWORD is the default or a password shown in the docs. "
+        "Set your own AUTH_PASSWORD for production use."
+    )
 
 # Database configuration
 DB_TYPE = db_config["db_type"]

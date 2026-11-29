@@ -47,14 +47,17 @@ release only, `latest` (`.github/workflows/docker.yml`; see [Releases](releases.
 starts it, and pushes nothing unless it answers `/health` within three minutes.
 
 ```bash
-docker run -d --name mate -p 8000:8000 \
-  -e AUTH_PASSWORD=change-me -e GOOGLE_API_KEY=your-key \
+export AUTH_PASSWORD=$(openssl rand -hex 16); echo "MATE password: $AUTH_PASSWORD"
+docker run -d --name mate -p 127.0.0.1:8000:8000 \
+  -e AUTH_PASSWORD -e GOOGLE_API_KEY=your-key \
   -e DB_PATH=data/my_agent_data.db -v mate-data:/app/data \
   ghcr.io/antiv/mate:latest
 ```
 
 - Settings are environment variables: pass them with `-e`, or keep them in a file and
-  use `--env-file .env`.
+  use `--env-file .env`. `-e AUTH_PASSWORD` with no value passes the shell's variable.
+- `127.0.0.1:8000:8000` publishes the port on this machine only. Plain `-p 8000:8000`
+  publishes it on every interface; use that only behind a reverse proxy with TLS.
 - `DB_PATH=data/my_agent_data.db` puts the SQLite database in `/app/data`, so it
   survives on the `mate-data` volume. Without it the database is in `/app` and is lost
   with the container. Mount `/app/artifacts` too if agents keep files there
@@ -100,7 +103,7 @@ Things to adjust in `docker-compose.yml` before relying on it:
 ## Production checklist
 
 Set `MATE_ENV=production`. The server then refuses to start with the default
-password, without a `SECRET_KEY` or a `MATE_SECRET_KEY`, or without a reachable
+password or one the docs have shown (`change-me`), without a `SECRET_KEY` or a `MATE_SECRET_KEY`, or without a reachable
 database, and forces the session cookie to HTTPS only. `MATE_ALLOW_INSECURE_DEFAULTS`
 lets it start all the same.
 

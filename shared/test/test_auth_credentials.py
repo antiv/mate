@@ -27,6 +27,13 @@ class TestCredentialSettings(unittest.TestCase):
             # The default, which production refuses at startup
             self.assertEqual(settings.auth_password(), settings.DEFAULT_AUTH_PASSWORD)
 
+    def test_documented_passwords_are_flagged(self):
+        # The README's docker run once set change-me; production refuses it as the default
+        for password in ("mate", "change-me", "Change-Me", " change-me "):
+            self.assertTrue(settings.is_documented_auth_password(password), password)
+        for password in ("s3cret", "change-me-now", ""):
+            self.assertFalse(settings.is_documented_auth_password(password), password)
+
     def test_set_values_are_used(self):
         with patch.dict(os.environ, {"AUTH_USERNAME": "boss", "AUTH_PASSWORD": "s3cret"}):
             self.assertEqual((settings.auth_username(), settings.auth_password()), ("boss", "s3cret"))

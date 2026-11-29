@@ -666,7 +666,8 @@ a lookup that failed. An error during the check refuses too.
 ## Production checks
 
 With `MATE_ENV=production`, the auth server refuses to start when `AUTH_PASSWORD` is
-still the default, when `SECRET_KEY` is missing, or when the database cannot be
+still the default or a password the docs have shown (`settings.DOCUMENTED_AUTH_PASSWORDS`:
+`mate`, `change-me`, in any case), when `SECRET_KEY` is missing, or when the database cannot be
 reached, and it forces the session cookie to be HTTPS-only. An empty
 `AUTH_USERNAME` or `AUTH_PASSWORD`, as a copied `.env.example` has, counts as
 unset (`admin` / `mate`), so the check catches it; `credentials_match` never

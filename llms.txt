@@ -2,7 +2,7 @@
 
 > MATE is a self-hosted, open-source control layer for AI agents in production, on Google ADK or LangGraph. Agents, their models, prompts, tools and who may use them are configured in a web dashboard, without a code change or a redeploy. It adds workspaces for several organisations on one installation, cost in US dollars with budgets and alerts, approvals before sensitive tool calls, guardrails, evals and a Playground, an embeddable chat widget, Slack, MCP, A2A and an OpenAI-compatible API, and an audit trail toward the EU AI Act.
 
-Source: https://github.com/antiv/mate (Apache 2.0). Run it with `docker run -p 8000:8000 -e AUTH_PASSWORD=change-me -e GOOGLE_API_KEY=your-key ghcr.io/antiv/mate:latest` and open http://localhost:8000.
+Source: https://github.com/antiv/mate (Apache 2.0). Run it with `docker run -p 127.0.0.1:8000:8000 -e AUTH_PASSWORD=<your-own-password> -e GOOGLE_API_KEY=your-key ghcr.io/antiv/mate:latest` and open http://localhost:8000.
 
 The links below are the documentation in the repository, as Markdown. Each page starts with a short YAML header (title, summary, and the code it covers). The reference pages are generated from the code.
 
