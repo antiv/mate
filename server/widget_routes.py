@@ -646,6 +646,18 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
         raise HTTPException(status_code=503, detail=f"ADK server unavailable: {e}")
 
 
+@router.get("/api/approvals")
+async def widget_approvals(user_id: str = Query("anonymous"), session_id: str = Query(...),
+                           calls: str = Query("", description="Comma-separated confirmation call ids"),
+                           wk: WidgetApiKey = Depends(verify_widget_key)):
+    """What the inbox decided on the cards of a visitor's session, as /api/chat scopes it
+    (the key's agent, widget_<key>_<visitor>), and once their runs resumed, the events
+    since (shared/utils/approval_chat.py)."""
+    from shared.utils.approval_chat import chat_view, parse_calls
+    return await chat_view((wk.agent_name or "").strip(), f"widget_{wk.id}_{user_id}", session_id,
+                           parse_calls(calls))
+
+
 async def _create_adk_session(app_name: str, user_id: str) -> str:
     """Always create a fresh ADK session and return its id."""
     from urllib.parse import quote

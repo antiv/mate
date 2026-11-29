@@ -21,6 +21,12 @@ person chatting answers. Requests wait on the **Approvals** page instead when:
 - the agent's `approver` is `either`: an administrator or the person chatting,
   whoever answers first.
 
+In the Work Room and the widget, the card shows the decision when it is made here, with
+**Approved**, **Rejected** or **Expired**, and the agent's reply follows below it, as if
+the person chatting had answered. That takes a few seconds: the chat asks every 3 seconds
+for two minutes, then every 15, while the page is open and in view. After a reload the
+card isn't shown again, and the reply is in the conversation once the run has gone on.
+
 The agent's `notify` setting, or your administrator's default, sends a message when
 a request starts waiting. The message has a link that opens the request on this page.
 

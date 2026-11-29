@@ -42,8 +42,8 @@
 
   // UI string translations — placeholder, send button, new-chat button, stop button, interrupted message
   const UI_STRINGS = {
-    en: { placeholder: "Type a message…", send: "Send", newChat: "New Chat", stop: "Stop", interrupted: "Response interrupted", copy: "Copy", copied: "Copied!", download: "Download", rateUp: "Helpful", rateDown: "Not helpful", access_denied: "You don't have permission to use this agent. Please contact the administrator.", error_occurred: "Hmm, I couldn't quite process that. Could you say it again?", endChat: "End chat", endConfirm: "End this conversation? Your chat will be cleared.", endYes: "Yes, end", endNo: "No", confirmTitle: "Approval required", confirmApprove: "Approve", confirmReject: "Reject", confirmApproved: "Approved", confirmRejected: "Rejected", confirmInbox: "Waiting for an administrator to approve or reject this.", confirmEither: "An administrator may also decide this.", rateCommentPrompt: "What was wrong? (optional)", rateCommentSend: "Send", rateCommentSkip: "Skip", rateCommentThanks: "Thanks for the feedback" },
-    sr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Nov razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", access_denied: "Nemate pristup ovom agentu. Molimo kontaktirajte administratora.", error_occurred: "Hm, nisam uspeo to da obradim. Možete li da ponovite?", endChat: "Završi", endConfirm: "Završiti razgovor? Vaš chat će biti obrisan.", endYes: "Da, završi", endNo: "Ne", confirmTitle: "Potrebna je potvrda", confirmApprove: "Potvrdi", confirmReject: "Odbaci", confirmApproved: "Potvrđeno", confirmRejected: "Odbačeno", confirmInbox: "Čeka se da administrator ovo odobri ili odbije.", confirmEither: "Ovo može da odluči i administrator.", rateCommentPrompt: "Šta nije bilo u redu? (opciono)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
+    en: { placeholder: "Type a message…", send: "Send", newChat: "New Chat", stop: "Stop", interrupted: "Response interrupted", copy: "Copy", copied: "Copied!", download: "Download", rateUp: "Helpful", rateDown: "Not helpful", access_denied: "You don't have permission to use this agent. Please contact the administrator.", error_occurred: "Hmm, I couldn't quite process that. Could you say it again?", endChat: "End chat", endConfirm: "End this conversation? Your chat will be cleared.", endYes: "Yes, end", endNo: "No", confirmTitle: "Approval required", confirmApprove: "Approve", confirmReject: "Reject", confirmApproved: "Approved", confirmRejected: "Rejected", confirmInbox: "Waiting for an administrator to approve or reject this.", confirmEither: "An administrator may also decide this.", confirmExpired: "Expired", confirmCancelled: "Cancelled", confirmFailed: "The agent could not continue after the decision.", rateCommentPrompt: "What was wrong? (optional)", rateCommentSend: "Send", rateCommentSkip: "Skip", rateCommentThanks: "Thanks for the feedback" },
+    sr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Nov razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", access_denied: "Nemate pristup ovom agentu. Molimo kontaktirajte administratora.", error_occurred: "Hm, nisam uspeo to da obradim. Možete li da ponovite?", endChat: "Završi", endConfirm: "Završiti razgovor? Vaš chat će biti obrisan.", endYes: "Da, završi", endNo: "Ne", confirmTitle: "Potrebna je potvrda", confirmApprove: "Potvrdi", confirmReject: "Odbaci", confirmApproved: "Potvrđeno", confirmRejected: "Odbačeno", confirmInbox: "Čeka se da administrator ovo odobri ili odbije.", confirmEither: "Ovo može da odluči i administrator.", confirmExpired: "Isteklo", confirmCancelled: "Otkazano", confirmFailed: "Agent nije mogao da nastavi posle odluke.", rateCommentPrompt: "Šta nije bilo u redu? (opciono)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
     hr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Novi razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", access_denied: "Nemate pristup ovom agentu. Kontaktirajte administratora.", error_occurred: "Hm, nisam uspio to obraditi. Možete li ponoviti?", rateCommentPrompt: "Što nije bilo u redu? (neobavezno)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
     bs: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Novi razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", access_denied: "Nemate pristup ovom agentu. Kontaktirajte administratora.", error_occurred: "Hm, nisam uspio to obraditi. Možete li ponoviti?", rateCommentPrompt: "Šta nije bilo u redu? (opcionalno)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
     de: { placeholder: "Nachricht eingeben…", send: "Senden", newChat: "Neuer Chat", stop: "Stoppen", interrupted: "Antwort unterbrochen", copy: "Kopieren", copied: "Kopiert!", download: "Herunterladen", rateUp: "Hilfreich", rateDown: "Nicht hilfreich", access_denied: "Sie haben keinen Zugriff auf diesen Agenten. Bitte kontaktieren Sie den Administrator.", error_occurred: "Hmm, das konnte ich nicht verarbeiten. Können Sie es wiederholen?", rateCommentPrompt: "Was war falsch? (optional)", rateCommentSend: "Senden", rateCommentSkip: "Überspringen", rateCommentThanks: "Danke für Ihr Feedback" },
@@ -461,6 +461,7 @@
 
   function _sendConfirmation(fcId, confirmed, cardEl) {
     if (sending || !sessionId) return;
+    _unwatch(fcId);
     if (cardEl) _lockConfirmationCard(cardEl, confirmed);
     sending = true;
     _updateSendBtnState();
@@ -504,6 +505,99 @@
       .finally(function () {
         sending = false;
         abortController = null;
+        _updateSendBtnState();
+      });
+  }
+
+  // --- A card the inbox decides: the decision and the reply, without a reload ---
+  // While a card with mateApprover "inbox" or "either" waits, the server is asked what
+  // was decided (shared/utils/approval_chat.py). Once the run has resumed, it sends the
+  // session's events since, drawn as a streamed reply is.
+  var watched = {};        // confirmation call id -> {card, marked}
+  var pollTimer = null;
+  var pollSince = 0;
+
+  function _watchCard(fc, cardEl) {
+    var approver = (fc.args || {}).mateApprover;
+    if (!cardEl || !fc.id || (approver !== "inbox" && approver !== "either")) return;
+    watched[fc.id] = { card: cardEl, marked: false };
+    if (!pollSince) pollSince = Date.now();
+    _schedulePoll();
+  }
+
+  function _unwatch(fcId) { delete watched[fcId]; }
+
+  function _watchReset() {
+    watched = {};
+    pollSince = 0;
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  }
+
+  function _schedulePoll() {
+    if (pollTimer || !Object.keys(watched).length) return;
+    // Every 3 seconds for two minutes, then every 15: an administrator may take hours
+    pollTimer = setTimeout(_poll, Date.now() - pollSince < 120000 ? 3000 : 15000);
+  }
+
+  function _poll() {
+    pollTimer = null;
+    var calls = Object.keys(watched);
+    if (!calls.length || !sessionId) return;
+    if (document.hidden || sending) { _schedulePoll(); return; }
+    var params = new URLSearchParams({ user_id: userId, session_id: sessionId, calls: calls.join(",") });
+    fetch(BASE + "/widget/api/approvals" + "?" + params.toString(), { headers: { "X-Widget-Key": API_KEY } })
+      .then(function (r) {
+        // No inbox to ask (a standalone build, a revoked key): the card stays as it is
+        if (r.status === 401 || r.status === 403 || r.status === 404) { _watchReset(); return null; }
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) { if (data) _showDecisions(data); })
+      .catch(function () {})
+      .then(_schedulePoll);
+  }
+
+  function _showDecisions(data) {
+    var requests = data.requests || [];
+    requests.forEach(function (req) {
+      var entry = watched[req.id];
+      if (!entry || req.status === "pending" || entry.marked) return;
+      entry.marked = true;
+      _markDecided(entry.card, req);
+    });
+    if (!data.events) return;
+    requests.forEach(function (req) {
+      if (req.status !== "pending" && !req.resuming) _unwatch(req.id);
+    });
+    if (data.events.length) _drawEvents(data.events);
+  }
+
+  function _markDecided(card, req) {
+    var s = UI_STRINGS[currentLang] || UI_STRINGS.en;
+    var en = UI_STRINGS.en;
+    var waiting = card.querySelector(".mate-confirm-inbox");
+    if (waiting) waiting.parentNode.removeChild(waiting);
+    _lockConfirmationCard(card, req.status === "approved");
+    if (req.status === "expired" || req.status === "cancelled") {
+      card.lastChild.textContent = req.status === "expired" ? (s.confirmExpired || en.confirmExpired)
+                                                            : (s.confirmCancelled || en.confirmCancelled);
+      card.lastChild.style.color = "#64748b";
+    }
+    if (req.failed) {
+      var failed = document.createElement("div");
+      failed.style.cssText = "font-size:12px;margin-top:4px;color:#dc2626";
+      failed.textContent = s.confirmFailed || en.confirmFailed;
+      card.appendChild(failed);
+    }
+  }
+
+  function _drawEvents(events) {
+    var body = events.map(function (e) { return "data: " + JSON.stringify(e) + "\n\n"; }).join("");
+    sending = true;
+    _updateSendBtnState();
+    _readSSE(new Response(body))
+      .catch(function (err) { console.error("Drawing the reply after a decision failed:", err); })
+      .then(function () {
+        sending = false;
         _updateSendBtnState();
       });
   }
@@ -652,6 +746,7 @@
             _showTyping(false);
             _ensureBubble();
             activeAgentEl.innerHTML = _confirmationCardHtml(cfc);
+            _watchCard(cfc, activeAgentEl.querySelector(".mate-confirm-card"));
             confirmationShown = true;
             activeAgentEl = null;
             activeAgentText = "";
@@ -1206,6 +1301,7 @@
   }
 
   function _newChat() {
+    _watchReset();
     sessionId = "";
     forceNewSession = true;
     localStorage.removeItem(`${STORAGE_PREFIX}_sid`);

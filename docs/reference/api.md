@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **297** routes. 37 have no docstring and so no summary here.
+Every HTTP route declared in the code: **299** routes. 37 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 276 routes.
+Port 8000. Everything a browser or an external client talks to. 278 routes.
 
 ### Authentication
 
@@ -84,6 +84,7 @@ Agent configuration and management API endpoints.
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `GET` | `/dashboard/api/approvals` | The tool calls agents paused on for approval, newest first, with their decision | shared/utils/dashboard/dashboard_server.py · get_approvals |
+| `GET` | `/dashboard/api/approvals/chat` | What the inbox decided on the cards of one of the caller's own Work Room sessions, and once their runs resumed, the events since (approval_chat.py) | shared/utils/dashboard/dashboard_server.py · approvals_in_chat |
 | `POST` | `/dashboard/api/approvals/{approval_id}/decide` | Approve or reject a waiting request, then resume its run in the background | shared/utils/dashboard/dashboard_server.py · decide_approval |
 
 ### Dashboard - Audit
@@ -493,6 +494,7 @@ Embeddable chat widget endpoints (public, authenticated via widget API key).
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `GET` | `/widget/admin` | Serve the widget admin panel page (requires the admin key, not the public one) | server/widget_routes.py · widget_admin_page |
+| `GET` | `/widget/api/approvals` | What the inbox decided on the cards of a visitor's session, as /api/chat scopes it (the key's agent, widget_<key>_<visitor>), and once their runs resumed, the events since (shar | server/widget_routes.py · widget_approvals |
 | `POST` | `/widget/api/chat` | SSE streaming chat — proxies to ADK /run_sse scoped to the widget's agent | server/widget_routes.py · widget_chat |
 | `GET` | `/widget/api/config` | Return widget configuration (agent name, greeting, theme) | server/widget_routes.py · widget_config |
 | `POST` | `/widget/api/feedback` | Record a visitor's thumbs up/down on one agent response | server/widget_routes.py · widget_feedback |
