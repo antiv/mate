@@ -20,12 +20,15 @@ Self-hosted, on Google ADK or LangGraph, with any of 50+ LLM providers.
 
 </div>
 
-**Run it in one command:**
+**Run it:**
 
 ```bash
-docker run -d -p 8000:8000 -e AUTH_PASSWORD=change-me -e GOOGLE_API_KEY=your-key ghcr.io/antiv/mate:latest
-# open http://localhost:8000 and log in as admin / change-me
+export AUTH_PASSWORD=$(openssl rand -hex 16); echo "MATE password: $AUTH_PASSWORD"
+docker run -d -p 127.0.0.1:8000:8000 -e AUTH_PASSWORD -e GOOGLE_API_KEY=your-key ghcr.io/antiv/mate:latest
+# open http://localhost:8000 and log in as admin with the password printed above
 ```
+
+`127.0.0.1:` keeps the port on this machine; drop it only behind a reverse proxy with TLS.
 
 (Add `-v mate-data:/app/data -e DB_PATH=data/my_agent_data.db` to keep your agents across restarts — see [Quick Start](#quick-start).)
 
@@ -116,8 +119,9 @@ python auth_server.py
 Or with Docker, from the published image (no clone needed):
 
 ```bash
-docker run -d --name mate -p 8000:8000 \
-  -e AUTH_PASSWORD=change-me -e GOOGLE_API_KEY=your-key \
+export AUTH_PASSWORD=$(openssl rand -hex 16); echo "MATE password: $AUTH_PASSWORD"
+docker run -d --name mate -p 127.0.0.1:8000:8000 \
+  -e AUTH_PASSWORD -e GOOGLE_API_KEY=your-key \
   -e DB_PATH=data/my_agent_data.db -v mate-data:/app/data \
   ghcr.io/antiv/mate:latest
 ```
@@ -313,7 +317,7 @@ GOOGLE_API_KEY=your_key_here          # or any supported provider
 
 # Authentication
 AUTH_USERNAME=admin
-AUTH_PASSWORD=change-me
+AUTH_PASSWORD=<your-own-password>     # e.g. openssl rand -hex 16
 MATE_ENV=production                   # refuses insecure defaults at startup
 MATE_SECRET_KEY=<fernet-key>          # encrypts stored secrets; required in production
 
