@@ -11,7 +11,7 @@ docs/
 ```
 
 ```bash
-python scripts/gen_docs.py                        # regenerate docs/reference/
+python scripts/gen_docs.py                        # regenerate docs/reference/ and llms.txt
 python scripts/gen_docs.py --check                # what CI runs
 python scripts/gen_docs.py drift --base origin/main   # guides whose code changed
 python scripts/gen_docs.py coverage               # source files no guide covers
