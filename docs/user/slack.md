@@ -133,6 +133,10 @@ Clicking a button then sends its value to the agent as if the person had typed i
 and the reply appears in the same thread. No extra scopes are needed. Buttons that
 open a link work without this step.
 
+The same setting carries **Approve** and **Reject** on a request waiting for approval,
+when an agent sends its requests to a Slack channel. That needs the `users:read` and
+`users:read.email` scopes too: see [Deciding in Slack](approvals.md#deciding-in-slack).
+
 ## Trying it on your own machine
 
 Slack can only call an address on the public internet over HTTPS. To test against a

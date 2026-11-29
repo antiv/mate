@@ -71,9 +71,10 @@ if (typeof mateActions !== 'undefined') {
         }
         if (notify) {
             if (!NOTIFY_TYPES.includes(notify.type)) return { error: 'Choose where to send the message.' };
-            const target = notify.type === 'email' ? notify.to : notify.url;
+            const target = notify.type === 'email' ? notify.to : (notify.url || notify.channel);
             if (!String(target || '').trim()) {
-                return { error: notify.type === 'email' ? 'Enter the email address.' : 'Enter the webhook URL.' };
+                return { error: notify.type === 'email' ? 'Enter the email address.'
+                    : 'channel' in notify ? 'Enter the channel.' : 'Enter the webhook URL.' };
             }
         }
         if (!extras) {
@@ -103,11 +104,20 @@ if (typeof mateActions !== 'undefined') {
 
     function el(id) { return document.getElementById(id); }
 
+    // "slack_app" is a Slack destination with a channel: the workspace's Slack app posts
+    // it, with Approve and Reject (shared/utils/slack_approvals.py)
+    function _choice(notify) {
+        if (!notify) return '';
+        return notify.type === 'slack' && notify.channel && !notify.url ? 'slack_app' : notify.type;
+    }
+
     function showTarget() {
         const type = el('approvalSettingsNotifyType').value;
         el('approvalSettingsTargetField').hidden = !type;
-        el('approvalSettingsTargetLabel').textContent = type === 'email' ? 'Email address' : 'Webhook URL';
-        el('approvalSettingsTarget').type = type === 'email' ? 'email' : 'url';
+        el('approvalSettingsTargetLabel').textContent = type === 'email' ? 'Email address'
+            : type === 'slack_app' ? 'Channel (its ID, or #name)' : 'Webhook URL';
+        el('approvalSettingsTarget').type = type === 'email' ? 'email' : type === 'slack_app' ? 'text' : 'url';
+        el('approvalSettingsSlackAppHint').hidden = type !== 'slack_app';
     }
 
     function open(agent, onSave) {
@@ -118,8 +128,9 @@ if (typeof mateActions !== 'undefined') {
         el('approvalSettingsTitle').textContent = `Approvals: ${agent ? agent.name : ''}`;
         el('approvalSettingsTools').value = s.tools.join(', ');
         el('approvalSettingsApprover').value = s.approver;
-        el('approvalSettingsNotifyType').value = s.notify ? s.notify.type : '';
-        el('approvalSettingsTarget').value = s.notify ? (s.notify.type === 'email' ? s.notify.to : s.notify.url) || '' : '';
+        el('approvalSettingsNotifyType').value = _choice(s.notify);
+        el('approvalSettingsTarget').value = !s.notify ? ''
+            : (s.notify.type === 'email' ? s.notify.to : _choice(s.notify) === 'slack_app' ? s.notify.channel : s.notify.url) || '';
         el('approvalSettingsExpires').value = s.expires === null ? '' : String(s.expires);
         el('approvalSettingsError').hidden = true;
         el('approvalSettingsSave').disabled = false;
@@ -139,15 +150,17 @@ if (typeof mateActions !== 'undefined') {
 
     async function save() {
         if (!current) return;
-        const type = el('approvalSettingsNotifyType').value;
+        const choice = el('approvalSettingsNotifyType').value;
+        const type = choice === 'slack_app' ? 'slack' : choice;
         let notify = null;
         if (type) {
-            // Keep what the dialog doesn't show (headers, timeout, subject) while the type stays
-            notify = current.notify && current.notify.type === type ? Object.assign({}, current.notify) : { type };
+            // Keep what the dialog doesn't show (headers, timeout, subject) while the choice stays
+            notify = current.notify && _choice(current.notify) === choice ? Object.assign({}, current.notify) : { type };
             const target = el('approvalSettingsTarget').value.trim();
             delete notify.url;
             delete notify.to;
-            notify[type === 'email' ? 'to' : 'url'] = target;
+            delete notify.channel;
+            notify[type === 'email' ? 'to' : choice === 'slack_app' ? 'channel' : 'url'] = target;
         }
         const result = write(current.toolConfig, {
             tools: toolNames(el('approvalSettingsTools').value),

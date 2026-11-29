@@ -70,6 +70,32 @@ its answer to its destination once every request of its run is decided (see
 If someone else decided the request first, you are told so, and the lists show what
 they chose.
 
+## Deciding in Slack
+
+A workspace with a [Slack integration](slack.md) can get the request in a Slack
+channel with **Approve** and **Reject** buttons. In the agent's approval settings,
+choose **Slack channel, with Approve and Reject** under **Tell someone a request
+waits**, and enter the channel: its ID, or `#name`. It is the same as
+`"notify": {"type": "slack", "channel": "#approvals"}` in the tool config.
+
+- **The Slack app posts it:** the integration of the agent, or else the workspace's
+  oldest active one. Invite the app to the channel (`/invite @your-app`), and give it the
+  `users:read` and `users:read.email` scopes besides `chat:write`, then reinstall it.
+  Interactivity has to be on, as for [buttons in answers](slack.md#buttons-in-answers).
+- **Who may click:** an owner or admin of the request's workspace, whose MATE account has
+  the email their Slack account has. For the Default workspace's Slack app, a platform
+  administrator too. Anyone else is told so, in a message only they see, and nothing is
+  decided.
+- **After a click** the buttons give way to the outcome, such as "Approved by
+  ana@example.com (slack)". The decision is made as in the inbox: once, in the audit
+  log with the Slack user beside it, and the run continues the same way. If it was
+  decided already, the message shows that decision instead.
+- **Open in MATE** links to the request when `MATE_PUBLIC_URL` is set.
+
+A Slack webhook URL still works, as a message without buttons. Without settings of its
+own, an agent of the Default workspace uses `APPROVALS_NOTIFY_CHANNEL` when your
+administrator sets `APPROVALS_NOTIFY_TYPE=slack` without a URL.
+
 ## History
 
 The **History** tab lists every request of the workspace, newest first, including
@@ -78,7 +104,7 @@ those a person answered in a chat:
 | Column | Shows |
 |---|---|
 | **Decision** | `waiting`, `waiting in the chat`, `approved`, `rejected`, `expired` (nobody decided in time) or `cancelled` (the agent was deleted) |
-| **Decided by** | Who decided, and where: `inbox`, `chat`, or `system` for an expiry |
+| **Decided by** | Who decided, and where: `inbox`, `slack`, `chat`, or `system` for an expiry |
 | **Run** | After a decision in the inbox or an expiry: `resuming`, `continued`, or `failed` if the run could not be continued |
 
 Filter it by decision and by source, or search by agent, tool or user. It shows 25

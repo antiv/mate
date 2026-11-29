@@ -5,7 +5,8 @@ Receives Slack Events API callbacks, verifies the request signature, maps the
 Slack (team, channel, thread) to a stable MATE conversation, runs the configured
 agent, and posts the reply back into the thread. Agent [[CARD]] markers are
 translated into Slack Block Kit; card button clicks arrive on /interactions and
-are fed back to the agent.
+are fed back to the agent. Approve and Reject on a request waiting in the approvals
+inbox arrive there too, and go to shared.utils.slack_approvals.decide.
 
 The heavy lifting (agent invocation) is delegated to
 `shared.utils.agent_invoke.run_agent_message`; this module is a thin Slack<->MATE
@@ -30,6 +31,7 @@ from sqlalchemy.orm import Session
 from shared.utils.agent_invoke import run_agent_message
 from shared.utils.database_client import get_database_client
 from shared.utils.models import DEFAULT_WORKSPACE_ID, ChannelIntegration, User
+from shared.utils.slack_approvals import decide as decide_in_slack, is_approval_action
 from shared.utils.workspaces import (
     agent_roles_in, agent_workspace, in_projects_of, missing_from, project_is_open,
 )
@@ -487,6 +489,13 @@ def slack_interactions(request: Request, background_tasks: BackgroundTasks, requ
 
     actions = payload.get("actions") or []
     value = actions[0].get("value") if actions else None
+    # Approve or Reject on a request waiting in the approvals inbox
+    if actions and is_approval_action(actions[0].get("action_id")):
+        if not _already_handled(actions[0].get("action_ts")):
+            background_tasks.add_task(decide_in_slack, {
+                "project_id": integration.project_id, "bot_token": integration.bot_token,
+                "team_id": integration.team_id}, payload)
+        return Response(status_code=200)
     if not value:
         # Link buttons (url) carry no value — Slack opens the URL, nothing to run.
         return Response(status_code=200)

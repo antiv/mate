@@ -7,6 +7,7 @@ covers:
   - shared/utils/approval_service.py
   - shared/utils/approval_resume.py
   - shared/utils/approval_chat.py
+  - shared/utils/slack_approvals.py
   - shared/utils/run_surface.py
   - shared/callbacks/approval_plugin.py
   - shared/utils/approval_config.py
@@ -224,6 +225,39 @@ of its own:
 - **`link`** is `/dashboard/approvals?id=<id>`, under `MATE_PUBLIC_URL` when that is
   set. The page opens that request.
 - **A failure** is logged and never reaches the run.
+- **A Slack destination with a `channel`** and no `url` (or `APPROVALS_NOTIFY_TYPE=slack`
+  with `APPROVALS_NOTIFY_CHANNEL` and no URL) goes to `slack_approvals.post_request`
+  instead, below.
+
+### Approve and Reject in Slack
+
+`shared/utils/slack_approvals.py`.
+
+- **Posting:** `integration_for(session, workspace_id, agent_name)` takes the agent's
+  active Slack integration with a bot token, else the workspace's oldest. The message is
+  `chat.postMessage` with `blocks()`: what waits (`approval_notify.payload`, no argument
+  values), and the buttons `mate_approval_approve` and `mate_approval_reject` with the
+  request id as their value, and `Open in MATE` when the link is absolute.
+- **The click** arrives on `/integrations/slack/interactions`, whose signature check is
+  the integration's (`server/slack_routes.py`). An approval action is de-duplicated on
+  `action_ts` and handed to `decide()` as a background task, so Slack gets its answer
+  within 3 seconds.
+- **`decide()`:**
+  - the request must be of the integration's workspace (its project's), else the clicker
+    is told it isn't this app's, and nothing about it;
+  - one already decided: the message is replaced with that decision;
+  - `slack_email()` asks `users.info` with the bot token; `decider(session, email,
+    workspace_id)` gives the user whose `email` or `user_id` is it, case aside, and who
+    is an owner or admin there, or a platform administrator (`"admin"` in their roles)
+    for the default workspace;
+  - `claim_decision(..., via="slack", audit={"slack_user", "slack_team"})`, then
+    `approval_resume.resume_in_background`, as the decide route does;
+  - the answer goes to the payload's `response_url`, and only when it is
+    `https://hooks.slack.com/...`: outside the default workspace the signing secret is
+    the workspace admin's, so the payload is theirs to write.
+- **Who a click names** is Slack's word, and outside the default workspace that
+  workspace's admins choose the token and secret. They reach only their own
+  workspace's requests, which they may decide anyway.
 
 ## Decisions and the audit log
 
