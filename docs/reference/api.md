@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **294** routes. 37 have no docstring and so no summary here.
+Every HTTP route declared in the code: **295** routes. 37 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 273 routes.
+Port 8000. Everything a browser or an external client talks to. 274 routes.
 
 ### Authentication
 
@@ -378,6 +378,7 @@ User management API endpoints.
 | `GET` | `/dashboard/api/tokens` | Get all personal access tokens for the logged-in user | shared/utils/dashboard/dashboard_server.py · list_user_tokens |
 | `POST` | `/dashboard/api/tokens` | Create a new personal access token | shared/utils/dashboard/dashboard_server.py · create_user_token |
 | `DELETE` | `/dashboard/api/tokens/{token_id}` | Revoke a personal access token | shared/utils/dashboard/dashboard_server.py · revoke_user_token |
+| `PATCH` | `/dashboard/api/tokens/{token_id}` | Set when one of the caller's own personal access tokens expires, counted from now: expires_in_days, a positive number, or null for never | shared/utils/dashboard/dashboard_server.py · extend_user_token |
 | `GET` | `/dashboard/api/users` | Get all users | shared/utils/dashboard/dashboard_server.py · get_users |
 | `POST` | `/dashboard/api/users` | Create a new user | shared/utils/dashboard/dashboard_server.py · create_user |
 | `POST` | `/dashboard/api/users/cleanup` | Manually trigger temporary user cleanup | shared/utils/dashboard/dashboard_server.py · trigger_user_cleanup |

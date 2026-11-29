@@ -1,6 +1,6 @@
 ---
 title: Personal access tokens
-summary: Create a token to call your agents from other tools, through the OpenAI-compatible API or as MCP servers, and revoke it when you are done.
+summary: Create a token to call your agents from other tools, through the OpenAI-compatible API or as MCP servers, extend it, and revoke it when you are done.
 audience: user
 order: 115
 covers:
@@ -69,6 +69,15 @@ lists the agents you can reach this way, with their addresses.
 
 Without a valid token the server answers 401; with a token but without a role the
 agent allows, 403.
+
+## Extend a token
+
+A token that is about to expire, or has expired, can get a new expiry without a new
+token, so the tools that use it need no change. Open **Personal Tokens**, and in the
+token's row choose **Extend…**: 7, 30, 90 or 365 days from now, or **Never expires**.
+An expired token works again at once. You can extend your own tokens only, and only
+while your role still allows API access. Each change is in the audit log as
+`pat_extend`, with the old and the new expiry.
 
 ## Revoke a token
 

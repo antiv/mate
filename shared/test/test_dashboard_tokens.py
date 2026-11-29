@@ -95,5 +95,112 @@ class TestDashboardTokens(unittest.TestCase):
         self.assertIn("Personal Tokens", self.client.get("/dashboard/workroom").text)
 
 
+
+class TestExtendToken(unittest.TestCase):
+    """A token's expiry, set again from the account menu: the token stays the same."""
+
+    def setUp(self):
+        from datetime import datetime, timedelta, timezone
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from sqlalchemy.pool import StaticPool
+        from shared.utils.models import Base, PersonalAccessToken
+
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        Base.metadata.create_all(engine)
+        self.addCleanup(engine.dispose)
+        self.Session = sessionmaker(bind=engine)
+        db = MagicMock()
+        db.get_session.side_effect = lambda: self.Session()
+        p = patch("shared.utils.database_client.get_database_client", return_value=db)
+        p.start()
+        self.addCleanup(p.stop)
+        self.app = FastAPI()
+        self.app.add_middleware(SessionMiddleware, secret_key="test")
+        self.server = DashboardServer(self.app, Path(__file__).resolve().parent.parent.parent)
+        self.server.db_client = db
+        self.client = TestClient(self.app)
+
+        past = datetime.now(timezone.utc) - timedelta(days=2)
+        session = self.Session()
+        tokens = [PersonalAccessToken(token_hash=h, token_prefix="mate_pat_abcd", name=n, user_id=u,
+                                      workspace_id=w, expires_at=past)
+                  for h, n, u, w in (("a" * 64, "client", "alice", 1), ("b" * 64, "bob's", "bob", 1),
+                                     ("c" * 64, "other ws", "alice", 2))]
+        session.add_all(tokens)
+        session.commit()
+        self.ids = {t.name: t.id for t in tokens}
+        session.close()
+        self.audit = patch("shared.utils.dashboard.dashboard_server.audit_service.log").start()
+        self.addCleanup(patch.stopall)
+
+    def _as(self, roles=("developer",)):
+        for p in (patch("server.auth.get_dashboard_auth_user", return_value="alice"),
+                  patch("server.auth.is_admin_user", return_value=False),
+                  patch("shared.utils.user_service.get_user_service", return_value=MagicMock()),
+                  patch("server.request_context.context_for", return_value=MagicMock(workspace_id=1)),
+                  patch("server.pat_auth.api_roles", return_value=list(roles)),
+                  patch.dict(os.environ, {"ALLOWED_API_ROLES": "developer"})):
+            p.start()
+            self.addCleanup(p.stop)
+        as_caller(self.app, "alice", False)
+
+    def _stored(self, name):
+        from shared.utils.models import PersonalAccessToken
+        session = self.Session()
+        try:
+            pat = session.get(PersonalAccessToken, self.ids[name])
+            return pat.expires_at, pat.token_hash
+        finally:
+            session.close()
+
+    def test_an_expired_token_is_extended_and_stays_the_same_token(self):
+        from datetime import datetime, timedelta
+        self._as()
+        r = self.client.patch(f"/dashboard/api/tokens/{self.ids['client']}", json={"expires_in_days": 30})
+        self.assertEqual(r.status_code, 200, r.text)
+        expires_at, token_hash = self._stored("client")
+        self.assertAlmostEqual((expires_at - datetime.utcnow()).total_seconds(), timedelta(days=30).total_seconds(),
+                               delta=60)
+        self.assertEqual(token_hash, "a" * 64)
+        self.assertEqual(r.json()["pat"]["name"], "client")
+        args, kwargs = self.audit.call_args
+        self.assertEqual(args[1], "pat_extend")
+        self.assertEqual(set(kwargs["details"]), {"name", "old_expires_at", "expires_at"})
+        self.assertNotEqual(kwargs["details"]["old_expires_at"], kwargs["details"]["expires_at"])
+
+    def test_null_means_it_never_expires(self):
+        self._as()
+        r = self.client.patch(f"/dashboard/api/tokens/{self.ids['client']}", json={"expires_in_days": None})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIsNone(self._stored("client")[0])
+
+    def test_only_the_caller_s_own_token_of_this_workspace(self):
+        self._as()
+        for name in ("bob's", "other ws"):
+            with self.subTest(name=name):
+                before = self._stored(name)
+                r = self.client.patch(f"/dashboard/api/tokens/{self.ids[name]}", json={"expires_in_days": 30})
+                self.assertEqual(r.status_code, 404)
+                self.assertEqual(self._stored(name), before)
+
+    def test_a_missing_or_invalid_expiry_is_a_400(self):
+        self._as()
+        before = self._stored("client")
+        for body in ({}, {"expires_in_days": "soon"}, {"expires_in_days": 0}, {"expires_in_days": -1},
+                     {"expires_in_days": True}, {"expires_in_days": 1e12}):
+            with self.subTest(body=body):
+                r = self.client.patch(f"/dashboard/api/tokens/{self.ids['client']}", json=body)
+                self.assertEqual(r.status_code, 400)
+        self.assertEqual(self._stored("client"), before)
+
+    def test_a_user_without_an_api_role_cannot_revive_one(self):
+        self._as(roles=["user"])
+        before = self._stored("client")
+        r = self.client.patch(f"/dashboard/api/tokens/{self.ids['client']}", json={"expires_in_days": 30})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self._stored("client"), before)
+
+
 if __name__ == "__main__":
     unittest.main()

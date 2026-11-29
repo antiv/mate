@@ -5427,6 +5427,68 @@ class DashboardServer:
             finally:
                 session.close()
 
+        @self.app.patch("/dashboard/api/tokens/{token_id}", tags=["Dashboard - Users"])
+        async def extend_user_token(
+            token_id: int,
+            request: Request,
+            body: Dict[str, Any],
+            ctx: RequestContext = Depends(get_request_context)
+        ):
+            """Set when one of the caller's own personal access tokens expires, counted from
+            now: expires_in_days, a positive number, or null for never. The token itself stays
+            the same, so a client keeps using it; an expired token works again."""
+            from shared.utils.models import PersonalAccessToken
+            from server.pat_auth import dashboard_user_may_hold_token
+            from datetime import datetime, timedelta, timezone
+
+            session = self.db_client.get_session()
+            if not session:
+                raise HTTPException(status_code=500, detail="Database unavailable")
+            try:
+                # Another user's token, or one of another workspace, is not found whatever the body says
+                pat = session.query(PersonalAccessToken).filter_by(
+                    id=token_id, user_id=ctx.user_id, workspace_id=ctx.workspace_id).first()
+                if not pat:
+                    raise HTTPException(status_code=404, detail="Token not found")
+                if "expires_in_days" not in body:
+                    raise HTTPException(status_code=400,
+                                        detail="expires_in_days is required: a number of days, or null for never")
+                days = body["expires_in_days"]
+                if days is not None:
+                    if isinstance(days, bool):
+                        raise HTTPException(status_code=400, detail="expires_in_days must be a number")
+                    try:
+                        days = float(days)
+                    except (TypeError, ValueError):
+                        raise HTTPException(status_code=400, detail="expires_in_days must be a number")
+                    if not math.isfinite(days) or days <= 0:
+                        raise HTTPException(status_code=400, detail="expires_in_days must be a positive number")
+                # As when one is created: the API refuses a token whose user lacks a role in ALLOWED_API_ROLES
+                if not dashboard_user_may_hold_token(request):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Your role does not allow API access, so you cannot extend a token",
+                    )
+                try:
+                    expires_at = datetime.now(timezone.utc) + timedelta(days=days) if days is not None else None
+                except OverflowError:
+                    raise HTTPException(status_code=400, detail="expires_in_days is too large")
+                old = pat.to_dict()["expires_at"]
+                pat.expires_at = expires_at
+                session.commit()
+                result = pat.to_dict()
+                audit_service.log(ctx.user_id, "pat_extend", "personal_access_token", resource_id=str(token_id),
+                                  details={"name": pat.name, "old_expires_at": old, "expires_at": result["expires_at"]},
+                                  request=request, workspace_id=ctx.workspace_id)
+                return {"success": True, "pat": result}
+            except HTTPException:
+                raise
+            except Exception as e:
+                session.rollback()
+                raise HTTPException(status_code=500, detail=str(e))
+            finally:
+                session.close()
+
         @self.app.put("/dashboard/api/agents/{config_id}/expose", tags=["Dashboard - Agents"])
         async def expose_agent(
             config_id: int,
