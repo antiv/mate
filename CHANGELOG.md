@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The first personal access token of a new installation failed** - a token belongs to a `users` row, which the built-in account gets only once it has chatted with an agent; creating the token now makes the row
+- **The built-in account's credentials could be empty to the API** - `server/pat_auth.py` and `server/auth_routes.py` copied `AUTH_USERNAME` and `AUTH_PASSWORD` when they were imported, and `configure_auth()` sets them at startup, maybe after: its Basic auth on the OpenAI-compatible API and MCP was refused, it wasn't a platform administrator there, and logging out invalidated nothing. They read them when used. Tests no longer depend on the order they run in, nor on the folders in a developer's `agents/`, and no longer write into it
 - **Visual Builder:** agents with long names overlapped; the project picker was wider than a phone's screen; a save that is refused says why
 - **Stopping the agent server stopped other programs too** - the Stop and Restart buttons, and shutting down, ended every process on the machine with `adk_main.py`, or `adk` and `web`, in its command line: another installation's agent server, or a program that only had them in a path. Only this installation's agent server, on its port, is stopped
 - **On a phone,** the agent page and Triggers were wider than the screen when an agent or a project has a long name

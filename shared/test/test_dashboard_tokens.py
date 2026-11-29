@@ -194,6 +194,27 @@ class TestExtendToken(unittest.TestCase):
                 self.assertEqual(r.status_code, 400)
         self.assertEqual(self._stored("client"), before)
 
+    def test_a_token_of_someone_without_a_users_row_gets_one(self):
+        """The built-in account has no users row until it chats with an agent; a token
+        refers to one."""
+        from shared.utils.models import PersonalAccessToken, User
+        from shared.utils.user_service import UserService
+        self._as()
+        service = UserService()
+        service.db_client = self.server.db_client
+        # The role check stays the test's; the users row is the real service's
+        users = MagicMock()
+        users.get_or_create_user.side_effect = service.get_or_create_user
+        with patch("shared.utils.user_service.get_user_service", return_value=users):
+            r = self.client.post("/dashboard/api/tokens", json={"name": "first", "expires_in_days": 30})
+        self.assertEqual(r.status_code, 200, r.text)
+        session = self.Session()
+        try:
+            self.assertIsNotNone(session.query(User).filter_by(user_id="alice").first())
+            self.assertEqual(session.query(PersonalAccessToken).filter_by(name="first").one().user_id, "alice")
+        finally:
+            session.close()
+
     def test_a_user_without_an_api_role_cannot_revive_one(self):
         self._as(roles=["user"])
         before = self._stored("client")

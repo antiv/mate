@@ -8,7 +8,10 @@ from fastapi import Request, HTTPException, Depends, status
 from shared.utils.database_client import get_database_client
 from shared.utils.models import PersonalAccessToken, User
 from shared.utils.auth_utils import verify_token
-from server.auth import AUTH_USERNAME, AUTH_PASSWORD, is_basic_auth_logged_out
+# The credentials are read from server.auth when used: configure_auth() sets them at
+# startup, possibly after this module was imported, and a copy taken here would stay empty
+from server import auth
+from server.auth import is_basic_auth_logged_out
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +27,7 @@ def get_allowed_roles() -> set:
 
 def roles_allow_api(user_id: str, roles: list) -> bool:
     """True if a user with these roles may use the API: an admin, or a role in ALLOWED_API_ROLES."""
-    if user_id == AUTH_USERNAME or "admin" in roles:
+    if user_id == auth.AUTH_USERNAME or "admin" in roles:
         return True
     return any(role in roles for role in get_allowed_roles())
 
@@ -75,7 +78,7 @@ def verify_pat_hash(token: str) -> str:
 
 def is_platform_admin(user: User) -> bool:
     """True for the built-in account and anyone with the admin role."""
-    return user.user_id == AUTH_USERNAME or "admin" in user.get_roles()
+    return user.user_id == auth.AUTH_USERNAME or "admin" in user.get_roles()
 
 
 def _workspace_of_caller(request: Request, user: User, token_workspace_id: Optional[int]) -> int:
@@ -159,11 +162,11 @@ def get_pat_user(request: Request) -> User:
             
             # Check if it's an in-memory session token first (for dashboard UI calls)
             if verify_token(token):
-                # Return a virtual admin user or lookup AUTH_USERNAME in DB
-                user_record = session.query(User).filter_by(user_id=AUTH_USERNAME).first()
+                # Return a virtual admin user or lookup auth.AUTH_USERNAME in DB
+                user_record = session.query(User).filter_by(user_id=auth.AUTH_USERNAME).first()
                 if not user_record:
                     # Create a temporary virtual user object if admin doesn't exist in DB yet
-                    user_record = User(user_id=AUTH_USERNAME, roles='["admin"]')
+                    user_record = User(user_id=auth.AUTH_USERNAME, roles='["admin"]')
             else:
                 # Treat as Personal Access Token (PAT)
                 token_hash = verify_pat_hash(token)
@@ -208,11 +211,11 @@ def get_pat_user(request: Request) -> User:
                         headers={"WWW-Authenticate": 'Basic realm="MATE"'}
                     )
                     
-                if username == AUTH_USERNAME and password == AUTH_PASSWORD:
+                if username == auth.AUTH_USERNAME and password == auth.AUTH_PASSWORD:
                     # Authenticated as main admin
-                    user_record = session.query(User).filter_by(user_id=AUTH_USERNAME).first()
+                    user_record = session.query(User).filter_by(user_id=auth.AUTH_USERNAME).first()
                     if not user_record:
-                        user_record = User(user_id=AUTH_USERNAME, roles='["admin"]')
+                        user_record = User(user_id=auth.AUTH_USERNAME, roles='["admin"]')
             except Exception:
                 pass
                 

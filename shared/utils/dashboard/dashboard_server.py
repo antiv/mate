@@ -5379,6 +5379,12 @@ class DashboardServer:
                 except OverflowError:
                     raise HTTPException(status_code=400, detail="expires_in_days is too large")
 
+            # A token belongs to a users row, which the built-in account has only once it has
+            # chatted with an agent: on a new installation its first token failed on the key
+            from shared.utils.user_service import get_user_service
+            if not get_user_service().get_or_create_user(ctx.user_id, workspace_id=ctx.workspace_id):
+                raise HTTPException(status_code=500, detail="Could not record the token's user")
+
             db = self.db_client
             session = db.get_session()
             if not session:

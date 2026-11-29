@@ -15,6 +15,7 @@ from fastapi import HTTPException
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from shared.utils.models import User
 from server.pat_auth import (
     DEFAULT_ALLOWED_ROLES,
     get_allowed_roles,
@@ -151,7 +152,7 @@ class TestGetPatUser(unittest.TestCase):
         record.user = user
         self._set_token_record(record)
 
-        with patch("server.pat_auth.AUTH_USERNAME", "admin"):
+        with patch("server.auth.AUTH_USERNAME", "admin"):
             with self.assertRaises(HTTPException) as ctx:
                 self._call(_request("Bearer valid-but-unauthorized"))
         self.assertEqual(ctx.exception.status_code, 403)
@@ -167,18 +168,45 @@ class TestGetPatUser(unittest.TestCase):
     def test_basic_auth_with_wrong_password_returns_401(self):
         self._set_token_record(None)
         header = "Basic " + base64.b64encode(b"admin:wrong-password").decode()
-        with patch("server.pat_auth.AUTH_USERNAME", "admin"), \
-             patch("server.pat_auth.AUTH_PASSWORD", "right-password"), \
+        with patch("server.auth.AUTH_USERNAME", "admin"), \
+             patch("server.auth.AUTH_PASSWORD", "right-password"), \
              patch("server.pat_auth.is_basic_auth_logged_out", return_value=False):
             with self.assertRaises(HTTPException) as ctx:
                 self._call(_request(header))
         self.assertEqual(ctx.exception.status_code, 401)
+
+    def test_basic_auth_of_credentials_configured_after_import_is_accepted(self):
+        # configure_auth() runs at startup, possibly after this module was imported
+        from server import auth
+        self.addCleanup(auth.configure_auth, auth.AUTH_USERNAME, auth.AUTH_PASSWORD)
+        auth.configure_auth("late-admin", "late-password")
+        self._set_token_record(None)
+        header = "Basic " + base64.b64encode(b"late-admin:late-password").decode()
+        with patch("server.pat_auth.is_basic_auth_logged_out", return_value=False):
+            user = self._call(_request(header))
+        self.assertEqual(user.user_id, "late-admin")
 
     def test_session_is_closed_even_when_auth_fails(self):
         self._set_token_record(None)
         with self.assertRaises(HTTPException):
             self._call(_request("Bearer bad"))
         self.session.close.assert_called_once()
+
+
+class TestCredentialsSetAfterImport(unittest.TestCase):
+    """configure_auth() runs at startup, possibly after server.pat_auth was imported. A copy
+    of the credentials taken at import stayed empty: the built-in account wasn't a
+    platform administrator to the API, and its Basic auth was refused."""
+
+    def setUp(self):
+        from server import auth
+        self.addCleanup(auth.configure_auth, auth.AUTH_USERNAME, auth.AUTH_PASSWORD)
+        auth.configure_auth("late-admin", "late-password")
+
+    def test_the_built_in_account_configured_later_is_known(self):
+        from server.pat_auth import is_platform_admin
+        self.assertTrue(is_platform_admin(User(user_id="late-admin", roles="[]")))
+        self.assertTrue(roles_allow_api("late-admin", []))
 
 
 class TestRolesAllowApi(unittest.TestCase):
