@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-11-29
+
 ### Fixed
 
 - **The auth server waited on the dashboard** - every request of the auth server runs on one event loop, a client's call of the OpenAI-compatible API, the proxy to the agents and the widget included. 196 async routes awaited nothing and queried the database on it, as did PAT authentication on every API and MCP call, so each held every other request for as long as its queries took. The Sessions page read the whole sessions table and scanned the events table once per row, long enough for the reverse proxy to answer **502 Bad Gateway**:
