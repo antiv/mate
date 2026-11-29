@@ -87,6 +87,25 @@ Three consequences worth knowing:
 MCP works the same way: a subagent's MCP servers are the parent's, so a parent
 with none grants none.
 
+### Tools that ask first
+
+A subagent keeps the parent's [approval settings](tools-and-mcp.md#ask-before-a-tool-runs):
+a tool the parent may run only after a person approves needs it in the subagent too.
+A subagent has nobody to ask, and its runs don't reach the **Approvals** page, so it
+stops there and the tool doesn't run. Its result says so, for the parent to act on:
+
+```json
+{
+  "status": "approval_needed",
+  "error": "The subtask stopped before running issue_refund: it needs a person's approval, ...",
+  "needs_approval": [{"tool": "issue_refund", "arguments": {"order": "7"}}]
+}
+```
+
+The delegation's summary adds `approval_needed_tasks` and a `note`. The parent holds
+the same tool, so it can call it itself with those arguments, and then the person
+chatting, or the Approvals page, is asked as for any of its calls.
+
 ## Configuring the Tool
 
 Enable the tool on any agent in `tool_config`:
@@ -156,7 +175,7 @@ A subagent can be given these tools, by name or alias, and only those its parent
 1. **Fork Bomb Guard (Recursion Depth = 1)**:
    Subagents are strictly forbidden from having `subagent_delegation` or `delegate_subtasks`. Even if requested in `tools`, delegation tools are automatically stripped from the subagent's toolset.
 2. **Timeout Protection**:
-   Each subagent runs under an isolated `asyncio.wait_for` timeout. If a subagent times out or errors, it returns `{ "status": "timeout" }` or `{ "status": "error" }`, allowing the remaining subtasks to complete normally.
+   Each subagent runs under an isolated `asyncio.wait_for` timeout. If a subagent times out or errors, it returns `{ "status": "timeout" }` or `{ "status": "error" }`, allowing the remaining subtasks to complete normally. One that stops at a tool needing approval returns `{ "status": "approval_needed" }` (see [Tools that ask first](#tools-that-ask-first)).
 3. **Widget Security**:
    Widget security constraints (e.g. `code_executor` blocking on public widgets without `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET`) apply equally to subagents.
 

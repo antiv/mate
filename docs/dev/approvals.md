@@ -78,7 +78,7 @@ object (`shared/utils/approval_config.py`):
 - **The row keeps the settings of its time.** `record_request` copies `approver`, and sets `expires_at` from `expires_after_minutes`. It reads the agent that asked, else the run's root, as for the scope. A later change of the agent doesn't move requests already waiting.
 - **Agents the database doesn't know:**
   - A hardcoded sub-agent takes its root's settings.
-  - A sub-agent built by `subagent_delegation` runs in a `Runner` of its own, without the plugin, and its events never reach the chat. A tool it may only run with approval is therefore never approved: the call ends with ADK's "requires confirmation" error.
+  - A sub-agent built by `subagent_delegation` runs in a `Runner` of its own, without the plugin, and its events never reach the chat. A tool it may only run with approval is never approved there, and no row is written. `_run_single_subagent` sees the `adk_request_confirmation` call (`parse_confirmation_call`) and returns `status: "approval_needed"` with `needs_approval` (tool and arguments), for the parent to call the tool itself: it holds the same tool with the same setting, so that call is asked as any of its own. The inbox for these runs is not in 2.2.
 
 ## Which tools ask
 

@@ -424,7 +424,9 @@ A code-review at `high` over `2dd6826..2c3e648` (phases 1 to 3b). Each finding w
    live in the chat. In 2.2 (#424): decisions live in the chat, by polling
    (`approval_chat.py`), and Slack's buttons, posted by the workspace's Slack app to a
    channel and decided by an owner or admin found by their Slack email
-   (`slack_approvals.py`, decided 2026-11-29). A2A `input-required` is not in 2.2.
+   (`slack_approvals.py`, decided 2026-11-29). A dynamic sub-agent's request
+   isn't recorded: its result says `approval_needed`, for the parent to call the tool
+   itself. A2A `input-required` is not in 2.2.
 
 ## Testing
 
