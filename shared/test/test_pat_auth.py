@@ -11,8 +11,6 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
-import asyncio
-
 from fastapi import HTTPException
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -89,7 +87,7 @@ class TestGetPatUser(unittest.TestCase):
         self.addCleanup(roles.stop)
 
     def _call(self, request):
-        return asyncio.run(get_pat_user(request))
+        return get_pat_user(request)
 
     def _set_token_record(self, record):
         """Point the PersonalAccessToken query at `record`."""

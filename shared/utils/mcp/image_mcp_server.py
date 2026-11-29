@@ -39,13 +39,13 @@ class ImageMCPServer:
         """Register all Image MCP endpoints"""
         
         @self.app.get("/images/mcp/health", tags=["MCP - Images"])
-        async def image_mcp_health_check():
+        def image_mcp_health_check():
             """Image MCP server health check (no auth required, so no setup details)"""
             health = self.mcp_handler.get_mcp_health()
             return {k: health[k] for k in _PUBLIC_HEALTH_KEYS if k in health}
 
         @self.app.post("/images/mcp/initialize", tags=["MCP - Images"])
-        async def image_mcp_initialize(request: Request, user: str = Depends(_require_user)):
+        def image_mcp_initialize(request: Request, user: str = Depends(_require_user)):
             """Image MCP protocol initialize endpoint"""
             return self.mcp_handler.get_mcp_initialize()
 
@@ -55,7 +55,7 @@ class ImageMCPServer:
             return await self.mcp_handler.get_mcp_sse_stream()
 
         @self.app.post("/images/mcp/tools/list", tags=["MCP - Images"])
-        async def image_mcp_list_tools(request: Request, user: str = Depends(_require_user)):
+        def image_mcp_list_tools(request: Request, user: str = Depends(_require_user)):
             """Image MCP protocol tools/list endpoint"""
             return self.mcp_handler.get_mcp_tools_list()
 
@@ -80,7 +80,7 @@ class ImageMCPServer:
                 }
 
         @self.app.get("/images/mcp", tags=["MCP - Images"])
-        async def image_mcp_info(request: Request, user: str = Depends(_require_user)):
+        def image_mcp_info(request: Request, user: str = Depends(_require_user)):
             """Image MCP server info endpoint"""
             if wants_stream(request):
                 return no_stream()
@@ -92,12 +92,12 @@ class ImageMCPServer:
             return await self.mcp_handler.handle_mcp_request(request)
 
         @self.app.options("/images/mcp")
-        async def image_mcp_options():
+        def image_mcp_options():
             """Handle CORS preflight requests"""
             return self.mcp_handler.get_cors_options_response()
 
         @self.app.options("/images/mcp/sse")
-        async def image_mcp_sse_options():
+        def image_mcp_sse_options():
             """Handle CORS preflight requests for SSE"""
             return self.mcp_handler.get_sse_cors_options_response()
     

@@ -32,7 +32,7 @@ class _AuthPatches(unittest.TestCase):
     def setUp(self):
         self.allowed = {"helper"}
 
-        async def fake_get_pat_user(request: Request):
+        def fake_get_pat_user(request: Request):
             if request.headers.get("Authorization") != f"Bearer {TOKEN}":
                 raise HTTPException(status_code=401, detail="Invalid Personal Access Token")
             request.state.workspace_id = 1

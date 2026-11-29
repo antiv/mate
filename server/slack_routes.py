@@ -34,6 +34,7 @@ from shared.utils.workspaces import (
     agent_roles_in, agent_workspace, in_projects_of, missing_from, project_is_open,
 )
 from server.request_context import RequestContext, get_api_request_context
+from server.request_body import raw_body
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/integrations/slack", tags=["Slack Integration"])
@@ -403,10 +404,10 @@ async def _handle_event(integration_dict: dict, event: dict) -> None:
 
 
 @router.post("/events")
-async def slack_events(request: Request, background_tasks: BackgroundTasks):
-    raw_body = await request.body()
+def slack_events(request: Request, background_tasks: BackgroundTasks, request_raw: bytes = Depends(raw_body)):
+    raw_body = request_raw
     try:
-        payload = await request.json()
+        payload = json.loads(request_raw)
     except Exception:
         return Response(status_code=400)
 
@@ -456,10 +457,10 @@ async def slack_events(request: Request, background_tasks: BackgroundTasks):
 
 
 @router.post("/interactions")
-async def slack_interactions(request: Request, background_tasks: BackgroundTasks):
+def slack_interactions(request: Request, background_tasks: BackgroundTasks, request_raw: bytes = Depends(raw_body)):
     """Handle Block Kit button clicks. A card 'message' button carries the text
     to send back to the agent as if the user had typed it."""
-    raw_body = await request.body()
+    raw_body = request_raw
     parsed = parse_qs(raw_body.decode("utf-8", errors="replace"))
     payload_raw = (parsed.get("payload") or [""])[0]
     if not payload_raw:
@@ -587,7 +588,7 @@ def _check_team(session: Session, team_id: str, integration_id: Optional[int] = 
 
 
 @dashboard_router.get("/channel-integrations")
-async def list_integrations(ctx: RequestContext = Depends(get_api_request_context)):
+def list_integrations(ctx: RequestContext = Depends(get_api_request_context)):
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -700,7 +701,7 @@ async def update_integration(integration_id: int, request: Request,
 
 
 @dashboard_router.delete("/channel-integrations/{integration_id}")
-async def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)):
+def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)):
     db = get_database_client()
     session = db.get_session()
     if not session:

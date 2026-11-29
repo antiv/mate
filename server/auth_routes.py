@@ -4,6 +4,7 @@ Authentication API routes for MATE auth server.
 Handles token generation, revocation, login/logout, and the login page.
 """
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -22,6 +23,7 @@ from server.auth import (
     verify_credentials, verify_bearer_token, get_auth_user,
     credentials_match, AUTH_USERNAME, AUTH_PASSWORD,
 )
+from server.request_body import raw_body
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +33,7 @@ project_root = Path(__file__).parent.parent
 
 
 @router.get("/login", tags=["Dashboard - Pages"])
-async def login_page(request: Request) -> HTMLResponse:
+def login_page(request: Request) -> HTMLResponse:
     """Login page for dashboard (no auth required)."""
     from urllib.parse import quote
     from server.oauth_routes import _safe_next, google_enabled, github_enabled
@@ -58,7 +60,7 @@ async def login_page(request: Request) -> HTMLResponse:
 
 
 @router.post("/auth/token", tags=["Authentication"])
-async def generate_auth_token(
+def generate_auth_token(
     request: Request,
     credentials: HTTPBasicCredentials = Depends(verify_credentials),
 ) -> Dict[str, Any]:
@@ -88,14 +90,14 @@ async def generate_auth_token(
 
 
 @router.post("/auth/revoke", tags=["Authentication"])
-async def revoke_auth_token(token: str, credentials=Depends(verify_bearer_token)) -> Dict[str, Any]:
+def revoke_auth_token(token: str, credentials=Depends(verify_bearer_token)) -> Dict[str, Any]:
     """Revoke a Bearer token."""
     revoke_token(token)
     return {"message": "Token revoked successfully"}
 
 
 @router.delete("/auth/token", tags=["Authentication"])
-async def revoke_auth_token_delete(request: Request, username: str = Depends(get_auth_user)) -> Dict[str, Any]:
+def revoke_auth_token_delete(request: Request, username: str = Depends(get_auth_user)) -> Dict[str, Any]:
     """Revoke the current Bearer token."""
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Bearer "):
@@ -106,7 +108,7 @@ async def revoke_auth_token_delete(request: Request, username: str = Depends(get
 
 
 @router.post("/auth/logout", tags=["Authentication"])
-async def logout(request: Request) -> JSONResponse:
+def logout(request: Request, request_raw: bytes = Depends(raw_body)) -> JSONResponse:
     """Logout endpoint - clears session, revokes token, invalidates basic auth."""
     import base64
 
@@ -146,7 +148,7 @@ async def logout(request: Request) -> JSONResponse:
         revoke_token(token)
 
     try:
-        body = await request.json()
+        body = json.loads(request_raw)
         if not username and "username" in body and "password" in body:
             u = body["username"]
             p = body["password"]

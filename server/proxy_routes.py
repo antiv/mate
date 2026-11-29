@@ -190,7 +190,7 @@ def configure_proxy(adk_host: str, adk_port: int):
 
 
 @router.get("/", include_in_schema=False)
-async def root(request: Request):
+def root(request: Request):
     """Root endpoint - redirects to dashboard."""
     return RedirectResponse(url="/dashboard/workroom", status_code=302)
 
@@ -245,7 +245,7 @@ async def proxy_adk_redoc(request: Request, username: str = Depends(get_auth_use
 
 
 @router.get("/openapi.json", tags=["Proxy - ADK Documentation"])
-async def serve_openapi_schema():
+def serve_openapi_schema():
     """Serve OpenAPI schema from static folder (ADK API)."""
     openapi_path = project_root / "static" / "openapi.json"
     if not openapi_path.exists():
@@ -258,7 +258,7 @@ async def serve_openapi_schema():
 
 
 @router.get("/protected", tags=["Examples"])
-async def protected_endpoint(request: Request, username: str = Depends(get_auth_user)):
+def protected_endpoint(request: Request, username: str = Depends(get_auth_user)):
     """Example protected endpoint."""
     return {"message": "Access granted", "username": username}
 
@@ -391,6 +391,25 @@ async def websocket_run_live(
             pass
 
 
+def _agent_model_name(app_name: str) -> str:
+    """The agent's model_name, "" when it has none or the database fails. Blocking: call
+    it in a thread."""
+    from shared.utils.database_client import get_database_client
+    from shared.utils.models import AgentConfig
+    try:
+        session = get_database_client().get_session()
+        if not session:
+            return ""
+        try:
+            agent_config = session.query(AgentConfig).filter_by(name=app_name).first()
+            return (agent_config.model_name or "") if agent_config else ""
+        finally:
+            session.close()
+    except Exception as e:
+        logger.error("Failed to load agent model name from DB: %s", e)
+        return ""
+
+
 @router.api_route(
     "/{path:path}",
     methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
@@ -405,14 +424,15 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
     # Covers both MATE's /builder/* and ADK's own /dev/apps/{app}/builder*.
     if "builder" in path.split("/"):
         from server.auth import is_admin_user
-        if not is_admin_user(request):
+        if not await asyncio.to_thread(is_admin_user, request):
             raise HTTPException(status_code=403, detail="Admin access required")
 
     target_url = f"http://{ADK_HOST}:{ADK_PORT}/{path}"
     body = await request.body() if request.method in ["POST", "PUT", "PATCH"] else None
 
     from server.auth import is_admin_user
-    admin = is_admin_user(request)
+    # An SSO user's roles are read from the database: off the event loop
+    admin = await asyncio.to_thread(is_admin_user, request)
     if not admin:
         # The workspace check reads the database: off the event loop, as run_live does
         refusal = (_non_admin_refusal(path, username, body)
@@ -431,21 +451,7 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
             if app_name and new_message and isinstance(new_message, dict):
                 message_parts = new_message.get("parts")
                 if message_parts and isinstance(message_parts, list):
-                    # Load model name
-                    model_name = ""
-                    try:
-                        from shared.utils.database_client import get_database_client
-                        from shared.utils.models import AgentConfig
-                        db = get_database_client()
-                        session = db.get_session()
-                        if session:
-                            agent_config = session.query(AgentConfig).filter_by(name=app_name).first()
-                            if agent_config:
-                                model_name = agent_config.model_name
-                            session.close()
-                    except Exception as e:
-                        logger.error("Failed to load agent model name from DB: %s", e)
-                    
+                    model_name = await asyncio.to_thread(_agent_model_name, app_name)
                     if not model_name:
                         model_name = os.getenv("MODEL_NAME", "")
                         
