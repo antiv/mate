@@ -11,6 +11,8 @@ covers:
   - shared/utils/model_groups.py
   - shared/utils/group_model.py
   - shared/utils/langgraph/group_model.py
+  - static/js/workspace-groups.js
+  - server/workspace_model_routes.py::*group*
 ---
 
 # Model groups
@@ -35,6 +37,8 @@ An agent with the [Create Agent](tools-and-mcp.md) tool sees the groups with
 
 ## Which model answers
 
+- **The list is the group's, or the workspace's own** when it keeps one for the group (see
+  [A workspace's own list](#a-workspaces-own-list)).
 - **The first model of the list that the agent's workspace has a key for**: its own, under
   [Models and keys](workspaces.md#models-and-keys), or the server's where the workspace
   may use it. A model on a local server needs no key.
@@ -56,6 +60,26 @@ also has a **Model Base URL** or **Model API Key**, which belong to one model. S
 rollback, an import and a template that bring such an agent. A
 [subtask](subagent-delegation.md) may be given a group as its model too. Image
 generation, memory search and the eval judge keep their own settings.
+
+## A workspace's own list
+
+A workspace can keep its own list of models for a group, for example when it has a key
+for one provider only, or wants its agents on other models than the installation's. On
+**Control Room → Models and keys**, under **Model groups**, each group shows the list in
+use (the group's, or **This workspace's**) and the model that answers now.
+
+1. Click **Edit** on the group. The list starts as a copy of the group's.
+2. Add, remove and order its models, as on the group's own page: a model must do what
+   the group needs (call tools, read images), confirmed by you where LiteLLM doesn't say,
+   and with **Own servers only** it must run on the installation's own servers.
+3. Click **Save**. The workspace's agents on the group use it from their next message.
+
+**Use the group's** drops the workspace's list, and its agents go by the group's again.
+Owners and admins of the workspace change it. A platform administrator's change to the
+group's list doesn't reach a workspace with its own: the group's page names those
+workspaces under its models, and doesn't offer their agents when it tries a change on
+their evals. Deleting the group deletes the workspaces' lists of it. Each change is in the
+workspace's audit log as `workspace_model_group.update`, with the list before and after.
 
 ## The groups
 

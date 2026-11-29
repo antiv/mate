@@ -105,6 +105,8 @@ ACTION_PROVIDER_KEY_SET = "provider_key.set"
 ACTION_PROVIDER_KEY_DELETE = "provider_key.delete"
 RESOURCE_WORKSPACE_SETTING = "workspace_setting"
 ACTION_WORKSPACE_SETTING_UPDATE = "workspace_setting.update"
+# A workspace sets, changes or drops its own list of models for a model group
+ACTION_WORKSPACE_MODEL_GROUP_UPDATE = "workspace_model_group.update"
 
 # Platform → Model groups (server/model_group_routes.py)
 RESOURCE_MODEL_GROUP = "model_group"

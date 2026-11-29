@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**41** tables defined in `shared/utils/models.py`; migrations are at **V056**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**42** tables defined in `shared/utils/models.py`; migrations are at **V057**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -74,6 +74,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V054 | usage model group | ✓ | ✓ | ✓ |
 | V055 | eval result model | ✓ | ✓ | ✓ |
 | V056 | token refusals | ✓ | ✓ | ✓ |
+| V057 | workspace model groups | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -251,6 +252,18 @@ Model `ModelGroup`. A named, ordered list of models, for agents to name as group
 | `needs_images` | `Boolean` | not null | `False` | — |
 | `own_servers_only` | `Boolean` | not null | `False` | Every model runs on the installation's own endpoints |
 | `models` | `Text` | not null | `'[]'` | — |
+| `updated_by` | `String(255)` | — | — | — |
+| `updated_at` | `DateTime` | not null | `(computed)` | — |
+
+## `workspace_model_groups`
+
+Model `WorkspaceModelGroup`. A workspace's own list of models for a model group (V057), in place of the installation's for its agents.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `workspace_id` | `Integer` | PK, FK → `workspaces.id` | — | — |
+| `group_id` | `Integer` | PK, FK → `model_groups.id` | — | — |
+| `models` | `Text` | not null | `'[]'` | [{"model": ..., "confirmed": [...]}], as model_groups.models |
 | `updated_by` | `String(255)` | — | — | — |
 | `updated_at` | `DateTime` | not null | `(computed)` | — |
 

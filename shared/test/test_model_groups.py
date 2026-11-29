@@ -384,6 +384,79 @@ class TestGroupEvals(_GroupRoutes):
         self.assertEqual(FakeSnapshotAgent.seen, [])
 
 
+class TestWorkspaceLists(_GroupRoutes):
+    """A workspace's own list for a group (Models and keys): its agents go by it, nobody
+    else's do, and it is checked as the group's list is."""
+
+    WS = "/dashboard/api/workspace-models/groups"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self._create(needs_tools=True)
+        self._names_the_group("coding")
+        env = patch.dict(os.environ, {"OPENAI_API_KEY": "k", "DEEPSEEK_API_KEY": "k"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def _put(self, models: Any, workspace: int = A) -> httpx.Response:
+        return self.client.put(f"{self.WS}/coding", json={"models": models}, headers=_platform_admin(workspace))
+
+    def _groups(self, workspace: int) -> Dict[str, Any]:
+        response = self.client.get(f"{self.WS}", headers=_platform_admin(workspace))
+        return next(g for g in response.json()["groups"] if g["name"] == "coding")
+
+    def _answers(self, agent: str, project: str) -> List[str]:
+        from shared.utils.model_groups import usable_models
+        from shared.utils.utils import ModelContext
+        return usable_models("coding", ModelContext(agent, self.ids[project]))
+
+    def test_a_workspace_list_is_its_agents_and_no_one_else_s(self) -> None:
+        from shared.test.test_cross_workspace import B, B_ROOT
+        response = self._put([{"model": "deepseek/deepseek-chat"}])
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["group"]["own_models"], [{"model": "deepseek/deepseek-chat", "confirmed": []}])
+        self.assertEqual((self._groups(A)["answers"], self._groups(B)["answers"]),
+                         ("deepseek/deepseek-chat", "openai/gpt-4o"))
+        self.assertIsNone(self._groups(B)["own_models"])
+        self.assertEqual(self._answers("ws_a_root", "project_a"), ["deepseek/deepseek-chat"])
+        self.assertEqual(self._answers(B_ROOT, "project_b"), ["openai/gpt-4o"])
+
+    def test_it_is_checked_as_the_group_s_list(self) -> None:
+        # The group needs tools: a model that can't call them, or one LiteLLM doesn't know unconfirmed
+        self.assertEqual(self._put([{"model": "openai/o1-mini"}]).status_code, 400)
+        self.assertEqual(self._put([{"model": UNKNOWN}]).status_code, 400)
+        self.assertEqual(self._put([{"model": UNKNOWN, "confirmed": ["tools"]}]).status_code, 200)
+        self.assertIn("null", self._put([]).json()["detail"])
+        missing = self.client.put(f"{self.WS}/missing", json={"models": None}, headers=_platform_admin(A))
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(self.client.put(f"{self.WS}/coding", json={}, headers=_platform_admin(A)).status_code, 400)
+
+    def test_null_goes_back_to_the_group_s_list_and_each_change_is_audited(self) -> None:
+        self._put([{"model": "deepseek/deepseek-chat"}])
+        self.assertEqual(self._put(None).status_code, 200)
+        self.assertIsNone(self._groups(A)["own_models"])
+        self.assertEqual(self._answers("ws_a_root", "project_a"), ["openai/gpt-4o"])
+        changes = [(e["resource"], e["details"]["to"]) for e in self._audit("workspace_model_group.update")]
+        self.assertEqual(changes, [("coding", [{"model": "deepseek/deepseek-chat", "confirmed": []}]),
+                                   ("coding", None)])
+
+    def test_the_group_s_page_names_it_and_a_change_tried_there_does_not_reach_it(self) -> None:
+        from shared.utils.model_groups import proposed_list
+        from shared.utils.models import TestCase, Workspace
+        self._put([{"model": "deepseek/deepseek-chat"}])
+        session = self.Session()
+        try:
+            name_a = session.get(Workspace, A).name
+            session.add(TestCase(agent_name="ws_a_root", input="q", expected_output="a", workspace_id=A))
+            session.commit()
+        finally:
+            session.close()
+        self.assertEqual(self._group("coding")["own_lists"], [name_a])
+        self.assertNotIn("ws_a_root", [a["name"] for a in self._ok("GET", "/coding/evals")["agents"]])
+        with proposed_list("coding", ["openai/gpt-4o"], False):
+            self.assertEqual(self._answers("ws_a_root", "project_a"), ["deepseek/deepseek-chat"])
+
+
 class TestSeeds(unittest.TestCase):
     def test_the_six_are_the_same_on_every_database(self) -> None:
         import re

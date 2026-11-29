@@ -76,8 +76,11 @@ const ModelGroupsPage = (function () {
     }
 
     function _models(g) {
-        if (!g.models.length) return '<span class="m-badge m-badge-warning">No models</span>';
-        return '<ol class="m-list-plain">' + g.models.map((m) => `<li class="m-mono">${esc(m.model)}</li>`).join('') + '</ol>';
+        // Workspaces that keep their own list (Models and keys) don't go by this one
+        const own = (g.own_lists || []).length
+            ? `<div class="m-muted">Own list: ${g.own_lists.map(esc).join(', ')}</div>` : '';
+        if (!g.models.length) return '<span class="m-badge m-badge-warning">No models</span>' + own;
+        return '<ol class="m-list-plain">' + g.models.map((m) => `<li class="m-mono">${esc(m.model)}</li>`).join('') + '</ol>' + own;
     }
 
     function _needs(g) {
@@ -274,6 +277,10 @@ const ModelGroupsPage = (function () {
         try {
             const { agents } = await _request('GET', `${API}/${encodeURIComponent(group.name)}/evals`);
             el('groupEvalsNone').hidden = agents.length > 0;
+            const own = group.own_lists || [];
+            el('groupEvalsOwn').hidden = !own.length;
+            el('groupEvalsOwn').textContent = own.length
+                ? `Not listed: the agents of ${own.join(', ')}, which keep their own list for this group and aren't changed by this one.` : '';
             // Only the Default workspace's agents are chosen to start with: the others run on their own keys
             el('groupEvalsAgents').innerHTML = agents.map((a) => {
                 const last = a.last.results

@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
-from .models import AgentConfig, ModelGroup, Project, Workspace
+from .models import AgentConfig, ModelGroup, Project, Workspace, WorkspaceModelGroup
 from .outbound import is_internal_address
 from .utils import ModelContext, _detect_provider, _is_gemini_model
 
@@ -88,6 +88,22 @@ def group_of(model_name: Optional[str]) -> Optional[str]:
     """The group an agent's model_name names, or None when it names a model."""
     name = (model_name or "").strip()
     return name[len(PREFIX):] if name.startswith(PREFIX) else None
+
+
+def workspace_list(session: Session, group: ModelGroup,
+                   workspace_id: Optional[int]) -> Optional[List[Dict[str, Any]]]:
+    """The workspace's own list for the group ([{"model", "confirmed"}]), or None when it
+    goes by the group's (Models and keys)."""
+    if workspace_id is None:
+        return None
+    row = session.get(WorkspaceModelGroup, (workspace_id, group.id))
+    return json.loads(row.models or "[]") if row else None
+
+
+def workspaces_with_own_list(session: Session, group: ModelGroup) -> List[int]:
+    """The workspaces that keep their own list for the group."""
+    return [w for (w,) in session.query(WorkspaceModelGroup.workspace_id).filter(
+        WorkspaceModelGroup.group_id == group.id)]
 
 
 def models_of(group: ModelGroup) -> List[Dict[str, Any]]:
@@ -247,7 +263,8 @@ def usable_models(name: str, context: ModelContext) -> List[str]:
     ModelGroupError when there is no such group or it has no models, NoProviderKey when
     the workspace can call none of them."""
     from .database_client import get_database_client
-    from .provider_keys import NoProviderKey, model_credentials
+    from .provider_keys import NoProviderKey, model_credentials, workspace_of_context
+    workspace_id = workspace_of_context(context)
     db = get_database_client()
     session = db.get_session() if db else None
     if session is None:
@@ -257,11 +274,14 @@ def usable_models(name: str, context: ModelContext) -> List[str]:
         if group is None:
             raise ModelGroupError(f"There is no model group {PREFIX}{name}")
         own_servers_only = bool(group.own_servers_only)
-        models = [m["model"] for m in models_of(group)]
+        # The workspace's own list wins over the group's, and over a change of it tried
+        # before it is saved, which doesn't reach this workspace
+        own_list = workspace_list(session, group, workspace_id)
+        models = [m["model"] for m in (own_list if own_list is not None else models_of(group))]
     finally:
         session.close()
     proposed = _PROPOSED.get().get(name)
-    if proposed is not None:
+    if proposed is not None and own_list is None:
         models, own_servers_only = proposed
     if not models:
         raise ModelGroupError(f"The model group {PREFIX}{name} has no models")
@@ -316,7 +336,8 @@ def groups_for(session: Session, workspace_id: int) -> List[Dict[str, Any]]:
     from .provider_keys import workspace_credentials
     found = []
     for group in session.query(ModelGroup).order_by(ModelGroup.id):
-        models = [m["model"] for m in models_of(group)]
+        own_list = workspace_list(session, group, workspace_id)
+        models = [m["model"] for m in (own_list if own_list is not None else models_of(group))]
         own = bool(group.own_servers_only)
         answers = next(_usable(group.name, models, own,
                                lambda provider: workspace_credentials(session, workspace_id, provider)), None)
@@ -325,6 +346,10 @@ def groups_for(session: Session, workspace_id: int) -> List[Dict[str, Any]]:
             reason = _none_usable(group.name, own) if models else f"The model group {PREFIX}{group.name} has no models"
         found.append({"name": group.name, "model_name": PREFIX + group.name, "label": group.label,
                       "description": group.description or "", "own_servers_only": own,
+                      "needs_tools": bool(group.needs_tools), "needs_images": bool(group.needs_images),
+                      # The group's list with what its administrator confirmed, for a copy to start from
+                      "platform_models": models_of(group),
+                      "own_models": own_list,
                       "has_models": bool(models), "answers": answers, "reason": reason})
     return found
 

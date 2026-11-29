@@ -227,6 +227,12 @@ installation's, from the [Settings](settings.md) page. **In use** shows the mode
 agents get and where it comes from. A change is written to the audit log as
 `workspace_setting.update`.
 
+### Model groups
+
+The workspace's own list of models for a [model group](model-groups.md#a-workspaces-own-list),
+used by its agents on that group instead of the group's list. **Edit** sets it,
+**Use the group's** drops it.
+
 ## Usage and logs across workspaces
 
 Each workspace's owners and admins see its own usage, audit, guardrail, trace and
