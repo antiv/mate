@@ -9,6 +9,7 @@ are reported as unsupported and produce a friendly error event instead of
 failing.
 """
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -451,6 +452,10 @@ class AgentBuilder:
         if planner_config:
             logger.debug(f"Agent '{app_name}': planner_config is not supported by the langgraph runtime; ignoring")
 
+        from shared.utils.model_groups import ModelGroupError, build_refusal
+        refusal = await asyncio.to_thread(build_refusal, config)
+        if refusal:
+            raise ModelGroupError(refusal)
         base_url, api_key = resolve_agent_endpoint(config)
         group = group_of(config.get("model_name"))
         if group is not None:

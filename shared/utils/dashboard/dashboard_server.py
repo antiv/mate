@@ -8730,6 +8730,12 @@ class DashboardServer:
             model = os.environ.get("TITLE_GEN_MODEL")
             first_words = " ".join(first_user_text.split())
             first_words = first_words[:50] + ("…" if len(first_words) > 50 else "")
+            if model:
+                from shared.utils.model_groups import aside_refusal
+                refusal = await asyncio.to_thread(aside_refusal, model, ModelContext(agent_name=agent))
+                if refusal:
+                    logger.info("Session title not generated: %s", refusal)
+                    model = None
             if not model:
                 title = first_words
             else:

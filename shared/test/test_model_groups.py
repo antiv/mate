@@ -196,6 +196,22 @@ class _GroupRoutes(_TwoWorkspaces):
 
 class TestRoutes(_GroupRoutes):
 
+    def test_own_servers_only_is_turned_on_for_whole_trees(self) -> None:
+        with _addresses(localhost="127.0.0.1"):
+            self._create("mine", models=[{"model": "ollama/llama3.1"}])
+            self._names_the_group("mine")
+            # ws_a_root's sub-agent is on a model of its own, and would see its conversations
+            self.assertIn("ws_a_sub", self._refused(409, "PUT", "/mine", json={"own_servers_only": True}))
+            self.assertFalse(self._group("mine")["own_servers_only"])
+            session = self.Session()
+            try:
+                session.query(AgentConfig).filter(AgentConfig.name.like("%_sub")).update(
+                    {"model_name": "group/mine"}, synchronize_session=False)
+                session.commit()
+            finally:
+                session.close()
+            self.assertTrue(self._ok("PUT", "/mine", json={"own_servers_only": True})["group"]["own_servers_only"])
+
     def test_made_changed_and_deleted(self) -> None:
         group = self._create(needs_tools=True, description="Code")
         self.assertEqual((group["name"], group["label"], group["needs_tools"], group["needs_images"], group["agents"]),

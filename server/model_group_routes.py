@@ -35,7 +35,7 @@ from shared.utils import audit_service
 from shared.utils.agent_config_identity import add_version, config_snapshot
 from shared.utils.model_groups import (
     NAME, NEEDS, PREFIX, ModelGroupError, agents_of, check_model_name, check_models, known_abilities, models_of,
-    own_server_refusal, proposed_list, workspace_names, workspaces_with_own_list,
+    own_server_refusal, own_servers_refusal, proposed_list, workspace_names, workspaces_with_own_list,
 )
 from shared.utils.models import (
     DEFAULT_WORKSPACE_ID, AgentConfig, EvalResult, ModelGroup, Project, TestCase, Workspace,
@@ -179,7 +179,13 @@ def update_model_group(name: str, request: Request, body: Dict[str, Any] = Body(
     try:
         group = _one(session, name)
         old = _content(group)
+        was_own = bool(group.own_servers_only)
         _apply(group, body, agents_of(session, group), ctx.user_id)
+        # Its agents' trees then keep to their own servers too (model_groups.tree_refusal)
+        refusal = own_servers_refusal(session, group) if group.own_servers_only and not was_own else None
+        if refusal:
+            session.rollback()
+            raise HTTPException(status_code=409, detail=refusal)
         new = _content(group)
         session.commit()
         result = _describe(session, group)

@@ -47,7 +47,13 @@ def embed_texts(texts: List[str], context: Optional["ModelContext"] = None) -> O
         from .provider_keys import guarded, litellm_credentials, redacting
         from .utils import ModelContext
 
+        from .model_groups import aside_refusal
         model = get_embedding_model()
+        refusal = aside_refusal(model, context or ModelContext())
+        if refusal:
+            # Keyword search instead, and blocks without embeddings
+            logger.info(f"Embedding skipped: {refusal}")
+            return None
         credentials, guard = litellm_credentials(context or ModelContext(), model)
         # litellm's Gemini provider reads GEMINI_API_KEY; MATE configures GOOGLE_API_KEY.
         if not credentials and not os.getenv("GEMINI_API_KEY") and os.getenv("GOOGLE_API_KEY"):

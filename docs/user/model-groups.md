@@ -126,10 +126,49 @@ Both are checked again on every call, on the address the call would go to. A wor
 whose own entry for the provider has an address elsewhere doesn't use that model. A
 subtask of such an agent stays in its group, or in another one with Own servers only.
 
-It is about the agent's own model. What else MATE does with a conversation goes to that
-feature's model: its title in the Work Room, the summary of a long conversation where
-`CONTEXT_COMPACTION_SUMMARIZER_MODEL` names a model, memory
-search, a guardrail that asks a model, image tools, and any tool the agent has.
+### The agent's tree
+
+The agents of one tree (a root and its sub-agents, linked by **Parent agents**) see one
+conversation. When one of them is on a group with Own servers only, each of them that has
+a model is on such a group too; a Loop or Graph agent has none of its own.
+
+- **Saving** an agent that breaks this is refused, wherever it is saved: the agent page,
+  the Visual Builder, an import, a rollback to an older version, and an agent that
+  creates or changes another one. The message names the two agents.
+- **Own servers only** can't be turned on for a group while one of its agents is in a
+  tree with an agent elsewhere.
+- **An agent that breaks it anyway** (stored before, or changed in the database) is not
+  built, and the server's log says why. On ADK its tree runs without it and its
+  sub-agents, or not at all when it is the root; on LangGraph the tree doesn't run.
+
+### What else MATE sends a conversation to
+
+What MATE does with a conversation beside the agent's own model goes to that feature's
+model. For an agent whose tree keeps to its own servers, each of them is asked first, on
+the key and address the call would go with, and is left out when it would leave:
+
+| Feature | Its model | Left out, then |
+|---|---|---|
+| A conversation's title in the Work Room | `TITLE_GEN_MODEL` | The title is its first words |
+| The summary of a long conversation | `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | The root agent's own model summarizes |
+| Memory search | `EMBEDDING_MODEL` | Keyword search. Memory blocks are the project's, so this holds for every agent of a project that has such an agent |
+| The hallucination guardrail | the guardrail's model | The check is skipped, and its log says why |
+| An eval judged by a model | the case's judge, or `EVAL_JUDGE_MODEL` | The case is skipped, and its result says why |
+| Suggesting a fix to the instruction | `EVAL_IMPROVE_MODEL` | Refused, with the reason |
+
+Not covered:
+
+- **Tools** send what the agent gives them where they go: image generation, File Search
+  (Google's), web search, MCP servers, webhooks. Give such an agent only tools that stay
+  on your servers.
+- **Memory blocks are shared** by the agents of a project. An agent elsewhere in the same
+  project reads what such an agent wrote; keep it in a project of its own.
+- **Tracing** goes where it is set: LangSmith (`LANGSMITH_TRACING`) or an OpenTelemetry
+  collector (`OTEL_EXPORTER_OTLP_ENDPOINT`) gets the prompts of every agent.
+- **Hardcoded agents** (the `agents/` folder) are on the model their code names.
+- **An address is checked when the call is made**, not held for it: a host whose name
+  resolves elsewhere a moment later, by whoever controls its DNS, isn't caught. Name your
+  own servers by an address, or by a name only you control.
 
 ## Groups that agents use
 
@@ -137,7 +176,8 @@ search, a guardrail that asks a model, image tools, and any tool the agent has.
 see them. While there are any:
 
 - **the last model** can't be removed;
-- **Own servers only** can't be turned off;
+- **Own servers only** can't be turned off, and is turned on only for whole trees (see
+  [The agent's tree](#the-agent-s-tree));
 - **Delete** lists them, and moves them to another group in the same step. Agents of a
   group with Own servers only can move to another such group and no other. Each agent
   gets a new version and an audit entry in its workspace.

@@ -50,7 +50,10 @@ An LLM Judge case needs a judge model, either on the case or set for the whole
 server. With neither, the case is skipped rather than scored. The judge runs on the
 key of the agent's workspace for its provider; a workspace with no key for it, and
 no use of the server's keys, gets an error on the case, so name a judge model its
-keys cover.
+keys cover. For an agent that keeps its conversations on your own servers (a
+[model group](model-groups.md#what-else-mate-sends-a-conversation-to) with Own servers
+only), a judge elsewhere isn't sent the answer: the case is skipped, and its result says
+why. The same holds for **Suggest a fix**.
 
 How good Semantic Similarity is depends on the server: with a sentence-embedding
 library installed it compares meaning; without one it only compares the text.

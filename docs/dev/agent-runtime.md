@@ -241,6 +241,20 @@ agent asks the second; a new one has to.
 - **Choosing one:** `groups_for(session, workspace_id)` gives every group with the model that
   would answer in a workspace, by the same rules; the agent editor and Create Agent's
   `list_model_groups` show it.
+- **Own servers only covers the tree.** `save_refusal()` ends with the tree check
+  (`_tree_refusal`): the agents linked to the saved one by `parent_agents`, in its
+  workspace and with the change applied, are all on such groups when one is. Agents
+  with no model of their own (`loop`, `graph`) don't count. `build_refusal(config)` asks
+  it again where an agent's model is built, `create_model_from_agent_config()` on ADK and
+  `_build_react_agent()` on LangGraph, and the agent isn't built. The group route asks
+  `own_servers_refusal()` before the flag is turned on.
+- **A model beside the agent's** is asked of `aside_refusal(model, context)` before a
+  conversation goes to it: `None`, unless `stays_on_own_servers()` holds for the
+  context's tree (for a project without an agent: any agent of the project) and the
+  call, with the credentials `model_credentials()` would give it, leaves the
+  installation's network. Its callers are the Work Room title, the compaction
+  summarizer, `embed_texts()`, the hallucination check, the eval judge and the
+  improver; a new feature that sends a conversation to a model of its own is one more.
 
 ## The LangGraph runtime
 

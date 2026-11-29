@@ -322,7 +322,12 @@ def adk_dev_ui_enabled() -> bool:
 
 
 def create_model_from_agent_config(config: Dict[str, Any]):
-    """Build the model for a database-configured agent, honouring its own endpoint."""
+    """Build the model for a database-configured agent, honouring its own endpoint.
+    ModelGroupError when its tree keeps to its own servers and it would not."""
+    from .model_groups import ModelGroupError, build_refusal
+    refusal = build_refusal(config)
+    if refusal:
+        raise ModelGroupError(refusal)
     base_url, api_key = resolve_agent_endpoint(config)
     return create_model(
         model_name=config.get('model_name'),
@@ -636,6 +641,13 @@ def create_app_with_context_caching(
             }
             
             # Create custom summarizer if model specified
+            if effective_summarizer_model:
+                from .model_groups import aside_refusal
+                refusal = aside_refusal(effective_summarizer_model, ModelContext(agent_name=root_agent.name))
+                if refusal:
+                    # ADK's own summarizer, on the root agent's model
+                    logger.warning(f"Not summarizing with {effective_summarizer_model}: {refusal}")
+                    effective_summarizer_model = None
             if effective_summarizer_model:
                 try:
                     # It summarizes the root agent's conversations, on its workspace's keys
