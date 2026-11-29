@@ -65,14 +65,14 @@ def switcher_for(request: Request) -> Optional[Dict[str, Any]]:
 
 
 @router.get("")
-async def list_workspaces(ctx: RequestContext = Depends(get_api_request_context)):
+def list_workspaces(ctx: RequestContext = Depends(get_api_request_context)):
     """The workspaces the caller may open, and the current one."""
     return {"current": ctx.workspace_id,
             "workspaces": workspaces_for(ctx.user_id, ctx.is_platform_admin)}
 
 
 @router.put("/current")
-async def switch_workspace(request: Request, body: Dict[str, Any] = Body(...),
+def switch_workspace(request: Request, body: Dict[str, Any] = Body(...),
                            ctx: RequestContext = Depends(get_api_request_context)):
     """Work in another workspace for the rest of this dashboard session."""
     workspace_id = body.get("workspace_id")

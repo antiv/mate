@@ -145,7 +145,7 @@ def _get_session(token: str) -> Optional[WizardSession]:
 # ---------------------------------------------------------------------------
 
 @router.get("/embed", response_class=HTMLResponse, include_in_schema=False)
-async def wizard_embed(request: Request, tier: Optional[str] = Query(None),
+def wizard_embed(request: Request, tier: Optional[str] = Query(None),
                        lang: Optional[str] = Query(None), contact: Optional[str] = Query(None),
                        currency: Optional[str] = Query(None), partner: Optional[str] = Query(None),
                        fresh: bool = Query(False)):
@@ -182,14 +182,14 @@ async def wizard_embed(request: Request, tier: Optional[str] = Query(None),
 
 
 @router.get("/demo", response_class=HTMLResponse, include_in_schema=False)
-async def wizard_demo():
+def wizard_demo():
     """Serve the developer demo/test harness for the wizard embed."""
     demo_path = project_root / "static" / "wizard-demo.html"
     return FileResponse(str(demo_path), media_type="text/html")
 
 
 @router.get("/mate-wizard.js", include_in_schema=False)
-async def serve_wizard_loader():
+def serve_wizard_loader():
     """Serve the embeddable loader script that injects the wizard iframe."""
     js_path = project_root / "static" / "js" / "wizard" / "mate-wizard.js"
     if not js_path.exists():
@@ -203,7 +203,7 @@ async def serve_wizard_loader():
 # ---------------------------------------------------------------------------
 
 @router.get("/api/tiers")
-async def list_tiers(lang: Optional[str] = Query(None), currency: Optional[str] = Query(None),
+def list_tiers(lang: Optional[str] = Query(None), currency: Optional[str] = Query(None),
                      partner: Optional[str] = Query(None)):
     """Return the tier catalogue (localized) with prices for the requested currency + partner."""
     from shared.utils.wizard import partners as partners_svc
@@ -220,7 +220,7 @@ async def list_tiers(lang: Optional[str] = Query(None), currency: Optional[str] 
 
 
 @router.get("/api/session/{token}")
-async def get_session_state(token: str):
+def get_session_state(token: str):
     """Return a session's state so the wizard can resume after a page refresh."""
     ws = _get_session(token)
     if not ws:

@@ -317,7 +317,7 @@ async def custom_http_exception_handler(request: Request, exc: HTTPException):
 
 # Handle Chrome DevTools requests
 @app.get("/.well-known/appspecific/com.chrome.devtools.json")
-async def chrome_devtools():
+def chrome_devtools():
     return Response(status_code=404)
 
 
@@ -350,12 +350,12 @@ from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 
 
 @app.get("/admin-openapi.json", include_in_schema=False)
-async def get_admin_openapi_schema(username: str = Depends(get_auth_user)):
+def get_admin_openapi_schema(username: str = Depends(get_auth_user)):
     return JSONResponse(app.openapi())
 
 
 @app.get("/admin-docs", include_in_schema=False)
-async def get_admin_documentation(request: Request, username: str = Depends(get_auth_user)):
+def get_admin_documentation(request: Request, username: str = Depends(get_auth_user)):
     page = get_swagger_ui_html(
         openapi_url="/admin-openapi.json",
         title=f"{app.title} - Admin API Documentation",
@@ -368,7 +368,7 @@ async def get_admin_documentation(request: Request, username: str = Depends(get_
 
 
 @app.get("/admin-redoc", include_in_schema=False)
-async def get_admin_redoc(username: str = Depends(get_auth_user)):
+def get_admin_redoc(username: str = Depends(get_auth_user)):
     return get_redoc_html(
         openapi_url="/admin-openapi.json",
         title=f"{app.title} - Admin API Documentation",
@@ -380,7 +380,7 @@ async def get_admin_redoc(username: str = Depends(get_auth_user)):
 from fastapi.responses import FileResponse
 
 @app.get("/sw.js", include_in_schema=False)
-async def service_worker():
+def service_worker():
     """Serve service worker at root for PWA scope."""
     sw_path = project_root / "static" / "sw.js"
     if sw_path.exists():

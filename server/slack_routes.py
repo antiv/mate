@@ -587,7 +587,7 @@ def _check_team(session: Session, team_id: str, integration_id: Optional[int] = 
 
 
 @dashboard_router.get("/channel-integrations")
-async def list_integrations(ctx: RequestContext = Depends(get_api_request_context)):
+def list_integrations(ctx: RequestContext = Depends(get_api_request_context)):
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -700,7 +700,7 @@ async def update_integration(integration_id: int, request: Request,
 
 
 @dashboard_router.delete("/channel-integrations/{integration_id}")
-async def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)):
+def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)):
     db = get_database_client()
     session = db.get_session()
     if not session:

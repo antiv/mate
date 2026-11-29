@@ -190,7 +190,7 @@ def configure_proxy(adk_host: str, adk_port: int):
 
 
 @router.get("/", include_in_schema=False)
-async def root(request: Request):
+def root(request: Request):
     """Root endpoint - redirects to dashboard."""
     return RedirectResponse(url="/dashboard/workroom", status_code=302)
 
@@ -245,7 +245,7 @@ async def proxy_adk_redoc(request: Request, username: str = Depends(get_auth_use
 
 
 @router.get("/openapi.json", tags=["Proxy - ADK Documentation"])
-async def serve_openapi_schema():
+def serve_openapi_schema():
     """Serve OpenAPI schema from static folder (ADK API)."""
     openapi_path = project_root / "static" / "openapi.json"
     if not openapi_path.exists():
@@ -258,7 +258,7 @@ async def serve_openapi_schema():
 
 
 @router.get("/protected", tags=["Examples"])
-async def protected_endpoint(request: Request, username: str = Depends(get_auth_user)):
+def protected_endpoint(request: Request, username: str = Depends(get_auth_user)):
     """Example protected endpoint."""
     return {"message": "Access granted", "username": username}
 

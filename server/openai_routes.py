@@ -71,7 +71,7 @@ class ChatCompletionRequest(BaseModel):
 
 
 @router.get("/models")
-async def list_models(user: User = Depends(get_pat_user), workspace_id: int = Depends(pat_workspace)):
+def list_models(user: User = Depends(get_pat_user), workspace_id: int = Depends(pat_workspace)):
     """List the active root agents of the caller's workspace that have expose_as_model = True."""
     db = get_database_client()
     session = db.get_session()

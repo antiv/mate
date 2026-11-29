@@ -367,7 +367,7 @@ def verify_widget_admin_key(request: Request) -> WidgetApiKey:
 # ---------------------------------------------------------------------------
 
 @router.get("/mate-widget.js", include_in_schema=False)
-async def serve_widget_js():
+def serve_widget_js():
     """Serve the embeddable widget JavaScript."""
     js_path = project_root / "static" / "js" / "widget" / "mate-widget.js"
     if not js_path.exists():
@@ -381,7 +381,7 @@ async def serve_widget_js():
 
 
 @router.get("/chat", response_class=HTMLResponse, include_in_schema=False)
-async def widget_chat_page(request: Request, key: str = Query(...)):
+def widget_chat_page(request: Request, key: str = Query(...)):
     """Serve the lightweight chat page (loaded inside an iframe).
 
     This is where the embedding site is visible: the iframe navigation carries
@@ -421,7 +421,7 @@ async def widget_chat_page(request: Request, key: str = Query(...)):
 
 
 @router.get("/public-config", include_in_schema=False)
-async def widget_public_config(request: Request, key: str = Query(...)):
+def widget_public_config(request: Request, key: str = Query(...)):
     """Return lightweight appearance config (button_color, theme) without full auth.
 
     The loader calls this from the embedding page, so the browser sends a
@@ -447,7 +447,7 @@ async def widget_public_config(request: Request, key: str = Query(...)):
 
 
 @router.get("/admin", response_class=HTMLResponse, include_in_schema=False)
-async def widget_admin_page(request: Request, key: str = Query(...)):
+def widget_admin_page(request: Request, key: str = Query(...)):
     """Serve the widget admin panel page (requires the admin key, not the public one)."""
     wk = _lookup_widget_admin_key(key)
     if wk is None and LEGACY_ADMIN_KEY:
@@ -679,7 +679,7 @@ def _agent_disclosure(agent_name: str) -> Optional[str]:
 
 
 @router.get("/api/config")
-async def widget_config(wk: WidgetApiKey = Depends(verify_widget_key)):
+def widget_config(wk: WidgetApiKey = Depends(verify_widget_key)):
     """Return widget configuration (agent name, greeting, theme)."""
     cfg = wk.get_widget_config()
     return {
@@ -706,7 +706,7 @@ _ALLOWED_WIDGET_CONFIG_FIELDS = {
 
 
 @admin_api_router.get("/widget-config")
-async def get_widget_config_admin(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def get_widget_config_admin(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
     """Return the full widget_config for this key.
 
     The public chat widget reads its appearance from /widget/api/config and
@@ -767,7 +767,7 @@ def _widget_agent_view(agent: AgentConfig) -> dict:
 
 
 @admin_api_router.get("/agent")
-async def get_widget_agent(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def get_widget_agent(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
     """Get the agent config scoped to this widget key."""
     db = get_database_client()
     session = db.get_session()
@@ -847,7 +847,7 @@ async def update_widget_agent(request: Request, wk: WidgetApiKey = Depends(verif
 # ---------------------------------------------------------------------------
 
 @admin_api_router.get("/memory-blocks")
-async def list_widget_memory_blocks(
+def list_widget_memory_blocks(
     wk: WidgetApiKey = Depends(verify_widget_admin_key),
     label_search: Optional[str] = None,
     value_search: Optional[str] = None,
@@ -909,7 +909,7 @@ async def update_widget_memory_block(
 
 
 @admin_api_router.delete("/memory-blocks/{block_id}")
-async def delete_widget_memory_block(block_id: str, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def delete_widget_memory_block(block_id: str, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
     from shared.utils.memory_blocks_service import MemoryBlocksService
     db = get_database_client()
     svc = MemoryBlocksService(db)
@@ -925,7 +925,7 @@ async def delete_widget_memory_block(block_id: str, wk: WidgetApiKey = Depends(v
 # ---------------------------------------------------------------------------
 
 @admin_api_router.get("/files")
-async def list_widget_files(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def list_widget_files(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
     """List file search stores and their files for this widget's agent."""
     from shared.utils.file_search_service import FileSearchService
     db = get_database_client()
@@ -986,7 +986,7 @@ async def upload_widget_file(
 
 
 @admin_api_router.delete("/files/{file_id}")
-async def delete_widget_file(file_id: int, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def delete_widget_file(file_id: int, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
     """Delete a file from a file search store."""
     from shared.utils.models import FileSearchDocument, FileSearchStore
     db = get_database_client()
@@ -1032,7 +1032,7 @@ def _require_target(session: Session, ctx: RequestContext, project_id: Optional[
 
 
 @dashboard_widget_router.get("/widget-keys", tags=["Dashboard - Widget Keys"])
-async def list_widget_keys(
+def list_widget_keys(
     request: Request,
     project_id: Optional[int] = None,
     ctx: RequestContext = Depends(get_api_request_context),
@@ -1149,7 +1149,7 @@ async def update_widget_key(
 
 
 @dashboard_widget_router.delete("/widget-keys/{key_id}", tags=["Dashboard - Widget Keys"])
-async def delete_widget_key(
+def delete_widget_key(
     key_id: int,
     request: Request,
     ctx: RequestContext = Depends(get_api_request_context),
@@ -1180,7 +1180,7 @@ async def delete_widget_key(
 
 
 @dashboard_widget_router.get("/widget-keys/{key_id}/embed-code", tags=["Dashboard - Widget Keys"])
-async def get_embed_code(
+def get_embed_code(
     key_id: int,
     request: Request,
     ctx: RequestContext = Depends(get_api_request_context),

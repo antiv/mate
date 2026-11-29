@@ -4123,12 +4123,12 @@ class DashboardServer:
         
         # Dashboard page endpoints
         @self.app.get("/dashboard", tags=["Dashboard - Pages"], include_in_schema=False)
-        async def dashboard_index(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_index(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Redirect to Work Room (default space)."""
             return RedirectResponse(url="/dashboard/workroom", status_code=302)
 
         @self.app.get("/dashboard/overview", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_overview(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_overview(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Overview — Control Room landing page."""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4142,7 +4142,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/users", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_users(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_users(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard users page"""
             if not ctx.is_platform_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4156,7 +4156,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/workspaces", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_workspaces(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_workspaces(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Platform → Workspaces (server/platform_workspace_routes.py)"""
             if not ctx.is_platform_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4168,7 +4168,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/members", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_members(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_members(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Workspace settings → Members (server/member_routes.py)"""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4180,7 +4180,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/models", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_models(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_models(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Workspace settings → Models and keys (server/workspace_model_routes.py)"""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4212,7 +4212,7 @@ class DashboardServer:
             return response
 
         @self.app.get("/dashboard/agents", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_agents(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_agents(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard agents page"""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4235,7 +4235,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/agents/visual", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_agents_visual(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_agents_visual(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard visual agent builder page"""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4260,7 +4260,7 @@ class DashboardServer:
         # The agent page (documents/design/dashboard-2.1.md, "The agent page"). These two
         # come after /dashboard/agents/visual, which they would otherwise take.
         @self.app.get("/dashboard/agents/new", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_agent_new(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_agent_new(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """New agent: the agent editor, empty, or filled from ?from=<name> (Copy)."""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4273,7 +4273,7 @@ class DashboardServer:
             return self._agent_page(request, ctx, configs, agent=None, source=source)
 
         @self.app.get("/dashboard/agents/{agent_name}", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_agent_page(agent_name: str, request: Request,
+        def dashboard_agent_page(agent_name: str, request: Request,
                                        ctx: RequestContext = Depends(get_request_context)):
             """An agent's page: its settings in the agent editor."""
             if not ctx.is_admin:
@@ -4285,7 +4285,7 @@ class DashboardServer:
             return self._agent_page(request, ctx, configs, agent=agent, source=None)
 
         @self.app.get("/dashboard/templates", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_templates(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_templates(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard templates gallery page"""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4297,7 +4297,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/migrations", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_migrations(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_migrations(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard migrations page"""
             if not ctx.is_platform_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4311,7 +4311,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/usage", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_usage(request: Request, days: int = 30, view: str = "analytics", origin: str = "interactive",
+        def dashboard_usage(request: Request, days: int = 30, view: str = "analytics", origin: str = "interactive",
                                   all_workspaces: bool = False, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard usage page: a member's own usage in the current workspace, the
             workspace's for its admins, every workspace's for a platform administrator
@@ -4344,7 +4344,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/rate-limits", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_rate_limits(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_rate_limits(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard rate limits and budgets page"""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4356,7 +4356,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/traces", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_traces(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_traces(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard traces page - OpenTelemetry distributed tracing viewer"""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4368,7 +4368,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/docs", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_docs(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_docs(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard docs page"""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4382,7 +4382,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/audit-logs", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_audit_logs(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_audit_logs(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard audit log viewer. Evidence toward EU AI Act Art. 12 record-keeping."""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4394,7 +4394,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/guardrail-logs", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_guardrail_logs(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_guardrail_logs(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard guardrail trigger log viewer."""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4406,7 +4406,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/sessions", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_sessions(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_sessions(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard session tracking page (ADK & LangGraph)."""
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4418,7 +4418,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/api/sessions", tags=["Dashboard - Sessions"])
-        async def get_sessions_api(
+        def get_sessions_api(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             runtime: str = "all",
@@ -4445,7 +4445,7 @@ class DashboardServer:
             )
 
         @self.app.get("/dashboard/api/sessions/detail", tags=["Dashboard - Sessions"])
-        async def get_session_detail_api(
+        def get_session_detail_api(
             request: Request,
             session_id: str = Query(...),
             app_name: str = Query(""),
@@ -4462,7 +4462,7 @@ class DashboardServer:
             return detail
 
         @self.app.delete("/dashboard/api/sessions", tags=["Dashboard - Sessions"])
-        async def delete_session_api(
+        def delete_session_api(
             request: Request,
             session_id: str = Query(...),
             app_name: str = Query(""),
@@ -4485,7 +4485,7 @@ class DashboardServer:
             return {"success": True, "message": f"Session {session_id} deleted successfully"}
 
         @self.app.get("/dashboard/wizard-leads", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_wizard_leads(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_wizard_leads(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard page listing leads captured by the public Agent Builder Wizard."""
             if not ctx.is_platform_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4497,7 +4497,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/api/wizard/leads", tags=["Dashboard - Wizard"])
-        async def get_wizard_leads(request: Request, ctx: RequestContext = Depends(get_request_context),
+        def get_wizard_leads(request: Request, ctx: RequestContext = Depends(get_request_context),
                                    status: Optional[str] = None, search: Optional[str] = None,
                                    partner: Optional[str] = None, limit: int = 200):
             """List wizard leads: NEW first, then newest first. Optional status/partner filter + text search."""
@@ -4596,7 +4596,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/wizard-pricing", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_wizard_pricing(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_wizard_pricing(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard page to edit Agent Builder Wizard tier prices and currencies."""
             if not ctx.is_platform_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4608,7 +4608,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/api/wizard/pricing", tags=["Dashboard - Wizard"])
-        async def get_wizard_pricing(request: Request, ctx: RequestContext = Depends(get_request_context),
+        def get_wizard_pricing(request: Request, ctx: RequestContext = Depends(get_request_context),
                                      partner: Optional[str] = None):
             """Return the effective wizard pricing config (global or for a partner)."""
             from shared.utils.wizard import pricing
@@ -4634,7 +4634,7 @@ class DashboardServer:
                 raise HTTPException(status_code=500, detail=str(exc))
 
         @self.app.get("/dashboard/api/wizard/partners", tags=["Dashboard - Wizard"])
-        async def list_wizard_partners(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def list_wizard_partners(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """List embedding partners/sites."""
             from shared.utils.wizard import partners as partners_svc
             return {"partners": partners_svc.list_partners()}
@@ -4659,7 +4659,7 @@ class DashboardServer:
             return {"success": True, "partner": res}
 
         @self.app.delete("/dashboard/api/wizard/partners/{partner_key}", tags=["Dashboard - Wizard"])
-        async def delete_wizard_partner(partner_key: str, request: Request,
+        def delete_wizard_partner(partner_key: str, request: Request,
                                         ctx: RequestContext = Depends(get_request_context)):
             """Delete a partner (admin only)."""
             if not ctx.is_platform_admin:
@@ -4668,7 +4668,7 @@ class DashboardServer:
             return partners_svc.delete_partner(partner_key)
 
         @self.app.get("/dashboard/shop-orders", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_shop_orders(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_shop_orders(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard page listing orders placed through the e-commerce MCP, grouped by partner."""
             if not ctx.is_platform_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
@@ -4680,7 +4680,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/api/shop/orders", tags=["Dashboard - Wizard"])
-        async def get_shop_orders(request: Request, ctx: RequestContext = Depends(get_request_context),
+        def get_shop_orders(request: Request, ctx: RequestContext = Depends(get_request_context),
                                   status: Optional[str] = None, partner: Optional[str] = None,
                                   search: Optional[str] = None, limit: int = 200):
             """List shop orders: NEW first, then newest first. Optional status/partner filter + text search."""
@@ -4727,7 +4727,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.delete("/dashboard/api/shop/orders/{order_pk}", tags=["Dashboard - Wizard"])
-        async def delete_shop_order(order_pk: int, request: Request,
+        def delete_shop_order(order_pk: int, request: Request,
                                     ctx: RequestContext = Depends(get_request_context)):
             """Delete an order (admin only)."""
             if not ctx.is_platform_admin:
@@ -4789,7 +4789,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/api/wizard/leads/{lead_id}/snapshot", tags=["Dashboard - Wizard"])
-        async def download_wizard_lead_snapshot(lead_id: int, request: Request,
+        def download_wizard_lead_snapshot(lead_id: int, request: Request,
                                                 ctx: RequestContext = Depends(get_request_context)):
             """Download the captured trial agent JSON snapshot for a lead."""
             from shared.utils.models import WizardLead
@@ -4808,7 +4808,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.delete("/dashboard/api/wizard/leads/{lead_id}", tags=["Dashboard - Wizard"])
-        async def delete_wizard_lead(lead_id: int, request: Request,
+        def delete_wizard_lead(lead_id: int, request: Request,
                                      ctx: RequestContext = Depends(get_request_context)):
             """Permanently delete an archived lead and any remaining trial assets (agent, project, memory blocks)."""
             if not ctx.is_platform_admin:
@@ -4842,14 +4842,14 @@ class DashboardServer:
 
         # API Endpoints for Dashboard
         @self.app.get("/dashboard/api/stats", tags=["Dashboard - Usage Analytics"])
-        async def get_stats(request: Request, ctx: RequestContext = Depends(get_request_context), days: int = 7,
+        def get_stats(request: Request, ctx: RequestContext = Depends(get_request_context), days: int = 7,
                             origin: str = "interactive", all_workspaces: bool = False):
             """Get usage statistics. `origin` narrows the latency panel only."""
             return self._get_usage_stats(days, self.resolve_origins(origin),
                                          workspace_id=self._view_workspace(ctx, all_workspaces))
 
         @self.app.get("/dashboard/api/usage/logs", tags=["Dashboard - Usage Analytics"])
-        async def get_usage_logs_api(
+        def get_usage_logs_api(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             hours: int = Query(24, ge=1, le=24 * 366),
@@ -4872,7 +4872,7 @@ class DashboardServer:
             return result
 
         @self.app.get("/dashboard/api/rate-limits", tags=["Dashboard - Rate Limits"])
-        async def get_rate_limits_api(request: Request, ctx: RequestContext = Depends(get_request_context), scope: Optional[str] = None):
+        def get_rate_limits_api(request: Request, ctx: RequestContext = Depends(get_request_context), scope: Optional[str] = None):
             """Get rate limit configs, optionally filtered by scope (user, agent, project,
             workspace)."""
             from shared.utils.rate_limit_service import get_rate_limit_service
@@ -4980,7 +4980,7 @@ class DashboardServer:
             return result
 
         @self.app.delete("/dashboard/api/rate-limits/{scope}/{scope_id:path}", tags=["Dashboard - Rate Limits"])
-        async def delete_rate_limit_api(
+        def delete_rate_limit_api(
             scope: str,
             scope_id: str,
             request: Request,
@@ -4996,7 +4996,7 @@ class DashboardServer:
             return {"deleted": True}
 
         @self.app.get("/dashboard/api/traces", tags=["Dashboard - Traces"])
-        async def get_traces_api(
+        def get_traces_api(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             hours: int = 24,
@@ -5015,7 +5015,7 @@ class DashboardServer:
                                     agent_name=agent_name or None)
 
         @self.app.get("/dashboard/api/traces/sessions", tags=["Dashboard - Traces"])
-        async def get_replay_sessions_api(
+        def get_replay_sessions_api(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             hours: int = Query(24, ge=1, le=24 * 30),
@@ -5027,7 +5027,7 @@ class DashboardServer:
                                               is_platform_admin=ctx.is_platform_admin)
 
         @self.app.get("/dashboard/api/traces/replay", tags=["Dashboard - Traces"])
-        async def get_session_replay_api(
+        def get_session_replay_api(
             request: Request,
             session_id: str,
             ctx: RequestContext = Depends(get_request_context),
@@ -5038,17 +5038,17 @@ class DashboardServer:
                                             is_platform_admin=ctx.is_platform_admin)
 
         @self.app.get("/dashboard/api/users", tags=["Dashboard - Users"])
-        async def get_users(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_users(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Get all users."""
             return {"users": self._get_all_users()}
 
         @self.app.get("/dashboard/api/projects", tags=["Dashboard - Projects"])
-        async def get_projects_api(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_projects_api(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """The current workspace's projects."""
             return {"projects": self._get_all_projects(ctx.workspace_id)}
 
         @self.app.post("/dashboard/api/projects", tags=["Dashboard - Projects"])
-        async def create_project_api(
+        def create_project_api(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             name: str = Form(...),
@@ -5062,7 +5062,7 @@ class DashboardServer:
             return {"success": True, "project": project}
 
         @self.app.put("/dashboard/api/projects/{project_id}", tags=["Dashboard - Projects"])
-        async def update_project_api(
+        def update_project_api(
             project_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -5077,7 +5077,7 @@ class DashboardServer:
             return {"success": True, "project": project}
 
         @self.app.delete("/dashboard/api/projects/{project_id}", tags=["Dashboard - Projects"])
-        async def delete_project_api(
+        def delete_project_api(
             project_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
@@ -5091,7 +5091,7 @@ class DashboardServer:
             return {"success": True, **result}
 
         @self.app.post("/dashboard/api/users", tags=["Dashboard - Users"])
-        async def create_user(request: Request, ctx: RequestContext = Depends(get_request_context), user_id: str = Form(...), roles: str = Form(...)):
+        def create_user(request: Request, ctx: RequestContext = Depends(get_request_context), user_id: str = Form(...), roles: str = Form(...)):
             """Create a new user."""
             try:
                 import json
@@ -5107,7 +5107,7 @@ class DashboardServer:
                 return {"success": False, "message": "Invalid roles format"}
 
         @self.app.put("/dashboard/api/users/{user_id}", tags=["Dashboard - Users"])
-        async def update_user(user_id: str, request: Request, ctx: RequestContext = Depends(get_request_context), roles: str = Form(...), profile_data: str = Form(None)):
+        def update_user(user_id: str, request: Request, ctx: RequestContext = Depends(get_request_context), roles: str = Form(...), profile_data: str = Form(None)):
             """Update a user's platform roles (admin, pending) and profile data. Agent roles
             are a workspace's, set on its Members page (server/member_routes.py). Roles the
             user already has may stay: a widget visitor's widget, a system caller's agent
@@ -5136,7 +5136,7 @@ class DashboardServer:
                 return {"success": False, "message": "Invalid roles format"}
 
         @self.app.delete("/dashboard/api/users/{user_id}", tags=["Dashboard - Users"])
-        async def delete_user(user_id: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def delete_user(user_id: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Delete a user."""
             success = self._delete_user(user_id)
             if success:
@@ -5144,7 +5144,7 @@ class DashboardServer:
             return {"success": success, "message": "User deleted successfully" if success else "Failed to delete user"}
 
         @self.app.post("/dashboard/api/users/cleanup", tags=["Dashboard - Users"])
-        async def trigger_user_cleanup(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def trigger_user_cleanup(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Manually trigger temporary user cleanup."""
             if not ctx.is_platform_admin:
                 from fastapi import HTTPException
@@ -5217,7 +5217,7 @@ class DashboardServer:
                                  "rating": result["rating"]}}
 
         @self.app.get("/dashboard/api/feedback", tags=["Dashboard - Feedback"])
-        async def list_session_feedback(
+        def list_session_feedback(
             request: Request,
             session_id: str,
             ctx: RequestContext = Depends(get_request_context),
@@ -5228,7 +5228,7 @@ class DashboardServer:
                 session_id, workspace_id=ctx.workspace_id)}
 
         @self.app.get("/dashboard/api/tokens", tags=["Dashboard - Users"])
-        async def list_user_tokens(
+        def list_user_tokens(
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
         ):
@@ -5246,7 +5246,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.post("/dashboard/api/tokens", tags=["Dashboard - Users"])
-        async def create_user_token(
+        def create_user_token(
             request: Request,
             body: Dict[str, Any],
             ctx: RequestContext = Depends(get_request_context)
@@ -5318,7 +5318,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.delete("/dashboard/api/tokens/{token_id}", tags=["Dashboard - Users"])
-        async def revoke_user_token(
+        def revoke_user_token(
             token_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
@@ -5391,7 +5391,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/api/agents", tags=["Dashboard - Agents"])
-        async def get_agents(
+        def get_agents(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             project_id: Optional[int] = None
@@ -5400,7 +5400,7 @@ class DashboardServer:
             return {"configs": self._get_all_agent_configs(project_id, ctx.workspace_id)}
 
         @self.app.get("/dashboard/api/agents/export", tags=["Dashboard - Agents"])
-        async def export_agents(
+        def export_agents(
             request: Request, 
             ctx: RequestContext = Depends(get_request_context),
             search: str = None,
@@ -5606,7 +5606,7 @@ class DashboardServer:
             return {"build_id": build_id, "status": "building", "message": f"Build started for agent '{root_agent}'"}
 
         @self.app.get("/dashboard/api/agents/build-binary/{build_id}/status", tags=["Dashboard - Agents"])
-        async def get_build_status(
+        def get_build_status(
             build_id: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -5626,7 +5626,7 @@ class DashboardServer:
             }
 
         @self.app.get("/dashboard/api/agents/build-binary/{build_id}/download", tags=["Dashboard - Agents"])
-        async def download_build(
+        def download_build(
             build_id: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -5720,7 +5720,7 @@ class DashboardServer:
                 raise HTTPException(status_code=400, detail=f"Invalid JSON data: {str(e)}")
 
         @self.app.get("/dashboard/api/templates", tags=["Dashboard - Templates"])
-        async def get_templates(
+        def get_templates(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             category: Optional[str] = None,
@@ -5731,7 +5731,7 @@ class DashboardServer:
             return {"templates": templates}
 
         @self.app.get("/dashboard/api/templates/{template_id}", tags=["Dashboard - Templates"])
-        async def get_template(
+        def get_template(
             template_id: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -5743,7 +5743,7 @@ class DashboardServer:
             return template
 
         @self.app.delete("/dashboard/api/templates/{template_id}", tags=["Dashboard - Templates"])
-        async def delete_template(
+        def delete_template(
             template_id: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -5859,7 +5859,7 @@ class DashboardServer:
                 raise HTTPException(status_code=400, detail=str(e))
 
         @self.app.get("/dashboard/api/templates/sync-status/{project_id}", tags=["Dashboard - Templates"])
-        async def get_template_sync_status(
+        def get_template_sync_status(
             project_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -5911,12 +5911,12 @@ class DashboardServer:
                 raise HTTPException(status_code=400, detail=str(e))
 
         @self.app.get("/dashboard/api/migrations", tags=["Dashboard - Migrations"])
-        async def get_migrations(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_migrations(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Get all schema migrations."""
             return {"migrations": self._get_schema_migrations()}
 
         @self.app.delete("/dashboard/api/migrations/{version}", tags=["Dashboard - Migrations"])
-        async def delete_migration(version: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def delete_migration(version: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Delete a migration from the schema_migrations table."""
             if not self.db_client:
                 raise HTTPException(status_code=500, detail="Database connection failed")
@@ -5941,7 +5941,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.post("/dashboard/api/migrations/{version}/rerun", tags=["Dashboard - Migrations"])
-        async def rerun_migration(version: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def rerun_migration(version: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Re-run a specific migration by deleting it first, then running migrations."""
             if not self.db_client:
                 raise HTTPException(status_code=500, detail="Database connection failed")
@@ -5977,7 +5977,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.post("/dashboard/api/migrations/run", tags=["Dashboard - Migrations"])
-        async def run_all_migrations(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def run_all_migrations(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Run all pending migrations."""
             try:
                 from shared.utils.migration_system import MigrationSystem
@@ -5994,7 +5994,7 @@ class DashboardServer:
                 raise HTTPException(status_code=500, detail=f"Error running migrations: {str(e)}")
 
         @self.app.post("/dashboard/api/agents", tags=["Dashboard - Agents"])
-        async def create_agent(
+        def create_agent(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             name: str = Form(...),
@@ -6186,7 +6186,7 @@ class DashboardServer:
             return {"success": success, "message": "Agent updated successfully" if success else "Failed to update agent"}
 
         @self.app.delete("/dashboard/api/agents/{config_id}", tags=["Dashboard - Agents"])
-        async def delete_agent(
+        def delete_agent(
             config_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -6239,7 +6239,7 @@ class DashboardServer:
             }
 
         @self.app.post("/dashboard/api/agents/{agent_name}/create-folder", tags=["Dashboard - Agents"])
-        async def create_agent_folder(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def create_agent_folder(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Create agent folder from template for a specific agent."""
             self._require_in_workspace(ctx, agent_name=agent_name)
             result = self._copy_template_agent(agent_name)
@@ -6250,7 +6250,7 @@ class DashboardServer:
             return result
 
         @self.app.delete("/dashboard/api/agents/{agent_name}/delete-folder", tags=["Dashboard - Agents"])
-        async def delete_agent_folder(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def delete_agent_folder(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Delete agent folder for a specific agent."""
             self._require_in_workspace(ctx, agent_name=agent_name)
             # A hardcoded agent's folder is its code, the installation's
@@ -6297,14 +6297,14 @@ class DashboardServer:
         # ── Agent Config Versioning Endpoints ────────────────────────────────
 
         @self.app.get("/dashboard/api/agents/{config_id}/versions", tags=["Dashboard - Agent Versions"])
-        async def get_agent_versions(config_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_agent_versions(config_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Return all version snapshots for an agent config."""
             self._require_in_workspace(ctx, config_id=config_id)
             versions = self._get_agent_versions(config_id)
             return {"success": True, "versions": versions}
 
         @self.app.post("/dashboard/api/agents/{config_id}/rollback/{version_id}", tags=["Dashboard - Agent Versions"])
-        async def rollback_agent(config_id: int, version_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def rollback_agent(config_id: int, version_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Rollback an agent config to a previous version snapshot."""
             self._require_in_workspace(ctx, config_id=config_id)
             snapshot = self._version_snapshot(config_id, version_id)
@@ -6340,7 +6340,7 @@ class DashboardServer:
 
         # File Search API Endpoints
         @self.app.get("/dashboard/api/agents/{agent_name}/file-search/config", tags=["Dashboard - File Search"])
-        async def get_agent_file_search_config(
+        def get_agent_file_search_config(
             agent_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
@@ -6392,7 +6392,7 @@ class DashboardServer:
                 session.close()
         
         @self.app.get("/dashboard/api/agents/{agent_name}/file-search/stores", tags=["Dashboard - File Search"])
-        async def get_agent_file_search_stores(
+        def get_agent_file_search_stores(
             agent_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
@@ -6405,7 +6405,7 @@ class DashboardServer:
             return {"success": True, "stores": stores}
         
         @self.app.get("/dashboard/api/agents/{agent_name}/file-search/files", tags=["Dashboard - File Search"])
-        async def get_agent_file_search_files(
+        def get_agent_file_search_files(
             agent_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
@@ -6418,7 +6418,7 @@ class DashboardServer:
             return {"success": True, "files": files}
         
         @self.app.post("/dashboard/api/agents/{agent_name}/file-search/stores/assign", tags=["Dashboard - File Search"])
-        async def assign_file_search_store(
+        def assign_file_search_store(
             agent_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -6440,7 +6440,7 @@ class DashboardServer:
             return {"success": success, "message": message, "needs_reload": success}
         
         @self.app.post("/dashboard/api/agents/{agent_name}/file-search/stores/unassign", tags=["Dashboard - File Search"])
-        async def unassign_file_search_store(
+        def unassign_file_search_store(
             agent_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -6589,7 +6589,7 @@ class DashboardServer:
                     pass
         
         @self.app.get("/dashboard/api/file-search/stores/{store_name}/files", tags=["Dashboard - File Search"])
-        async def list_store_files(
+        def list_store_files(
             store_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
@@ -6603,7 +6603,7 @@ class DashboardServer:
         
         # Memory Blocks API Endpoints
         @self.app.get("/dashboard/api/agents/{agent_name}/memory-blocks", tags=["Dashboard - Memory Blocks"])
-        async def list_agent_memory_blocks(
+        def list_agent_memory_blocks(
             agent_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -6654,7 +6654,7 @@ class DashboardServer:
                 session.close()
         
         @self.app.get("/dashboard/api/agents/{agent_name}/memory-blocks/{block_id}", tags=["Dashboard - Memory Blocks"])
-        async def get_agent_memory_block(
+        def get_agent_memory_block(
             agent_name: str,
             block_id: str,
             request: Request,
@@ -6698,7 +6698,7 @@ class DashboardServer:
                 session.close()
         
         @self.app.post("/dashboard/api/agents/{agent_name}/memory-blocks", tags=["Dashboard - Memory Blocks"])
-        async def create_agent_memory_block(
+        def create_agent_memory_block(
             agent_name: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -6762,7 +6762,7 @@ class DashboardServer:
                 session.close()
         
         @self.app.put("/dashboard/api/agents/{agent_name}/memory-blocks/{block_id}", tags=["Dashboard - Memory Blocks"])
-        async def update_agent_memory_block(
+        def update_agent_memory_block(
             agent_name: str,
             block_id: str,
             request: Request,
@@ -6833,7 +6833,7 @@ class DashboardServer:
                 session.close()
         
         @self.app.delete("/dashboard/api/agents/{agent_name}/memory-blocks/{block_id}", tags=["Dashboard - Memory Blocks"])
-        async def delete_agent_memory_block(
+        def delete_agent_memory_block(
             agent_name: str,
             block_id: str,
             request: Request,
@@ -6879,7 +6879,7 @@ class DashboardServer:
         
         @self.app.get("/dashboard/api/agents/{agent_name}/memory-blocks/{block_id}/versions",
                       tags=["Dashboard - Memory Blocks"])
-        async def list_memory_block_versions(
+        def list_memory_block_versions(
             agent_name: str,
             block_id: str,
             ctx: RequestContext = Depends(get_request_context)
@@ -6896,7 +6896,7 @@ class DashboardServer:
             return {"success": True, "versions": result["versions"]}
 
         @self.app.get("/dashboard/api/agents/{agent_name}/memory-blocks-deleted", tags=["Dashboard - Memory Blocks"])
-        async def list_deleted_memory_blocks(
+        def list_deleted_memory_blocks(
             agent_name: str,
             ctx: RequestContext = Depends(get_request_context)
         ):
@@ -6913,7 +6913,7 @@ class DashboardServer:
 
         @self.app.post("/dashboard/api/agents/{agent_name}/memory-block-versions/{version_id}/restore",
                        tags=["Dashboard - Memory Blocks"])
-        async def restore_memory_block_version(
+        def restore_memory_block_version(
             agent_name: str,
             version_id: int,
             request: Request,
@@ -6942,7 +6942,7 @@ class DashboardServer:
             return {"success": True, "block": result}
 
         @self.app.get("/dashboard/api/file-search/stores/agents", tags=["Dashboard - File Search"])
-        async def get_store_agents(
+        def get_store_agents(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             store_name: str = None
@@ -6963,7 +6963,7 @@ class DashboardServer:
             return {"success": True, "agents": agents}
         
         @self.app.get("/dashboard/api/projects/{project_id}/file-search/stores", tags=["Dashboard - File Search"])
-        async def get_project_file_search_stores(
+        def get_project_file_search_stores(
             project_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
@@ -6976,7 +6976,7 @@ class DashboardServer:
             return {"success": True, "stores": stores}
         
         @self.app.post("/dashboard/api/file-search/stores/files/delete", tags=["Dashboard - File Search"])
-        async def delete_file_from_store(
+        def delete_file_from_store(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             store_name: str = Form(...),
@@ -6993,7 +6993,7 @@ class DashboardServer:
                 return {"success": False, "error": "Failed to delete file"}
         
         @self.app.post("/dashboard/api/file-search/stores/delete", tags=["Dashboard - File Search"])
-        async def delete_file_search_store(
+        def delete_file_search_store(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             store_name: str = Form(...)
@@ -7035,29 +7035,29 @@ class DashboardServer:
         
         # Server Control API Endpoints
         @self.app.get("/dashboard/api/server/status", tags=["Dashboard - Server Control"])
-        async def get_server_status(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_server_status(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Get ADK server status."""
             return self._get_adk_status()
 
         @self.app.post("/dashboard/api/server/start", tags=["Dashboard - Server Control"])
-        async def start_server(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def start_server(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Start ADK server."""
             return self._start_adk_server()
 
         @self.app.post("/dashboard/api/server/stop", tags=["Dashboard - Server Control"])
-        async def stop_server(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def stop_server(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Stop ADK server."""
             return self._stop_adk_server()
 
         @self.app.post("/dashboard/api/server/restart", tags=["Dashboard - Server Control"])
-        async def restart_server(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def restart_server(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Restart ADK server."""
             return self._restart_adk_server()
 
         # ─── Guardrail Logs API ─────────────────────────────────────────
 
         @self.app.get("/dashboard/api/guardrail-logs", tags=["Dashboard - Guardrails"])
-        async def get_guardrail_logs(
+        def get_guardrail_logs(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             agent_name: str = None,
@@ -7106,7 +7106,7 @@ class DashboardServer:
         # ─── Approval requests (documents/design/approvals-inbox.md) ────
 
         @self.app.get("/dashboard/api/approvals", tags=["Dashboard - Approvals"])
-        async def get_approvals(
+        def get_approvals(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             status: Optional[str] = None,
@@ -7193,7 +7193,7 @@ class DashboardServer:
         # ─── Audit Logs API (evidence toward EU AI Act Art. 12) ────────
 
         @self.app.get("/dashboard/api/audit-logs", tags=["Dashboard - Audit"])
-        async def get_audit_logs(
+        def get_audit_logs(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             actor: Optional[str] = None,
@@ -7251,7 +7251,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/api/audit-logs/export", tags=["Dashboard - Audit"])
-        async def export_audit_logs(
+        def export_audit_logs(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             format: str = "json",
@@ -7319,7 +7319,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.post("/dashboard/api/audit-logs/retention", tags=["Dashboard - Audit"])
-        async def run_audit_retention(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def run_audit_retention(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Run retention policy: delete entries older than AUDIT_RETENTION_DAYS."""
             try:
                 from shared.utils.audit_service import run_retention
@@ -7330,7 +7330,7 @@ class DashboardServer:
                 raise HTTPException(status_code=500, detail=str(e))
 
         @self.app.get("/dashboard/api/audit-logs/retention-config", tags=["Dashboard - Audit"])
-        async def get_audit_retention_config(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_audit_retention_config(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Get configured retention days (0 = keep forever)."""
             try:
                 from shared.utils.audit_service import get_retention_days
@@ -7341,7 +7341,7 @@ class DashboardServer:
         # ── Eval Framework ────────────────────────────────────────────────────
 
         @self.app.get("/dashboard/evals", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_evals(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_evals(request: Request, ctx: RequestContext = Depends(get_request_context)):
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
             return self.templates.TemplateResponse(request, "dashboard/evals.html", {
@@ -7352,7 +7352,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/api/evals/agent/{agent_name}/versions-list", tags=["Dashboard - Evals"])
-        async def list_agent_versions_for_eval(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def list_agent_versions_for_eval(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Return available config versions for an agent — used to populate the run modal dropdown."""
             self._require_in_workspace(ctx, agent_name=agent_name)
             if not self.db_client:
@@ -7389,7 +7389,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/api/evals", tags=["Dashboard - Evals"])
-        async def list_eval_suites(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def list_eval_suites(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """List test suites grouped by agent with latest avg score and last run time."""
             if not self.db_client:
                 return {"suites": []}
@@ -7434,7 +7434,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/api/evals/agent/{agent_name}/history", tags=["Dashboard - Evals"])
-        async def get_eval_history(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_eval_history(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Score history per version for Chart.js: [{version_number, version_id, avg_score, pass_rate, run_at}]"""
             self._require_in_workspace(ctx, agent_name=agent_name)
             if not self.db_client:
@@ -7480,7 +7480,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/api/evals/agent/{agent_name}", tags=["Dashboard - Evals"])
-        async def get_agent_test_cases(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_agent_test_cases(agent_name: str, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Return all active test cases for an agent with each case's latest eval result."""
             self._require_in_workspace(ctx, agent_name=agent_name)
             if not self.db_client:
@@ -7784,7 +7784,7 @@ class DashboardServer:
         # ── Playground: the same prompts on 2-3 variants of an agent ──────────────
 
         @self.app.get("/dashboard/api/evals/playground/agents", tags=["Dashboard - Evals"])
-        async def playground_agents(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def playground_agents(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Agents the Playground can run, with their model and how many active test cases they have."""
             session = self.db_client.get_session() if self.db_client else None
             if not session:
@@ -7805,7 +7805,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/api/evals/playground/agent/{agent_name}", tags=["Dashboard - Evals"])
-        async def playground_agent(agent_name: str, request: Request,
+        def playground_agent(agent_name: str, request: Request,
                                    ctx: RequestContext = Depends(get_request_context)):
             """An agent's current model and instructions, and its stored versions, to start variants from."""
             session = self.db_client.get_session() if self.db_client else None
@@ -8124,7 +8124,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.delete("/dashboard/api/evals/{test_case_id}", tags=["Dashboard - Evals"])
-        async def delete_test_case(test_case_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def delete_test_case(test_case_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Soft-delete a test case (sets is_active=False)."""
             self._require_in_workspace(ctx, test_case_id=test_case_id)
             if not self.db_client:
@@ -8385,7 +8385,7 @@ class DashboardServer:
         # ── Trigger Engine ────────────────────────────────────────────────────
 
         @self.app.get("/dashboard/triggers", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_triggers(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_triggers(request: Request, ctx: RequestContext = Depends(get_request_context)):
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
             projects = self._get_all_projects(ctx.workspace_id)
@@ -8402,7 +8402,7 @@ class DashboardServer:
         # ── Chat Integrations ─────────────────────────────────────────────────
 
         @self.app.get("/dashboard/integrations", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_integrations(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_integrations(request: Request, ctx: RequestContext = Depends(get_request_context)):
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
             projects = self._get_all_projects(ctx.workspace_id)
@@ -8418,7 +8418,7 @@ class DashboardServer:
 
         @self.app.get("/dashboard/workroom/canvas", response_class=HTMLResponse, include_in_schema=False,
                       tags=["Dashboard - Pages"])
-        async def dashboard_workroom_canvas(ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_workroom_canvas(ctx: RequestContext = Depends(get_request_context)):
             """An empty page that runs the code shown in the Work Room canvas.
 
             The code arrives by postMessage from the Work Room (workroom-canvas-frame.js).
@@ -8434,7 +8434,7 @@ class DashboardServer:
             return HTMLResponse(html, headers={CSP_HEADER: canvas_policy()})
 
         @self.app.get("/dashboard/workroom", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_workroom(request: Request, agent: Optional[str] = None, session: Optional[str] = None, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_workroom(request: Request, agent: Optional[str] = None, session: Optional[str] = None, ctx: RequestContext = Depends(get_request_context)):
             is_admin = ctx.is_admin
             agent_list = []
             for a in self._chat_agents(ctx, self._get_all_agent_configs(workspace_id=ctx.workspace_id)):
@@ -8566,7 +8566,7 @@ class DashboardServer:
             return {"title": title}
 
         @self.app.get("/dashboard/api/triggers", tags=["Dashboard - Triggers"])
-        async def list_triggers(
+        def list_triggers(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             project_id: Optional[int] = None,
@@ -8593,7 +8593,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.get("/dashboard/api/system-jobs", tags=["Dashboard - Triggers"])
-        async def list_system_jobs(
+        def list_system_jobs(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
         ):
@@ -8623,7 +8623,7 @@ class DashboardServer:
                 raise HTTPException(status_code=500, detail=str(e))
 
         @self.app.post("/dashboard/api/system-jobs/{job_id}/toggle", tags=["Dashboard - Triggers"])
-        async def toggle_system_job(
+        def toggle_system_job(
             job_id: str,
             request: Request,
             ctx: RequestContext = Depends(get_request_context)
@@ -8896,7 +8896,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.delete("/dashboard/api/triggers/{trigger_id}", tags=["Dashboard - Triggers"])
-        async def delete_trigger(
+        def delete_trigger(
             trigger_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -8924,7 +8924,7 @@ class DashboardServer:
                 session.close()
 
         @self.app.post("/dashboard/api/triggers/{trigger_id}/toggle", tags=["Dashboard - Triggers"])
-        async def toggle_trigger(
+        def toggle_trigger(
             trigger_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -8986,7 +8986,7 @@ class DashboardServer:
         # ------------------------------------------------------------------ #
 
         @self.app.get("/dashboard/approvals", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_approvals(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_approvals(request: Request, ctx: RequestContext = Depends(get_request_context)):
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
             from shared.utils import approval_service
@@ -9000,7 +9000,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/alerts", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_alerts(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_alerts(request: Request, ctx: RequestContext = Depends(get_request_context)):
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
             agents = self._get_all_agent_configs(workspace_id=ctx.workspace_id)
@@ -9014,7 +9014,7 @@ class DashboardServer:
             })
 
         @self.app.get("/dashboard/settings", response_class=HTMLResponse, tags=["Dashboard - Pages"])
-        async def dashboard_settings(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def dashboard_settings(request: Request, ctx: RequestContext = Depends(get_request_context)):
             if not ctx.is_platform_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
             return self.templates.TemplateResponse(request, "dashboard/settings.html", {
@@ -9039,14 +9039,14 @@ class DashboardServer:
                               "missing_keys": details.get("missing_keys") or []}}
 
         @self.app.get("/dashboard/api/settings/image-model", tags=["Dashboard - Settings"])
-        async def get_image_model_setting(request: Request, ctx: RequestContext = Depends(get_request_context)):
+        def get_image_model_setting(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """The default image model for agents that name none, where it comes from, and whether its key is set."""
             if not ctx.is_platform_admin:
                 raise HTTPException(status_code=403, detail="Forbidden")
             return _image_model_state()
 
         @self.app.put("/dashboard/api/settings/image-model", tags=["Dashboard - Settings"])
-        async def put_image_model_setting(request: Request, ctx: RequestContext = Depends(get_request_context),
+        def put_image_model_setting(request: Request, ctx: RequestContext = Depends(get_request_context),
                                           body: Dict[str, Any] = Body(...)):
             """Set the default image model; an empty model falls back to IMAGE_MODEL, then dall-e-3."""
             if not ctx.is_platform_admin:
@@ -9255,7 +9255,7 @@ class DashboardServer:
             return fields
 
         @self.app.get("/dashboard/api/alert-rules", tags=["Dashboard - Alerts"])
-        async def list_alert_rules(
+        def list_alert_rules(
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
             scope: Optional[str] = None,
@@ -9313,7 +9313,7 @@ class DashboardServer:
             return {"alert_rule": rule}
 
         @self.app.delete("/dashboard/api/alert-rules/{rule_id}", tags=["Dashboard - Alerts"])
-        async def delete_alert_rule(
+        def delete_alert_rule(
             rule_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),
@@ -9327,7 +9327,7 @@ class DashboardServer:
             return {"deleted": True}
 
         @self.app.post("/dashboard/api/alert-rules/{rule_id}/test", tags=["Dashboard - Alerts"])
-        async def test_alert_rule(
+        def test_alert_rule(
             rule_id: int,
             request: Request,
             ctx: RequestContext = Depends(get_request_context),

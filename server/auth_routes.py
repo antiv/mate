@@ -31,7 +31,7 @@ project_root = Path(__file__).parent.parent
 
 
 @router.get("/login", tags=["Dashboard - Pages"])
-async def login_page(request: Request) -> HTMLResponse:
+def login_page(request: Request) -> HTMLResponse:
     """Login page for dashboard (no auth required)."""
     from urllib.parse import quote
     from server.oauth_routes import _safe_next, google_enabled, github_enabled
@@ -58,7 +58,7 @@ async def login_page(request: Request) -> HTMLResponse:
 
 
 @router.post("/auth/token", tags=["Authentication"])
-async def generate_auth_token(
+def generate_auth_token(
     request: Request,
     credentials: HTTPBasicCredentials = Depends(verify_credentials),
 ) -> Dict[str, Any]:
@@ -88,14 +88,14 @@ async def generate_auth_token(
 
 
 @router.post("/auth/revoke", tags=["Authentication"])
-async def revoke_auth_token(token: str, credentials=Depends(verify_bearer_token)) -> Dict[str, Any]:
+def revoke_auth_token(token: str, credentials=Depends(verify_bearer_token)) -> Dict[str, Any]:
     """Revoke a Bearer token."""
     revoke_token(token)
     return {"message": "Token revoked successfully"}
 
 
 @router.delete("/auth/token", tags=["Authentication"])
-async def revoke_auth_token_delete(request: Request, username: str = Depends(get_auth_user)) -> Dict[str, Any]:
+def revoke_auth_token_delete(request: Request, username: str = Depends(get_auth_user)) -> Dict[str, Any]:
     """Revoke the current Bearer token."""
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Bearer "):
