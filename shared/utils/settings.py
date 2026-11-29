@@ -97,6 +97,9 @@ def supabase_bucket() -> str:
 # both empty, and an empty password used to let anyone in with empty fields.
 DEFAULT_AUTH_USERNAME = "admin"
 DEFAULT_AUTH_PASSWORD = "mate"
+# Passwords the README and the docs have shown. Every installation that copied one
+# has the same password, so production refuses them as it refuses the default.
+DOCUMENTED_AUTH_PASSWORDS = frozenset({DEFAULT_AUTH_PASSWORD, "change-me"})
 
 
 def auth_username() -> str:
@@ -106,3 +109,8 @@ def auth_username() -> str:
 def auth_password() -> str:
     """AUTH_PASSWORD, else "mate", which production refuses at startup."""
     return os.getenv("AUTH_PASSWORD", "mate") or DEFAULT_AUTH_PASSWORD
+
+
+def is_documented_auth_password(password: str) -> bool:
+    """True for the default or a password the docs have shown, in any case."""
+    return password.strip().lower() in DOCUMENTED_AUTH_PASSWORDS

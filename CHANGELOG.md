@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-11-29
+
+### Security
+
+- **The README's password is refused in production** - the README's `docker run` set `AUTH_PASSWORD=change-me` and published port 8000 on every interface, and `MATE_ENV=production` refused only the default `mate`, so an installation that copied the command had a password every such installation shares. Production now refuses `change-me` too, in any case, and development logs a warning for it. The README and the deployment guide generate a password and publish the port on `127.0.0.1` only. **When upgrading:** a production installation still on `change-me` stops at startup; set your own `AUTH_PASSWORD`
+
 ## [2.1.1] - 2026-11-29
 
 ### Fixed
