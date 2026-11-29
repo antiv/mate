@@ -3,12 +3,14 @@
  *
  * The dialog holds a group's whole list of models and sends it on Save; the server
  * checks it. A model that LiteLLM doesn't know is confirmed by a checkbox on its row.
+ * For a group that agents use, the dialog can first run their eval suites on the list
+ * as it stands in the dialog (POST {name}/evals); nothing is saved by that.
  */
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
 mateActions.allow('ModelGroupsPage.agents', 'ModelGroupsPage.close', 'ModelGroupsPage.create',
                   'ModelGroupsPage.edit', 'ModelGroupsPage.moveAndDelete', 'ModelGroupsPage.remove',
-                  'ModelGroupsPage.save', 'ModelGroupsPage.showModels');
+                  'ModelGroupsPage.runEvals', 'ModelGroupsPage.save', 'ModelGroupsPage.showModels');
 const ModelGroupsPage = (function () {
     'use strict';
 
@@ -128,6 +130,7 @@ const ModelGroupsPage = (function () {
         models = g.models.map((m) => ({ ...m, confirmed: m.confirmed.slice() }));
         _error('groupError', '');
         showModels();
+        _loadSuites(group);
         mateDialog.open('groupDialog', { focus: group ? 'groupLabel' : 'groupName' });
     }
 
@@ -220,10 +223,8 @@ const ModelGroupsPage = (function () {
         }
     }
 
-    async function save() {
-        // A model typed and not added yet belongs to the list too
-        if (!await add(new Event('submit'))) return;
-        const body = {
+    function _body() {
+        return {
             label: el('groupLabel').value.trim(),
             description: el('groupDescription').value.trim(),
             needs_tools: el('groupTools').checked,
@@ -231,6 +232,12 @@ const ModelGroupsPage = (function () {
             own_servers_only: el('groupOwn').checked,
             models: models.map(({ model, confirmed }) => ({ model, confirmed })),
         };
+    }
+
+    async function save() {
+        // A model typed and not added yet belongs to the list too
+        if (!await add(new Event('submit'))) return;
+        const body = _body();
         el('groupSave').disabled = true;
         try {
             if (editing) {
@@ -245,6 +252,73 @@ const ModelGroupsPage = (function () {
             _error('groupError', e.message);
         } finally {
             el('groupSave').disabled = false;
+        }
+    }
+
+    // ── Its agents' evals, on the list in the dialog ─────────────────────
+
+    const _pct = (score) => (score === null || score === undefined ? '—' : `${Math.round(score * 100)}%`);
+    const _when = (iso) => (iso ? new Date(iso).toLocaleDateString() : '');
+    // A model's own name, without its provider path; the whole of it in the title
+    const _model = (names) => names.length
+        ? `<span class="m-mono" title="${esc(names.join(', '))}">${esc(names.map((n) => n.split('/').pop()).join(', '))}</span>`
+        : '';
+
+    async function _loadSuites(group) {
+        el('groupEvalsResult').innerHTML = '';
+        el('groupEvals').hidden = !(group && group.agents.length);
+        if (el('groupEvals').hidden) return;
+        el('groupEvalsAgents').innerHTML = '';
+        el('groupEvalsNone').hidden = true;
+        el('groupEvalsRun').disabled = true;
+        try {
+            const { agents } = await _request('GET', `${API}/${encodeURIComponent(group.name)}/evals`);
+            el('groupEvalsNone').hidden = agents.length > 0;
+            // Only the Default workspace's agents are chosen to start with: the others run on their own keys
+            el('groupEvalsAgents').innerHTML = agents.map((a) => {
+                const last = a.last.results
+                    ? `last ${_pct(a.last.avg_score)}, ${a.last.passed}/${a.last.results} passed ${_model(a.last.models)} ${esc(_when(a.last.run_at))}`
+                    : 'not run yet';
+                return `<li><label class="m-check"><input type="checkbox" value="${esc(a.name)}"${a.default_workspace ? ' checked' : ''}>` +
+                    `<span class="m-list-main"><span>${esc(a.name)}</span>` +
+                    `<span class="m-muted">${esc(a.workspace || '')} · ${a.cases} case${a.cases === 1 ? '' : 's'} · ${last}</span></span></label></li>`;
+            }).join('');
+            el('groupEvalsRun').disabled = !agents.length;
+        } catch (e) {
+            el('groupEvalsResult').innerHTML = `<p class="m-error">${esc(e.message)}</p>`;
+        }
+    }
+
+    async function runEvals() {
+        if (!editing) return;
+        if (!await add(new Event('submit'))) return;
+        const chosen = [...el('groupEvalsAgents').querySelectorAll('input:checked')].map((box) => box.value);
+        if (!chosen.length) {
+            el('groupEvalsResult').innerHTML = '<p class="m-error">Choose the agents to run.</p>';
+            return;
+        }
+        const button = el('groupEvalsRun');
+        button.disabled = true;
+        el('groupEvalsResult').innerHTML = '<p class="m-muted">Running… each case is a real call, so this can take a while.</p>';
+        try {
+            const { agents } = await _request('POST', `${API}/${encodeURIComponent(editing.name)}/evals`,
+                                              { ..._body(), agents: chosen });
+            el('groupEvalsResult').innerHTML = '<table class="m-table"><thead><tr><th>Agent</th><th>Last saved</th>' +
+                '<th>On this list</th><th>Cost</th></tr></thead><tbody>' + agents.map((a) => {
+                const p = a.proposed;
+                const now = a.error
+                    ? `<span class="m-badge m-badge-danger" title="${esc(a.error)}">could not run</span>`
+                    : `${_pct(p.avg_score)}, ${p.passed}/${p.runs} passed ${_model(a.models)}` +
+                      (p.errors ? ` <span class="m-badge m-badge-warning">${p.errors} error${p.errors === 1 ? '' : 's'}</span>` : '');
+                const last = a.last.results ? `${_pct(a.last.avg_score)}, ${a.last.passed}/${a.last.results} passed ${_model(a.last.models)}` : '—';
+                const cost = p.cost_usd === null || p.cost_usd === undefined ? '—' : `$${p.cost_usd.toFixed(4)}`;
+                return `<tr><td>${esc(a.name)}<div class="m-muted">${esc(a.workspace || '')}</div></td><td>${last}</td>` +
+                    `<td>${now}</td><td>${cost}</td></tr>`;
+            }).join('') + '</tbody></table>';
+        } catch (e) {
+            el('groupEvalsResult').innerHTML = `<p class="m-error">${esc(e.message)}</p>`;
+        } finally {
+            button.disabled = false;
         }
     }
 
@@ -305,7 +379,7 @@ const ModelGroupsPage = (function () {
 
     document.addEventListener('DOMContentLoaded', init);
 
-    return { agents, close, create, edit, moveAndDelete, remove, save, showModels };
+    return { agents, close, create, edit, moveAndDelete, remove, runEvals, save, showModels };
 })();
 
 // data-click handlers are looked up on window

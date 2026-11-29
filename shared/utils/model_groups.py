@@ -8,7 +8,8 @@ An agent names one in model_name as "group/<name>". LiteLLM has no provider call
 usable_models() says which models a call of an agent may go to, in order. It is asked on
 every call (shared/utils/group_model.py on ADK, langgraph/group_model.py there), so a
 changed group or key applies to running agents. save_refusal() is asked before an agent
-is stored.
+is stored. Inside proposed_list(), usable_models() takes a list that isn't saved yet: the
+group page runs its agents' evals on a change that way before it is saved.
 
 The rest of this module is what makes a list good for its group:
 
@@ -24,7 +25,9 @@ import logging
 import os
 import re
 import socket
-from typing import Any, Dict, List, Optional
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
@@ -60,6 +63,21 @@ _OWN_ENDPOINTS: Dict[str, tuple] = {
 }
 # Called as openai/<model> on their own endpoint (create_model()), so not LiteLLM's to place
 _LOCAL_SERVERS = ("lm_studio", "llamacpp", "llama_cpp", "localai", "llamafile")
+
+# A group's list as it would be saved, tried before it is (the group page's evals):
+# {name: (models, own servers only)}. Set only in that run's context, so every other
+# call keeps the stored list.
+_PROPOSED: ContextVar[Dict[str, Tuple[List[str], bool]]] = ContextVar("model_group_proposed", default={})
+
+
+@contextmanager
+def proposed_list(name: str, models: List[str], own_servers_only: bool) -> Iterator[None]:
+    """Inside the block, usable_models() takes this list for the group, not the stored one."""
+    token = _PROPOSED.set({**_PROPOSED.get(), name: (list(models), bool(own_servers_only))})
+    try:
+        yield
+    finally:
+        _PROPOSED.reset(token)
 
 
 class ModelGroupError(ValueError):
@@ -242,6 +260,9 @@ def usable_models(name: str, context: ModelContext) -> List[str]:
         models = [m["model"] for m in models_of(group)]
     finally:
         session.close()
+    proposed = _PROPOSED.get().get(name)
+    if proposed is not None:
+        models, own_servers_only = proposed
     if not models:
         raise ModelGroupError(f"The model group {PREFIX}{name} has no models")
 
