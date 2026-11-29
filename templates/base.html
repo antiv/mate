@@ -1257,9 +1257,18 @@
 
                     tbody.innerHTML = data.tokens.map(t => {
                         const isExpired = t.expires_at && new Date(t.expires_at) < new Date();
+                        const daysLeft = t.expires_at ? Math.ceil((new Date(t.expires_at) - new Date()) / 86400000) : null;
+                        const badge = (text, soft, color, title) =>
+                            `<span${title ? ` title="${esc(title)}"` : ''} style="display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(${soft}); color: var(${color});">${text}</span>`;
+                        // An expired token a client still sends, and one about to expire, stand out
                         const statusBadge = isExpired
-                            ? `<span style="display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--danger-soft); color: var(--danger);">Expired</span>`
-                            : `<span style="display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--success-soft); color: var(--success);">Active</span>`;
+                            ? (t.last_refused_at
+                                ? badge('Expired · still used', '--danger-soft', '--danger',
+                                        `Refused ${t.refused_count} time(s), last ${formatTokenDate(t.last_refused_at)}. Extend it to let the client in again.`)
+                                : badge('Expired', '--danger-soft', '--danger'))
+                            : (daysLeft !== null && daysLeft <= 7
+                                ? badge(`Expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`, '--warning-soft', '--warning')
+                                : badge('Active', '--success-soft', '--success'));
 
                         const expiresVal = isExpired ? 'Expired' : formatTokenDate(t.expires_at);
 

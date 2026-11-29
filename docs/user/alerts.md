@@ -27,6 +27,8 @@ in **Control Room → Alerts**.
 | **Agent errors** | Failed requests reach a count within a time window. | **Threshold (count)** and **Window (minutes)** |
 | **Guardrail hits** | Guardrail hits reach a count within a time window. | the same |
 | **Fallback model used** | Requests answered by an agent's [fallback model](fallback-model.md) reach a count within a time window. | the same |
+| **Personal access token expiring** | Tokens used in the last 30 days expire within the days you set. Each token is reported once for its expiry; [extending](personal-access-tokens.md#extend-a-token) it makes the new expiry count again. | **Threshold (tokens)** and **Expiring within (days)** |
+| **Expired personal access token used** | Tokens that have expired were still sent within the time window: a client is failing with 401. | **Threshold (tokens)** and **Window (minutes)** |
 | **Budget threshold** | Token use or spend in dollars reaches a percentage of a budget. | **Budget in** tokens or US dollars, **Threshold (% of budget)**, the **Period** (hour, day or month; day or month for dollars) and optionally a limit |
 
 A dollar budget counts the [cost](usage-and-audit.md#cost) of priced calls only; calls
@@ -91,6 +93,13 @@ answers.
    `localhost` or `192.168.x.x`) is not sent to: the delivery reports `refused`.
 5. Set the **Cooldown**, then **Save**.
 
+The two token conditions cover the workspace's [personal access
+tokens](personal-access-tokens.md), with the scope **Whole workspace** or **User** (the
+token's owner); agents and projects have no tokens. Their message names each token by
+name, the start of the token, its owner and its expiry, for example "client
+(mate_pat_5YcI…, admin, expired 2026-11-28)". An expired token's refusals are counted
+at most once a minute, so a client retrying in a loop doesn't flood anything.
+
 ## How often you are notified
 
 After a rule fires it stays quiet for its **Cooldown**, one hour unless you change
@@ -113,3 +122,7 @@ and send a test notification to check the destination.
 - **Guardrail hits**, on the agent behind a public widget: someone may be probing it.
 - **Fallback model used**, scope Whole workspace, 10 in 15 minutes: a provider is failing and
   the fallback is carrying the load.
+- **Personal access token expiring**, scope Whole workspace, 1 token within 7 days: a client's
+  token is about to stop working; extend it in time.
+- **Expired personal access token used**, scope Whole workspace, 1 token in 60 minutes: a
+  client is already failing.

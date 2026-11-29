@@ -35,6 +35,8 @@ database queries and outbound HTTP.
 | `guardrail_count` | `{"threshold": 10, "window_minutes": 60, "guardrail_type": null, "action_taken": null}` | `guardrail_logs` |
 | `budget_threshold` | `{"threshold_pct": 90, "period": "day", "token_limit": null}` | token or dollar sums vs. the budget |
 | `model_fallback_count` | `{"threshold": 5, "window_minutes": 15}` | `audit_logs` rows with `action='agent.model_fallback'` |
+| `token_expiring` | `{"threshold": 1, "days": 7}` | `personal_access_tokens` used within `TOKEN_IN_USE_DAYS` (30) that expire within `days` |
+| `token_refused` | `{"threshold": 1, "window_minutes": 60}` | `personal_access_tokens` still expired whose `last_refused_at` is in the window |
 
 For token budgets, `period` is `hour`, `day` or `month`. A null `token_limit` resolves the limit from the
 matching `rate_limit_config` row for the same scope, so budgets stay configured in one place.
@@ -56,6 +58,17 @@ fallback swallows it and leaves none. `model_fallback_count` reads the audit log
 instead, which both runtimes write: one `agent.model_fallback` entry per fallback, with
 the agent in `resource_id` and the chatting user as `actor`. Agent and project scopes
 filter on `resource_id`, user scope on `actor`.
+
+The token conditions read `personal_access_tokens` of the rule's workspace, and only the
+`global` and `user` scopes (`TOKEN_SCOPES`); the route refuses an agent or project scope,
+and a measurement of one is `None`. `server/pat_auth.py` records a refusal of an expired
+token in `last_refused_at` and `refused_count`, with a conditional `UPDATE` that counts at
+most one refusal per `REFUSAL_RECORD_SECONDS` (60). `token_expiring` counts a token only
+while its expiry isn't in the rule's `last_state.notified` (`{token id: expires_at}`),
+which `_fire` fills after a delivery and prunes of past expiries: a token is reported
+once per expiry, and extending it makes the new one count. The payload carries the
+tokens (`id`, `name`, `prefix`, `user_id`, `expires_at`, `last_used_at`,
+`last_refused_at`, `refused_count`), never the token itself.
 
 ## Scope
 

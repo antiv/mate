@@ -1251,6 +1251,10 @@ class PersonalAccessToken(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     last_used_at = Column(DateTime, nullable=True)
     expires_at = Column(DateTime, nullable=True)
+    # A request with the token after it expired: the last one, and how many, counted at
+    # most once a minute (server/pat_auth.py), for the token_refused alert
+    last_refused_at = Column(DateTime, nullable=True)
+    refused_count = Column(Integer, nullable=False, default=0)
     
     user = relationship("User")
     
@@ -1263,7 +1267,9 @@ class PersonalAccessToken(Base):
             'user_id': self.user_id,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'last_used_at': self.last_used_at.isoformat() if self.last_used_at else None,
-            'expires_at': self.expires_at.isoformat() if self.expires_at else None
+            'expires_at': self.expires_at.isoformat() if self.expires_at else None,
+            'last_refused_at': self.last_refused_at.isoformat() if self.last_refused_at else None,
+            'refused_count': self.refused_count or 0,
         }
 
 

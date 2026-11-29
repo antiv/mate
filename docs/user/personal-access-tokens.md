@@ -79,6 +79,11 @@ An expired token works again at once. You can extend your own tokens only, and o
 while your role still allows API access. Each change is in the audit log as
 `pat_extend`, with the old and the new expiry.
 
+The list marks a token that expires within 7 days (**Expires in N days**), and an expired
+one that a tool still sends (**Expired · still used**, with how many times it was refused
+and when last). An administrator can be told of both before anyone notices: see the
+token conditions on [Alerts](alerts.md).
+
 ## Revoke a token
 
 Open **Personal Tokens** again. **Active Tokens** lists your tokens of the workspace
