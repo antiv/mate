@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The inbox's decision, live in the chat** (#424) - a Work Room or widget card waiting on the inbox (`approver: inbox` or `either`) shows **Approved**, **Rejected** or **Expired** once an administrator decides, and the agent's reply follows without a reload. The chat asks `GET /dashboard/api/approvals/chat` or `GET /widget/api/approvals` every few seconds while the card waits; once the run has resumed, the answer carries the session's new events. See `docs/user/approvals.md`
 - **A browser test of the dashboard in CI** (#424) - every page in headless Chromium, in both themes, on a desktop and a phone: errors, CSP violations, controls off the window, cut off or under the Help button, and a Work Room conversation. See `docs/dev/browser-tests.md`
 - **Migrations on PostgreSQL and MySQL in CI** (#424) - all of them on an empty database, and the new ones on a database of the last release with rows, on PostgreSQL 15 and 18 and MySQL 8.4. See `docs/dev/database-and-migrations.md`
 - **New sign-ups** (#424) - a user who signs in with Google or GitHub for the first time is told that their account is waiting to be let in, where they saw "No agents configured yet". The number beside **Users** counts who waits, and `NEW_USER_NOTIFY_TYPE` with `NEW_USER_NOTIFY_URL` or `NEW_USER_NOTIFY_TO` sends a message to Slack, Discord, email or a webhook. Someone invited who signs in without the link sees the invitation in the Work Room and joins from there

@@ -55,6 +55,8 @@ USER_WRITABLE_PATHS = [
 USER_READABLE_PATHS = [
     re.compile(r"^/dashboard/api/palette/?$"),
     re.compile(r"^/dashboard/api/workroom/sessions/search/?$"),
+    # A Work Room card waiting on the inbox: the caller's own sessions only
+    re.compile(r"^/dashboard/api/approvals/chat/?$"),
     re.compile(r"^/dashboard/api/feedback/?$"),
     re.compile(r"^/dashboard/api/workspaces/?$"),
     re.compile(r"^/dashboard/api/tokens/?$"),

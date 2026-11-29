@@ -148,7 +148,9 @@ searching one's own conversations (`GET /dashboard/api/workroom/sessions/search`
 agent the caller may use), the command palette's agents and conversations (`GET
 /dashboard/api/palette`, the agents the caller may chat with and their own sessions), and
 reading one's own usage logs (`GET /dashboard/api/usage/logs`, which keeps a non-admin
-to their own `user_id`).
+to their own `user_id`), and what the inbox decided on one's own cards (`GET
+/dashboard/api/approvals/chat`, the rows of `ctx.user_id` with an agent of the caller's
+workspace; see [Approval requests](approvals.md)).
 
 The log views (`/stats`, `/usage/logs`, `/audit-logs` and its export, `/guardrail-logs`,
 `/traces`, `/sessions` and `/sessions/detail`, and the Usage page) take

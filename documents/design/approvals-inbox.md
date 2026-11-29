@@ -252,7 +252,11 @@ off, and on LangGraph. See [Settled: questions 1 and 2](#settled-questions-1-and
 1. **The `approver` role.** Should it be per project, or is admin-only enough for
    the first version? *Decided 2026-11-22: admins only for 2.1; a role can come later.*
 2. **Showing a chat the inbox's decision live.** Polling the session, or a small
-   event stream? This can wait for the first version.
+   event stream? This can wait for the first version. *Decided 2026-11-29: polling a
+   small route, which sends the session's new events once the run has resumed
+   (`shared/utils/approval_chat.py`). It works with several auth server processes and
+   after a reconnect; an event stream would need a channel between the resume thread
+   and the connection, and polling as a fallback anyway.*
 
 ### Settled: questions 1 and 2
 

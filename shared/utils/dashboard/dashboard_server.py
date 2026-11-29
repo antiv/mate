@@ -7334,6 +7334,19 @@ class DashboardServer:
             finally:
                 session.close()
 
+        @self.app.get("/dashboard/api/approvals/chat", tags=["Dashboard - Approvals"])
+        async def approvals_in_chat(
+            ctx: RequestContext = Depends(get_request_context),
+            app_name: str = Query(...),
+            session_id: str = Query(...),
+            calls: str = Query("", description="Comma-separated confirmation call ids"),
+        ):
+            """What the inbox decided on the cards of one of the caller's own Work Room
+            sessions, and once their runs resumed, the events since (approval_chat.py)."""
+            from shared.utils.approval_chat import chat_view, parse_calls
+            await run_in_threadpool(self._require_in_workspace, ctx, agent_name=app_name)
+            return await chat_view(app_name, ctx.user_id, session_id, parse_calls(calls))
+
         @self.app.post("/dashboard/api/approvals/{approval_id}/decide", tags=["Dashboard - Approvals"])
         def decide_approval(
             approval_id: int,

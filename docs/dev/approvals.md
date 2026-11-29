@@ -6,6 +6,7 @@ order: 65
 covers:
   - shared/utils/approval_service.py
   - shared/utils/approval_resume.py
+  - shared/utils/approval_chat.py
   - shared/utils/run_surface.py
   - shared/callbacks/approval_plugin.py
   - shared/utils/approval_config.py
@@ -156,6 +157,23 @@ then draw the card:
 
 ADK keeps the extra key in the args, and reads only `originalFunctionCall` and
 `toolConfirmation` when the answer comes.
+
+**The decision, live in the chat** (`shared/utils/approval_chat.py`). A card with
+`inbox` or `either` is polled, not streamed: the design's open question 2.
+- **The routes:** `GET /dashboard/api/approvals/chat?app_name=&session_id=&calls=` (the
+  Work Room, for `ctx.user_id`, in the caller's workspace) and
+  `GET /widget/api/approvals?user_id=&session_id=&calls=` (the widget's key, its agent
+  and `widget_<key id>_<visitor>`, as `/widget/api/chat` scopes the run). `calls` is the
+  cards' confirmation call ids, at most 20.
+- **`chat_view()`** answers from the rows of those calls in that session, user and app:
+  `{"id", "status", "resuming", "failed"}` each, one query on the
+  `(session_id, confirmation_call_id)` index. Another user's call is not among them.
+- **`events`** is `null` while a call is pending or a run resuming. Then the session is
+  read once from the agent server, and `events_after()` gives the events after the first
+  answer to a decided call, without the user's own.
+- **The clients** draw those events through `_readSSE`, as a streamed reply: each is
+  written as a `data:` line into a `Response`. A card answered in the chat, a new chat, or
+  a 401, 403 or 404 (a standalone build has no such route) stops the polling.
 
 **The gate.** Every answer on its way to a run passes
 `gate_answer(app_name, user_id, session_id, confirmation_call_id, confirmed)`. A row is
