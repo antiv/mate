@@ -204,7 +204,7 @@ def _audit(ctx: RequestContext, action: str, workspace_id: int, details: Dict[st
 
 
 @router.get("")
-async def list_workspaces(ctx: RequestContext = Depends(_platform_admin)):
+def list_workspaces(ctx: RequestContext = Depends(_platform_admin)):
     """Every workspace, closed ones included, with its owners and counts."""
     session = open_session()
     try:
@@ -275,7 +275,7 @@ async def create_workspace(request: Request, body: Dict[str, Any] = Body(...),
 
 
 @router.put("/{workspace_id}")
-async def update_workspace(workspace_id: int, request: Request, body: Dict[str, Any] = Body(...),
+def update_workspace(workspace_id: int, request: Request, body: Dict[str, Any] = Body(...),
                            ctx: RequestContext = Depends(_platform_admin)):
     """Change any of name, allow_platform_keys and platform_features."""
     wanted: Dict[str, Any] = {}
@@ -356,7 +356,7 @@ def _set_state(workspace_id: int, request: Request, ctx: RequestContext, action:
 
 
 @router.post("/{workspace_id}/suspend")
-async def suspend_workspace(workspace_id: int, request: Request,
+def suspend_workspace(workspace_id: int, request: Request,
                             ctx: RequestContext = Depends(_platform_admin)):
     """Stop the workspace until it is resumed: its dashboard, tokens, agents, widget
     keys, Slack, triggers and alert rules."""
@@ -364,14 +364,14 @@ async def suspend_workspace(workspace_id: int, request: Request,
 
 
 @router.post("/{workspace_id}/resume")
-async def resume_workspace(workspace_id: int, request: Request,
+def resume_workspace(workspace_id: int, request: Request,
                            ctx: RequestContext = Depends(_platform_admin)):
     """Undo a suspension."""
     return _set_state(workspace_id, request, ctx, audit_service.ACTION_WORKSPACE_RESUME)
 
 
 @router.post("/{workspace_id}/close")
-async def close_workspace(workspace_id: int, request: Request,
+def close_workspace(workspace_id: int, request: Request,
                           ctx: RequestContext = Depends(_platform_admin)):
     """Close a workspace with no projects, for good. It keeps its name and slug."""
     return _set_state(workspace_id, request, ctx, audit_service.ACTION_WORKSPACE_CLOSE)

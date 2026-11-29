@@ -10,6 +10,7 @@ All write endpoints are authenticated by an opaque per-session token created at
 per-IP in process.
 """
 
+import json
 import logging
 import secrets
 import time
@@ -18,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 
@@ -45,6 +46,7 @@ def _tier_has_template(tier_id: str) -> bool:
     return bool(template_id) and _template_service.get_template(template_id) is not None
 
 import os
+from server.request_body import raw_body
 
 TRIAL_TTL_DAYS = int(os.getenv("WIZARD_TRIAL_TTL_DAYS", "7"))
 TRIAL_TTL_DAYS_TIER3 = int(os.getenv("WIZARD_TIER3_TRIAL_TTL_DAYS", "2"))
@@ -145,7 +147,7 @@ def _get_session(token: str) -> Optional[WizardSession]:
 # ---------------------------------------------------------------------------
 
 @router.get("/embed", response_class=HTMLResponse, include_in_schema=False)
-async def wizard_embed(request: Request, tier: Optional[str] = Query(None),
+def wizard_embed(request: Request, tier: Optional[str] = Query(None),
                        lang: Optional[str] = Query(None), contact: Optional[str] = Query(None),
                        currency: Optional[str] = Query(None), partner: Optional[str] = Query(None),
                        fresh: bool = Query(False)):
@@ -182,14 +184,14 @@ async def wizard_embed(request: Request, tier: Optional[str] = Query(None),
 
 
 @router.get("/demo", response_class=HTMLResponse, include_in_schema=False)
-async def wizard_demo():
+def wizard_demo():
     """Serve the developer demo/test harness for the wizard embed."""
     demo_path = project_root / "static" / "wizard-demo.html"
     return FileResponse(str(demo_path), media_type="text/html")
 
 
 @router.get("/mate-wizard.js", include_in_schema=False)
-async def serve_wizard_loader():
+def serve_wizard_loader():
     """Serve the embeddable loader script that injects the wizard iframe."""
     js_path = project_root / "static" / "js" / "wizard" / "mate-wizard.js"
     if not js_path.exists():
@@ -203,7 +205,7 @@ async def serve_wizard_loader():
 # ---------------------------------------------------------------------------
 
 @router.get("/api/tiers")
-async def list_tiers(lang: Optional[str] = Query(None), currency: Optional[str] = Query(None),
+def list_tiers(lang: Optional[str] = Query(None), currency: Optional[str] = Query(None),
                      partner: Optional[str] = Query(None)):
     """Return the tier catalogue (localized) with prices for the requested currency + partner."""
     from shared.utils.wizard import partners as partners_svc
@@ -220,7 +222,7 @@ async def list_tiers(lang: Optional[str] = Query(None), currency: Optional[str] 
 
 
 @router.get("/api/session/{token}")
-async def get_session_state(token: str):
+def get_session_state(token: str):
     """Return a session's state so the wizard can resume after a page refresh."""
     ws = _get_session(token)
     if not ws:
@@ -239,7 +241,7 @@ async def get_session_state(token: str):
 
 
 @router.post("/api/session/start")
-async def start_session(request: Request):
+def start_session(request: Request, request_raw: bytes = Depends(raw_body)):
     """Create a wizard session and return its opaque token."""
     ip = _client_ip(request)
     if _rate_limited("start", ip):
@@ -247,7 +249,7 @@ async def start_session(request: Request):
 
     body = {}
     try:
-        body = await request.json()
+        body = json.loads(request_raw)
     except Exception:
         pass
     tier = body.get("tier")
@@ -284,9 +286,9 @@ async def start_session(request: Request):
 
 
 @router.post("/api/session/step")
-async def save_step(request: Request):
+def save_step(request: Request, request_raw: bytes = Depends(raw_body)):
     """Merge step inputs into the session's accumulated step_data."""
-    body = await request.json()
+    body = json.loads(request_raw)
     token = body.get("session_token")
     tier = body.get("tier")
     data = body.get("data") or {}
@@ -425,7 +427,7 @@ async def provision(request: Request):
 
 
 @router.post("/api/session/abandon")
-async def wizard_session_abandon(request: Request):
+def wizard_session_abandon(request: Request, request_raw: bytes = Depends(raw_body)):
     """Release an unused trial when the user leaves the wizard without submitting a lead.
 
     Called via navigator.sendBeacon on pagehide. Only acts when:
@@ -435,7 +437,7 @@ async def wizard_session_abandon(request: Request):
     Always returns 204; sendBeacon ignores the response body.
     """
     try:
-        body = await request.body()
+        body = request_raw
         import json as _json
         data = _json.loads(body) if body else {}
     except Exception:
@@ -474,9 +476,9 @@ async def wizard_session_abandon(request: Request):
 
 
 @router.post("/api/lead")
-async def submit_lead(request: Request):
+def submit_lead(request: Request, request_raw: bytes = Depends(raw_body)):
     """Capture the prospect's contact details as a lead and snapshot the price estimate."""
-    body = await request.json()
+    body = json.loads(request_raw)
     token = body.get("session_token")
     email = (body.get("email") or "").strip()
     if not email or "@" not in email:

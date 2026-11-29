@@ -12,6 +12,7 @@ The runs are real model calls: they appear on the Usage page under the agent,
 by the eval user, like eval runs do.
 """
 
+import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
@@ -75,7 +76,8 @@ async def run_variant(variant: Variant, cases: List[Case], scorer: Any,
                           "score": None, "passed": None,
                           "invocation_ids": _invocation_ids(events)}
                 if case.expected_output:
-                    scored = scorer.score_output(case, output, None)
+                    # A judge model or embeddings: seconds, so off the event loop
+                    scored = await asyncio.to_thread(scorer.score_output, case, output, None)
                     result.update(score=scored.score, passed=scored.passed)
                     if scored.error:
                         result["error"] = scored.error

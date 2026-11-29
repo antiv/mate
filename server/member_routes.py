@@ -112,7 +112,7 @@ def _audit(ctx: RequestContext, action: str, user_id: str, details: Dict[str, An
 
 
 @router.get("")
-async def list_members(ctx: RequestContext = Depends(get_api_request_context)):
+def list_members(ctx: RequestContext = Depends(get_api_request_context)):
     """The current workspace's members, and whether the caller may change them."""
     session = open_session()
     try:

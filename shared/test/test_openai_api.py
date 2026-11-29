@@ -90,14 +90,7 @@ class TestOpenAIApiEndpoints(unittest.TestCase):
 
         # Call the route handler directly
         from server.openai_routes import list_models
-        
-        import asyncio
-        try:
-            loop = asyncio.get_event_loop()
-        except RuntimeError:
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-        result = loop.run_until_complete(list_models(user=mock_user, workspace_id=1))
+        result = list_models(user=mock_user, workspace_id=1)
 
         self.assertEqual(result["object"], "list")
         self.assertEqual(len(result["data"]), 1)

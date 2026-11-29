@@ -20,14 +20,14 @@ from fastapi import HTTPException, Request
 logger = logging.getLogger(__name__)
 
 
-async def require_mcp_user(request: Request) -> str:
+def require_mcp_user(request: Request) -> str:
     """FastAPI dependency: the caller's user_id, or 401/403 from get_pat_user."""
     from server.pat_auth import get_pat_user
-    user = await get_pat_user(request)
+    user = get_pat_user(request)
     return user.user_id
 
 
-async def require_drive_user(request: Request) -> str:
+def require_drive_user(request: Request) -> str:
     """FastAPI dependency for /gdrive/mcp: require_mcp_user, in a workspace that may use
     the server's credentials (FEATURE_SERVER_CREDENTIALS) unless the caller is a
     platform administrator; 403 otherwise."""
@@ -35,7 +35,7 @@ async def require_drive_user(request: Request) -> str:
     from ..database_client import get_database_client
     from ..platform_only import FEATURE_SERVER_CREDENTIALS
     from ..workspaces import workspace_has_feature
-    user = await get_pat_user(request)
+    user = get_pat_user(request)
     if is_platform_admin(user):
         return user.user_id
     session = get_database_client().get_session()

@@ -101,7 +101,10 @@ def _workspace_of_caller(request: Request, user: User, token_workspace_id: Optio
     return token_workspace_id
 
 
-async def get_pat_user(request: Request) -> User:
+# A plain function, as are the routes and dependencies that query the database: FastAPI
+# runs it in its thread pool, so the lookups don't hold the event loop that every other
+# request, an agent's reply streaming to a client included, waits on.
+def get_pat_user(request: Request) -> User:
     """
     FastAPI dependency to authenticate requests using:
     1. Personal Access Token (PAT) in Authorization Bearer header

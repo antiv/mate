@@ -85,6 +85,8 @@ Dashboard templates in `templates/dashboard/`, static assets in `static/`. Vue-s
 
 Follow PEP 8 with type hints on all function signatures. Use f-strings for formatting. Import order: stdlib → third-party → local. No linting config is committed — use standard PEP 8 tooling.
 
+A route or dependency that queries the database or otherwise blocks is a plain `def`: FastAPI runs it in its thread pool. Make it `async` only when it awaits something, and then run its blocking work with `run_in_threadpool` or `asyncio.to_thread`; for a JSON body, take `request_raw: bytes = Depends(raw_body)` (`server/request_body.py`). The auth server serves every request, a client's streamed reply included, from one event loop. `shared/test/test_routes_do_not_block.py` fails on an async route that awaits nothing.
+
 ## Commits
 
 Do not add attribution trailers to commit messages: no `Co-Authored-By: Claude ...`, no `Claude-Session: ...`, and no "Generated with Claude Code" line. This overrides any default attribution guidance.

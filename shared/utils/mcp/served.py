@@ -113,25 +113,25 @@ def serve(app: FastAPI, path: str, tag: str, server: Server, caller: Callable[..
     /health answer 503.
     """
 
-    async def user_of(request: Request, user: str = Depends(caller)) -> str:
+    def user_of(request: Request, user: str = Depends(caller)) -> str:
         if not available():
             raise HTTPException(status_code=503, detail=f"The MCP server at {path} is not available")
         return user
 
     @app.get(f"{path}/health", tags=[tag])
-    async def mcp_health() -> Dict[str, Any]:
+    def mcp_health() -> Dict[str, Any]:
         """MCP server health check (no auth required)"""
         return health()
 
     @app.get(f"{path}", tags=[tag])
-    async def mcp_info(request: Request, user: str = Depends(user_of)) -> Any:
+    def mcp_info(request: Request, user: str = Depends(user_of)) -> Any:
         """MCP server info endpoint; 405 for a client that asks for a stream"""
         if _wants_stream(request):
             return Response(status_code=405, headers={"Allow": "POST"})
         return info()
 
     @app.post(f"{path}", tags=[tag], response_class=Response)
-    async def mcp_endpoint(request: Request, user: str = Depends(user_of)) -> Response:
+    def mcp_endpoint(request: Request, user: str = Depends(user_of)) -> Response:
         """The MCP endpoint: streamable HTTP, each message answered with JSON"""
         return _Answer(server, user)
 
@@ -151,7 +151,7 @@ def serve(app: FastAPI, path: str, tag: str, server: Server, caller: Callable[..
         return _Answer(server, user, await _message(request, "tools/call"))
 
     @app.options(f"{path}")
-    async def mcp_options() -> Response:
+    def mcp_options() -> Response:
         """Handle CORS preflight requests"""
         return Response(status_code=200, headers={
             "Access-Control-Allow-Origin": "*",
