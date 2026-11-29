@@ -25,7 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **The README's password is refused in production** - the README's `docker run` set `AUTH_PASSWORD=change-me` and published port 8000 on every interface, and `MATE_ENV=production` refused only the default `mate`, so an installation that copied the command had a password every such installation shares. Production now refuses `change-me` too, in any case, and development logs a warning for it. The README and the deployment guide generate a password and publish the port on `127.0.0.1` only. **When upgrading:** a production installation still on `change-me` stops at startup; set your own `AUTH_PASSWORD`
 - **A Google address has to be verified** - signing in with one that Google hasn't verified is refused, as the address is who the user is
 - **Approvals hold for an MCP server's tools** - a tool of an MCP server named in `require_confirmation` now asks first, on both runtimes; only MATE's own tools did. A named tool that can't ask is left out of the agent, with an error in the log. **When upgrading:** an agent that lists an MCP tool there starts to ask
 - **The guard on model endpoints covers httpx2** - the OpenAI SDK moves to it in its version 3, where the image extraction tool's calls would have got past the check that keeps a workspace's endpoint off the server's own network. No release of MATE has that version. A test now makes the calls with the clients themselves
@@ -51,6 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The protocol version is negotiated, a request needs `Content-Type: application/json`, and arguments are checked against the tool's schema. An unknown tool is error `-32602`. A tool's `raw_result` is `structuredContent` (Google Drive) or gone (images). A request without an `id` takes no answer, as JSON-RPC says, except on `/initialize`, `/tools/list` and `/tools/call`
   - `GET .../mcp/sse`, which no MCP client could use, is gone
 - **mcp 1.30 → 2.3, and the LangGraph runtime's MCP client** (#389) - the client is written on the MCP SDK, as langchain-mcp-adapters is no longer maintained and needs mcp 1. Servers are configured as before, and tool names, headers, `${VAR}` and timeouts are the same. Audio in a tool's result is a line of text instead of an error. A result that a remote server sends as an event stream may have 16 MB on both runtimes (mcp 2's own limit, 1 MB, is raised); it had none before
+
+## [2.1.2] - 2026-11-29
+
+### Security
+
+- **The README's password is refused in production** - the README's `docker run` set `AUTH_PASSWORD=change-me` and published port 8000 on every interface, and `MATE_ENV=production` refused only the default `mate`, so an installation that copied the command had a password every such installation shares. Production now refuses `change-me` too, in any case, and development logs a warning for it. The README and the deployment guide generate a password and publish the port on `127.0.0.1` only. **When upgrading:** a production installation still on `change-me` stops at startup; set your own `AUTH_PASSWORD`
 
 ## [2.1.1] - 2026-11-29
 
