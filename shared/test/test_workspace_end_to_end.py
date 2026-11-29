@@ -15,8 +15,10 @@ from it directly.
 import hashlib
 import hmac
 import json
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Dict, List
 from unittest.mock import patch
@@ -70,6 +72,9 @@ class TestPhase3EndToEnd(_TwoWorkspaces):
                          lambda *a, **kw: real_client(transport=transport, timeout=kw.get("timeout"))),
             # The agent behind a trigger, as the agent server would answer
             patch.object(TriggerRunner, "_invoke_agent", return_value="done"),
+            # A folder of its own for agents/: one in the developer's checkout with the
+            # agent's name made its name taken, and new agents' folders were written there
+            patch.object(auth_server.dashboard_server, "project_root", Path(tempfile.mkdtemp())),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)

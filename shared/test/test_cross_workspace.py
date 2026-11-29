@@ -1293,7 +1293,9 @@ class TestWorkspaceAdmins(_TwoWorkspaces):
         self.assertEqual(response.status_code, 403, response.text)
         self.assertEqual(self.Session().query(AgentConfig).filter(
             AgentConfig.name.like(f"{B_ROOT}_copy%")).count(), 0)
-        self.assertEqual(clone(self.client, "_copy", **_platform_admin(B)).status_code, 200)
+        # A platform administrator's clone copies the agent's folder: into a folder of its own
+        with patch.object(auth_server.dashboard_server, "project_root", Path(tempfile.mkdtemp())):
+            self.assertEqual(clone(self.client, "_copy", **_platform_admin(B)).status_code, 200)
 
     def test_a_clone_by_an_owner_takes_no_name_with_code_in_agents(self):
         root = Path(tempfile.mkdtemp())
@@ -1787,8 +1789,10 @@ class TestSecondReviewOfPhase2(_TwoWorkspaces):
         body = {"target_project_id": self.ids["project_b"], "suffix": "_copy"}
         response = self._as(BOB).post(f"/dashboard/api/agents/{B_ROOT}/clone", json=body)
         self.assertEqual(response.status_code, 403, response.text)
-        response = self.client.post(f"/dashboard/api/agents/{B_ROOT}/clone", json=body,
-                                    headers=_platform_admin(B))
+        # A platform administrator's clone copies the agent's folder: into a folder of its own
+        with patch.object(auth_server.dashboard_server, "project_root", Path(tempfile.mkdtemp())):
+            response = self.client.post(f"/dashboard/api/agents/{B_ROOT}/clone", json=body,
+                                        headers=_platform_admin(B))
         self.assertEqual(response.status_code, 200, response.text)
 
     def test_a_template_sync_checks_the_config_it_writes(self):

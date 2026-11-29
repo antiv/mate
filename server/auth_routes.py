@@ -19,9 +19,11 @@ from shared.utils.auth_utils import (
     generate_token, verify_token, revoke_token, active_tokens,
     logout_basic_auth, clear_logged_out_status,
 )
+# The credentials are read from server.auth when used: configure_auth() sets them at startup
+from server import auth
 from server.auth import (
     verify_credentials, verify_bearer_token, get_auth_user,
-    credentials_match, AUTH_USERNAME, AUTH_PASSWORD,
+    credentials_match,
 )
 from server.request_body import raw_body
 
@@ -163,11 +165,11 @@ def logout(request: Request, request_raw: bytes = Depends(raw_body)) -> JSONResp
     if not username:
         if token or auth_header.startswith("Bearer "):
             logger.debug("Logout: fallback - marking configured credentials as logged out")
-            logout_basic_auth(AUTH_USERNAME, AUTH_PASSWORD)
+            logout_basic_auth(auth.AUTH_USERNAME, auth.AUTH_PASSWORD)
 
     try:
         from shared.utils.audit_service import log, ACTION_LOGOUT, RESOURCE_AUTH
-        log(username or AUTH_USERNAME, ACTION_LOGOUT, RESOURCE_AUTH, details={"method": "logout"}, request=request)
+        log(username or auth.AUTH_USERNAME, ACTION_LOGOUT, RESOURCE_AUTH, details={"method": "logout"}, request=request)
     except Exception as e:
         logger.debug("Audit log logout: %s", e)
 
