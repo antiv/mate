@@ -18,7 +18,8 @@ import litellm
 
 from shared.test.test_cross_workspace import A, A_ROOT, B, B_ROOT, _platform_admin, _TwoWorkspaces
 from shared.test.test_model_groups import _addresses
-from shared.utils.model_groups import ModelGroupError, answering_model, leaves_own_servers, usable_models
+from shared.utils.model_groups import (ModelGroupError, answering_model, leaves_own_servers, proposed_list,
+                                      usable_models)
 from shared.utils.models import AgentConfig, AgentConfigVersion, ModelGroup, Workspace, WorkspaceProviderKey
 from shared.utils.provider_keys import NoProviderKey
 from shared.utils.utils import ModelContext, create_model
@@ -70,6 +71,21 @@ class TestUsableModels(_Groups):
         os.environ["GOOGLE_API_KEY"] = os.environ["ANTHROPIC_API_KEY"] = "k"
         self.assertEqual(usable_models("g", self.a), ["anthropic/claude-opus-5", "openai/gpt-4o",
                                                       "gemini-2.5-flash", "ollama_chat/qwen3:8b"])
+
+    def test_a_proposed_list_counts_only_inside_its_block(self) -> None:
+        self._group("g", "openai/gpt-4o")
+        self._group("h", "openai/gpt-4o")
+        os.environ["OPENAI_API_KEY"] = os.environ["ANTHROPIC_API_KEY"] = "k"
+        with proposed_list("g", ["anthropic/claude-opus-5", "openai/gpt-4o"], False):
+            self.assertEqual(usable_models("g", self.a), ["anthropic/claude-opus-5", "openai/gpt-4o"])
+            self.assertEqual(usable_models("h", self.a), ["openai/gpt-4o"])
+        self.assertEqual(usable_models("g", self.a), ["openai/gpt-4o"])
+
+    def test_a_proposed_own_servers_only_leaves_out_what_runs_elsewhere(self) -> None:
+        self._group("g", "openai/gpt-4o")
+        os.environ["OPENAI_API_KEY"] = "k"
+        with proposed_list("g", ["openai/gpt-4o", "ollama_chat/qwen3:8b"], True):
+            self.assertEqual(usable_models("g", self.a), ["ollama_chat/qwen3:8b"])
 
     def test_a_workspace_goes_by_its_own_keys(self) -> None:
         self._group("g", "openai/gpt-4o", "openrouter/x/y")

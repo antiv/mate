@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**41** tables defined in `shared/utils/models.py`; migrations are at **V054**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**41** tables defined in `shared/utils/models.py`; migrations are at **V055**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -72,6 +72,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V052 | slack team name | ✓ | ✓ | ✓ |
 | V053 | add model groups | ✓ | ✓ | ✓ |
 | V054 | usage model group | ✓ | ✓ | ✓ |
+| V055 | eval result model | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -691,6 +692,8 @@ Model `EvalResult`. Result of running a single test case against a specific agen
 | `details` | `Text` | — | — | — |
 | `error` | `Text` | — | — | — |
 | `run_at` | `DateTime` | not null | `(computed)` | — |
+| `model_name` | `String(255)` | — | — | The model that answered, from the run's token_usage_logs rows, and its group: an agent on a group changes model without a new version. NULL for a typed-in output. |
+| `model_group` | `String(40)` | — | — | — |
 
 ## `agent_triggers`
 

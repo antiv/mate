@@ -111,6 +111,8 @@ RESOURCE_MODEL_GROUP = "model_group"
 ACTION_MODEL_GROUP_CREATE = "model_group.create"
 ACTION_MODEL_GROUP_UPDATE = "model_group.update"
 ACTION_MODEL_GROUP_DELETE = "model_group.delete"
+# The group's agents' eval suites run on a changed list before it is saved
+ACTION_MODEL_GROUP_EVALS = "model_group.evals_run"
 
 
 def _client_ip(request: Any) -> Optional[str]:

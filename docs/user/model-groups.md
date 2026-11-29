@@ -118,7 +118,35 @@ see them. While there are any:
   group with Own servers only can move to another such group and no other. Each agent
   gets a new version and an audit entry in its workspace.
 
+## Try a change on the agents' evals first
+
+Saving a group's list changes every agent that uses it at once, and none of them gets a
+new version. Before you save, you can see what the change does to their
+[eval](evals.md) scores:
+
+1. Click **Edit** on the group and change its models.
+2. Under **Try it on their evals first**, the agents that use the group and have test
+   cases are listed with their workspace, how many cases they have, and their last
+   saved result: score, how many passed, and on which model.
+3. Tick the agents to run. Only the Default workspace's agents are ticked to start
+   with, as the others run on their own workspace's keys.
+4. Click **Run their evals on this list**.
+
+Each agent runs its active test cases with its current configuration, on the list as it
+stands in the dialog, its flags included. The table shows each agent's last saved result
+beside the new one, with the model that answered and what the run cost.
+
+- **Nothing is saved:** not the results and not the group. Click **Save** when you are
+  happy with the list; **Cancel** leaves the group as it was.
+- **The calls are real.** They cost tokens on each agent's workspace keys and show on
+  Usage under `eval_runner`.
+- The list is checked as it would be on **Save**: a model that LiteLLM doesn't know
+  needs its abilities confirmed, and Own servers only refuses models elsewhere.
+- A run takes at most 50 test cases in all; choose fewer agents for more.
+
 ## The audit log
 
 `model_group.create`, `model_group.update` and `model_group.delete`, with the group and
 its list before and after the change. A delete names the agents it moved and where.
+`model_group.evals_run` records a run of the agents' evals: the list, the agents and the
+number of cases.

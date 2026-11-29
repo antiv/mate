@@ -1424,6 +1424,10 @@ class EvalResult(Base):
     details = Column(Text, nullable=True)
     error = Column(Text, nullable=True)
     run_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    # The model that answered, from the run's token_usage_logs rows, and its group: an agent
+    # on a group changes model without a new version. NULL for a typed-in output.
+    model_name = Column(String(255), nullable=True)
+    model_group = Column(String(40), nullable=True)
 
     test_case = relationship("TestCase", back_populates="results")
     version = relationship("AgentConfigVersion")
@@ -1440,6 +1444,8 @@ class EvalResult(Base):
             'details': self.details,
             'error': self.error,
             'run_at': self.run_at.isoformat() if self.run_at else None,
+            'model_name': self.model_name,
+            'model_group': self.model_group,
         }
 
 

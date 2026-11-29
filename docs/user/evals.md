@@ -74,6 +74,11 @@ Things to know:
 - Runs call the real models and cost tokens. They appear on **Usage Analytics** under
   the user `eval_runner`; pick **Evals** in its **Response Latency** list for their
   response times.
+- Each result records the model that answered, shown under its score and after
+  **Run All**, and, for an agent on a [model group](model-groups.md), the group. A
+  group's models can change without a new version of the agent, so two results of
+  one version may come from different models. When the model fails and another
+  answers, both are named, in that order. An answer you type in has no model.
 
 **Score History** shows the average score and pass rate per version, which is where
 you see whether your last change moved things up or down. When a run scores more
