@@ -288,26 +288,32 @@ async def run_group_suites(name: str, request: Request, body: Dict[str, Any] = B
     wanted = body.get("agents")
     if not isinstance(wanted, list) or not wanted or not all(isinstance(a, str) for a in wanted):
         raise HTTPException(status_code=400, detail="agents must be a list of agent names")
-    session = open_session()
-    try:
-        group = _one(session, name)
-        flags = {flag: body[flag] if isinstance(body.get(flag), bool) else bool(getattr(group, flag))
-                 for flag in FLAGS}
-        suites = [s for s in _suites(session, group) if s["agent"].name in wanted]
-        missing = sorted(set(wanted) - {s["agent"].name for s in suites})
-        if missing:
-            raise HTTPException(status_code=400, detail="Not an agent of this group with test cases: "
-                                                        + ", ".join(missing))
-        total = sum(len(s["cases"]) for s in suites)
-        if total > EVAL_MAX_CASES:
-            raise HTTPException(status_code=400, detail=f"{total} test cases; choose agents with at most "
-                                                        f"{EVAL_MAX_CASES} in all")
-        runs = [(s["summary"], Variant(label=s["agent"].name, snapshot=config_snapshot(s["agent"])),
-                 [Case(input=c.input, expected_output=c.expected_output, eval_method=c.eval_method,
-                       threshold=c.threshold, judge_model=c.judge_model, id=c.id) for c in s["cases"]])
-                for s in suites]
-    finally:
-        session.close()
+    # The database work runs in the thread pool, the agents' runs on the event loop
+
+    def _prepare():
+        session = open_session()
+        try:
+            group = _one(session, name)
+            flags = {flag: body[flag] if isinstance(body.get(flag), bool) else bool(getattr(group, flag))
+                     for flag in FLAGS}
+            suites = [s for s in _suites(session, group) if s["agent"].name in wanted]
+            missing = sorted(set(wanted) - {s["agent"].name for s in suites})
+            if missing:
+                raise HTTPException(status_code=400, detail="Not an agent of this group with test cases: "
+                                                            + ", ".join(missing))
+            total = sum(len(s["cases"]) for s in suites)
+            if total > EVAL_MAX_CASES:
+                raise HTTPException(status_code=400, detail=f"{total} test cases; choose agents with at most "
+                                                            f"{EVAL_MAX_CASES} in all")
+            runs = [(s["summary"], Variant(label=s["agent"].name, snapshot=config_snapshot(s["agent"])),
+                     [Case(input=c.input, expected_output=c.expected_output, eval_method=c.eval_method,
+                           threshold=c.threshold, judge_model=c.judge_model, id=c.id) for c in s["cases"]])
+                    for s in suites]
+            return flags, total, runs
+        finally:
+            session.close()
+
+    flags, total, runs = await run_in_threadpool(_prepare)
     needs = [need for need in NEEDS if flags[f"needs_{need}"]]
     try:
         models = await run_in_threadpool(check_models, body.get("models"), needs, flags["own_servers_only"])
@@ -321,26 +327,31 @@ async def run_group_suites(name: str, request: Request, body: Dict[str, Any] = B
         for _, variant, cases in runs:
             await run_variant(variant, cases, scorer)
 
-    session = open_session()  # opened after the runs, so it sees their token rows
-    try:
-        add_costs(session, [variant for _, variant, _ in runs])
-        result = []
-        for summary, variant, cases in runs:
-            answers = []
-            for case, outcome in zip(cases, variant.results):
-                model, _ = answered_by(session, [{"invocation_id": i} for i in outcome["invocation_ids"]],
-                                       variant.label, variant.snapshot.get("model_name"))
-                answers.append({"test_case_id": case.id, "input": case.input, "score": outcome["score"],
-                                "passed": outcome["passed"], "error": outcome["error"], "model_name": model,
-                                "cost_usd": outcome.get("cost_usd")})
-            result.append({**summary, "error": variant.error, "proposed": summarize(variant),
-                           "models": sorted({a["model_name"] for a in answers if a["model_name"]}),
-                           "results": answers})
-    finally:
-        session.close()
-    _audit(ctx, audit_service.ACTION_MODEL_GROUP_EVALS, name,
-           {"models": [m["model"] for m in models], "agents": [s["name"] for s, _, _ in runs], "cases": total},
-           request)
+    def _collect():
+        session = open_session()  # opened after the runs, so it sees their token rows
+        try:
+            add_costs(session, [variant for _, variant, _ in runs])
+            result = []
+            for summary, variant, cases in runs:
+                answers = []
+                for case, outcome in zip(cases, variant.results):
+                    model, _ = answered_by(session, [{"invocation_id": i} for i in outcome["invocation_ids"]],
+                                           variant.label, variant.snapshot.get("model_name"))
+                    answers.append({"test_case_id": case.id, "input": case.input, "score": outcome["score"],
+                                    "passed": outcome["passed"], "error": outcome["error"], "model_name": model,
+                                    "cost_usd": outcome.get("cost_usd")})
+                result.append({**summary, "error": variant.error, "proposed": summarize(variant),
+                               "models": sorted({a["model_name"] for a in answers if a["model_name"]}),
+                               "results": answers})
+            return result
+        finally:
+            session.close()
+
+    result = await run_in_threadpool(_collect)
+    await run_in_threadpool(
+        _audit, ctx, audit_service.ACTION_MODEL_GROUP_EVALS, name,
+        {"models": [m["model"] for m in models], "agents": [s["name"] for s, _, _ in runs], "cases": total},
+        request)
     return {"agents": result}
 
 

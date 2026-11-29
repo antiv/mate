@@ -10,7 +10,7 @@ generated: true
 
 # Configuration reference
 
-Every environment variable the code reads: **145** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
+Every environment variable the code reads: **146** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
 
 | Variable | Default | Description | Read in |
 |---|---|---|---|
@@ -65,6 +65,7 @@ Every environment variable the code reads: **145** in total. Descriptions come f
 | `EVAL_IMPROVE_MODEL` | — | Model used to rewrite agents; falls back to EVAL_JUDGE_MODEL | `shared/utils/agent_improver.py` |
 | `EVAL_JUDGE_MODEL` | — | Model used to judge agent runs (falls back below) | `shared/utils/agent_improver.py`, `shared/utils/eval_runner.py` |
 | `EVAL_REGRESSION_WEBHOOK_URL` | — | POST target for eval regression reports | `shared/utils/dashboard/dashboard_server.py` |
+| `EVENT_LOOP_LAG_WARN_MS` | `250` | Event loop lag: a warning in the log, with the requests in flight, when the auth server's event loop is held longer than this. While it is held, every request waits, a client's included. 0 turns the warning off; the Prometheus histogram mate_event_loop_lag_seconds stays. | `server/loop_monitor.py` |
 | `GEMINI_API_KEY` | — | Google Gemini key (falls back to GOOGLE_API_KEY) | `shared/utils/embedding_service.py`, `shared/utils/langgraph/model_factory.py`, `shared/utils/model_groups.py` +1 more |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Default Gemini model | `server/workspace_model_routes.py`, `shared/utils/langgraph/model_factory.py`, `shared/utils/tools/subagent_delegation_tool.py` +1 more |
 | `GITHUB_CLIENT_ID` | — | GitHub (OAuth 2.0) — create at https://github.com/settings/developers Authorization callback URL: https://<your-domain>/auth/callback/github | `server/oauth_routes.py` |

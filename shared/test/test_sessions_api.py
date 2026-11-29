@@ -3,6 +3,7 @@ Unit tests for Dashboard Session Tracking API (ADK & LangGraph).
 """
 
 import json
+from datetime import datetime
 from pathlib import Path
 import pytest
 from unittest.mock import MagicMock, patch
@@ -35,14 +36,18 @@ def test_get_sessions_langgraph(mock_dashboard_server):
     mock_session.id = "session-lg-123"
     mock_session.app_name = "test_agent"
     mock_session.user_id = "test_user"
-    mock_session.created_at = MagicMock(isoformat=lambda: "2026-07-23T10:00:00Z")
-    mock_session.updated_at = MagicMock(isoformat=lambda: "2026-07-23T10:05:00Z")
+    mock_session.created_at = datetime(2026, 7, 23, 10, 0, 0)
+    mock_session.updated_at = datetime(2026, 7, 23, 10, 5, 0)
 
-    # Set mock return for query chained calls
+    # The query chain: the app names (for the workspace filter), the count, then a page
     mock_query = MagicMock()
     mock_db_session.query.return_value = mock_query
     mock_query.filter.return_value = mock_query
+    mock_query.with_entities.return_value = mock_query
+    mock_query.distinct.return_value = [("test_agent",)]
+    mock_query.scalar.return_value = 1
     mock_query.order_by.return_value = mock_query
+    mock_query.limit.return_value = mock_query
     mock_query.all.return_value = [mock_session]
     mock_query.count.return_value = 2
 
@@ -58,6 +63,8 @@ def test_get_sessions_langgraph(mock_dashboard_server):
     assert result["sessions"][0]["runtime"] == "langgraph"
     assert result["sessions"][0]["app_name"] == "test_agent"
     assert result["sessions"][0]["last_preview"] == "Hello world response"
+    assert result["sessions"][0]["event_count"] == 2
+    assert result["sessions"][0]["updated_at"] == "2026-07-23T10:05:00"
 
 
 def test_get_session_detail_langgraph(mock_dashboard_server):

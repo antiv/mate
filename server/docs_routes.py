@@ -28,13 +28,13 @@ def _sections(section: Optional[str]) -> Optional[List[str]]:
 
 
 @router.get("/pages")
-async def list_doc_pages(ctx: RequestContext = Depends(get_api_request_context)):
+def list_doc_pages(ctx: RequestContext = Depends(get_api_request_context)):
     """List every documentation page with its title, summary and section."""
     return {"sections": list(SECTIONS), "pages": get_docs_service().pages()}
 
 
 @router.get("/page")
-async def get_doc_page(
+def get_doc_page(
     path: str = Query(..., max_length=300, description="Page path inside docs/, e.g. user/triggers.md"),
     ctx: RequestContext = Depends(get_api_request_context),
 ):
@@ -46,7 +46,7 @@ async def get_doc_page(
 
 
 @router.get("/search")
-async def search_docs(
+def search_docs(
     q: str = Query("", max_length=MAX_QUERY_LENGTH, description="Search terms; every term must match"),
     section: Optional[str] = Query(None, description="Limit to one section: user, dev or reference"),
     limit: int = Query(20, ge=1, le=50),

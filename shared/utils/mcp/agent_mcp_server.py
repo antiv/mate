@@ -64,7 +64,7 @@ class AgentMCPServer:
             on_list_resources=self._list_resources, on_read_resource=self._read_resource,
             on_list_resource_templates=self._list_resource_templates)
 
-        async def caller(request: Request, user_id: str = Depends(require_mcp_user)) -> str:
+        def caller(request: Request, user_id: str = Depends(require_mcp_user)) -> str:
             """Every route but health and CORS preflight: a caller allowed to use this agent."""
             if not agent_allowed(user_id, agent_name, mcp_workspace(request)):
                 raise HTTPException(status_code=403, detail=f"Not allowed to use agent {agent_name}")

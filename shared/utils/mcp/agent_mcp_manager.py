@@ -29,7 +29,7 @@ class AgentMCPManager:
         """GET /mcp: the agent MCP servers the caller may use, with their URLs."""
 
         @self.app.get("/mcp", tags=["MCP - Agents"])
-        async def list_agent_mcp_endpoints(request: Request,
+        def list_agent_mcp_endpoints(request: Request,
                                            user_id: str = Depends(require_mcp_user)) -> Dict:
             """List the exposed agent MCP servers the caller may use, with their URLs"""
             base_url = str(request.base_url).rstrip("/")
