@@ -437,6 +437,18 @@ async function loadTestCases(agentName) {
     }
 }
 
+// The model that answered a stored result, and its group: an agent on a group
+// changes model without a new version, so the score alone doesn't say which.
+function answeredBy(result) {
+    if (!result.model_name && !result.model_group) return '';
+    const group = result.model_group ? `group/${result.model_group}` : '';
+    // The model's own name, without its provider path; the whole of it on hover
+    const short = (result.model_name || '').split(', ').map(m => m.split('/').pop()).join(', ');
+    const text = short || group;
+    const title = result.model_name && group ? `${result.model_name} (${group})` : (result.model_name || group);
+    return `<div class="text-xs text-gray-400 font-mono truncate max-w-[8rem] mx-auto" title="${escAttr(title)}">${escHtml(text)}</div>`;
+}
+
 function renderTestCases() {
     const tbody = document.getElementById('tcTableBody');
     if (!_testCases.length) {
@@ -450,7 +462,7 @@ function renderTestCases() {
                 <td class="px-3 py-2 text-gray-700 dark:text-gray-300" title="${tc.input}">${truncate(tc.input, 50)}</td>
                 <td class="px-3 py-2 text-gray-700 dark:text-gray-300" title="${tc.expected_output}">${truncate(tc.expected_output, 50)}</td>
                 <td class="px-3 py-2 text-center">${methodBadge(tc.eval_method)}</td>
-                <td class="px-3 py-2 text-center">${lr ? scoreBadge(lr.score) : '<span class="text-gray-400">—</span>'}</td>
+                <td class="px-3 py-2 text-center">${lr ? scoreBadge(lr.score) + answeredBy(lr) : '<span class="text-gray-400">—</span>'}</td>
                 <td class="px-3 py-2 text-center whitespace-nowrap">
                     <button data-click="editTestCase" data-args="[${tc.id}]" class="px-1.5 py-0.5 text-xs text-blue-600 hover:underline" title="Edit"><i class="fas fa-edit"></i></button>
                     <button data-click="openRunModal" data-args="[${tc.id}]" class="px-1.5 py-0.5 text-xs text-green-600 hover:underline" title="Run"><i class="fas fa-play"></i></button>
@@ -692,7 +704,7 @@ async function submitRunEval() {
         const passLabel = r.passed ? '<span class="text-green-600 font-semibold">PASS</span>' : '<span class="text-red-500 font-semibold">FAIL</span>';
         const score = r.score !== null ? (r.score * 100).toFixed(1) + '%' : '—';
         resultArea.innerHTML = `
-            ${passLabel} &nbsp;Score: <strong>${score}</strong>
+            ${passLabel} &nbsp;Score: <strong>${score}</strong>${r.model_name ? ` &nbsp;on <span class="font-mono">${escHtml(r.model_name)}</span>` : ''}
             ${r.actual_output ? `<div class="mt-1 text-gray-500">Agent said: <em>${escHtml(r.actual_output.slice(0, 200))}${r.actual_output.length > 200 ? '…' : ''}</em></div>` : ''}
             ${r.details ? `<div class="text-gray-400">${escHtml(r.details)}</div>` : ''}`;
         resultArea.classList.remove('hidden');
@@ -757,7 +769,8 @@ async function submitRunSuite() {
         const passRate = data.pass_rate !== null && data.pass_rate !== undefined ? (data.pass_rate * 100).toFixed(0) + '%' : '—';
         const regression = data.regression_alert ? ' &nbsp;<span class="text-red-600 font-semibold"><i class="fas fa-exclamation-triangle mr-1"></i>Regression detected</span>' : '';
         const bar = document.getElementById('rsSuiteResultBar');
-        bar.innerHTML = `<span class="text-gray-500">Done:</span> &nbsp;<span class="text-green-600 font-semibold">${data.passed || 0} passed</span> &nbsp;<span class="text-red-500">${data.failed || 0} failed</span> &nbsp;avg <strong>${avg}</strong> &nbsp;pass rate <strong>${passRate}</strong>${regression}`;
+        const models = (data.models || []).length ? ` &nbsp;on <span class="font-mono">${escHtml(data.models.join('; '))}</span>` : '';
+        bar.innerHTML = `<span class="text-gray-500">Done:</span> &nbsp;<span class="text-green-600 font-semibold">${data.passed || 0} passed</span> &nbsp;<span class="text-red-500">${data.failed || 0} failed</span> &nbsp;avg <strong>${avg}</strong> &nbsp;pass rate <strong>${passRate}</strong>${models}${regression}`;
         bar.classList.remove('hidden');
 
         showNotification('Suite complete', 'success');

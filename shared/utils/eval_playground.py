@@ -15,7 +15,7 @@ by the eval user, like eval runs do.
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +111,32 @@ def add_costs(session, variants: List[Variant]) -> None:
             result["unpriced_calls"] = sum(p["unpriced"] for p in parts)
             priced = [p["cost"] for p in parts if p["cost"] is not None]
             result["cost_usd"] = float(sum(priced)) if priced else None
+
+
+def answered_by(session, events: Iterable[Dict[str, Any]], agent_name: str,
+                configured_model: Optional[str] = None) -> Tuple[Optional[str], Optional[str]]:
+    """The model that answered a run and its group, from the token rows the run wrote.
+
+    The agent's own calls count, a sub-agent's only when the agent made none. Several
+    models (a fallback) are joined in the order they answered. Without a row the model is
+    None, and the group is the one the agent names, if any. Pass a session opened after
+    the run: one opened before it may not see the rows."""
+    from .model_groups import group_of
+    from .models import TokenUsageLog
+
+    ids = _invocation_ids(events)
+    rows = []
+    if ids:
+        rows = (session.query(TokenUsageLog.agent_name, TokenUsageLog.model_name, TokenUsageLog.model_group)
+                .filter(TokenUsageLog.request_id.in_(ids), TokenUsageLog.status == "SUCCESS")
+                .order_by(TokenUsageLog.timestamp, TokenUsageLog.id).all())
+    own = [r for r in rows if r.agent_name == agent_name] or rows
+    models: List[str] = []
+    for row in own:
+        if row.model_name and row.model_name not in models:
+            models.append(row.model_name)
+    group = next((r.model_group for r in own if r.model_group), None) or group_of(configured_model)
+    return (", ".join(models)[:255] or None), group
 
 
 def summarize(variant: Variant) -> Dict[str, Any]:

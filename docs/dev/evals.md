@@ -67,6 +67,8 @@ Two tables are created by migration `V011__eval_framework.sql`:
 | `details` | text | JSON with reasoning or similarity info |
 | `error` | text | error message if the run failed |
 | `run_at` | datetime | UTC |
+| `model_name` | varchar(255) | the model that answered; several, comma-separated, when a fallback answered after a failure. NULL for a typed-in answer |
+| `model_group` | varchar(40) | the agent's model group, NULL for an agent that names a model |
 
 ## Eval Methods
 
@@ -105,6 +107,7 @@ The agent is built from the selected version's config snapshot and run in the da
 - **One build per suite run.** Each test case gets a fresh session; MCP toolsets start once and are closed when the run ends.
 - **RBAC is skipped for eval runs.** Evals are started by an admin from the dashboard, and an agent with no roles configured is admin-only, which would refuse the eval user. The skip is keyed on a context variable set only inside the in-process eval run, which no request from outside can set.
 - A single-case run refuses a `version_id` that belongs to a different agent (`400`).
+- **The result records the model that answered.** An agent on `group/<name>` gets its model when it is called, so a group's new list changes what a version answers with, without a new version. The run's events carry its invocation id; `answered_by()` in `shared/utils/eval_playground.py` reads the `token_usage_logs` rows with that `request_id` and status `SUCCESS` and takes their `model_name`, in order, and their `model_group`. The agent's own calls count, a sub-agent's only when the agent made none. It reads them in a session opened after the run, as one opened before it may not see the rows on SQLite. Without a row the model is NULL and the group is the one the snapshot names.
 
 Only the **final user-facing reply** is scored: text is tracked per author and reset when the author changes or a tool call or response appears, and routing events are ignored.
 
@@ -279,9 +282,12 @@ Response:
   "avg_score": 0.81,
   "pass_rate": 0.75,
   "regression_alert": false,
+  "models": ["gemini/gemini-2.5-flash"],
   "results": [...]
 }
 ```
+
+`models` lists every model that answered a case; each item of `results` has its `model_name` and `model_group`.
 
 ### Score History
 

@@ -1097,6 +1097,23 @@ class DashboardServer:
         finally:
             session.close()
 
+    def _eval_answered_by(self, runs: Dict[int, List[Dict[str, Any]]], agent_name: str,
+                          configured_model: Optional[str]) -> Dict[int, Tuple[Optional[str], Optional[str]]]:
+        """The model and group that answered each eval run, by test case id, read in a
+        session opened after the runs so that it sees the rows they wrote."""
+        from shared.utils.eval_playground import answered_by
+        if not runs:
+            return {}
+        session = self.db_client.get_session()
+        try:
+            return {tc_id: answered_by(session, events, agent_name, configured_model)
+                    for tc_id, events in runs.items()}
+        except Exception as e:
+            logger.warning("Could not tell which model answered the evals of %s: %s", agent_name, e)
+            return {tc_id: (None, None) for tc_id in runs}
+        finally:
+            session.close()
+
     def _require_in_workspace(self, ctx: RequestContext, *, agent_name: Optional[str] = None,
                               config_id: Optional[int] = None, project_id: Optional[int] = None,
                               version_id: Optional[int] = None, store_name: Optional[str] = None,
@@ -8269,16 +8286,20 @@ class DashboardServer:
                 runner = EvalRunner()
 
                 to_invoke = [tc for tc in test_cases if not output_map.get(tc.id)]
+                run_events: Dict[int, List[Dict[str, Any]]] = {}
                 if to_invoke:
                     # The version's own config, not the deployed agent, answers
                     async with SnapshotAgent(snapshot) as agent:
                         for tc in to_invoke:
-                            output_map[tc.id] = await agent.ask(tc.input)
+                            run_events[tc.id] = []
+                            output_map[tc.id] = await agent.ask(tc.input, events=run_events[tc.id])
+                answered = self._eval_answered_by(run_events, agent_name, snapshot.get("model_name"))
 
                 persisted = []
                 for tc in test_cases:
                     actual_output = output_map.get(tc.id)
                     run_result = runner.score_output(tc, actual_output, version_id)
+                    model_name, model_group = answered.get(tc.id, (None, None))
                     er = self.EvalResult(
                         test_case_id=run_result.test_case_id,
                         version_id=run_result.version_id,
@@ -8288,6 +8309,8 @@ class DashboardServer:
                         eval_method=run_result.eval_method,
                         details=run_result.details,
                         error=run_result.error,
+                        model_name=model_name,
+                        model_group=model_group,
                     )
                     session.add(er)
                     persisted.append(run_result)
@@ -8360,6 +8383,8 @@ class DashboardServer:
                     "avg_score": avg_score,
                     "pass_rate": pass_rate,
                     "regression_alert": regression_alert,
+                    # Every model that answered, for "on <model>" beside the scores
+                    "models": sorted({m for m, _ in answered.values() if m}),
                     "results": [
                         {
                             "test_case_id": r.test_case_id,
@@ -8368,6 +8393,8 @@ class DashboardServer:
                             "eval_method": r.eval_method,
                             "details": r.details,
                             "error": r.error,
+                            "model_name": answered.get(r.test_case_id, (None, None))[0],
+                            "model_group": answered.get(r.test_case_id, (None, None))[1],
                         }
                         for r in persisted
                     ],
@@ -8420,8 +8447,13 @@ class DashboardServer:
                         raise HTTPException(
                             status_code=400,
                             detail=f"Version {version_id} is not a version of agent '{tc.agent_name}'")
+                    events: List[Dict[str, Any]] = []
                     async with SnapshotAgent(snapshot) as agent:
-                        actual_output = await agent.ask(tc.input)
+                        actual_output = await agent.ask(tc.input, events=events)
+                    model_name, model_group = self._eval_answered_by(
+                        {tc.id: events}, tc.agent_name, snapshot.get("model_name"))[tc.id]
+                else:
+                    model_name = model_group = None
 
                 from shared.utils.eval_runner import EvalRunner
                 runner = EvalRunner()
@@ -8436,6 +8468,8 @@ class DashboardServer:
                     eval_method=run_result.eval_method,
                     details=run_result.details,
                     error=run_result.error,
+                    model_name=model_name,
+                    model_group=model_group,
                 )
                 session.add(er)
                 session.commit()
