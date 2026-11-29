@@ -148,6 +148,23 @@ Two predicates in `approval_service` say who may answer a row:
 - **`chat_may_answer(source, approver)`:** the source is `chat` and `approver` isn't `inbox`.
 - **`inbox_decides(source, approver)`:** the source isn't `chat`, or `approver` is `inbox` or `either`. `inbox_clause()` is the same as a filter. The Waiting tab (`inbox=true`), `claim_decision` and expiry use it.
 
+**Who decides in the inbox.** `decider_filters(session, workspace_id, user_id, is_admin)`
+gives the rows a caller sees and decides: the workspace's for an owner, admin or
+platform administrator; for another member, those whose `approver_role` (V058, copied
+from the agent's `require_confirmation.approver_role` when the row is written) is one of
+their agent roles in the workspace (`WorkspaceMember.agent_roles`), and whose `user_id`
+isn't theirs; `None` when they hold no agent role.
+- `GET /dashboard/api/approvals` and `POST .../decide` are on the member allowlists
+  (`server/dashboard_authz.py`), and filter with it: another request is 404 to decide.
+  The list's `can_decide` is `decides_by_role()`: one of the member's roles is one
+  `named_roles()` gives, those the workspace's agents name or its rows were recorded
+  with. The template global `decides_approvals(request)`
+  (`server/workspace_routes.py`) asks the same, so the member's sidebar and command
+  palette offer **Approvals**.
+- `/dashboard/approvals` opens for such a member, with `is_admin` false: the admin
+  navigation and the session link stay hidden.
+- `slack_approvals.decider` takes the row's `approver_role` and `user_id` the same way.
+
 **What the chat shows.** `answered_in(source, approver)` gives `inbox` when the chat
 may not answer, and `either` when both may. Both runtimes put that value in the call's
 args as `"mateApprover"`, in the stored event and the streamed one. The chat clients

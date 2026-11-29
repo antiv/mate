@@ -120,8 +120,9 @@ In the agent's JSON, `require_confirmation` is then an object instead of the lis
 |---|---|
 | `tools` | The tools that ask first, as in the list |
 | `approver` | Who decides a request from a chat. `chat` (the default): the person chatting. `inbox`: only an administrator, on the [Approvals](approvals.md) page; the chat's card has no buttons and says it waits for an administrator. `either`: both, and the first answer counts |
-| `notify` | Where to say that a request waits for an administrator. `type` is `http`, `email`, `slack` or `discord`, with `url`, or `to` for email, as for an [alert rule](alerts.md) |
+| `notify` | Where to say that a request waits for an administrator. `type` is `http`, `email`, `slack` or `discord`, with `url`, or `to` for email, as for an [alert rule](alerts.md); for `slack`, a `channel` instead of `url` is posted by the workspace's Slack app with buttons |
 | `expires_after_minutes` | How long a request waits for an administrator before it is rejected. Without it, a day |
+| `approver_role` | An agent role of the workspace whose members decide the requests too, besides owners and admins, never one of their own run (see [Members who decide](approvals.md#members-who-decide)) |
 
 - **A run nobody is chatting in** always waits for an administrator, whatever
   `approver` says (below).

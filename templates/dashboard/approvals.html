@@ -75,7 +75,7 @@
             </div>
         </div>
         <div class="m-dialog-foot">
-            <a id="approvalSessionLink" class="m-btn m-btn-ghost" href="#" target="_blank" rel="noopener">
+            <a id="approvalSessionLink" class="m-btn m-btn-ghost" href="#" target="_blank" rel="noopener"{% if not is_admin %} hidden{% endif %}>
                 <i class="fas fa-comments" aria-hidden="true"></i>Open the session
             </a>
             <span class="m-spacer"></span>

@@ -45,6 +45,9 @@
 {% endif %}
 {% else %}
 {% set _pages = _pages + [('My Usage', '/dashboard/usage', 'fa-chart-bar', 'Analytics', 'tokens cost')] %}
+{% if username and decides_approvals is defined and decides_approvals(request) %}
+{% set _pages = _pages + [('Approvals', '/dashboard/approvals', 'fa-user-check', 'Workspace', 'inbox')] %}
+{% endif %}
 {% endif %}
 <div id="commandPalette" class="m-dialog-backdrop m-palette-backdrop" hidden>
     <div class="m-dialog m-dialog-lg m-palette" role="dialog" aria-modal="true" aria-label="Search">

@@ -46,6 +46,9 @@ USER_WRITABLE_PATHS = [
     re.compile(r"^/dashboard/api/feedback/?$"),
     re.compile(r"^/dashboard/api/tokens/?$"),
     re.compile(r"^/dashboard/api/tokens/\d+/?$"),
+    # A member whose agent role decides an agent's approval requests decides them; the
+    # handler keeps them to those (approval_service.decider_filters)
+    re.compile(r"^/dashboard/api/approvals/\d+/decide/?$"),
 ]
 
 # Routes a non-admin may read. The Work Room shows their own ratings and searches their
@@ -57,6 +60,8 @@ USER_READABLE_PATHS = [
     re.compile(r"^/dashboard/api/workroom/sessions/search/?$"),
     # A Work Room card waiting on the inbox: the caller's own sessions only
     re.compile(r"^/dashboard/api/approvals/chat/?$"),
+    # The requests a member's agent roles decide, not of their own run (decider_filters)
+    re.compile(r"^/dashboard/api/approvals/?$"),
     re.compile(r"^/dashboard/api/feedback/?$"),
     re.compile(r"^/dashboard/api/workspaces/?$"),
     re.compile(r"^/dashboard/api/tokens/?$"),

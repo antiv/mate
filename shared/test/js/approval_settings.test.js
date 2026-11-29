@@ -10,7 +10,7 @@ const settings = require(path.join(__dirname, '..', '..', '..', 'static', 'js', 
 
 test('both forms are read, and what does not validate gets defaults', () => {
     assert.deepEqual(settings.read({ require_confirmation: ['a', 'b'] }),
-        { tools: ['a', 'b'], approver: 'chat', notify: null, expires: null });
+        { tools: ['a', 'b'], approver: 'chat', notify: null, expires: null, approverRole: '' });
     assert.deepEqual(settings.read({ require_confirmation: 'a' }).tools, ['a']);
     const full = settings.read({ require_confirmation: {
         tools: ['a'], approver: 'inbox', expires_after_minutes: 30,
@@ -69,4 +69,15 @@ test('a Slack channel is a destination of its own, and needs the channel', () =>
     const missing = settings.write({}, { tools: ['a'], approver: 'inbox', notify: { type: 'slack', channel: ' ' }, expires: '' });
     assert.equal(missing.error, 'Enter the channel.');
     assert.equal(settings.read({ require_confirmation: { tools: ['a'], notify: { type: 'slack', channel: 'C1' } } }).notify.channel, 'C1');
+});
+
+test('a deciding role is written, read back, and not a platform role', () => {
+    const out = settings.write({}, { tools: ['a'], approver: 'inbox', approverRole: ' finance ', notify: null, expires: '' });
+    assert.equal(out.toolConfig.require_confirmation.approver_role, 'finance');
+    assert.equal(settings.read(out.toolConfig).approverRole, 'finance');
+    assert.match(settings.write({}, { tools: ['a'], approver: 'inbox', approverRole: 'admin' }).error, /agent role/);
+    // A role alone is a setting: the entry stays an object
+    const alone = settings.write({}, { tools: ['a'], approver: 'chat', approverRole: 'finance', notify: null, expires: '' });
+    assert.deepEqual(alone.toolConfig.require_confirmation, { tools: ['a'], approver: 'chat', approver_role: 'finance' });
+    assert.match(settings.summary(alone.toolConfig), /finance decides too/);
 });

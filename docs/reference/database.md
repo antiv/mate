@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**42** tables defined in `shared/utils/models.py`; migrations are at **V057**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**42** tables defined in `shared/utils/models.py`; migrations are at **V058**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -75,6 +75,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V055 | eval result model | ✓ | ✓ | ✓ |
 | V056 | token refusals | ✓ | ✓ | ✓ |
 | V057 | workspace model groups | ✓ | ✓ | ✓ |
+| V058 | approval approver role | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -468,6 +469,7 @@ Model `ApprovalRequest`. A tool call an agent paused on for approval (require_co
 | `resume_status` | `String(20)` | — | — | — |
 | `resume_result` | `Text` | — | — | — |
 | `approver` | `String(10)` | — | — | V051: who may answer (chat, inbox, either; NULL is chat), and when the answer reached the run |
+| `approver_role` | `String(100)` | — | — | An agent role whose members decide it too, besides owners and admins (V058) |
 | `answered_at` | `DateTime` | — | — | — |
 
 ## `system_settings`

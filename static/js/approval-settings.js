@@ -20,11 +20,12 @@ if (typeof mateActions !== 'undefined') {
     const APPROVERS = ['chat', 'inbox', 'either'];
     const NOTIFY_TYPES = ['http', 'email', 'slack', 'discord'];
     const MAX_MINUTES = 60 * 24 * 90;
+    const PLATFORM_ROLES = ['admin', 'pending', 'widget'];
 
     /** The settings in a tool_config object, as approval_config.parse reads them. */
     function read(toolConfig) {
         const raw = (toolConfig || {})[KEY];
-        const settings = { tools: [], approver: 'chat', notify: null, expires: null };
+        const settings = { tools: [], approver: 'chat', notify: null, expires: null, approverRole: '' };
         if (!raw) return settings;
         if (typeof raw === 'string') return Object.assign(settings, { tools: [raw] });
         if (Array.isArray(raw)) return Object.assign(settings, { tools: raw.filter((t) => typeof t === 'string' && t) });
@@ -35,6 +36,7 @@ if (typeof mateActions !== 'undefined') {
         if (raw.notify && typeof raw.notify === 'object' && NOTIFY_TYPES.includes(raw.notify.type)) settings.notify = raw.notify;
         if (Number.isInteger(raw.expires_after_minutes) && raw.expires_after_minutes > 0
             && raw.expires_after_minutes <= MAX_MINUTES) settings.expires = raw.expires_after_minutes;
+        if (typeof raw.approver_role === 'string' && raw.approver_role.trim()) settings.approverRole = raw.approver_role.trim();
         return settings;
     }
 
@@ -55,7 +57,8 @@ if (typeof mateActions !== 'undefined') {
         const approver = settings.approver || 'chat';
         const notify = settings.notify || null;
         const expires = settings.expires;
-        const extras = approver !== 'chat' || notify || expires !== null && expires !== undefined && expires !== '';
+        const role = String(settings.approverRole || '').trim();
+        const extras = approver !== 'chat' || notify || role || expires !== null && expires !== undefined && expires !== '';
         if (!tools.length) {
             if (extras) return { error: 'Name at least one tool, or clear the other settings.' };
             delete out[KEY];
@@ -68,6 +71,10 @@ if (typeof mateActions !== 'undefined') {
             if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) {
                 return { error: `The wait must be a whole number of minutes, from 1 to ${MAX_MINUTES}.` };
             }
+        }
+        // As approval_config: an agent role, not a platform one
+        if (role && (role.length > 100 || PLATFORM_ROLES.includes(role))) {
+            return { error: 'The deciding role must be an agent role of the workspace, not admin, pending or widget.' };
         }
         if (notify) {
             if (!NOTIFY_TYPES.includes(notify.type)) return { error: 'Choose where to send the message.' };
@@ -83,6 +90,7 @@ if (typeof mateActions !== 'undefined') {
             const value = { tools: tools.slice(), approver };
             if (notify) value.notify = notify;
             if (minutes !== null) value.expires_after_minutes = minutes;
+            if (role) value.approver_role = role;
             out[KEY] = value;
         }
         return { toolConfig: out };
@@ -94,6 +102,7 @@ if (typeof mateActions !== 'undefined') {
         if (!s.tools.length) return 'Off';
         const parts = [s.tools.length === 1 ? '1 tool' : `${s.tools.length} tools`];
         parts.push({ chat: 'the chat decides', inbox: 'an administrator decides', either: 'chat or administrator' }[s.approver]);
+        if (s.approverRole) parts.push(`${s.approverRole} decides too`);
         if (s.notify) parts.push(`tells ${s.notify.type}`);
         return parts.join(' · ');
     }
@@ -128,6 +137,7 @@ if (typeof mateActions !== 'undefined') {
         el('approvalSettingsTitle').textContent = `Approvals: ${agent ? agent.name : ''}`;
         el('approvalSettingsTools').value = s.tools.join(', ');
         el('approvalSettingsApprover').value = s.approver;
+        el('approvalSettingsRole').value = s.approverRole;
         el('approvalSettingsNotifyType').value = _choice(s.notify);
         el('approvalSettingsTarget').value = !s.notify ? ''
             : (s.notify.type === 'email' ? s.notify.to : _choice(s.notify) === 'slack_app' ? s.notify.channel : s.notify.url) || '';
@@ -165,6 +175,7 @@ if (typeof mateActions !== 'undefined') {
         const result = write(current.toolConfig, {
             tools: toolNames(el('approvalSettingsTools').value),
             approver: el('approvalSettingsApprover').value,
+            approverRole: el('approvalSettingsRole').value,
             notify,
             expires: el('approvalSettingsExpires').value.trim(),
         });

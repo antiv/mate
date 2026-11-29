@@ -33,9 +33,11 @@ class TestPalettePages(unittest.TestCase):
 
     SPACES = ("/dashboard/overview", "/dashboard/agents", "/dashboard/workroom")
 
-    def _render(self, path: str, is_admin=True, platform_admin=True, wizard=False, shop=False, query=b"", username="u"):
+    def _render(self, path: str, is_admin=True, platform_admin=True, wizard=False, shop=False, query=b"", username="u",
+                decides=False):
         templates = Jinja2Templates(directory=str(Path(__file__).parent.parent.parent / "templates"))
         templates.env.globals["is_platform_admin"] = lambda request: platform_admin
+        templates.env.globals["decides_approvals"] = lambda request: decides
         templates.env.globals["features_in_use"] = lambda: {"wizard": wizard, "shop": shop}
         request = Request({"type": "http", "http_version": "1.1", "method": "GET", "path": path,
                            "headers": [], "query_string": query, "session": {}})
@@ -45,7 +47,9 @@ class TestPalettePages(unittest.TestCase):
 
     def test_the_pages_are_those_of_the_sidebars(self):
         for who in ({}, {"wizard": True, "shop": True}, {"platform_admin": False, "wizard": True, "shop": True},
-                    {"is_admin": False, "platform_admin": False}):
+                    {"is_admin": False, "platform_admin": False},
+                    # A member whose agent role decides approval requests
+                    {"is_admin": False, "platform_admin": False, "decides": True}):
             with self.subTest(who=who):
                 in_sidebars = {}
                 for space in self.SPACES:

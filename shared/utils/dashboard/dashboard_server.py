@@ -1271,6 +1271,18 @@ class DashboardServer:
         if errors:
             raise HTTPException(status_code=400, detail="; ".join(errors))
 
+    def _decides_by_role(self, ctx: RequestContext) -> bool:
+        """Whether a member who is no admin decides some of the workspace's approval
+        requests by an agent role (approval_service.decides_by_role)."""
+        from shared.utils.approval_service import decides_by_role
+        session = self.db_client.get_session() if self.db_client else None
+        if not session:
+            return False
+        try:
+            return decides_by_role(session, ctx.workspace_id, ctx.user_id)
+        finally:
+            session.close()
+
     def _refuse_bad_group(self, config: Dict[str, Any], stored: Optional[Dict[str, Any]] = None) -> None:
         """400 when the model group the config names can't be used (model_groups.py)."""
         from shared.utils.model_groups import save_refusal
@@ -3702,9 +3714,11 @@ class DashboardServer:
         # ...the installation's own pages only to platform administrators, and the
         # workspace switcher to a user with more than one workspace
         from server.auth import is_admin_user
-        from server.workspace_routes import switcher_for
+        from server.workspace_routes import decides_approvals, switcher_for
         self.templates.env.globals["is_platform_admin"] = is_admin_user
         self.templates.env.globals["workspace_switcher"] = switcher_for
+        # ...and Approvals to a member whose agent role decides requests
+        self.templates.env.globals["decides_approvals"] = decides_approvals
         # ...and the wizard's and the shop's pages only when they are in use
         from shared.utils.features_in_use import in_use
         self.templates.env.globals["features_in_use"] = in_use
@@ -7295,9 +7309,11 @@ class DashboardServer:
 
             inbox=true keeps the requests the inbox answers (approval_service.inbox_decides).
             q matches the agent, the tool and the user who started the run; id picks one.
+            A member who is no admin sees those their agent roles decide, not of their own
+            run (approval_service.decider_filters); can_decide says whether there are any.
             """
             from sqlalchemy import or_
-            from shared.utils.approval_service import inbox_clause
+            from shared.utils.approval_service import decider_filters, decides_by_role, inbox_clause
             from shared.utils.models import ApprovalRequest
             view = self._view_workspace(ctx, all_workspaces)
             if not self.db_client:
@@ -7306,7 +7322,12 @@ class DashboardServer:
             if not session:
                 return {"requests": [], "total": 0}
             try:
-                query = session.query(ApprovalRequest).filter(*rows_of(ApprovalRequest, view))
+                can_decide = ctx.is_admin or decides_by_role(session, ctx.workspace_id, ctx.user_id)
+                filters = rows_of(ApprovalRequest, view) if ctx.is_admin else decider_filters(
+                    session, ctx.workspace_id, ctx.user_id, False)
+                if filters is None or not can_decide:
+                    return {"requests": [], "total": 0, "can_decide": False}
+                query = session.query(ApprovalRequest).filter(*filters)
                 if status:
                     query = query.filter(ApprovalRequest.status == status)
                 if agent_name:
@@ -7327,7 +7348,7 @@ class DashboardServer:
                         .offset(max(offset, 0)).limit(min(max(limit, 1), 500)).all())
                 return {"requests": self._with_workspaces([r.to_dict() for r in rows],
                                                           [r.workspace_id for r in rows], view),
-                        "total": total}
+                        "total": total, "can_decide": True}
             except Exception as e:
                 logger.error(f"Error fetching approval requests: {e}")
                 return {"requests": [], "total": 0, "error": str(e)}
@@ -7361,15 +7382,24 @@ class DashboardServer:
             chat it came from answers.
             """
             from shared.utils import approval_resume, approval_service
-            from shared.utils.models import ApprovalRequest
             try:
                 body = json.loads(request_raw)
             except Exception:
                 body = None
             body = body if isinstance(body, dict) else {}
+            # A member who is no admin: the requests their agent roles decide, not their own run's
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=503, detail="Database unavailable")
+            try:
+                filters = approval_service.decider_filters(session, ctx.workspace_id, ctx.user_id, ctx.is_admin)
+            finally:
+                session.close()
+            if filters is None:
+                raise HTTPException(status_code=404, detail="Approval request not found")
             status, outcome = approval_service.claim_decision(
                 approval_id, decision=body.get("decision"), decided_by=ctx.user_id,
-                note=body.get("note"), row_filters=rows_of(ApprovalRequest, ctx.workspace_id))
+                note=body.get("note"), row_filters=filters)
             if status != 200:
                 raise HTTPException(status_code=status, detail=outcome)
             approval_resume.resume_in_background(outcome, confirmed=outcome["confirmed"])
@@ -9207,16 +9237,17 @@ class DashboardServer:
 
         @self.app.get("/dashboard/approvals", response_class=HTMLResponse, tags=["Dashboard - Pages"])
         def dashboard_approvals(request: Request, ctx: RequestContext = Depends(get_request_context)):
-            if not ctx.is_admin:
-                return RedirectResponse(url="/dashboard/workroom", status_code=302)
             from shared.utils import approval_service
+            # A member whose agent role decides some requests opens this page, and no other
+            if not ctx.is_admin and not self._decides_by_role(ctx):
+                return RedirectResponse(url="/dashboard/workroom", status_code=302)
             return self.templates.TemplateResponse(request, "dashboard/approvals.html", {
                 "request": request,
                 "page_title": "Approvals",
                 "username": ctx.user_id,
                 "statuses": list(approval_service.STATUSES),
                 "sources": list(approval_service.SOURCES),
-                "is_admin": True,
+                "is_admin": ctx.is_admin,
             })
 
         @self.app.get("/dashboard/alerts", response_class=HTMLResponse, tags=["Dashboard - Pages"])
