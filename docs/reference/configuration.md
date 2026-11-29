@@ -10,7 +10,7 @@ generated: true
 
 # Configuration reference
 
-Every environment variable the code reads: **146** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
+Every environment variable the code reads: **147** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
 
 | Variable | Default | Description | Read in |
 |---|---|---|---|
@@ -25,6 +25,7 @@ Every environment variable the code reads: **146** in total. Descriptions come f
 | `ALLOWED_API_ROLES` | — | Comma-separated roles allowed on the OpenAI-compatible API (empty = admin,developer) | `server/pat_auth.py` |
 | `ALLOWED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | Comma-separated CORS allowlist. Dashboard and widget chat are same-origin; /widget/public-config stays open on its own. | `auth_server.py` |
 | `APPROVALS_EXPIRE_MINUTES` | `(computed)` | Minutes a tool approval waits in the inbox before it is rejected (an agent's expires_after_minutes wins) | `shared/utils/approval_service.py` |
+| `APPROVALS_NOTIFY_CHANNEL` | — | ...or, for slack without a URL, a channel the Default workspace's Slack app posts to with Approve and Reject | `shared/utils/slack_approvals.py` |
 | `APPROVALS_NOTIFY_TO` | — | ...the address for email | `shared/utils/approval_notify.py` |
 | `APPROVALS_NOTIFY_TYPE` | — | Default workspace: where a waiting request is announced (http, email, slack, discord), unless the agent sets notify | `shared/utils/approval_notify.py` |
 | `APPROVALS_NOTIFY_URL` | — | ...the webhook URL for http, slack and discord | `shared/utils/approval_notify.py` |

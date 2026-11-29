@@ -114,6 +114,10 @@ def validate(tool_config: Any) -> List[str]:
             errors.append(f"require_confirmation.notify.type must be one of {', '.join(NOTIFY_TYPES)}")
         elif notify["type"] == "email" and not str(notify.get("to") or "").strip():
             errors.append("require_confirmation.notify.to is required for email")
-        elif notify["type"] != "email" and not str(notify.get("url") or "").strip():
+        elif notify["type"] == "slack" and not (str(notify.get("url") or "").strip()
+                                                or str(notify.get("channel") or "").strip()):
+            # A channel: the workspace's Slack app posts it, with Approve and Reject (slack_approvals.py)
+            errors.append("require_confirmation.notify needs a url or a channel for slack")
+        elif notify["type"] not in ("email", "slack") and not str(notify.get("url") or "").strip():
             errors.append(f"require_confirmation.notify.url is required for {notify['type']}")
     return errors

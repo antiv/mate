@@ -61,3 +61,12 @@ test('the summary', () => {
     assert.equal(settings.summary({ require_confirmation: { tools: ['a', 'b'], approver: 'inbox',
         notify: { type: 'slack', url: 'u' } } }), '2 tools · an administrator decides · tells slack');
 });
+
+test('a Slack channel is a destination of its own, and needs the channel', () => {
+    const out = settings.write({}, { tools: ['a'], approver: 'inbox',
+        notify: { type: 'slack', channel: '#approvals' }, expires: '' });
+    assert.deepEqual(out.toolConfig.require_confirmation.notify, { type: 'slack', channel: '#approvals' });
+    const missing = settings.write({}, { tools: ['a'], approver: 'inbox', notify: { type: 'slack', channel: ' ' }, expires: '' });
+    assert.equal(missing.error, 'Enter the channel.');
+    assert.equal(settings.read({ require_confirmation: { tools: ['a'], notify: { type: 'slack', channel: 'C1' } } }).notify.channel, 'C1');
+});

@@ -277,18 +277,24 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
         session.close()
 
 
+def notice(row: ApprovalRequest) -> Dict[str, Any]:
+    """What a message about the request says (approval_notify.payload), and its state:
+    the names of the arguments, never their values."""
+    args = row.get_tool_args() if hasattr(row, "get_tool_args") else None
+    return {
+        "id": row.id, "agent_name": row.agent_name, "tool_name": row.tool_name,
+        "source": row.source, "workspace_id": row.workspace_id,
+        "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+        "arg_names": sorted(args) if isinstance(args, dict) else [],
+        "status": row.status, "decided_by": row.decided_by, "decided_via": row.decided_via,
+    }
+
+
 def _announce(row: ApprovalRequest, config: ApprovalConfig) -> None:
     """Send the notification for a request the inbox answers; never raises."""
     try:
         from . import approval_notify
-        args = row.get_tool_args() if hasattr(row, "get_tool_args") else None
-        request = {
-            "id": row.id, "agent_name": row.agent_name, "tool_name": row.tool_name,
-            "source": row.source, "workspace_id": row.workspace_id,
-            "expires_at": row.expires_at.isoformat() if row.expires_at else None,
-            "arg_names": sorted(args) if isinstance(args, dict) else [],
-        }
-        approval_notify.send_in_background(request, config.notify)
+        approval_notify.send_in_background(notice(row), config.notify)
     except Exception as e:
         logger.warning("Approval request %s: notification not started: %s", row.id, e)
 
@@ -454,9 +460,12 @@ DECISIONS = {"approve": True, "reject": False}
 
 
 def claim_decision(request_id: int, *, decision: Any, decided_by: str, note: Any,
-                   row_filters: Tuple = ()) -> Tuple[int, Any]:
+                   row_filters: Tuple = (), via: str = "inbox",
+                   audit: Optional[Dict[str, Any]] = None) -> Tuple[int, Any]:
     """
     Decide a pending request in the inbox: (200, snapshot), or an HTTP status and a message.
+    via is where it was decided: "inbox", or "slack" for its buttons (slack_approvals.py);
+    audit adds to the audit entry's details.
 
     - 404 when no row has that id among row_filters (another workspace's), whatever
       the decision says;
@@ -486,13 +495,13 @@ def claim_decision(request_id: int, *, decision: Any, decided_by: str, note: Any
         result = session.execute(
             update(ApprovalRequest)
             .where(ApprovalRequest.id == request_id, ApprovalRequest.status == PENDING)
-            .values(status=status, decided_by=decided_by, decided_via="inbox",
+            .values(status=status, decided_by=decided_by, decided_via=via,
                     decided_at=_now(), note=note, resume_status=RESUMING))
         session.commit()
         if result.rowcount != 1:
             return 409, "This request has already been decided."
         session.refresh(row)
-        _audit(row, status, "inbox", note=note)
+        _audit(row, status, via, note=note, **(audit or {}))
         return 200, {**snapshot(row), "confirmed": DECISIONS[decision]}
     except Exception as e:
         logger.error("Approval decision failed: %s", e)

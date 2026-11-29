@@ -61,8 +61,14 @@ class TestConfig(unittest.TestCase):
         for expected in ("unknown field(s) when", "tools must be", "approver must be",
                          "expires_after_minutes must be", "notify.to is required"):
             self.assertIn(expected, joined)
-        self.assertIn("notify.url is required for slack",
+        self.assertIn("needs a url or a channel for slack",
                       " ".join(validate({"require_confirmation": {"tools": ["a"], "notify": {"type": "slack"}}})))
+        # A channel: the workspace's Slack app posts it, with buttons
+        self.assertEqual(validate({"require_confirmation": {"tools": ["a"], "notify": {
+            "type": "slack", "channel": "#approvals"}}}), [])
+        self.assertIn("notify.url is required for discord",
+                      " ".join(validate({"require_confirmation": {"tools": ["a"], "notify": {
+                          "type": "discord", "channel": "#x"}}})))
         self.assertTrue(validate({"require_confirmation": {"tools": ["a"], "expires_after_minutes": True}}))
 
     def test_saving_an_agent_refuses_a_bad_entry(self):

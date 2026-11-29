@@ -418,7 +418,10 @@ A code-review at `high` over `2dd6826..2c3e648` (phases 1 to 3b). Each finding w
 3. **Notifications**, and the `approver`/`notify`/`expires_after_minutes` config
    with its editor in the visual builder.
 4. **Later:** A2A `input-required`, Slack interactive buttons, and decisions shown
-   live in the chat.
+   live in the chat. In 2.2 (#424): decisions live in the chat, by polling
+   (`approval_chat.py`), and Slack's buttons, posted by the workspace's Slack app to a
+   channel and decided by an owner or admin found by their Slack email
+   (`slack_approvals.py`, decided 2026-11-29). A2A `input-required` is not in 2.2.
 
 ## Testing
 

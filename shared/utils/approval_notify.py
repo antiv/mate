@@ -8,6 +8,9 @@ Without one, an agent of the default workspace uses APPROVALS_NOTIFY_TYPE with
 APPROVALS_NOTIFY_URL or APPROVALS_NOTIFY_TO; other workspaces set their own, so one
 workspace's requests never reach the platform's channel.
 
+A Slack destination with a channel instead of a webhook URL is posted by the
+workspace's Slack app, with Approve and Reject buttons (slack_approvals.py).
+
 The message names the agent, the tool, where the run came from and the names of
 the arguments, never their values, which may hold personal data. It links to
 /dashboard/approvals?id=<id>, under MATE_PUBLIC_URL when that is set.
@@ -24,10 +27,15 @@ logger = logging.getLogger(__name__)
 
 
 def default_destination(workspace_id: Optional[int]) -> Optional[Dict[str, Any]]:
-    """The APPROVALS_NOTIFY_* destination, for the default workspace only."""
+    """The APPROVALS_NOTIFY_* destination, for the default workspace only. Slack with
+    APPROVALS_NOTIFY_CHANNEL and no URL is the workspace's Slack app, with buttons."""
     from .models import DEFAULT_WORKSPACE_ID
     if (workspace_id or DEFAULT_WORKSPACE_ID) != DEFAULT_WORKSPACE_ID:
         return None
+    from .slack_approvals import default_channel
+    kind = (os.getenv("APPROVALS_NOTIFY_TYPE") or "").strip().lower()
+    if kind == "slack" and not (os.getenv("APPROVALS_NOTIFY_URL") or "").strip() and default_channel():
+        return {"type": "slack", "channel": default_channel()}
     from .notify import destination_from
     return destination_from(os.getenv("APPROVALS_NOTIFY_TYPE"), os.getenv("APPROVALS_NOTIFY_URL"),
                             os.getenv("APPROVALS_NOTIFY_TO"))
@@ -64,6 +72,10 @@ def send(request: Dict[str, Any], destination: Optional[Dict[str, Any]]) -> Tupl
     target = destination or default_destination(request.get("workspace_id"))
     if not target:
         return False, "no destination"
+    from . import slack_approvals
+    channel = slack_approvals.channel_destination(target)
+    if channel and not target.get("url"):
+        return slack_approvals.post_request(request, channel)
     body = payload(request)
     text = f"[MATE approval] {body['message']} Arguments: {body['arguments']}. Open: {body['link']}"
     return deliver(target.get("type"), target, text=text, payload=body,

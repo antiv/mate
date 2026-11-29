@@ -32,7 +32,8 @@
                     <label for="approvalSettingsNotifyType">Tell someone a request waits</label>
                     <select id="approvalSettingsNotifyType" data-change="mateApprovalSettings.showTarget" class="m-input">
                         <option value="">No message</option>
-                        <option value="slack">Slack</option>
+                        <option value="slack_app">Slack channel, with Approve and Reject</option>
+                        <option value="slack">Slack webhook</option>
                         <option value="discord">Discord</option>
                         <option value="http">Webhook (HTTP POST)</option>
                         <option value="email">Email</option>
@@ -44,6 +45,7 @@
                 </div>
             </div>
             <p class="m-hint">The message names the agent, the tool and the arguments' names, never their values, with a link to the request. Without one here, agents of the Default workspace use the server's default, if one is set.</p>
+            <p class="m-hint" id="approvalSettingsSlackAppHint" hidden>Posted by this workspace's Slack app (Channels), which has to be in the channel and have the users:read and users:read.email scopes. An owner or admin of the workspace whose MATE email is their Slack email decides with the buttons.</p>
 
             <div class="m-field">
                 <label for="approvalSettingsExpires">Minutes to wait before rejecting</label>

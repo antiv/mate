@@ -129,7 +129,11 @@ In the agent's JSON, `require_confirmation` is then an object instead of the lis
   arguments' names, not their values, with a link to the request.
 - **Without `notify`:** an agent of the Default workspace uses the destination your
   administrator set (`APPROVALS_NOTIFY_TYPE`, `APPROVALS_NOTIFY_URL`,
-  `APPROVALS_NOTIFY_TO`). Agents of other workspaces get no message.
+  `APPROVALS_NOTIFY_TO`, `APPROVALS_NOTIFY_CHANNEL`). Agents of other workspaces get no
+  message.
+- **A Slack channel** instead of a webhook URL (`"notify": {"type": "slack", "channel":
+  "#approvals"}`) is posted by the workspace's Slack app with Approve and Reject: see
+  [Deciding in Slack](approvals.md#deciding-in-slack).
 - **The link** is a full address when `MATE_PUBLIC_URL` is set.
 - **Saving checks the settings.** An unknown `approver`, a `notify` without its
   address, or an expiry that isn't a whole number of minutes is refused.
