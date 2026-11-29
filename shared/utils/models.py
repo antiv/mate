@@ -871,6 +871,8 @@ class ApprovalRequest(Base):
     resume_result = Column(Text, nullable=True)
     # V051: who may answer (chat, inbox, either; NULL is chat), and when the answer reached the run
     approver = Column(String(10), nullable=True)
+    # An agent role whose members decide it too, besides owners and admins (V058)
+    approver_role = Column(String(100), nullable=True)
     answered_at = Column(DateTime, nullable=True)
 
     def get_tool_args(self) -> Any:

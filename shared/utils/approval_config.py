@@ -9,7 +9,8 @@ Two forms (documents/design/approvals-inbox.md, "Who should answer"):
         "tools": ["issue_refund"],
         "approver": "inbox",
         "notify": {"type": "slack", "url": "https://hooks.slack.com/..."},
-        "expires_after_minutes": 1440
+        "expires_after_minutes": 1440,
+        "approver_role": "finance"
     }
 
 The list is the object with only "tools": the chat answers, as before.
@@ -22,6 +23,9 @@ The list is the object with only "tools": the chat answers, as before.
   alert rules (http, email, slack, discord).
 - expires_after_minutes: how long a request waits in the inbox before it is
   rejected; APPROVALS_EXPIRE_MINUTES when unset.
+- approver_role: an agent role of the workspace whose members decide the inbox's
+  requests of this agent too, besides its owners and admins, never one of their own
+  run's (approval_service.decider_filters).
 """
 
 import json
@@ -37,7 +41,8 @@ NOTIFY_TYPES = ("http", "email", "slack", "discord")
 MAX_EXPIRE_MINUTES = 60 * 24 * 90
 
 KEY = "require_confirmation"
-_FIELDS = ("tools", "approver", "notify", "expires_after_minutes")
+_FIELDS = ("tools", "approver", "notify", "expires_after_minutes", "approver_role")
+MAX_ROLE_CHARS = 100  # approval_requests.approver_role
 
 
 @dataclass
@@ -46,6 +51,18 @@ class ApprovalConfig:
     approver: str = APPROVER_CHAT
     notify: Optional[Dict[str, Any]] = None
     expires_after_minutes: Optional[int] = None
+    approver_role: Optional[str] = None
+
+
+def _role(value: Any) -> Optional[str]:
+    """An agent role's name as approver_role takes it, or None."""
+    from .workspaces import PLATFORM_ROLES
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value or len(value) > MAX_ROLE_CHARS or value in PLATFORM_ROLES:
+        return None
+    return value
 
 
 def _tool_config(value: Any) -> Dict[str, Any]:
@@ -80,7 +97,8 @@ def parse(tool_config: Any) -> ApprovalConfig:
     expires = raw.get("expires_after_minutes")
     expires = expires if isinstance(expires, int) and not isinstance(expires, bool) and 0 < expires <= MAX_EXPIRE_MINUTES else None
     return ApprovalConfig(tools=[t for t in tools if isinstance(t, str) and t] if isinstance(tools, list) else [],
-                          approver=approver, notify=notify, expires_after_minutes=expires)
+                          approver=approver, notify=notify, expires_after_minutes=expires,
+                          approver_role=_role(raw.get("approver_role")))
 
 
 def validate(tool_config: Any) -> List[str]:
@@ -108,6 +126,9 @@ def validate(tool_config: Any) -> List[str]:
         if not isinstance(value, int) or isinstance(value, bool) or not 0 < value <= MAX_EXPIRE_MINUTES:
             errors.append(f"require_confirmation.expires_after_minutes must be a whole number "
                           f"from 1 to {MAX_EXPIRE_MINUTES}")
+    if raw.get("approver_role") is not None and _role(raw["approver_role"]) is None:
+        errors.append(f"require_confirmation.approver_role must be an agent role's name, at most "
+                      f"{MAX_ROLE_CHARS} characters, and not admin, pending or widget")
     if "notify" in raw and raw["notify"] is not None:
         notify = raw["notify"]
         if not isinstance(notify, dict) or notify.get("type") not in NOTIFY_TYPES:

@@ -97,6 +97,10 @@ label: a person can have several, and you can invent your own, such as `support`
 | `user` | An ordinary person. Agents that list `user` in **Allowed Roles** are open to them. A new member gets it. |
 | `developer` | May create personal access tokens and call the API with them in that workspace, while the dashboard stays the Work Room. The roles with this right are set by `ALLOWED_API_ROLES`, `admin` and `developer` by default. |
 
+A role of your own can also decide an agent's approval requests: an agent whose approval
+settings name it lets its members, who are no admins, decide its requests on
+**Approvals** (see [Members who decide](approvals.md#members-who-decide)).
+
 A person can have different agent roles in different workspaces. Before 2.0, agent
 roles were on the user record with the platform roles. The first start of 2.0 moves
 each user's agent roles to their membership of the Default workspace, and the user

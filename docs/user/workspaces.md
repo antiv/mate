@@ -28,7 +28,7 @@ without seeing yours.
 | **Platform administrator** (the built-in account, or a user with the `admin` role) | Creates, suspends and closes workspaces on **Workspaces**, decides what each may use, and opens every workspace. |
 | **Owner** of a workspace | Its whole dashboard: projects, agents, budgets, alerts, keys and integrations. Invites people and sets their roles on **Members**. |
 | **Admin** of a workspace | The same dashboard, except that they can't change members or invite. |
-| **Member** | The Work Room, with the agents their agent roles open, and their own usage. |
+| **Member** | The Work Room, with the agents their agent roles open, and their own usage. An agent role can also let them decide an agent's approval requests (see [Approvals](approvals.md#members-who-decide)). |
 
 A person can belong to several workspaces, with a different role and different agent
 roles in each. See [Users and roles](users-and-roles.md) for roles and agent roles.

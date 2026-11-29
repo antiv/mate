@@ -725,6 +725,19 @@
                         <span class="sidebar-text">My Usage</span>
                     </a>
                 </div>
+                {# When an agent role of theirs decides approval requests #}
+                {% if username and decides_approvals is defined and decides_approvals(request) %}
+                <div id="approvalsMemberNav">
+                    <p class="sidebar-section-header">Workspace</p>
+                    <div class="space-y-0.5">
+                        <a href="/dashboard/approvals" class="mate-nav-item {% if request.url.path == '/dashboard/approvals' %}sidebar-active{% endif %}" title="Approvals">
+                            <i class="fas fa-user-check sidebar-icon"></i>
+                            <span class="sidebar-text">Approvals</span>
+                            <span id="approvalsNavCount" class="m-count sidebar-text mate-nav-count" hidden></span>
+                        </a>
+                    </div>
+                </div>
+                {% endif %}
                 {% endif %}
             </nav>
 

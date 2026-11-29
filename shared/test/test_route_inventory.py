@@ -47,6 +47,8 @@ USER_ROUTES = {
     ("POST", "/dashboard/api/workroom/title"),
     ("GET", "/dashboard/api/workroom/sessions/search"),
     ("GET", "/dashboard/api/approvals/chat"),
+    ("GET", "/dashboard/api/approvals"),
+    ("POST", "/dashboard/api/approvals/{approval_id}/decide"),
     ("GET", "/dashboard/api/workspaces"),
     ("PUT", "/dashboard/api/workspaces/current"),
     ("POST", "/dashboard/api/members/leave"),

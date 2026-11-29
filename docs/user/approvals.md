@@ -31,7 +31,24 @@ The agent's `notify` setting, or your administrator's default, sends a message w
 a request starts waiting. The message has a link that opens the request on this page.
 
 **Approvals** is in the Control Room, under **Workspace**. It is for admins
-of the workspace. The number beside it counts the requests waiting.
+of the workspace, and for members an agent role of theirs lets decide (below). The
+number beside it counts the requests waiting.
+
+## Members who decide
+
+An agent's requests can be decided by members who are no admins, such as a finance
+team for an agent that issues refunds. In the agent's approval settings, enter an agent
+role under **Members with this agent role decide too** (`"approver_role": "finance"` in
+the tool config), and give that role to those members on **Members**.
+
+- They see **Approvals** in their sidebar, beside the Work Room, and on it only the
+  requests of agents that name their role. They see no other admin page.
+- They decide them as an admin would, there or with [Slack's buttons](#deciding-in-slack).
+- **Never a request of their own run**, such as one from their own conversation with
+  the agent: someone else decides it.
+- Owners and admins still decide every request of the workspace.
+- A request keeps the role it was recorded with: changing the setting later moves only
+  the requests that come after.
 
 ## Waiting
 
@@ -82,9 +99,10 @@ waits**, and enter the channel: its ID, or `#name`. It is the same as
   oldest active one. Invite the app to the channel (`/invite @your-app`), and give it the
   `users:read` and `users:read.email` scopes besides `chat:write`, then reinstall it.
   Interactivity has to be on, as for [buttons in answers](slack.md#buttons-in-answers).
-- **Who may click:** an owner or admin of the request's workspace, whose MATE account has
-  the email their Slack account has. For the Default workspace's Slack app, a platform
-  administrator too. Anyone else is told so, in a message only they see, and nothing is
+- **Who may click:** an owner or admin of the request's workspace, or a member holding
+  the role that decides it ([Members who decide](#members-who-decide)), not for their
+  own run, whose MATE account has the email their Slack account has. For the Default
+  workspace's Slack app, a platform administrator too. Anyone else is told so, in a message only they see, and nothing is
   decided.
 - **After a click** the buttons give way to the outcome, such as "Approved by
   ana@example.com (slack)". The decision is made as in the inbox: once, in the audit

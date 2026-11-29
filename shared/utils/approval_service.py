@@ -28,7 +28,7 @@ import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from sqlalchemy import or_, update
 from sqlalchemy.exc import IntegrityError
@@ -251,6 +251,7 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
             source=source or _session_source(session, session_id) or resolve_origin(user_id, session_id),
             trigger_id=trigger,
             approver=config.approver,
+            approver_role=config.approver_role,
             expires_at=_now() + timedelta(minutes=config.expires_after_minutes or expire_minutes()),
         )
         session.add(row)
@@ -277,6 +278,44 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
         session.close()
 
 
+def decider_filters(session: Any, workspace_id: int, user_id: str, is_admin: bool) -> Optional[Tuple]:
+    """The filters of the requests this caller sees in the inbox and may decide there: the
+    workspace's, for one of its owners or admins (or a platform administrator); for any
+    other member, those whose approver_role is one of their agent roles in the workspace,
+    and not of their own run. None when that is none."""
+    from .workspaces import agent_roles_in, rows_of
+    rows = rows_of(ApprovalRequest, workspace_id)
+    if is_admin:
+        return rows
+    roles = agent_roles_in(session, workspace_id, user_id)
+    if not roles:
+        return None
+    return rows + (ApprovalRequest.approver_role.in_(roles), ApprovalRequest.user_id != user_id)
+
+
+def named_roles(session: Any, workspace_id: int) -> Set[str]:
+    """The agent roles that decide requests in the workspace: those its agents' approval
+    settings name, and those its requests were recorded with."""
+    from .models import Project
+    roles = {role for (role,) in session.query(ApprovalRequest.approver_role).filter(
+        ApprovalRequest.workspace_id == workspace_id, ApprovalRequest.approver_role.isnot(None)).distinct()}
+    for (tool_config,) in session.query(AgentConfig.tool_config).join(
+            Project, Project.id == AgentConfig.project_id).filter(
+            Project.workspace_id == workspace_id, AgentConfig.tool_config.like('%approver_role%')):
+        role = parse(tool_config).approver_role
+        if role:
+            roles.add(role)
+    return roles
+
+
+def decides_by_role(session: Any, workspace_id: int, user_id: str) -> bool:
+    """Whether a member who is no admin decides some requests of the workspace: one of
+    their agent roles is one that decides there (named_roles)."""
+    from .workspaces import agent_roles_in
+    roles = set(agent_roles_in(session, workspace_id, user_id))
+    return bool(roles and roles & named_roles(session, workspace_id))
+
+
 def notice(row: ApprovalRequest) -> Dict[str, Any]:
     """What a message about the request says (approval_notify.payload), and its state:
     the names of the arguments, never their values."""
@@ -287,6 +326,7 @@ def notice(row: ApprovalRequest) -> Dict[str, Any]:
         "expires_at": row.expires_at.isoformat() if row.expires_at else None,
         "arg_names": sorted(args) if isinstance(args, dict) else [],
         "status": row.status, "decided_by": row.decided_by, "decided_via": row.decided_via,
+        "approver_role": row.approver_role, "user_id": row.user_id,
     }
 
 

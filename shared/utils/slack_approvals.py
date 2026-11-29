@@ -12,8 +12,9 @@ with the integration's signing secret. decide() then, off the request path:
 - takes only a request of the integration's own MATE workspace;
 - asks Slack for the clicker's email (users.info, which needs the bot's users:read and
   users:read.email scopes) and finds the MATE user with it who may decide there: an
-  owner or admin of the workspace, or, for the default workspace's integration, a
-  platform administrator. Anyone else is told so, in a message only they see, and
+  owner or admin of the workspace, for the default workspace's integration a platform
+  administrator, or a member holding the agent role the request names (approver_role),
+  for a run not their own. Anyone else is told so, in a message only they see, and
   nothing happens;
 - decides through approval_service.claim_decision, as the inbox does, so a request is
   decided once and audited, with decided_via "slack" and the Slack user beside it;
@@ -135,14 +136,15 @@ def post_request(request: Dict[str, Any], channel: str) -> Tuple[bool, str]:
 # The click
 # --------------------------------------------------------------------------- #
 
-def decider(session: Any, email: str, workspace_id: int) -> Optional[str]:
-    """The MATE user with this email who may decide the workspace's requests: an owner or
-    admin of it, or a platform administrator for the default workspace. None for anyone
-    else."""
+def decider(session: Any, email: str, workspace_id: int, approver_role: Optional[str] = None,
+            requester: Optional[str] = None) -> Optional[str]:
+    """The MATE user with this email who may decide the request: an owner or admin of its
+    workspace, a platform administrator for the default workspace, or a member holding
+    the request's approver_role there, for a run not their own. None for anyone else."""
     from sqlalchemy import func, or_
 
     from .models import DEFAULT_WORKSPACE_ID, User
-    from .workspaces import ROLE_ADMIN, ROLE_OWNER, member_role
+    from .workspaces import ROLE_ADMIN, ROLE_OWNER, agent_roles_in, member_role
     email = (email or "").strip().lower()
     if not email:
         return None
@@ -152,6 +154,9 @@ def decider(session: Any, email: str, workspace_id: int) -> Optional[str]:
         if workspace_id == DEFAULT_WORKSPACE_ID and "admin" in user.get_roles():
             return user.user_id
         if member_role(session, workspace_id, user.user_id) in (ROLE_OWNER, ROLE_ADMIN):
+            return user.user_id
+        if (approver_role and user.user_id != requester
+                and approver_role in agent_roles_in(session, workspace_id, user.user_id)):
             return user.user_id
     return None
 
@@ -261,14 +266,15 @@ async def decide(integration: Dict[str, Any], payload: Dict[str, Any]) -> None:
         if session is None:
             return None
         try:
-            return decider(session, email, workspace_id)
+            return decider(session, email, workspace_id, row.get("approver_role"), row.get("user_id"))
         finally:
             session.close()
 
     member = await asyncio.to_thread(who)
     if not member:
         await _tell(response_url, f"Nothing was decided: {email} isn't an owner or admin of the MATE "
-                                  "workspace this request is in.")
+                                  "workspace this request is in, nor holds the role that decides it "
+                                  "(and a run's own user doesn't decide it).")
         return
     from .models import ApprovalRequest
     status, outcome = await asyncio.to_thread(

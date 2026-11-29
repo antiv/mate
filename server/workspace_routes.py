@@ -64,6 +64,31 @@ def switcher_for(request: Request) -> Optional[Dict[str, Any]]:
         return None
 
 
+def decides_approvals(request: Request) -> bool:
+    """For base.html: whether a signed-in member who is no admin decides some approval
+    requests of the workspace by an agent role (approval_service.decides_by_role), so
+    the sidebar and the palette offer Approvals. Never raises."""
+    from server.auth import get_dashboard_auth_user, is_admin_user
+    from shared.utils.approval_service import decides_by_role
+    from shared.utils.database_client import get_database_client
+    try:
+        user_id = get_dashboard_auth_user(request)
+        if not user_id or is_admin_user(request):
+            return False
+        workspace_id = resolve_workspace(request, user_id, False)[0]
+        db = get_database_client()
+        session = db.get_session() if db else None
+        if session is None:
+            return False
+        try:
+            return decides_by_role(session, workspace_id, user_id)
+        finally:
+            session.close()
+    except Exception as e:
+        logger.debug("Approvals left out of the member's navigation: %s", e)
+        return False
+
+
 @router.get("")
 def list_workspaces(ctx: RequestContext = Depends(get_api_request_context)):
     """The workspaces the caller may open, and the current one."""

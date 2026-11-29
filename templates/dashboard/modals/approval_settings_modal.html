@@ -27,6 +27,13 @@
                 <p id="approvalSettingsApproverHint" class="m-hint">A run nobody is chatting in (a trigger, the API, A2A, MCP, Slack, an eval) always waits for an administrator.</p>
             </div>
 
+            <div class="m-field">
+                <label for="approvalSettingsRole">Members with this agent role decide too</label>
+                <input type="text" id="approvalSettingsRole" class="m-input" list="agentRoleNames" autocomplete="off"
+                       maxlength="100" placeholder="None: owners and admins only" aria-describedby="approvalSettingsRoleHint">
+                <p id="approvalSettingsRoleHint" class="m-hint">They see this agent's requests on the Approvals page and decide them there or with Slack's buttons, and see no other admin page. Never a request of their own conversation. Give the role on Members.</p>
+            </div>
+
             <div class="m-grid-2">
                 <div class="m-field">
                     <label for="approvalSettingsNotifyType">Tell someone a request waits</label>
