@@ -6,7 +6,7 @@
 <div class="space-y-4">
     <div>
         <h2 class="text-xl font-bold text-gray-900 dark:text-white">Models and keys</h2>
-        <p id="keysHint" class="text-xs text-gray-500 dark:text-gray-400">This workspace's own provider keys, and the image model its agents use.</p>
+        <p id="keysHint" class="text-xs text-gray-500 dark:text-gray-400">This workspace's own provider keys, the image model its agents use, and its own lists for model groups.</p>
     </div>
 
     <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4 space-y-3">
@@ -65,10 +65,65 @@
         </form>
         <p id="imageInUse" class="text-xs text-gray-700 dark:text-gray-300"></p>
     </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4 space-y-3">
+        <div>
+            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Model groups</h3>
+            <p class="text-xs text-gray-500 dark:text-gray-400">An agent on <span class="font-mono">group/&lt;name&gt;</span> uses the first model of the group's list that this workspace can call. Keep a list of this workspace's own for a group, for example when it has a key for one provider only.</p>
+        </div>
+        <div class="overflow-auto table-responsive">
+            <table class="w-full divide-y divide-gray-200 dark:divide-gray-700 table-cards-mobile">
+                <thead class="bg-gray-50 dark:bg-gray-700">
+                    <tr>
+                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Group</th>
+                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">List in use</th>
+                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Answers now</th>
+                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="groupsBody" class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                    <tr><td colspan="4" class="px-3 py-6 text-sm text-center text-gray-500 dark:text-gray-400">Loading…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- This workspace's own list for a model group -->
+<div id="wsGroupDialog" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="wsGroupTitle">
+        <div class="m-dialog-head">
+            <h3 id="wsGroupTitle" class="m-dialog-title">This workspace's list</h3>
+            <button type="button" aria-label="Close" data-click="WorkspaceGroups.close" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <p class="m-hint">In order: the first model this workspace can call answers, and the next one is tried on a provider outage. It starts as a copy of the group's list.</p>
+            <p id="wsGroupNote" class="m-hint"></p>
+            <div class="m-field">
+                <span class="m-label" id="wsGroupModelsLabel">Models, in order</span>
+                <ol id="wsGroupModels" class="m-list" aria-labelledby="wsGroupModelsLabel"></ol>
+                <p id="wsGroupEmpty" class="m-hint">No models yet.</p>
+                <form id="wsGroupAddForm" class="m-row m-row-fill">
+                    <input type="text" id="wsGroupAdd" maxlength="255" placeholder="openrouter/anthropic/claude-sonnet-4.5" autocomplete="off" aria-label="Model to add" class="m-input m-input-mono">
+                    <button type="submit" class="m-btn m-btn-secondary">Add</button>
+                </form>
+                <p class="m-hint">Written as in an agent's Model Name.</p>
+            </div>
+            <p id="wsGroupError" class="m-error" role="alert" hidden></p>
+        </div>
+        <div class="m-dialog-foot">
+            <span class="m-spacer"></span>
+            <button type="button" data-click="WorkspaceGroups.close" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="button" id="wsGroupSave" data-click="WorkspaceGroups.save" class="m-btn m-btn-primary">Save</button>
+        </div>
+    </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/workspace-groups.js?v=1"></script>
 <script nonce="{{ request.state.csp_nonce }}">
 (function () {
     mateActions.allow('deleteKey');

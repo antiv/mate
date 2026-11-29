@@ -75,6 +75,7 @@
                 <p class="m-hint">Saving changes the agents that use this group at once, without a new version of them. Run their eval suites on the list above first. Nothing is saved; the calls are real, on each agent's workspace keys, and show on Usage under <code class="m-code">eval_runner</code>.</p>
                 <ul id="groupEvalsAgents" class="m-list" aria-labelledby="groupEvalsLabel"></ul>
                 <p id="groupEvalsNone" class="m-hint" hidden>None of its agents has eval test cases.</p>
+                <p id="groupEvalsOwn" class="m-hint" hidden></p>
                 <div class="m-row">
                     <button type="button" id="groupEvalsRun" data-click="ModelGroupsPage.runEvals" class="m-btn m-btn-secondary">
                         <i class="fas fa-flask" aria-hidden="true"></i>Run their evals on this list
@@ -119,5 +120,5 @@
     </div>
 </div>
 
-<script src="/static/js/model-groups-page.js?v=2"></script>
+<script src="/static/js/model-groups-page.js?v=3"></script>
 {% endblock %}

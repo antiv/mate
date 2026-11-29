@@ -35,9 +35,11 @@ from shared.utils import audit_service
 from shared.utils.agent_config_identity import add_version, config_snapshot
 from shared.utils.model_groups import (
     NAME, NEEDS, PREFIX, ModelGroupError, agents_of, check_model_name, check_models, known_abilities, models_of,
-    own_server_refusal, proposed_list, workspace_names,
+    own_server_refusal, proposed_list, workspace_names, workspaces_with_own_list,
 )
-from shared.utils.models import DEFAULT_WORKSPACE_ID, AgentConfig, EvalResult, ModelGroup, Project, TestCase
+from shared.utils.models import (
+    DEFAULT_WORKSPACE_ID, AgentConfig, EvalResult, ModelGroup, Project, TestCase, Workspace,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/dashboard/api/platform/model-groups", tags=["Dashboard - Platform"])
@@ -60,7 +62,12 @@ def _describe(session: Session, group: ModelGroup) -> Dict[str, Any]:
     workspaces = workspace_names(session, agents)
     content = _content(group)
     content["models"] = [{**m, "known": known_abilities(m["model"])} for m in content["models"]]
+    own = workspaces_with_own_list(session, group)
+    own_names = [n for (n,) in session.query(Workspace.name).filter(Workspace.id.in_(own)).order_by(Workspace.name)] \
+        if own else []
     return {**content, "agents": [{"name": a.name, "workspace": workspaces.get(a.project_id)} for a in agents],
+            # Workspaces that keep their own list for the group (Models and keys): this list isn't theirs
+            "own_lists": own_names,
             "updated_by": group.updated_by,
             "updated_at": group.updated_at.isoformat() if group.updated_at else None}
 
@@ -234,9 +241,13 @@ def _suites(session: Session, group: ModelGroup) -> List[Dict[str, Any]]:
     names = workspace_names(session, agents)
     workspace_of = dict(session.query(Project.id, Project.workspace_id)
                         .filter(Project.id.in_({a.project_id for a in agents})))
+    # A workspace with its own list for the group isn't changed by the group's list
+    own = set(workspaces_with_own_list(session, group))
     suites = []
     for agent in agents:
         workspace_id = workspace_of.get(agent.project_id)
+        if workspace_id in own:
+            continue
         cases = (session.query(TestCase)
                  .filter(TestCase.agent_name == agent.name, TestCase.workspace_id == workspace_id,
                          TestCase.is_active.is_(True))

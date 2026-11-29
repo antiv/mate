@@ -369,6 +369,21 @@ class ModelGroup(Base):
                         onupdate=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class WorkspaceModelGroup(Base):
+    """A workspace's own list of models for a model group (V057), in place of the
+    installation's for its agents. No row means the group's own list applies."""
+
+    __tablename__ = 'workspace_model_groups'
+
+    workspace_id = Column(Integer, ForeignKey('workspaces.id', ondelete='CASCADE'), primary_key=True)
+    group_id = Column(Integer, ForeignKey('model_groups.id', ondelete='CASCADE'), primary_key=True)
+    # [{"model": ..., "confirmed": [...]}], as model_groups.models
+    models = Column(Text, nullable=False, default='[]')
+    updated_by = Column(String(255), nullable=True)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
+                        onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+
 class AgentConfig(Base):
     """Model for agent configuration."""
     

@@ -13,8 +13,9 @@ platform administrator working in A (X-MATE-Workspace: 1) calls:
 The routes are listed from the app's router, so a route is covered the day it is
 added. PLATFORM_ONLY lists the routes that act on the whole installation; they stay
 for platform administrators, and an owner of a workspace is refused every one.
-SHARED lists the routes that read what every workspace shares, the template
-catalogue, and ABOUT_THE_CALLER the routes about the caller rather than a workspace.
+SHARED lists the routes that name what every workspace shares, the template
+catalogue and the model groups (a workspace's own list for a group is written to the
+caller's workspace: test_model_groups.TestWorkspaceLists), and ABOUT_THE_CALLER the routes about the caller rather than a workspace.
 
 The agent runtime is checked the same way: the RBAC check, the proxy and
 /list-apps, the OpenAI API, MCP and the Work Room, called with A's credentials on
@@ -157,6 +158,7 @@ POST /dashboard/api/platform/model-groups/{name}/evals
 # platform-only above, so it holds no workspace's agents.
 SHARED: Set[Route] = _routes("""
 GET /dashboard/api/templates/{template_id}
+PUT /dashboard/api/workspace-models/groups/{name}
 """)
 
 # About the caller, not a workspace: the workspaces they may open, which for a platform

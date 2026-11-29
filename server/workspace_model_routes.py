@@ -10,7 +10,9 @@ current workspace's own provider keys and its image model.
   wins over the installation's for its agents. A workspace admin sees the keys,
   masked, and changes none (403).
 - An admin sees which model groups its agents can be on, and the model that would
-  answer for each now (the agent editor).
+  answer for each now (the agent editor). An owner or admin may keep the workspace's own
+  list of models for a group (workspace_model_groups), which its agents on group/<name>
+  then go by instead of the installation's; it is checked as the group's list is.
 - Model calls read both on every call (shared/utils/provider_keys.py), so a change
   applies without reloading agents.
 
@@ -18,20 +20,26 @@ Every change writes an audit entry in the workspace, naming the provider, never 
 key.
 """
 
+import json
 import logging
 import os
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 
 from server.member_routes import open_session
 from server.request_context import RequestContext, get_api_request_context
 from shared.utils import audit_service, secret_box
-from shared.utils.model_groups import groups_for
-from shared.utils.models import DEFAULT_WORKSPACE_ID, Workspace, WorkspaceProviderKey, WorkspaceSetting
+from shared.utils.model_groups import (
+    NEEDS, ModelGroupError, check_model_name, check_models, groups_for, known_abilities, own_server_refusal,
+    workspace_list,
+)
+from shared.utils.models import (
+    DEFAULT_WORKSPACE_ID, ModelGroup, Workspace, WorkspaceModelGroup, WorkspaceProviderKey, WorkspaceSetting,
+)
 from shared.utils.provider_keys import PROVIDERS, masked
 from shared.utils.system_settings import IMAGE_MODEL
 from shared.utils.workspaces import ROLE_OWNER
@@ -138,6 +146,65 @@ def list_groups(ctx: RequestContext = Depends(get_api_request_context)):
                 "default_model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash")}
     finally:
         session.close()
+
+
+@router.get("/check")
+def check_group_model(model: str = Query(...), ctx: RequestContext = Depends(get_api_request_context)):
+    """What is known of a model before it goes into the workspace's list for a group: what
+    it can do (null where LiteLLM doesn't say), and why it is not on the installation's
+    own servers (null when it is)."""
+    try:
+        name = check_model_name(model)
+    except ModelGroupError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"model": name, "known": known_abilities(name), "own_server_refusal": own_server_refusal(name)}
+
+
+@router.put("/groups/{name}")
+def set_group_list(name: str, request: Request, body: Dict[str, Any] = Body(...),
+                   ctx: RequestContext = Depends(get_api_request_context)):
+    """Set the workspace's own list of models for a group: models, a list of
+    {model, confirmed} checked as the group's list is (what its models must do, Own
+    servers only). models null drops it, and the group's list applies again."""
+    if "models" not in body:
+        raise HTTPException(status_code=400, detail="models is required: a list, or null to use the group's")
+    session = open_session()
+    try:
+        group = session.query(ModelGroup).filter(ModelGroup.name == name).first()
+        if group is None:
+            raise HTTPException(status_code=404, detail="Model group not found")
+        before = workspace_list(session, group, ctx.workspace_id)
+        if body["models"] is None:
+            models = None
+        else:
+            needs = [need for need in NEEDS if getattr(group, f"needs_{need}")]
+            try:
+                models = check_models(body["models"], needs, bool(group.own_servers_only))
+            except ModelGroupError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            if not models:
+                raise HTTPException(status_code=400, detail="The list needs a model; send null to use the group's")
+        row = session.get(WorkspaceModelGroup, (ctx.workspace_id, group.id))
+        if models is None:
+            if row:
+                session.delete(row)
+        elif row:
+            row.models, row.updated_by = json.dumps(models), ctx.user_id
+        else:
+            session.add(WorkspaceModelGroup(workspace_id=ctx.workspace_id, group_id=group.id,
+                                            models=json.dumps(models), updated_by=ctx.user_id))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(status_code=409, detail="The list changed meanwhile; try again")
+        groups = groups_for(session, ctx.workspace_id)
+    finally:
+        session.close()
+    if before != models:
+        _audit(ctx, audit_service.ACTION_WORKSPACE_MODEL_GROUP_UPDATE, audit_service.RESOURCE_MODEL_GROUP,
+               name, {"from": before, "to": models}, request)
+    return {"group": next(g for g in groups if g["name"] == name)}
 
 
 @router.put("/keys")
