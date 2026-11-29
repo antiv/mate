@@ -347,7 +347,8 @@ def groups_for(session: Session, workspace_id: int) -> List[Dict[str, Any]]:
         found.append({"name": group.name, "model_name": PREFIX + group.name, "label": group.label,
                       "description": group.description or "", "own_servers_only": own,
                       "needs_tools": bool(group.needs_tools), "needs_images": bool(group.needs_images),
-                      "platform_models": [m["model"] for m in models_of(group)],
+                      # The group's list with what its administrator confirmed, for a copy to start from
+                      "platform_models": models_of(group),
                       "own_models": own_list,
                       "has_models": bool(models), "answers": answers, "reason": reason})
     return found

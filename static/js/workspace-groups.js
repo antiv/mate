@@ -51,7 +51,7 @@ const WorkspaceGroups = (function () {
             const own = Array.isArray(g.own_models);
             const list = own
                 ? `<span class="font-medium">This workspace's:</span> ${_list(g.own_models.map((m) => m.model))}`
-                : `<span class="text-gray-500 dark:text-gray-400">The group's:</span> ${_list(g.platform_models)}`;
+                : `<span class="text-gray-500 dark:text-gray-400">The group's:</span> ${_list(g.platform_models.map((m) => m.model))}`;
             const answers = g.answers
                 ? `<span class="font-mono">${esc(g.answers)}</span>`
                 : `<span class="text-red-600 dark:text-red-400">${esc(g.reason || 'none')}</span>`;
@@ -80,9 +80,8 @@ const WorkspaceGroups = (function () {
 
     async function edit(name) {
         editing = groups.find((g) => g.name === name);
-        const start = Array.isArray(editing.own_models)
-            ? editing.own_models
-            : editing.platform_models.map((model) => ({ model, confirmed: [] }));
+        // A copy of the group's list keeps what its administrator confirmed
+        const start = Array.isArray(editing.own_models) ? editing.own_models : editing.platform_models;
         el('wsGroupTitle').textContent = `This workspace's list for ${editing.label}`;
         el('wsGroupNote').textContent = editing.own_servers_only
             ? 'Own servers only: every model has to run on an endpoint of this server\'s own network.' : '';
