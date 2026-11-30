@@ -255,6 +255,29 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertFalse(dialog.is_visible())
         self.assertEqual(self.problems, [])
 
+    def test_agents_list(self) -> None:
+        page = self._open("desktop", "dark")
+        page.goto(self.mate.url + f"/dashboard/agents?project_id={self.mate.project_id}")
+        root = page.locator("#agentsTableBody tr.agent-row").filter(
+            has=page.locator("td[data-label=Name]", has_text=self.mate.agent)).first
+        root.wait_for()
+        rows = page.locator("#agentsTableBody tr.agent-row:not([hidden])")
+        shown = rows.count()
+        toggle = root.locator(".ag-toggle")
+        if toggle.count():
+            toggle.click()
+            self.assertNotEqual(rows.count(), shown)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        # The clone dialog lists the projects by name, as text
+        page.evaluate("window.projects.push({id: 999999, name: '<img src=x data-injected>'})")
+        root.get_by_role("button", name="Clone to project").click()
+        page.locator("#cloneAgentModal").wait_for()
+        self.assertIn("<img src=x data-injected>", page.locator("#cloneTargetProject").inner_text())
+        self.assertEqual(page.locator("[data-injected]").count(), 0)
+        page.keyboard.press("Escape")
+        self.assertFalse(page.is_visible("#cloneAgentModal"))
+        self.assertEqual(self.problems, [])
+
     def test_agent_configuration_fields(self) -> None:
         page = self._open("phone", "dark")
         page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")

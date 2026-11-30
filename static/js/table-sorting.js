@@ -33,13 +33,11 @@ class TableSorter {
 
             // Add sortable class and click handler
             header.classList.add('sortable');
-            header.style.cursor = 'pointer';
-            header.style.userSelect = 'none';
             
             // Add sort indicator container
             const sortIndicator = document.createElement('span');
             sortIndicator.className = 'sort-indicator';
-            sortIndicator.innerHTML = '<i class="fas fa-sort text-gray-400"></i>';
+            sortIndicator.innerHTML = '<i class="fas fa-sort m-muted" aria-hidden="true"></i>';
             header.appendChild(sortIndicator);
 
             // Add click handler
@@ -113,12 +111,12 @@ class TableSorter {
             const indicator = header.querySelector('.sort-indicator i');
             if (index === this.currentSort.column) {
                 if (this.currentSort.direction === 'asc') {
-                    indicator.className = 'fas fa-sort-up text-blue-600';
+                    indicator.className = 'fas fa-sort-up m-tone-accent';
                 } else {
-                    indicator.className = 'fas fa-sort-down text-blue-600';
+                    indicator.className = 'fas fa-sort-down m-tone-accent';
                 }
             } else {
-                indicator.className = 'fas fa-sort text-gray-400';
+                indicator.className = 'fas fa-sort m-muted';
             }
         });
     }
@@ -185,12 +183,10 @@ class MultiColumnTableSorter {
             }
 
             header.classList.add('sortable');
-            header.style.cursor = 'pointer';
-            header.style.userSelect = 'none';
             
             const sortIndicator = document.createElement('span');
             sortIndicator.className = 'sort-indicator';
-            sortIndicator.innerHTML = '<i class="fas fa-sort text-gray-400"></i>';
+            sortIndicator.innerHTML = '<i class="fas fa-sort m-muted" aria-hidden="true"></i>';
             header.appendChild(sortIndicator);
 
             header.addEventListener('click', () => {
@@ -265,12 +261,12 @@ class MultiColumnTableSorter {
             const indicator = header.querySelector('.sort-indicator i');
             if (index === this.currentSort.column) {
                 if (this.currentSort.direction === 'asc') {
-                    indicator.className = 'fas fa-sort-up text-blue-600';
+                    indicator.className = 'fas fa-sort-up m-tone-accent';
                 } else {
-                    indicator.className = 'fas fa-sort-down text-blue-600';
+                    indicator.className = 'fas fa-sort-down m-tone-accent';
                 }
             } else {
-                indicator.className = 'fas fa-sort text-gray-400';
+                indicator.className = 'fas fa-sort m-muted';
             }
         });
     }

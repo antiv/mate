@@ -3,246 +3,157 @@
 {% block title %}Agents - MATE{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="/static/css/agents.css?v=23">
+<link rel="stylesheet" href="/static/css/agents.css?v=24">
 <link rel="stylesheet" href="/static/css/memory-blocks.css?v=1">
 {% endblock %}
 
 {% block content %}
 
-<div>
-    <div>
-        <div class="space-y-4">
-            <!-- Header -->
-            <div class="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center agents-page-header">
-                <div class="min-w-0 lg:flex-shrink-0">
-                    <h2 style="margin: 0; font-size: 22px; font-weight: 800; color: var(--text-primary);">Agents</h2>
-                    <p style="margin: 4px 0 0; font-size: 13px; color: var(--text-secondary);">Manage agent configurations and settings
-                    </p>
-                    {% if selected_project_id %}
-                    {% set selected_project = (projects | selectattr('id', 'equalto', selected_project_id) | list |
-                    first) %}
-                    {% if selected_project %}
-                    <div class="flex items-center gap-3 mt-0.5">
-                        <p class="text-xs text-blue-600 dark:text-blue-300 font-medium">Project: {{
-                            selected_project.name }}</p>
-                        {% if selected_project.template_id %}
-                        <div
-                            class="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-900/30 px-2.5 py-1 rounded-md border border-purple-100 dark:border-purple-800">
-                            <span
-                                class="inline-flex items-center text-[10px] sm:text-xs font-semibold text-purple-700 dark:text-purple-300">
-                                <i class="fas fa-layer-group mr-1.5 opacity-80"></i>
-                                Template: {{ selected_project.template_id }} (v{{ selected_project.template_version or
-                                '1.0' }})
-                            </span>
-                            <div class="h-3 w-px bg-purple-200 dark:bg-purple-700 mx-1"></div>
-                            <button data-click="showTemplateSyncModal" data-args='[{{ selected_project.id|tojson }}]'
-                                class="text-[10px] sm:text-xs font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors flex items-center group bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-800/50 px-2 py-0.5 rounded">
-                                <i class="fas fa-sync-alt mr-1 group-hover:animate-spin-once"></i> Check for Updates
-                            </button>
-                        </div>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                    {% endif %}
-                </div>
-                <div class="flex flex-wrap gap-2 min-w-0 flex-1 sm:flex-initial justify-end">
-                    <button data-click="exportAgents"
-                        class="m-btn m-btn-secondary"
-                        {% if not selected_project_id %}disabled title="Select a project first" {% endif %}>
-                        <i class="fas fa-download"></i>
-                        Export
-                    </button>
-                    <button data-click="downloadBinary"
-                        class="m-btn m-btn-secondary"
-                        {% if not selected_project_id %}disabled title="Select a project first" {% endif %}
-                        title="Build & download standalone executable">
-                        <i class="fas fa-box"></i>
-                        Download Binary
-                    </button>
-                    <button data-click="showImportModal"
-                        class="m-btn m-btn-secondary">
-                        <i class="fas fa-upload"></i>
-                        Import
-                    </button>
-                    {% if is_platform_admin(request) %}
-                    <button id="saveTemplateBtn"
-                        class="m-btn m-btn-secondary"
-                        {% if not selected_project_id %}disabled title="Select a project and root agent first" {% endif
-                        %}>
-                        <i class="fas fa-layer-group"></i>
-                        Save as Template
-                    </button>
-                    <button data-click="reinitializeAllAgents"
-                        class="m-btn m-btn-secondary"
-                        title="Reload all agents with fresh configuration">
-                        <i class="fas fa-redo"></i>
-                        Reload All
-                    </button>
-                    {% endif %}
-                    <button data-click="refreshAgentsPage"
-                        class="m-btn m-btn-secondary">
-                        <i class="fas fa-sync-alt"></i>
-                        Refresh
-                    </button>
-                    <button data-click="openVisualBuilder"
-                        class="m-btn m-btn-secondary"
-                        {% if not selected_project_id %}disabled title="Select a project first" {% endif %}>
-                        <i class="fas fa-diagram-project"></i>
-                        Visual Builder
-                    </button>
-                    {% if selected_project_id %}
-                    <a href="/dashboard/agents/new?project_id={{ selected_project_id }}"
-                        class="m-btn m-btn-primary">
-                        <i class="fas fa-plus"></i>
-                        Add Agent
-                    </a>
-                    {% else %}
-                    <button disabled title="Select a project first"
-                        class="m-btn m-btn-primary">
-                        <i class="fas fa-plus"></i>
-                        Add Agent
-                    </button>
-                    {% endif %}
-                </div>
+<div class="m-stack">
+    <div class="m-page-head agents-page-header">
+        <div>
+            <h2 class="m-page-title">Agents</h2>
+            <p class="m-page-subtitle">Manage agent configurations and settings</p>
+            {% if selected_project_id %}
+            {% set selected_project = (projects | selectattr('id', 'equalto', selected_project_id) | list | first) %}
+            {% if selected_project %}
+            <div class="m-row vb-project">
+                <span class="m-hint m-tone-accent">Project: {{ selected_project.name }}</span>
+                {% if selected_project.template_id %}
+                <span class="m-badge m-badge-violet">
+                    <i class="fas fa-layer-group" aria-hidden="true"></i>
+                    Template: {{ selected_project.template_id }} (v{{ selected_project.template_version or '1.0' }})
+                </span>
+                <button type="button" data-click="showTemplateSyncModal" data-args='[{{ selected_project.id|tojson }}]' class="m-btn m-btn-ghost m-btn-sm">
+                    <i class="fas fa-sync-alt" aria-hidden="true"></i> Check for Updates
+                </button>
+                {% endif %}
             </div>
-
-            <!-- Agents Table -->
-            <div class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden">
-                <div class="px-4 py-2 border-b border-gray-200 dark:border-gray-700">
-                    <div class="flex flex-col gap-3 md:flex-row md:justify-between md:items-center agents-toolbar">
-                        <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Agent Configurations</h3>
-                        <div class="flex flex-wrap gap-2 min-w-0">
-                            <div class="relative">
-                                <select id="projectSelector" data-change="handleProjectSelection" data-args='["$value"]'
-                                    class="pl-2 pr-8 py-1.5 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent min-w-[180px] {{ '' if selected_project_id else 'bg-gray-200 dark:bg-gray-800 text-gray-500 dark:text-gray-500 cursor-not-allowed' }}">
-                                    <option value="">Select project...</option>
-                                    {% for project in projects %}
-                                    <option value="{{ project.id }}" {% if selected_project_id==project.id %}selected{%
-                                        endif %}>{{ project.name }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <button data-click="showProjectModal"
-                                class="bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 px-3 py-1.5 text-xs rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                <i class="fas fa-cog mr-1"></i>
-                                Manage Projects
-                            </button>
-                            <div class="relative">
-                                <select id="rootAgentFilter" data-change="filterAgents" {% if not selected_project_id
-                                    %}disabled{% endif %}
-                                    class="pl-2 pr-8 py-1.5 text-xs border border-gray-300 dark:border-gray-600 {% if selected_project_id %}dark:bg-gray-700 dark:text-white{% else %}bg-gray-200 dark:bg-gray-800 text-gray-500 dark:text-gray-500 cursor-not-allowed{% endif %} rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent min-w-[150px]">
-                                    <option value="">All Agents</option>
-                                    <!-- Will be populated dynamically with root agents -->
-                                </select>
-                            </div>
-                            <button id="rootAgentChatBtn" type="button" {% if not selected_project_id %}disabled{% endif
-                                %}
-                                class="hidden px-2 py-1 text-xs text-white bg-green-600 hover:bg-green-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 disabled:bg-gray-400 disabled:text-gray-200 disabled:cursor-not-allowed"
-                                title="Open agent chat">
-                                <i class="fas fa-comments"></i>
-                            </button>
-                            <button id="rootAgentWidgetKeysBtn" type="button" {% if not selected_project_id %}disabled{% endif
-                                %}
-                                class="hidden px-2 py-1 text-xs text-white bg-teal-600 hover:bg-teal-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:bg-gray-400 disabled:text-gray-200 disabled:cursor-not-allowed"
-                                title="Widget Keys">
-                                <i class="fas fa-code"></i>
-                            </button>
-                            <div class="relative">
-                                <input type="text" id="agentSearch" placeholder="Search agents..." {% if not
-                                    selected_project_id %}disabled{% endif %}
-                                    class="pl-8 pr-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 {% if selected_project_id %}dark:bg-gray-700 dark:text-white{% else %}bg-gray-200 dark:bg-gray-800 text-gray-500 dark:text-gray-500 cursor-not-allowed{% endif %} rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent w-48">
-                                <div class="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none">
-                                    <i class="fas fa-search text-xs text-gray-400"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-200px)] table-responsive">
-                    <table id="agentsTable"
-                        class="w-full divide-y divide-gray-200 dark:divide-gray-700 min-w-[600px] table-cards-mobile">
-                        <thead class="bg-gray-50 dark:bg-gray-700">
-                            <tr>
-                                <th
-                                    class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/6">
-                                    Name</th>
-                                <th
-                                    class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/12">
-                                    Type</th>
-                                <th
-                                    class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/6">
-                                    Model</th>
-                                <th
-                                    class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/6">
-                                    Parents</th>
-                                <th
-                                    class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/12">
-                                    Status</th>
-                                <th
-                                    class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/6">
-                                    Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="agentsTableBody"
-                            class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                            {% if not selected_project_id %}
-                            <tr>
-                                <td colspan="6" class="px-3 py-3 text-center text-xs text-gray-500 dark:text-gray-400">
-                                    Select a project to view its agents.
-                                </td>
-                            </tr>
-                            {% elif configs|length == 0 %}
-                            <tr>
-                                <td colspan="6" class="px-3 py-3 text-center text-xs text-gray-500 dark:text-gray-400">
-                                    No agents found in this project yet.
-                                </td>
-                            </tr>
-                            {% endif %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            {% endif %}
+            {% endif %}
         </div>
-
-        <!-- Clone Agent Tree Modal -->
-        <div id="cloneAgentModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center dashboard-modal">
-            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full mx-4 p-4">
-                <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-1">Clone to Project</h3>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
-                    Copies <span id="cloneAgentRootLabel" class="font-mono"></span> and its whole sub-agent tree.
-                    The source is not modified.
-                </p>
-                <div class="space-y-3">
-                    <div>
-                        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Target project</label>
-                        <select id="cloneTargetProject" data-change="updateCloneSuffix"
-                                class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm"></select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Name suffix (applied to every cloned agent)</label>
-                        <input type="text" id="cloneSuffix" data-input="updateClonePreview"
-                               class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm font-mono">
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                            New root: <span id="clonePreview" class="font-mono"></span>
-                        </p>
-                    </div>
-                    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                        <input type="checkbox" id="cloneMemoryBlocks" checked>
-                        Copy the source project's memory blocks (existing labels kept)
-                    </label>
-                    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                        <input type="checkbox" id="cloneFileSearch" checked>
-                        Assign the same file-search stores to the clones
-                    </label>
-                </div>
-                <div class="flex justify-end gap-2 pt-4">
-                    <button type="button" data-click="hideCloneAgentModal"
-                            class="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 dark:text-gray-200 rounded-lg">Cancel</button>
-                    <button type="button" data-click="submitCloneAgent"
-                            class="px-3 py-2 text-sm bg-teal-600 hover:bg-teal-700 text-white rounded-lg">Clone</button>
-                </div>
-            </div>
+        <div class="m-row">
+            <button type="button" data-click="exportAgents" class="m-btn m-btn-secondary"
+                {% if not selected_project_id %}disabled title="Select a project first"{% endif %}>
+                <i class="fas fa-download" aria-hidden="true"></i> Export
+            </button>
+            <button type="button" data-click="downloadBinary" class="m-btn m-btn-secondary"
+                {% if not selected_project_id %}disabled title="Select a project first"{% else %}title="Build & download standalone executable"{% endif %}>
+                <i class="fas fa-box" aria-hidden="true"></i> Download Binary
+            </button>
+            <button type="button" data-click="showImportModal" class="m-btn m-btn-secondary">
+                <i class="fas fa-upload" aria-hidden="true"></i> Import
+            </button>
+            {% if is_platform_admin(request) %}
+            <button type="button" id="saveTemplateBtn" class="m-btn m-btn-secondary"
+                {% if not selected_project_id %}disabled title="Select a project and root agent first"{% endif %}>
+                <i class="fas fa-layer-group" aria-hidden="true"></i> Save as Template
+            </button>
+            <button type="button" data-click="reinitializeAllAgents" class="m-btn m-btn-secondary" title="Reload all agents with fresh configuration">
+                <i class="fas fa-redo" aria-hidden="true"></i> Reload All
+            </button>
+            {% endif %}
+            <button type="button" data-click="refreshAgentsPage" class="m-btn m-btn-secondary">
+                <i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh
+            </button>
+            <button type="button" data-click="openVisualBuilder" class="m-btn m-btn-secondary"
+                {% if not selected_project_id %}disabled title="Select a project first"{% endif %}>
+                <i class="fas fa-diagram-project" aria-hidden="true"></i> Visual Builder
+            </button>
+            {% if selected_project_id %}
+            <a href="/dashboard/agents/new?project_id={{ selected_project_id }}" class="m-btn m-btn-primary">
+                <i class="fas fa-plus" aria-hidden="true"></i> Add Agent
+            </a>
+            {% else %}
+            <button type="button" disabled title="Select a project first" class="m-btn m-btn-primary">
+                <i class="fas fa-plus" aria-hidden="true"></i> Add Agent
+            </button>
+            {% endif %}
         </div>
+    </div>
+
+    <section class="m-card" aria-labelledby="agentsTableTitle">
+        <div class="m-table-toolbar agents-toolbar">
+            <h3 id="agentsTableTitle" class="m-section-title">Agent Configurations</h3>
+            <span class="m-spacer"></span>
+            <select id="projectSelector" aria-label="Project" data-change="handleProjectSelection" data-args='["$value"]' class="m-input m-input-sm">
+                <option value="">Select project...</option>
+                {% for project in projects %}
+                <option value="{{ project.id }}" {% if selected_project_id==project.id %}selected{% endif %}>{{ project.name }}</option>
+                {% endfor %}
+            </select>
+            <button type="button" data-click="showProjectModal" class="m-btn m-btn-secondary m-btn-sm">
+                <i class="fas fa-cog" aria-hidden="true"></i> Manage Projects
+            </button>
+            <select id="rootAgentFilter" aria-label="Root agent" data-change="filterAgents" class="m-input m-input-sm" {% if not selected_project_id %}disabled{% endif %}>
+                <option value="">All Agents</option>
+                <!-- Will be populated dynamically with root agents -->
+            </select>
+            <button id="rootAgentChatBtn" type="button" class="m-btn m-btn-secondary m-btn-sm m-btn-icon" title="Open agent chat" aria-label="Open agent chat" hidden disabled>
+                <i class="fas fa-comments" aria-hidden="true"></i>
+            </button>
+            <button id="rootAgentWidgetKeysBtn" type="button" class="m-btn m-btn-secondary m-btn-sm m-btn-icon" title="Widget Keys" aria-label="Widget Keys" hidden disabled>
+                <i class="fas fa-code" aria-hidden="true"></i>
+            </button>
+            <input type="search" id="agentSearch" placeholder="Search agents..." aria-label="Search agents" class="m-input m-input-sm ag-search" {% if not selected_project_id %}disabled{% endif %}>
+        </div>
+        <div class="m-table-wrap ag-table-wrap table-responsive">
+            <table id="agentsTable" class="m-table table-cards-mobile ag-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Model</th>
+                        <th scope="col">Parents</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="agentsTableBody">
+                    {% if not selected_project_id %}
+                    <tr class="m-table-empty"><td colspan="6">Select a project to view its agents.</td></tr>
+                    {% elif configs|length == 0 %}
+                    <tr class="m-table-empty"><td colspan="6">No agents found in this project yet.</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<!-- Clone Agent Tree Modal -->
+<div id="cloneAgentModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="cloneAgentTitle">
+        <div class="m-dialog-head">
+            <div class="m-grow">
+                <h3 id="cloneAgentTitle" class="m-dialog-title">Clone to Project</h3>
+                <p class="m-hint">Copies <span id="cloneAgentRootLabel" class="m-mono"></span> and its whole sub-agent tree. The source is not modified.</p>
+            </div>
+            <button type="button" aria-label="Close" data-click="hideCloneAgentModal" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="cloneTargetProject">Target project</label>
+                <select id="cloneTargetProject" data-change="updateCloneSuffix" class="m-input"></select>
+            </div>
+            <div class="m-field">
+                <label for="cloneSuffix">Name suffix (applied to every cloned agent)</label>
+                <input type="text" id="cloneSuffix" data-input="updateClonePreview" class="m-input m-input-mono">
+                <p class="m-hint">New root: <span id="clonePreview" class="m-mono"></span></p>
+            </div>
+            <label class="m-check"><input type="checkbox" id="cloneMemoryBlocks" checked>
+                <span>Copy the source project's memory blocks (existing labels kept)</span></label>
+            <label class="m-check"><input type="checkbox" id="cloneFileSearch" checked>
+                <span>Assign the same file-search stores to the clones</span></label>
+        </div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="hideCloneAgentModal" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="button" data-click="submitCloneAgent" class="m-btn m-btn-primary">Clone</button>
+        </div>
+    </div>
+</div>
 
         <!-- Project Management Modal -->
         {% include 'dashboard/modals/project_modal.html' %}
@@ -271,12 +182,12 @@
 
 
         <!-- Agent Management Scripts -->
-        <script src="/static/js/agent-utils.js?v=5"></script>
+        <script src="/static/js/agent-utils.js?v=6"></script>
         <script src="/static/js/agent-forms.js?v=24"></script>
         <script src="/static/js/modals/project-management.js?v=2"></script>
         <script src="/static/js/agents-page.js?v=2"></script>
-        <script src="/static/js/table-sorting.js"></script>
-        <script src="/static/js/agent-management.js?v=2"></script>
+        <script src="/static/js/table-sorting.js?v=2"></script>
+        <script src="/static/js/agent-management.js?v=23"></script>
         <script src="/static/js/modals/memory-blocks.js?v=25"></script>
         <script src="/static/js/modals/widget-keys.js?v=24"></script>
         <script src="/static/js/modals/template-sync.js?v=2"></script>

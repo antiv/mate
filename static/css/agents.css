@@ -516,3 +516,76 @@ th.sortable {
     cursor: text !important;
     user-select: auto !important;
 }
+/* ─── The Agents list (templates/dashboard/agents.html, agent-utils.js) ─── */
+.sortable { cursor: pointer; user-select: none; }
+.agent-row { cursor: pointer; }
+.ag-table-wrap { max-height: calc(100vh - 200px); overflow: auto; }
+.ag-table { min-width: 600px; }
+.ag-search { width: 12rem; }
+.ag-name { display: flex; align-items: center; gap: 8px; }
+.ag-depth-1 { margin-left: 1.25rem; }
+.ag-depth-2 { margin-left: 2.5rem; }
+.ag-depth-3 { margin-left: 3.75rem; }
+.ag-depth-4 { margin-left: 5rem; }
+.ag-depth-5 { margin-left: 6.25rem; }
+.ag-depth-6 { margin-left: 7.5rem; }
+.ag-depth-7 { margin-left: 8.75rem; }
+.ag-depth-8 { margin-left: 10rem; }
+.ag-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--text-tertiary);
+    font-size: 11px;
+    cursor: pointer;
+}
+.ag-toggle:hover { background: var(--bg-surface-2); color: var(--text-primary); }
+.ag-toggle-space { display: inline-block; width: 18px; }
+.ag-match { padding: 1px 6px; border-radius: 5px; background: var(--warning-soft); }
+/* A table cell's text on one line; a phone's card (table-cards-mobile) shows it whole */
+@media (min-width: 768px) {
+    .ag-truncate { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.ag-badges .m-badge + .m-badge { margin-left: 4px; }
+.ag-actions { display: flex; flex-wrap: nowrap; gap: 2px; }
+
+/* A standalone build's progress (agent-management.js), at the top of the page */
+.ag-build {
+    position: sticky;
+    top: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--accent);
+    color: #fff;
+    box-shadow: var(--shadow-card);
+}
+.ag-build.is-done { background: var(--success); }
+.ag-build.is-failed { background: var(--danger); }
+.ag-build-text { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.ag-build-text span { font-size: 13px; opacity: 0.85; overflow-wrap: anywhere; }
+.ag-build-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+.ag-build-btn:hover { background: rgb(255 255 255 / 0.18); }
+.ag-build-download { padding: 6px 14px; background: #fff; color: var(--success); font-weight: 600; }
+.ag-build-download:hover { background: rgb(255 255 255 / 0.9); }
+.m-card > .m-table-toolbar.agents-toolbar { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--border); }

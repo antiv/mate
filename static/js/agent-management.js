@@ -135,20 +135,20 @@ function handleFileSelect(event) {
                 const data = JSON.parse(e.target.result);
                 if (data.agents && Array.isArray(data.agents)) {
                     previewContent.innerHTML = `
-                        <div class="text-green-600 dark:text-green-400">✓ Valid import file</div>
-                        <div>Export timestamp: ${data.export_info?.timestamp || 'Unknown'}</div>
+                        <div class="m-tone-success">✓ Valid import file</div>
+                        <div>Export timestamp: ${escapeImportText(data.export_info?.timestamp || 'Unknown')}</div>
                         <div>Total agents: ${data.agents.length}</div>
-                        <div class="mt-2">Agent names: ${data.agents.map(a => a.name).join(', ')}</div>
+                        <div>Agent names: ${escapeImportText(data.agents.map(a => a.name).join(', '))}</div>
                     `;
                     preview.classList.remove('hidden');
                     submitBtn.disabled = false;
                 } else {
-                    previewContent.innerHTML = '<div class="text-red-600 dark:text-red-400">✗ Invalid file format</div>';
+                    previewContent.innerHTML = '<div class="m-error">✗ Invalid file format</div>';
                     preview.classList.remove('hidden');
                     submitBtn.disabled = true;
                 }
             } catch (error) {
-                previewContent.innerHTML = '<div class="text-red-600 dark:text-red-400">✗ Invalid JSON file</div>';
+                previewContent.innerHTML = '<div class="m-error">✗ Invalid JSON file</div>';
                 preview.classList.remove('hidden');
                 submitBtn.disabled = true;
             }
@@ -398,31 +398,24 @@ function _showBuildProgress(buildId, agentName) {
     const banner = document.createElement('div');
     banner.id = 'buildProgressBanner';
     banner.dataset.buildId = buildId;
-    banner.className = 'fixed top-0 left-0 right-0 z-[9999] bg-indigo-600 text-white px-4 py-3 shadow-lg flex items-center justify-between transition-all';
+    banner.className = 'ag-build';
+    banner.setAttribute('role', 'status');
     banner.innerHTML = `
-        <div class="flex items-center gap-3">
-            <div class="animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full" id="buildSpinner"></div>
-            <div>
-                <span class="font-semibold">Building "${agentName}"</span>
-                <span class="text-indigo-200 text-sm ml-2" id="buildProgressText">Starting build...</span>
-            </div>
+        <i class="fas fa-spinner fa-spin" id="buildSpinner" aria-hidden="true"></i>
+        <div class="ag-build-text">
+            <strong>Building "${escapeImportText(agentName)}"</strong>
+            <span id="buildProgressText">Starting build...</span>
         </div>
-        <button data-click="_cancelBuildBanner" class="text-indigo-200 hover:text-white text-sm px-2 py-1 rounded hover:bg-indigo-700" title="Dismiss (build continues in background)">
-            <i class="fas fa-times"></i>
+        <button type="button" data-click="_cancelBuildBanner" class="ag-build-btn" title="Dismiss (build continues in background)" aria-label="Dismiss">
+            <i class="fas fa-times" aria-hidden="true"></i>
         </button>
     `;
     document.body.prepend(banner);
-
-    // Push content down so banner doesn't overlap
-    document.body.style.paddingTop = banner.offsetHeight + 'px';
 }
 
 function _cancelBuildBanner() {
     const banner = document.getElementById('buildProgressBanner');
-    if (banner) {
-        banner.remove();
-        document.body.style.paddingTop = '';
-    }
+    if (banner) banner.remove();
 }
 
 function _updateBuildBanner(progress, status) {
@@ -435,23 +428,19 @@ function _completeBuildBanner(filename, fileSize, buildId) {
     if (!banner) return;
 
     const sizeMB = fileSize ? ` (${(fileSize / (1024 * 1024)).toFixed(1)} MB)` : '';
-    banner.className = banner.className.replace('bg-indigo-600', 'bg-green-600');
+    banner.classList.add('is-done');
     banner.innerHTML = `
-        <div class="flex items-center gap-3">
-            <i class="fas fa-check-circle text-xl"></i>
-            <div>
-                <span class="font-semibold">Build complete!</span>
-                <span class="text-green-200 text-sm ml-2">${filename}${sizeMB}</span>
-            </div>
+        <i class="fas fa-check-circle" aria-hidden="true"></i>
+        <div class="ag-build-text">
+            <strong>Build complete!</strong>
+            <span>${escapeImportText(filename + sizeMB)}</span>
         </div>
-        <div class="flex items-center gap-2">
-            <button data-click="_triggerBuildDownload" data-args="${mateActions.attr([buildId, filename])}" class="bg-white text-green-700 font-semibold text-sm px-4 py-1.5 rounded-lg hover:bg-green-50 transition-colors">
-                <i class="fas fa-download mr-1.5"></i> Download
-            </button>
-            <button data-click="_cancelBuildBanner" class="text-green-200 hover:text-white text-sm px-2 py-1 rounded hover:bg-green-700">
-                <i class="fas fa-times"></i>
-            </button>
-        </div>
+        <button type="button" data-click="_triggerBuildDownload" data-args="${mateActions.attr([buildId, filename])}" class="ag-build-btn ag-build-download">
+            <i class="fas fa-download" aria-hidden="true"></i> Download
+        </button>
+        <button type="button" data-click="_cancelBuildBanner" class="ag-build-btn" aria-label="Dismiss">
+            <i class="fas fa-times" aria-hidden="true"></i>
+        </button>
     `;
 }
 
@@ -462,19 +451,24 @@ function _failBuildBanner(error) {
         return;
     }
 
-    banner.className = banner.className.replace('bg-indigo-600', 'bg-red-600');
+    banner.classList.add('is-failed');
     banner.innerHTML = `
-        <div class="flex items-center gap-3">
-            <i class="fas fa-exclamation-circle text-xl"></i>
-            <div>
-                <span class="font-semibold">Build failed</span>
-                <span class="text-red-200 text-sm ml-2">${error.substring(0, 200)}</span>
-            </div>
+        <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
+        <div class="ag-build-text">
+            <strong>Build failed</strong>
+            <span>${escapeImportText(String(error).substring(0, 200))}</span>
         </div>
-        <button data-click="_cancelBuildBanner" class="text-red-200 hover:text-white text-sm px-2 py-1 rounded hover:bg-red-700">
-            <i class="fas fa-times"></i>
+        <button type="button" data-click="_cancelBuildBanner" class="ag-build-btn" aria-label="Dismiss">
+            <i class="fas fa-times" aria-hidden="true"></i>
         </button>
     `;
+}
+
+// Text for HTML: an import file's names, a build's file and error
+function escapeImportText(text) {
+    return String(text == null ? '' : text)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 async function _pollBuildStatus(buildId) {
