@@ -1168,6 +1168,31 @@ class DashboardServer:
             raise HTTPException(status_code=403, detail="Platform administrator access required")
         return None
 
+    def _audit_query(self, session: Any, view: Optional[int], *, actor: Optional[str], action: Optional[str],
+                     resource_type: Optional[str], resource_id: Optional[str], date_from: Optional[str],
+                     date_to: Optional[str], q: Optional[str]) -> Any:
+        """The audit log rows the list and the export filter alike: the view's, the exact
+        fields given, the dates (ISO; one that doesn't parse is ignored), and q's words."""
+        from datetime import datetime as dt
+
+        from shared.utils.list_query import search
+        log = self.AuditLog
+        query = session.query(log).filter(*rows_of(log, view))
+        for column, value in ((log.actor, actor), (log.action, action), (log.resource_type, resource_type),
+                              (log.resource_id, resource_id)):
+            if value:
+                query = query.filter(column == value)
+        for value, after in ((date_from, True), (date_to, False)):
+            if not value:
+                continue
+            try:
+                when = dt.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            query = query.filter(log.timestamp >= when if after else log.timestamp <= when)
+        return search(query, q, [log.actor, log.action, log.resource_type, log.resource_id,
+                                 log.ip_address, log.details])
+
     def _with_workspaces(self, rows: List[Dict[str, Any]], workspace_ids: List[Optional[int]],
                          view: Optional[int]) -> List[Dict[str, Any]]:
         """In the all-workspaces view (view None), each row with its workspace's id and
@@ -7252,11 +7277,18 @@ class DashboardServer:
             guardrail_type: str = None,
             action_taken: str = None,
             phase: str = None,
+            q: Optional[str] = None,
+            sort: Optional[str] = None,
+            dir: Optional[str] = None,
             limit: int = 100,
             offset: int = 0,
             all_workspaces: bool = False,
         ):
-            """Get guardrail trigger logs with optional filters."""
+            """Get guardrail trigger logs with optional filters.
+
+            q matches the agent, the user, the guardrail, what it matched and the details,
+            every word; sort is one of timestamp, agent_name, user_id, guardrail_type, phase
+            or action_taken, dir asc or desc (newest first otherwise)."""
             view = self._view_workspace(ctx, all_workspaces)
             if not self.db_client:
                 return {"logs": [], "total": 0}
@@ -7275,11 +7307,18 @@ class DashboardServer:
                     query = query.filter(self.GuardrailLog.action_taken == action_taken)
                 if phase:
                     query = query.filter(self.GuardrailLog.phase == phase)
+                from shared.utils.list_query import ordered, search
+                log = self.GuardrailLog
+                query = search(query, q, [log.agent_name, log.user_id, log.guardrail_type,
+                                          log.matched_content, log.details])
                 total = query.count()
                 logs = (
-                    query.order_by(self.GuardrailLog.timestamp.desc())
-                    .offset(offset)
-                    .limit(limit)
+                    ordered(query, sort, dir, {"timestamp": log.timestamp, "agent_name": log.agent_name,
+                                               "user_id": log.user_id, "guardrail_type": log.guardrail_type,
+                                               "phase": log.phase, "action_taken": log.action_taken},
+                            log.timestamp.desc())
+                    .offset(max(offset, 0))
+                    .limit(min(max(limit, 1), 500))
                     .all()
                 )
                 return {"logs": self._with_workspaces([l.to_dict() for l in logs],
@@ -7426,11 +7465,18 @@ class DashboardServer:
             resource_id: Optional[str] = None,
             date_from: Optional[str] = None,
             date_to: Optional[str] = None,
+            q: Optional[str] = None,
+            sort: Optional[str] = None,
+            dir: Optional[str] = None,
             limit: int = 100,
             offset: int = 0,
             all_workspaces: bool = False,
         ):
-            """List audit logs with filters. Append-only, immutable."""
+            """List audit logs with filters. Append-only, immutable.
+
+            q matches the actor, the action, the resource, its id, the IP and the details,
+            every word; sort is one of timestamp, actor, action, resource_type, resource_id
+            or ip_address, dir asc or desc (newest first otherwise)."""
             view = self._view_workspace(ctx, all_workspaces)
             if not self.db_client:
                 return {"logs": [], "total": 0}
@@ -7438,31 +7484,17 @@ class DashboardServer:
             if not session:
                 return {"logs": [], "total": 0}
             try:
-                from datetime import datetime as dt
-                query = session.query(self.AuditLog).filter(*rows_of(self.AuditLog, view))
-                if actor:
-                    query = query.filter(self.AuditLog.actor == actor)
-                if action:
-                    query = query.filter(self.AuditLog.action == action)
-                if resource_type:
-                    query = query.filter(self.AuditLog.resource_type == resource_type)
-                if resource_id:
-                    query = query.filter(self.AuditLog.resource_id == resource_id)
-                if date_from:
-                    try:
-                        query = query.filter(self.AuditLog.timestamp >= dt.fromisoformat(date_from.replace("Z", "+00:00")))
-                    except ValueError:
-                        pass
-                if date_to:
-                    try:
-                        query = query.filter(self.AuditLog.timestamp <= dt.fromisoformat(date_to.replace("Z", "+00:00")))
-                    except ValueError:
-                        pass
+                from shared.utils.list_query import ordered
+                query = self._audit_query(session, view, actor=actor, action=action, resource_type=resource_type,
+                                          resource_id=resource_id, date_from=date_from, date_to=date_to, q=q)
                 total = query.count()
+                log = self.AuditLog
                 logs = (
-                    query.order_by(self.AuditLog.timestamp.desc())
-                    .offset(offset)
-                    .limit(limit)
+                    ordered(query, sort, dir, {"timestamp": log.timestamp, "actor": log.actor, "action": log.action,
+                                               "resource_type": log.resource_type, "resource_id": log.resource_id,
+                                               "ip_address": log.ip_address}, log.timestamp.desc())
+                    .offset(max(offset, 0))
+                    .limit(min(max(limit, 1), 500))
                     .all()
                 )
                 return {"logs": self._with_workspaces([l.to_dict() for l in logs],
@@ -7485,6 +7517,7 @@ class DashboardServer:
             resource_id: Optional[str] = None,
             date_from: Optional[str] = None,
             date_to: Optional[str] = None,
+            q: Optional[str] = None,
             limit: int = 10000,
             all_workspaces: bool = False,
         ):
@@ -7497,26 +7530,8 @@ class DashboardServer:
             if not session:
                 raise HTTPException(status_code=503, detail="Database unavailable")
             try:
-                from datetime import datetime as dt
-                query = session.query(self.AuditLog).filter(*rows_of(self.AuditLog, view))
-                if actor:
-                    query = query.filter(self.AuditLog.actor == actor)
-                if action:
-                    query = query.filter(self.AuditLog.action == action)
-                if resource_type:
-                    query = query.filter(self.AuditLog.resource_type == resource_type)
-                if resource_id:
-                    query = query.filter(self.AuditLog.resource_id == resource_id)
-                if date_from:
-                    try:
-                        query = query.filter(self.AuditLog.timestamp >= dt.fromisoformat(date_from.replace("Z", "+00:00")))
-                    except ValueError:
-                        pass
-                if date_to:
-                    try:
-                        query = query.filter(self.AuditLog.timestamp <= dt.fromisoformat(date_to.replace("Z", "+00:00")))
-                    except ValueError:
-                        pass
+                query = self._audit_query(session, view, actor=actor, action=action, resource_type=resource_type,
+                                          resource_id=resource_id, date_from=date_from, date_to=date_to, q=q)
                 rows = query.order_by(self.AuditLog.timestamp.asc()).limit(limit).all()
                 data = self._with_workspaces([r.to_dict() for r in rows], [r.workspace_id for r in rows], view)
                 if format.lower() == "csv":

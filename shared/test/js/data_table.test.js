@@ -113,3 +113,18 @@ test('esc escapes markup and quotes, and blanks null', () => {
     assert.equal(MateTable.esc(null), '');
     assert.equal(MateTable.esc(0), '0');
 });
+
+test('an empty page of a filtered list says the filters left nothing', () => {
+    const empty = (options) => {
+        const t = Object.assign(table(options), {
+            rows: [], noun: ['entry', 'entries'], empty: 'No entries yet.', filtered: options.filtered || null,
+            tbody: { innerHTML: '', querySelector: () => null },
+        });
+        t._renderEmpty();
+        return t.tbody.innerHTML;
+    };
+    assert.match(empty({}), /No entries yet\./);
+    assert.match(empty({ filtered: () => false }), /No entries yet\./);
+    assert.match(empty({ filtered: () => true }), /No entries match the filters\./);
+    assert.match(empty({ query: 'x', filtered: () => true }), /No entries match “x”\./);
+});

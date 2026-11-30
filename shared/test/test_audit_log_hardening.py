@@ -7,6 +7,7 @@ innerHTML, and ip_address came from a raw X-Forwarded-For header — so an
 unauthenticated request could store script that ran in an admin's browser.
 """
 
+import json
 import unittest
 from unittest.mock import patch
 import shutil
@@ -19,7 +20,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from shared.utils.audit_service import _client_ip
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-AUDIT_TEMPLATE = os.path.join(REPO_ROOT, "templates", "dashboard", "audit_logs.html")
 INDEX_TEMPLATE = os.path.join(REPO_ROOT, "templates", "dashboard", "index.html")
 
 
@@ -56,25 +56,51 @@ class TestClientIp(unittest.TestCase):
         self.assertIsNone(_client_ip(None))
 
 
-class TestAuditTemplateEscaping(unittest.TestCase):
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TestLogPagesEscaping(unittest.TestCase):
+    """
+    Every field of an audit or guardrail log row can be someone's input: an actor name,
+    a resource id, the IP from X-Forwarded-For, what a guardrail matched. Run the cells
+    of each page's table (static/js/audit-logs-page.js, guardrail-logs-page.js) on such
+    a row.
+    """
 
-    @classmethod
-    def setUpClass(cls):
-        with open(AUDIT_TEMPLATE, encoding="utf-8") as fh:
-            cls.source = fh.read()
+    HOSTILE = "<img src=x onerror=alert(1)>"
 
-    def test_esc_helper_defined(self):
-        self.assertIn("function esc(s)", self.source)
-        self.assertIn("&#39;", self.source, "esc() must also escape single quotes")
+    def _cells(self, page: str, row: dict) -> str:
+        script = f"""
+const fs = require('fs'), vm = require('vm');
+const Real = require({json.dumps(os.path.join(REPO_ROOT, "static", "js", "data-table.js"))});
+let options = null;
+globalThis.window = globalThis;
+globalThis.MateTable = function (el, o) {{ options = o; this.reload = () => {{}}; }};
+MateTable.esc = Real.esc;
+globalThis.mateActions = {{ allow() {{}} }};
+globalThis.mateScope = {{ label: (r) => r.workspace, params: (p) => p }};
+globalThis.formatDateTime = (v) => v;
+globalThis.apiCall = () => Promise.resolve({{}});
+globalThis.document = {{ getElementById: () => ({{ value: '', href: '' }}), addEventListener: (e, f) => f() }};
+vm.runInThisContext(fs.readFileSync({json.dumps(os.path.join(REPO_ROOT, "static", "js", page))}, 'utf8'));
+const row = {json.dumps(row)};
+process.stdout.write(options.columns.map((c) => c.render ? c.render(row)
+    : Real.esc(c.value ? c.value(row) : row[c.key])).join('|'));
+"""
+        return subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True,
+                              timeout=30).stdout
 
-    def test_row_fields_are_escaped(self):
-        row = self.source[self.source.index("tbody.innerHTML = logs.map"):]
-        row = row[:row.index(").join('');")]
-        for field in ("row.actor", "row.action", "row.resource_type", "row.ip_address"):
-            self.assertIn(f"esc({field}", row, f"{field} rendered unescaped")
-        self.assertNotIn("+ (row.actor", row)
-        self.assertNotIn("+ (row.ip_address", row)
+    def test_audit_log_cells_are_escaped(self):
+        fields = ("timestamp", "actor", "action", "resource_type", "resource_id", "ip_address", "details",
+                  "workspace")
+        html = self._cells("audit-logs-page.js", {f: self.HOSTILE for f in fields})
+        self.assertNotIn("<img", html)
+        self.assertEqual(html.count("&lt;img"), 10)  # resource id and details in title too
 
+    def test_guardrail_log_cells_are_escaped(self):
+        fields = ("timestamp", "agent_name", "user_id", "guardrail_type", "phase", "action_taken",
+                  "matched_content", "details", "workspace")
+        html = self._cells("guardrail-logs-page.js", {f: self.HOSTILE for f in fields})
+        self.assertNotIn("<img", html)
+        self.assertGreaterEqual(html.count("&lt;img"), 9)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")

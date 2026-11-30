@@ -712,6 +712,8 @@ class TestConvertedTemplates(unittest.TestCase):
         "tabs.js",
         "approvals-page.js",
         "approval-settings.js",
+        "audit-logs-page.js",
+        "guardrail-logs-page.js",
         "template-gallery.js",
         "standalone/chat.js",
         "widget/admin.js",

@@ -127,6 +127,8 @@ textarea.m-input { resize: vertical; }
 .m-check { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--text-primary); cursor: pointer; }
 .m-check input { margin-top: 2px; accent-color: var(--accent); }
 .m-check .m-hint { display: block; margin-top: 2px; }
+/* The All workspaces switch under a log page's title (templates/dashboard/_all_workspaces.html) */
+.m-check.m-all-workspaces { display: inline-flex; margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
 
 /* A choice of two or three, as radio buttons: <div class="m-segments" role="radiogroup">
    <label><input type="radio" name="kind" value="a" checked><span>A</span></label> … */
@@ -350,6 +352,8 @@ textarea.m-input { resize: vertical; }
     margin-bottom: 12px;
 }
 .m-table-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+/* A filter with its name beside it: <label>From <input class="m-input m-input-sm"></label> */
+.m-table-filters > label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
 .m-table-search { position: relative; margin-left: auto; width: 260px; max-width: 100%; }
 .m-table-search > i {
     position: absolute;
@@ -392,6 +396,16 @@ textarea.m-input { resize: vertical; }
     overflow: hidden;
     color: var(--text-tertiary);
     font-size: 11.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* A value kept on one line, such as a time */
+.m-table .m-cell-nowrap { white-space: nowrap; }
+/* Long text in one line, cut with an ellipsis; give the cell a title with the whole of it */
+.m-table .m-cell-clip {
+    display: block;
+    max-width: 240px;
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
