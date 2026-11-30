@@ -1,0 +1,43 @@
+/* An agent's File Search stores (templates/dashboard/modals/file_search_modal.html,
+   static/js/modals/file-search.js): a store, its files and its upload */
+@media (min-width: 641px) {
+    .m-dialog-lg.fs-dialog { max-width: 896px; }
+}
+.m-stack.fs-section { gap: 10px; }
+.fs-store { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.fs-store-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    background: var(--bg-surface-2);
+}
+.fs-store-toggle {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 4px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.fs-store-toggle:hover { background: var(--bg-surface); }
+.fs-store-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fs-store-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-top: 1px solid var(--border);
+}
+.fs-store-body[hidden] { display: none; }
+.fs-search { width: 100%; }
+.fs-files { max-height: 384px; overflow-y: auto; }
+.fs-file .m-list-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-more { justify-content: center; }

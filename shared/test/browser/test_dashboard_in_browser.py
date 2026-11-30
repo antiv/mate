@@ -228,6 +228,33 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertFalse(page.is_visible("#memoryBlocksModal"))
         self.assertEqual(self.problems, [])
 
+    def test_file_search(self) -> None:
+        # The stores are Gemini's: the test answers for the API with one store and its files
+        name = '<img src=x data-injected>"store"'
+        stores = {"stores": [{"store_name": "fileSearchStores/abc", "display_name": name}]}
+        files = {"files": [{"store_name": "fileSearchStores/abc", "document_name": f"doc{i}",
+                            "display_name": f"report-{i}.pdf", "status": "active", "file_size": 2048}
+                           for i in range(7)]}
+        page = self._open("desktop", "light")
+        page.route("**/file-search/stores", lambda route: route.fulfill(json=stores))
+        page.route("**/file-search/files", lambda route: route.fulfill(json=files))
+        page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")
+        page.click("details[data-section=filesearch] > summary")
+        page.get_by_text(f"1 store(s): {name} | 7 file(s)").wait_for()
+        page.locator("details[data-section=filesearch]").get_by_role("button", name="Manage").click()
+        dialog = page.locator("#agentFileSearchModal")
+        dialog.get_by_role("button", name=name).click()
+        self.assertEqual(dialog.locator(".fs-file[data-file-name]").count(), 5)
+        dialog.get_by_role("button", name="Show all 7 files (2 more)").click()
+        self.assertEqual(dialog.locator(".fs-file[data-file-name]").count(), 7)
+        dialog.get_by_label("Search files").fill("report-3")
+        self.assertEqual(dialog.locator(".fs-file[data-file-name]").count(), 1)
+        self.assertEqual(page.locator("[data-injected]").count(), 0)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.keyboard.press("Escape")
+        self.assertFalse(dialog.is_visible())
+        self.assertEqual(self.problems, [])
+
     def test_agent_configuration_fields(self) -> None:
         page = self._open("phone", "dark")
         page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")

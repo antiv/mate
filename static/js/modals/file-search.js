@@ -19,18 +19,14 @@ function openFileSearchModal(prefix) {
         console.error(`File Search modal not found: ${prefix}FileSearchModal`);
         return;
     }
-    modal.classList.remove('hidden');
-    document.body.classList.add('config-modal-open');
-    
+    mateDialog.open(modal);
+
     // Load file search data for this agent
     loadFileSearchData(prefix);
 }
 
 function closeFileSearchModal(prefix) {
-    const modal = document.getElementById(`${prefix}FileSearchModal`);
-    if (!modal) return;
-    modal.classList.add('hidden');
-    document.body.classList.remove('config-modal-open');
+    mateDialog.close(`${prefix}FileSearchModal`);
 }
 
 async function loadFileSearchData(prefix) {
@@ -52,9 +48,7 @@ async function loadFileSearchData(prefix) {
     const projectId = projectIdInput ? projectIdInput.value : null;
     
     const summaryEl = document.getElementById(`${prefix}FileSearchSummary`);
-    if (summaryEl) {
-        summaryEl.innerHTML = '<span class="text-gray-400">Loading...</span>';
-    }
+    setFileSearchSummary(summaryEl, 'Loading...');
     
     try {
         // Fetch stores and files for this agent, and all stores in project
@@ -83,14 +77,11 @@ async function loadFileSearchData(prefix) {
         }
         
         // Update summary
-        if (summaryEl) {
-            if (stores.length === 0) {
-                summaryEl.innerHTML = '<span class="text-gray-400">No file search stores assigned</span>';
-            } else {
-                const storeNames = stores.map(s => s.display_name || s.store_name).join(', ');
-                const fileCount = files.length;
-                summaryEl.innerHTML = `<span class="text-gray-600 dark:text-gray-300">${stores.length} store(s): ${storeNames} | ${fileCount} file(s)</span>`;
-            }
+        if (stores.length === 0) {
+            setFileSearchSummary(summaryEl, 'No file search stores assigned');
+        } else {
+            const storeNames = stores.map(s => s.display_name || s.store_name).join(', ');
+            setFileSearchSummary(summaryEl, `${stores.length} store(s): ${storeNames} | ${files.length} file(s)`);
         }
         
         // Update modal content
@@ -98,10 +89,40 @@ async function loadFileSearchData(prefix) {
         
     } catch (error) {
         console.error('Error loading file search data:', error);
-        if (summaryEl) {
-            summaryEl.innerHTML = '<span class="text-red-500">Error loading data</span>';
-        }
+        setFileSearchSummary(summaryEl, 'Error loading data', true);
     }
+}
+
+function setFileSearchSummary(summaryEl, text, failed) {
+    if (!summaryEl) return;
+    summaryEl.textContent = text;
+    summaryEl.classList.toggle('m-error', !!failed);
+    summaryEl.classList.toggle('m-hint', !failed);
+}
+
+// A file's row in its store, and the button that shows the rest of a long list
+function fileRow(prefix, storeName, file) {
+    const name = file.display_name || file.document_name;
+    return `
+        <li class="fs-file" data-file-name="${escapeHtml(name)}">
+            <div class="m-list-main">
+                <span class="m-list-title">${escapeHtml(name)}</span>
+                <span class="m-hint">${escapeHtml(file.status || 'unknown')}${file.file_size ? ` • ${escapeHtml(formatFileSize(file.file_size))}` : ''}</span>
+            </div>
+            <button type="button" data-click="deleteFileFromStore" data-args="${mateActions.attr([prefix, storeName, file.document_name])}"
+                class="m-btn m-btn-ghost m-btn-danger m-btn-icon" title="Delete file" aria-label="Delete file ${escapeHtml(name)}">
+                <i class="fas fa-trash" aria-hidden="true"></i>
+            </button>
+        </li>`;
+}
+
+function showAllRow(storeId, storeName, total, shown) {
+    return `
+        <li class="fs-file fs-more" id="${storeId}-show-all-container">
+            <button type="button" data-click="showAllStoreFiles" data-args="${mateActions.attr([storeId, storeName, total])}" class="m-btn m-btn-ghost m-btn-sm">
+                Show all ${total} files (${total - shown} more)
+            </button>
+        </li>`;
 }
 
 // Store files data globally for "Show all" functionality
@@ -136,7 +157,7 @@ function updateFileSearchModalContent(prefix, stores, files, agentName, allStore
     // Update stores list with accordion structure
     if (storesList) {
         if (stores.length === 0) {
-            storesList.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">No stores assigned</p>';
+            storesList.innerHTML = '<p class="m-hint">No stores assigned</p>';
         } else {
             storesList.innerHTML = stores.map((store, index) => {
                 const storeFiles = filesByStore[store.store_name] || [];
@@ -144,117 +165,52 @@ function updateFileSearchModalContent(prefix, stores, files, agentName, allStore
                 const storeId = `store-${index}-${prefix}`;
                 // Check if this store was previously expanded
                 const isExpanded = window.fileSearchExpandedStores[prefix]?.has(store.store_name) || false;
-                
+
                 // Limit initial display to 5 files
                 const initialDisplayCount = 5;
                 const showAll = storeFiles.length <= initialDisplayCount;
                 const displayFiles = showAll ? storeFiles : storeFiles.slice(0, initialDisplayCount);
-                const remainingCount = storeFiles.length - initialDisplayCount;
-                
+                const storeName = escapeHtml(store.store_name);
+
                 return `
-                    <div class="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-                        <!-- Store Header (Always Visible) -->
-                        <div class="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-900/50 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800/50" 
-                             data-click="toggleStoreFiles" data-args="${mateActions.attr([storeId, prefix, store.store_name])}"
-                             data-store-name="${store.store_name}">
-                            <div class="flex items-center space-x-2 flex-1">
-                                <i class="fas fa-chevron-${isExpanded ? 'down' : 'right'} text-xs text-gray-500 dark:text-gray-400 transition-transform" id="${storeId}-icon"></i>
-                                <div class="flex-1">
-                                    <p class="text-sm font-medium text-gray-900 dark:text-white">${escapeHtml(store.display_name || store.store_name)}</p>
-                                    <p class="text-xs text-gray-500 dark:text-gray-400">${fileCount} file${fileCount !== 1 ? 's' : ''} • ${store.store_name}</p>
-                                </div>
-                            </div>
-                            <div class="flex items-center space-x-1" data-click="stop">
-                                <button 
-                                    data-click="unassignFileSearchStore" data-args="${mateActions.attr([prefix, agentName, store.store_name])}" data-stop data-prevent
-                                    class="px-2 py-1 text-xs text-orange-600 hover:text-orange-700 border border-orange-300 rounded"
-                                    title="Remove from this agent"
-                                    type="button"
-                                >
-                                    Remove
-                                </button>
-                                <button 
-                                    data-click="deleteFileSearchStore" data-args="${mateActions.attr([prefix, store.store_name, store.display_name || store.store_name])}" data-stop data-prevent
-                                    class="px-2 py-1 text-xs text-red-600 hover:text-red-700 border border-red-300 rounded"
-                                    title="Delete store completely"
-                                    type="button"
-                                >
-                                    <i class="fas fa-trash text-[10px]"></i>
-                                </button>
-                            </div>
+                    <div class="fs-store" data-store-name="${storeName}">
+                        <div class="fs-store-head">
+                            <button type="button" class="fs-store-toggle" aria-expanded="${isExpanded}" aria-controls="${storeId}-files"
+                                data-click="toggleStoreFiles" data-args="${mateActions.attr([storeId, prefix, store.store_name])}">
+                                <i class="fas fa-chevron-${isExpanded ? 'down' : 'right'} m-muted" id="${storeId}-icon" aria-hidden="true"></i>
+                                <span class="m-list-main">
+                                    <span class="m-list-title">${escapeHtml(store.display_name || store.store_name)}</span>
+                                    <span class="m-hint">${fileCount} file${fileCount !== 1 ? 's' : ''} • ${storeName}</span>
+                                </span>
+                            </button>
+                            <button type="button" data-click="unassignFileSearchStore" data-args="${mateActions.attr([prefix, agentName, store.store_name])}"
+                                class="m-btn m-btn-secondary m-btn-sm" title="Remove from this agent">Remove</button>
+                            <button type="button" data-click="deleteFileSearchStore" data-args="${mateActions.attr([prefix, store.store_name, store.display_name || store.store_name])}"
+                                class="m-btn m-btn-ghost m-btn-danger m-btn-icon" title="Delete store completely" aria-label="Delete store">
+                                <i class="fas fa-trash" aria-hidden="true"></i>
+                            </button>
                         </div>
-                        
-                        <!-- Store Files (Collapsible) -->
-                        <div id="${storeId}-files" class="${isExpanded ? '' : 'hidden'} border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-                            <!-- Upload File Section -->
-                            <div class="p-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/50">
-                                <div class="flex items-center space-x-2">
-                                    <input 
-                                        type="file" 
-                                        id="${storeId}-file-upload" 
-                                        class="flex-1 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                    >
-                                    <button 
-                                        type="button" 
-                                        id="${storeId}-upload-button"
-                                        data-click="uploadFileToStoreById" data-args="${mateActions.attr([storeId, prefix, store.store_name])}"
-                                        class="px-3 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
-                                    >
-                                        <i class="fas fa-upload text-[10px] mr-1"></i>
-                                        Upload
-                                    </button>
-                                </div>
-                                <div id="${storeId}-upload-loader" class="hidden flex items-center space-x-2 mt-2 p-2 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded">
-                                    <div class="animate-spin rounded-full h-3 w-3 border-b-2 border-blue-600 dark:border-blue-400"></div>
-                                    <span class="text-xs text-blue-800 dark:text-blue-200">Uploading file... This may take a while.</span>
-                                </div>
+
+                        <div id="${storeId}-files" class="fs-store-body"${isExpanded ? '' : ' hidden'}>
+                            <div class="m-row m-row-fill">
+                                <input type="file" id="${storeId}-file-upload" aria-label="File to upload" class="m-input m-input-sm">
+                                <button type="button" id="${storeId}-upload-button" class="m-btn m-btn-primary m-btn-sm"
+                                    data-click="uploadFileToStoreById" data-args="${mateActions.attr([storeId, prefix, store.store_name])}">
+                                    <i class="fas fa-upload" aria-hidden="true"></i>Upload
+                                </button>
                             </div>
-                            
-                            ${fileCount === 0 ? `
-                                <div class="p-3 text-center">
-                                    <p class="text-xs text-gray-500 dark:text-gray-400">No files in this store</p>
-                                </div>
-                            ` : `
+                            <p id="${storeId}-upload-loader" class="m-notice" hidden>
+                                <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>Uploading file... This may take a while.
+                            </p>
+                            ${fileCount === 0 ? '<p class="m-hint">No files in this store</p>' : `
                                 ${fileCount > initialDisplayCount ? `
-                                    <div class="p-2 border-b border-gray-200 dark:border-gray-700">
-                                        <input 
-                                            type="text" 
-                                            id="${storeId}-search" 
-                                            placeholder="Search files..." 
-                                            class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                            data-input="filterStoreFiles" data-args="${mateActions.attr([String(storeId), String(store.store_name)])}"
-                                        >
-                                    </div>
+                                    <input type="search" id="${storeId}-search" placeholder="Search files..." aria-label="Search files" class="m-input m-input-sm fs-search"
+                                        data-input="filterStoreFiles" data-args="${mateActions.attr([String(storeId), String(store.store_name)])}">
                                 ` : ''}
-                                <div id="${storeId}-files-list" class="max-h-96 overflow-y-auto" data-prefix="${prefix}" data-store-name="${store.store_name}" data-initial-display-count="${initialDisplayCount}" data-show-all="${showAll}">
-                                    ${displayFiles.map(file => `
-                                        <div class="flex items-center justify-between p-2 border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30" data-file-name="${escapeHtml(file.display_name || file.document_name)}">
-                                            <div class="flex-1 min-w-0">
-                                                <p class="text-sm font-medium text-gray-900 dark:text-white truncate">${escapeHtml(file.display_name || file.document_name)}</p>
-                                                <p class="text-xs text-gray-500 dark:text-gray-400">${file.status || 'unknown'}${file.file_size ? ` • ${formatFileSize(file.file_size)}` : ''}</p>
-                                            </div>
-                                            <button 
-                                                data-click="deleteFileFromStore" data-args="${mateActions.attr([prefix, store.store_name, file.document_name])}" data-stop data-prevent
-                                                class="ml-2 px-2 py-1 text-xs text-red-600 hover:text-red-700 border border-red-300 rounded flex-shrink-0"
-                                                title="Delete file"
-                                                type="button"
-                                            >
-                                                <i class="fas fa-trash text-[10px]"></i>
-                                            </button>
-                                        </div>
-                                    `).join('')}
-                                    ${!showAll ? `
-                                        <div class="p-2 text-center border-t border-gray-200 dark:border-gray-700" id="${storeId}-show-all-container" data-show-all="true">
-                                            <button 
-                                                data-click="showAllStoreFiles" data-args="${mateActions.attr([storeId, store.store_name, storeFiles.length])}"
-                                                class="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-                                                type="button"
-                                            >
-                                                Show all ${storeFiles.length} files (${remainingCount} more)
-                                            </button>
-                                        </div>
-                                    ` : ''}
-                                </div>
+                                <ul id="${storeId}-files-list" class="m-list fs-files" data-prefix="${escapeHtml(prefix)}" data-store-name="${storeName}" data-initial-display-count="${initialDisplayCount}" data-show-all="${showAll}">
+                                    ${displayFiles.map(file => fileRow(prefix, store.store_name, file)).join('')}
+                                    ${!showAll ? showAllRow(storeId, store.store_name, storeFiles.length, initialDisplayCount) : ''}
+                                </ul>
                             `}
                         </div>
                     </div>
@@ -262,7 +218,7 @@ function updateFileSearchModalContent(prefix, stores, files, agentName, allStore
             }).join('');
         }
     }
-    
+
     // Update upload store dropdown
     if (uploadStoreSelect) {
         if (stores.length === 0) {
@@ -297,7 +253,7 @@ function updateFileSearchModalContent(prefix, stores, files, agentName, allStore
         // Reset new store input visibility
         const newStoreContainer = document.getElementById(`${prefix}NewStoreNameContainer`);
         if (newStoreContainer) {
-            newStoreContainer.classList.add('hidden');
+            newStoreContainer.hidden = true;
         }
         const assignButtonText = document.getElementById(`${prefix}AssignButtonText`);
         if (assignButtonText) {
@@ -321,15 +277,17 @@ function toggleStoreFiles(storeId, prefix, storeName) {
         window.fileSearchExpandedStores[prefix] = new Set();
     }
     
-    const isHidden = filesDiv.classList.contains('hidden');
+    const isHidden = filesDiv.hidden;
+    const toggle = icon.closest('button');
+    if (toggle) toggle.setAttribute('aria-expanded', String(isHidden));
     if (isHidden) {
-        filesDiv.classList.remove('hidden');
+        filesDiv.hidden = false;
         icon.classList.remove('fa-chevron-right');
         icon.classList.add('fa-chevron-down');
         // Track expanded state
         window.fileSearchExpandedStores[prefix].add(storeName);
     } else {
-        filesDiv.classList.add('hidden');
+        filesDiv.hidden = true;
         icon.classList.remove('fa-chevron-down');
         icon.classList.add('fa-chevron-right');
         // Remove from expanded set
@@ -353,16 +311,6 @@ function filterStoreFiles(storeId, storeName) {
     const allFiles = window.fileSearchFilesData[prefix] || [];
     const storeFiles = allFiles.filter(f => f.store_name === actualStoreName);
     
-    // Hide "Show all" button when searching
-    const showAllContainer = filesList.parentElement.querySelector('.p-2.text-center');
-    if (showAllContainer) {
-        if (searchTerm) {
-            showAllContainer.style.display = 'none';
-        } else {
-            showAllContainer.style.display = '';
-        }
-    }
-    
     // If search is empty, restore original display (first N files or all if already expanded)
     if (!searchTerm) {
         // Get original display settings
@@ -375,41 +323,12 @@ function filterStoreFiles(storeId, storeName) {
         
         // Determine which files to show
         const displayFiles = showAll ? storeFiles : storeFiles.slice(0, initialDisplayCount);
-        const remainingCount = storeFiles.length - initialDisplayCount;
-        
-        // Re-render with original display
-        filesList.innerHTML = displayFiles.map(file => `
-            <div class="flex items-center justify-between p-2 border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30" data-file-name="${escapeHtml(file.display_name || file.document_name)}">
-                <div class="flex-1 min-w-0">
-                    <p class="text-sm font-medium text-gray-900 dark:text-white truncate">${escapeHtml(file.display_name || file.document_name)}</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">${file.status || 'unknown'}${file.file_size ? ` • ${formatFileSize(file.file_size)}` : ''}</p>
-                </div>
-                <button 
-                    data-click="deleteFileFromStore" data-args="${mateActions.attr([prefix, actualStoreName, file.document_name])}" data-stop data-prevent
-                    class="ml-2 px-2 py-1 text-xs text-red-600 hover:text-red-700 border border-red-300 rounded flex-shrink-0"
-                    title="Delete file"
-                    type="button"
-                >
-                    <i class="fas fa-trash text-[10px]"></i>
-                </button>
-            </div>
-        `).join('');
-        
-        // Add "Show all" button if needed
-        if (!showAll && storeFiles.length > initialDisplayCount) {
-            filesList.innerHTML += `
-                <div class="p-2 text-center border-t border-gray-200 dark:border-gray-700" id="${storeId}-show-all-container" data-show-all="true">
-                    <button 
-                        data-click="showAllStoreFiles" data-args="${mateActions.attr([storeId, actualStoreName, storeFiles.length])}"
-                        class="text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-                        type="button"
-                    >
-                        Show all ${storeFiles.length} files (${remainingCount} more)
-                    </button>
-                </div>
-            `;
-        }
-        
+
+        // Re-render with original display, and "Show all" if needed
+        filesList.innerHTML = displayFiles.map(file => fileRow(prefix, actualStoreName, file)).join('')
+            + (!showAll && storeFiles.length > initialDisplayCount
+                ? showAllRow(storeId, actualStoreName, storeFiles.length, initialDisplayCount) : '');
+
         return;
     }
     
@@ -419,32 +338,10 @@ function filterStoreFiles(storeId, storeName) {
         return fileName.includes(searchTerm);
     });
     
-    // Re-render with filtered files
-    filesList.innerHTML = filteredFiles.map(file => `
-        <div class="flex items-center justify-between p-2 border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30" data-file-name="${escapeHtml(file.display_name || file.document_name)}">
-            <div class="flex-1 min-w-0">
-                <p class="text-sm font-medium text-gray-900 dark:text-white truncate">${escapeHtml(file.display_name || file.document_name)}</p>
-                <p class="text-xs text-gray-500 dark:text-gray-400">${file.status || 'unknown'}${file.file_size ? ` • ${formatFileSize(file.file_size)}` : ''}</p>
-            </div>
-            <button 
-                data-click="deleteFileFromStore" data-args="${mateActions.attr([prefix, actualStoreName, file.document_name])}" data-stop data-prevent
-                class="ml-2 px-2 py-1 text-xs text-red-600 hover:text-red-700 border border-red-300 rounded flex-shrink-0"
-                title="Delete file"
-                type="button"
-            >
-                <i class="fas fa-trash text-[10px]"></i>
-            </button>
-        </div>
-    `).join('');
-    
-    // Show message if no results
-    if (filteredFiles.length === 0) {
-        filesList.innerHTML = `
-            <div class="p-3 text-center">
-                <p class="text-xs text-gray-500 dark:text-gray-400">No files match "${escapeHtml(searchTerm)}"</p>
-            </div>
-        `;
-    }
+    // Re-render with filtered files, or say none match
+    filesList.innerHTML = filteredFiles.length
+        ? filteredFiles.map(file => fileRow(prefix, actualStoreName, file)).join('')
+        : `<li class="fs-file"><span class="m-hint">No files match "${escapeHtml(searchTerm)}"</span></li>`;
 }
 
 function showAllStoreFiles(storeId, storeName, totalCount) {
@@ -478,22 +375,7 @@ function showAllStoreFiles(storeId, storeName, totalCount) {
     }
     
     // Render all files
-    filesList.innerHTML = storeFiles.map(file => `
-        <div class="flex items-center justify-between p-2 border-b border-gray-100 dark:border-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700/30" data-file-name="${escapeHtml(file.display_name || file.document_name)}">
-            <div class="flex-1 min-w-0">
-                <p class="text-sm font-medium text-gray-900 dark:text-white truncate">${escapeHtml(file.display_name || file.document_name)}</p>
-                <p class="text-xs text-gray-500 dark:text-gray-400">${file.status || 'unknown'}${file.file_size ? ` • ${formatFileSize(file.file_size)}` : ''}</p>
-            </div>
-            <button 
-                data-click="deleteFileFromStore" data-args="${mateActions.attr([prefix, actualStoreName, file.document_name])}" data-stop data-prevent
-                class="ml-2 px-2 py-1 text-xs text-red-600 hover:text-red-700 border border-red-300 rounded flex-shrink-0"
-                title="Delete file"
-                type="button"
-            >
-                <i class="fas fa-trash text-[10px]"></i>
-            </button>
-        </div>
-    `).join('');
+    filesList.innerHTML = storeFiles.map(file => fileRow(prefix, actualStoreName, file)).join('');
 }
 
 // A value as a JavaScript argument inside a double-quoted onclick attribute.
@@ -504,10 +386,11 @@ function jsArg(value) {
         .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Text for HTML, inside an attribute's quotes too
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text == null ? '' : text)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function formatFileSize(bytes) {
@@ -607,7 +490,7 @@ async function createFileSearchStore(prefix) {
             // Hide new store input
             const newStoreContainer = document.getElementById(`${prefix}NewStoreNameContainer`);
             if (newStoreContainer) {
-                newStoreContainer.classList.add('hidden');
+                newStoreContainer.hidden = true;
             }
             // Reset button text
             const assignButtonText = document.getElementById(`${prefix}AssignButtonText`);
@@ -647,7 +530,7 @@ async function uploadFileToStoreById(storeId, prefix, storeName) {
     
     // Show loader and disable controls
     if (uploadLoader) {
-        uploadLoader.classList.remove('hidden');
+        uploadLoader.hidden = false;
     }
     if (uploadButton) {
         uploadButton.disabled = true;
@@ -685,7 +568,7 @@ async function uploadFileToStoreById(storeId, prefix, storeName) {
     } finally {
         // Hide loader and enable controls
         if (uploadLoader) {
-            uploadLoader.classList.add('hidden');
+            uploadLoader.hidden = true;
         }
         if (uploadButton) {
             uploadButton.disabled = false;
@@ -724,7 +607,7 @@ async function uploadFileToStore(prefix) {
     
     // Show loader and disable controls
     if (uploadLoader) {
-        uploadLoader.classList.remove('hidden');
+        uploadLoader.hidden = false;
     }
     if (uploadButton) {
         uploadButton.disabled = true;
@@ -767,7 +650,7 @@ async function uploadFileToStore(prefix) {
     } finally {
         // Hide loader and enable controls
         if (uploadLoader) {
-            uploadLoader.classList.add('hidden');
+            uploadLoader.hidden = true;
         }
         if (uploadButton) {
             uploadButton.disabled = false;
@@ -814,20 +697,7 @@ async function deleteFileFromStore(prefix, storeName, documentName) {
         if (result.success) {
             // Reload data
             await loadFileSearchData(prefix);
-            // Show success message without closing modal
-            const filesList = document.getElementById(`${prefix}FileSearchFilesList`);
-            if (filesList) {
-                const successMsg = document.createElement('div');
-                successMsg.className = 'p-2 mb-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded text-xs text-green-800 dark:text-green-200';
-                successMsg.innerHTML = '<i class="fas fa-check-circle mr-1"></i>File deleted successfully';
-                filesList.insertBefore(successMsg, filesList.firstChild);
-                // Remove message after 3 seconds
-                setTimeout(() => {
-                    if (successMsg.parentNode) {
-                        successMsg.remove();
-                    }
-                }, 3000);
-            }
+            showNotification('File deleted successfully', 'success');
         } else {
             showAlert('Failed to delete file: ' + (result.error || 'Unknown error'), 'error');
         }
@@ -896,20 +766,7 @@ async function deleteFileSearchStore(prefix, storeName, displayName) {
             // Reload data
             await loadFileSearchData(prefix);
             
-            // Show success message
-            const storesList = document.getElementById(`${prefix}FileSearchStoresList`);
-            if (storesList) {
-                const successMsg = document.createElement('div');
-                successMsg.className = 'p-2 mb-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded text-xs text-green-800 dark:text-green-200';
-                successMsg.innerHTML = `<i class="fas fa-check-circle mr-1"></i>${result.message || 'Store deleted successfully'}`;
-                storesList.insertBefore(successMsg, storesList.firstChild);
-                // Remove message after 5 seconds
-                setTimeout(() => {
-                    if (successMsg.parentNode) {
-                        successMsg.remove();
-                    }
-                }, 5000);
-            }
+            showNotification(result.message || 'Store deleted successfully', 'success');
         } else {
             showAlert('Failed to delete store: ' + (result.error || 'Unknown error'), 'error');
         }
@@ -930,12 +787,12 @@ function handleStoreSelectChange(prefix) {
     
     if (newStoreContainer) {
         if (isNewStore) {
-            newStoreContainer.classList.remove('hidden');
+            newStoreContainer.hidden = false;
             if (assignButtonText) {
                 assignButtonText.textContent = 'Create Store';
             }
         } else {
-            newStoreContainer.classList.add('hidden');
+            newStoreContainer.hidden = true;
             if (assignButtonText) {
                 assignButtonText.textContent = 'Assign Store';
             }
@@ -997,7 +854,7 @@ async function assignExistingStore(prefix) {
             // Hide new store input if visible
             const newStoreContainer = document.getElementById(`${prefix}NewStoreNameContainer`);
             if (newStoreContainer) {
-                newStoreContainer.classList.add('hidden');
+                newStoreContainer.hidden = true;
             }
             showAlert(`Store assigned successfully!`, 'success');
         } else {
