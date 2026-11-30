@@ -108,10 +108,11 @@ Saving a configuration for a scope and id that already has one replaces it.
 
 ## See current usage
 
-Click **Usage** on a configuration's row to see, under **Usage vs Limits**, how many requests and tokens the
-scope has used in the current minute, hour, day and month, and what it spent in
-dollars over the last day and 30 days, against its limits. For an agent config with
-**Include sub-agents**, the spend and daily tokens include the sub-agents. When the
+Click **Usage** on a configuration's row to see, under **Usage vs Limits**, the tokens
+the scope used in the last hour, day and 30 days, whichever limits it has, its
+requests in the last minute (a user's), and what it spent in dollars over the last
+day and 30 days. For an agent config with **Include sub-agents**, the spend and the
+tokens include the sub-agents. When the
 scope had calls without a price, a warning under the spend gives their number and
 says whether this budget ignores them or treats them as over budget. To
 look up a scope that has no configuration, enter a user id, agent name or project id

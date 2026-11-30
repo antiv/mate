@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Rate Limits showed 0 tokens for an agent's last hour and 30 days** - and for a project's last hour and day: the usage panel counted only the period the scope's limit uses. It counts the last hour, day and 30 days of every scope. Only the panel changed; what is enforced is counted as before
 - **The dark theme flashed light on every page change** - the dashboard set the theme at the end of the page, after the browser had drawn it light. It is set in the page's `<head>`, before anything is drawn
 - **The first personal access token of a new installation failed** - a token belongs to a `users` row, which the built-in account gets only once it has chatted with an agent; creating the token now makes the row
 - **The built-in account's credentials could be empty to the API** - `server/pat_auth.py` and `server/auth_routes.py` copied `AUTH_USERNAME` and `AUTH_PASSWORD` when they were imported, and `configure_auth()` sets them at startup, maybe after: its Basic auth on the OpenAI-compatible API and MCP was refused, it wasn't a platform administrator there, and logging out invalidated nothing. They read them when used. Tests no longer depend on the order they run in, nor on the folders in a developer's `agents/`, and no longer write into it
