@@ -55,11 +55,13 @@ class TestAgentPage(_TwoWorkspaces):
         # No dialog holds them a second time
         self.assertNotIn("agentToolConfigModal", html)
 
-    def test_the_visual_builder_keeps_its_dialogs(self):
+    def test_the_visual_builder_keeps_its_tool_dialog(self):
+        # The one dialog of config_modals.html it opens; the others were never opened
         html = self._get(f"/dashboard/agents/visual?project_id={self.ids['project_a']}").text
-        for dialog in ("vbToolConfigModal", "vbGuardrailConfigModal", "vbPlannerConfigModal"):
-            self.assertIn(f'id="{dialog}"', html)
-        self.assertEqual(html.count('id="vbGrPii"'), 1)
+        self.assertIn('id="vbToolConfigModal"', html)
+        self.assertEqual(html.count('id="vbGoogleDrive"'), 1)
+        for dialog in ("vbGuardrailConfigModal", "vbPlannerConfigModal"):
+            self.assertNotIn(f'id="{dialog}"', html)
 
     def test_an_agent_has_versions_and_sessions_tabs(self):
         html = self._get(f"/dashboard/agents/{A_ROOT}").text

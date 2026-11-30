@@ -193,12 +193,12 @@ function syncJsonToPlannerConfig(prefix = '') {
             // Show/hide thinking mode based on planner type
             const thinkingContainer = document.getElementById(prefix + 'ThinkingModeContainer');
             if (config.type === 'BuiltInPlanner') {
-                thinkingContainer.style.display = 'block';
+                thinkingContainer.hidden = false;
                 if (config.thinking_mode) {
                     document.getElementById(prefix + 'ThinkingMode').value = config.thinking_mode;
                 }
             } else {
-                thinkingContainer.style.display = 'none';
+                thinkingContainer.hidden = true;
             }
         }
         
@@ -221,9 +221,9 @@ function handlePlannerTypeChange(prefix) {
     const thinkingContainer = document.getElementById(prefix + 'ThinkingModeContainer');
     
     if (plannerType === 'BuiltInPlanner') {
-        thinkingContainer.style.display = 'block';
+        thinkingContainer.hidden = false;
     } else {
-        thinkingContainer.style.display = 'none';
+        thinkingContainer.hidden = true;
     }
     
     syncPlannerConfigToJson(prefix);

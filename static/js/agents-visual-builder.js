@@ -1791,7 +1791,8 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                         window.setupToolListeners('vb');
                         window.__vbToolListenersSet = true;
                     }
-                    modal.classList.remove('hidden');
+                    // Escape and a click beside it close it too (dialogs.js)
+                    mateDialog.open(modal, { onClose: function () { setToolPickerModal(null); } });
 
                     const origApply = window.__originalApplyConfigModal || window.applyConfigModal;
                     window.__originalApplyConfigModal = origApply;
@@ -1801,8 +1802,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                             let newCfg = {};
                             try { newCfg = JSON.parse(newCfgStr); } catch (e) { }
                             handleSaveAgent(Object.assign({}, agent, { tool_config: JSON.stringify(newCfg) }));
-                            modal.classList.add('hidden');
-                            setToolPickerModal(null);
+                            mateDialog.close(modal);
                         } else if (origApply) {
                             origApply(prefix, type);
                         }
@@ -1812,8 +1812,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     window.__originalCloseConfigModal = origClose;
                     window.closeConfigModal = function (prefix, type) {
                         if (prefix === 'vb' && type === 'ToolConfig') {
-                            modal.classList.add('hidden');
-                            setToolPickerModal(null);
+                            mateDialog.close(modal);
                         } else if (origClose) {
                             origClose(prefix, type);
                         }
@@ -1836,8 +1835,8 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                         // as the editable JSON editor instead of showing an unusable placeholder.
                         var ta = document.getElementById(textareaId);
                         var ed = document.getElementById(editorId);
-                        if (ta) ta.style.display = 'block';
-                        if (ed) ed.style.display = 'none';
+                        if (ta) ta.hidden = false;
+                        if (ed) ed.hidden = true;
                         if (ta) ta.focus();
                     };
                 }
