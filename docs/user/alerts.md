@@ -110,8 +110,11 @@ If a notification cannot be delivered, the rule's row shows the error, and the
 cooldown still applies. A broken webhook is therefore retried at most once per
 cooldown.
 
-The list shows when each rule last fired. You can pause a rule without deleting it,
-and send a test notification to check the destination.
+The list shows when each rule last fired. Search it, keep one condition or one
+scope with the two menus, or sort it by a click on a column's header. A rule's row
+has four icons, each named on hover: **Test** sends a test notification to check the
+destination, **Disable** (or **Enable**) pauses the rule without deleting it, then
+**Edit** and **Delete**.
 
 ## Rules worth having
 

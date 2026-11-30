@@ -1,10 +1,11 @@
 /**
  * Alerts Page — MATE Dashboard
- * CRUD for alert rules plus a non-destructive test fire.
+ * CRUD for alert rules plus a non-destructive test fire. The workspace's rules are
+ * loaded whole; the table searches, filters, sorts and pages them here.
  */
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
-mateActions.allow('AlertPage.closeModal', 'AlertPage.deleteRule', 'AlertPage.loadRules',
+mateActions.allow('AlertPage.closeModal', 'AlertPage.deleteRule', 'AlertPage.loadRules', 'AlertPage.refilter',
                   'AlertPage.onBudgetUnitChange',
                   'AlertPage.onConditionChange', 'AlertPage.onDestinationChange',
                   'AlertPage.openCreateModal', 'AlertPage.openEditModal', 'AlertPage.saveRule',
@@ -14,6 +15,7 @@ const AlertPage = (function () {
 
     let _rules = [];
     let _editId = null;
+    let _table = null;
 
     const CONDITION_LABELS = {
         agent_error_count: 'Agent errors',
@@ -26,32 +28,54 @@ const AlertPage = (function () {
     // Tokens are a user's, of the workspace: no agent or project scope
     const TOKEN_CONDITIONS = ['token_expiring', 'token_refused'];
 
-    const esc = s => String(s === null || s === undefined ? '' : s)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const esc = MateTable.esc;
 
     function init() {
-        // Enter in a field must not submit the form and reload the page; Save saves
-        document.getElementById('ruleForm').addEventListener('submit', (e) => e.preventDefault());
+        // The form saves on Save and on Enter, without leaving the page
+        document.getElementById('ruleForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            saveRule();
+        });
+        _table = new MateTable(document.getElementById('ruleTable'), {
+            noun: ['rule', 'rules'],
+            label: 'Alert rules',
+            empty: 'No alert rules yet.',
+            filters: document.getElementById('ruleFilters'),
+            filter: _matches,
+            columns: [
+                { key: 'name', label: 'Name', className: 'm-cell-strong' },
+                { key: 'condition_type', label: 'Condition', value: (r) => CONDITION_LABELS[r.condition_type] || r.condition_type,
+                  render: (r) => `${esc(CONDITION_LABELS[r.condition_type] || r.condition_type)}<span class="m-cell-sub">${_describeCondition(r)}</span>` },
+                { key: 'scope', label: 'Scope', value: _scope },
+                { key: 'destination_type', label: 'Destination', render: (r) => `<span class="m-cell-clip">${_describeDestination(r)}</span>` },
+                { key: 'cooldown_seconds', label: 'Cooldown', align: 'right', searchable: false, render: (r) => `${esc(r.cooldown_seconds)}s` },
+                { key: 'last_fired_at', label: 'Last fired', searchable: false, render: _lastFired },
+                { key: 'is_enabled', label: 'Status', searchable: false, render: (r) => (r.is_enabled
+                    ? '<span class="m-badge m-badge-success">enabled</span>' : '<span class="m-badge">disabled</span>') },
+                { label: 'Actions', align: 'right', render: _actions },
+            ],
+        });
         loadRules();
     }
 
-    async function loadRules() {
-        const params = new URLSearchParams();
-        const condition = document.getElementById('filterCondition')?.value || '';
-        const scope = document.getElementById('filterScope')?.value || '';
-        if (condition) params.set('condition_type', condition);
-        if (scope) params.set('scope', scope);
+    function _matches(rule) {
+        const condition = document.getElementById('filterCondition').value;
+        const scope = document.getElementById('filterScope').value;
+        return (!condition || rule.condition_type === condition) && (!scope || rule.scope === scope);
+    }
 
+    function refilter() {
+        _table.reload();
+    }
+
+    async function loadRules() {
         try {
-            const resp = await fetch('/dashboard/api/alert-rules?' + params.toString(),
-                { credentials: 'same-origin' });
-            const data = await resp.json();
-            _rules = data.alert_rules || [];
-            _render();
+            const resp = await fetch('/dashboard/api/alert-rules', { credentials: 'same-origin' });
+            if (!resp.ok) throw new Error(`Server returned ${resp.status}`);
+            _rules = (await resp.json()).alert_rules || [];
+            _table.setRows(_rules);
         } catch (e) {
-            document.getElementById('ruleTableBody').innerHTML =
-                '<tr><td colspan="8" class="px-3 py-6 text-center text-red-500">Failed to load rules</td></tr>';
+            _table.setError(e.message);
         }
     }
 
@@ -78,46 +102,32 @@ const AlertPage = (function () {
         return esc(d.url || '—');
     }
 
-    function _render() {
-        const body = document.getElementById('ruleTableBody');
-        if (!_rules.length) {
-            body.innerHTML = '<tr><td colspan="8" class="px-3 py-6 text-center text-gray-500 dark:text-gray-400">No alert rules yet</td></tr>';
-            return;
-        }
-        body.innerHTML = _rules.map(rule => {
-            const lastFired = rule.last_fired_at
-                ? new Date(rule.last_fired_at).toLocaleString()
-                : 'never';
-            const status = rule.is_enabled
-                ? '<span class="text-green-600 dark:text-green-400">enabled</span>'
-                : '<span class="text-gray-400">disabled</span>';
-            const error = rule.last_error
-                ? `<div class="text-red-500 mt-0.5" title="${esc(rule.last_error)}">delivery failed</div>`
-                : '';
-            return `
-            <tr class="text-gray-700 dark:text-gray-300">
-                <td class="px-3 py-2">${esc(rule.name)}</td>
-                <td class="px-3 py-2">${esc(CONDITION_LABELS[rule.condition_type] || rule.condition_type)}<div class="text-gray-500">${_describeCondition(rule)}</div></td>
-                <td class="px-3 py-2">${rule.scope === 'global' ? 'Whole workspace' : esc(rule.scope)}${rule.scope_id && rule.scope !== 'global' ? ': ' + esc(rule.scope_id) : ''}</td>
-                <td class="px-3 py-2 max-w-[16rem] truncate">${_describeDestination(rule)}</td>
-                <td class="px-3 py-2">${esc(rule.cooldown_seconds)}s</td>
-                <td class="px-3 py-2">${esc(lastFired)}<div class="text-gray-500">${esc(rule.fire_count)} fired</div>${error}</td>
-                <td class="px-3 py-2">${status}</td>
-                <td class="px-3 py-2 text-right whitespace-nowrap">
-                    <button data-click="AlertPage.testRule" data-args="[${rule.id}]" class="text-blue-600 hover:text-blue-800 mr-2" title="Test"><i class="fas fa-vial"></i></button>
-                    <button data-click="AlertPage.toggleRule" data-args="[${rule.id}]" class="text-gray-600 hover:text-gray-800 mr-2" title="Enable/disable"><i class="fas fa-power-off"></i></button>
-                    <button data-click="AlertPage.openEditModal" data-args="[${rule.id}]" class="text-gray-600 hover:text-gray-800 mr-2" title="Edit"><i class="fas fa-pen"></i></button>
-                    <button data-click="AlertPage.deleteRule" data-args="[${rule.id}]" class="text-red-600 hover:text-red-800" title="Delete"><i class="fas fa-trash"></i></button>
-                </td>
-            </tr>`;
-        }).join('');
+    function _scope(rule) {
+        if (rule.scope === 'global') return 'Whole workspace';
+        return rule.scope_id ? `${rule.scope}: ${rule.scope_id}` : rule.scope;
+    }
+
+    function _lastFired(rule) {
+        const when = rule.last_fired_at ? new Date(rule.last_fired_at).toLocaleString() : 'never';
+        const error = rule.last_error
+            ? `<span class="m-cell-sub m-tone-danger" title="${esc(rule.last_error)}">delivery failed</span>` : '';
+        return `${esc(when)}<span class="m-cell-sub">${esc(rule.fire_count)} fired</span>${error}`;
+    }
+
+    function _actions(rule) {
+        const button = (action, icon, label, danger) => `<button type="button" data-click="AlertPage.${action}"
+            data-args="${mateActions.attr([rule.id])}" class="m-btn m-btn-ghost m-btn-icon${danger ? ' m-btn-danger' : ''}"
+            title="${label}" aria-label="${esc(`${label} ${rule.name}`)}"><i class="fas ${icon}" aria-hidden="true"></i></button>`;
+        return `<span class="m-cell-actions">${button('testRule', 'fa-vial', 'Test')}${
+            button('toggleRule', 'fa-power-off', rule.is_enabled ? 'Disable' : 'Enable')}${
+            button('openEditModal', 'fa-pen', 'Edit')}${button('deleteRule', 'fa-trash', 'Delete', true)}</span>`;
     }
 
     function onConditionChange() {
         const condition = document.getElementById('formCondition').value;
         const isBudget = condition === 'budget_threshold';
-        document.getElementById('budgetFields').classList.toggle('hidden', !isBudget);
-        document.getElementById('countFields').classList.toggle('hidden', isBudget);
+        document.getElementById('budgetFields').hidden = !isBudget;
+        document.getElementById('countFields').hidden = isBudget;
         const isToken = TOKEN_CONDITIONS.includes(condition);
         document.getElementById('formThresholdLabel').textContent = isToken ? 'Threshold (tokens)' : 'Threshold (count)';
         document.getElementById('formWindowLabel').textContent =
@@ -146,10 +156,9 @@ const AlertPage = (function () {
     function onDestinationChange() {
         const destination = document.getElementById('formDestination').value;
         const isEmail = destination === 'email';
-        document.getElementById('emailFields').classList.toggle('hidden', !isEmail);
-        document.getElementById('httpFields').classList.toggle('hidden', isEmail);
-        document.getElementById('chatHint').classList.toggle(
-            'hidden', destination !== 'slack' && destination !== 'discord');
+        document.getElementById('emailFields').hidden = !isEmail;
+        document.getElementById('httpFields').hidden = isEmail;
+        document.getElementById('chatHint').hidden = destination !== 'slack' && destination !== 'discord';
     }
 
     function openCreateModal() {
@@ -159,7 +168,7 @@ const AlertPage = (function () {
         onConditionChange();
         onBudgetUnitChange();
         onDestinationChange();
-        document.getElementById('ruleModal').classList.remove('hidden');
+        mateDialog.open('ruleModal', { focus: 'formName' });
     }
 
     function openEditModal(id) {
@@ -192,11 +201,11 @@ const AlertPage = (function () {
 
         onConditionChange();
         onDestinationChange();
-        document.getElementById('ruleModal').classList.remove('hidden');
+        mateDialog.open('ruleModal', { focus: 'formName' });
     }
 
     function closeModal() {
-        document.getElementById('ruleModal').classList.add('hidden');
+        mateDialog.close('ruleModal');
         _editId = null;
     }
 
@@ -325,9 +334,11 @@ const AlertPage = (function () {
         }
     }
 
+    document.addEventListener('DOMContentLoaded', init);
+
     return {
-        init,
         loadRules,
+        refilter,
         openCreateModal,
         openEditModal,
         closeModal,

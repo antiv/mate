@@ -717,6 +717,7 @@ class TestConvertedTemplates(unittest.TestCase):
         "members-page.js",
         "users-page.js",
         "workspaces-page.js",
+        "integrations-page.js",
         "template-gallery.js",
         "standalone/chat.js",
         "widget/admin.js",
