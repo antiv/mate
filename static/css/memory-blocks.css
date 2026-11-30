@@ -1,0 +1,17 @@
+/* An agent's memory blocks (templates/dashboard/modals/memory_blocks_modal.html,
+   static/js/modals/memory-blocks.js): a block or a version, as a card */
+.mb-list:empty { display: none; }
+.mb-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 14px;
+    background: var(--bg-surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+.mb-card .m-row { row-gap: 4px; }
+.mb-value { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.mb-value-short { max-height: 192px; }
+.mb-filter-value { width: 8rem; }
+.mb-state { margin: 0; padding: 24px 0; text-align: center; font-size: 13px; color: var(--text-tertiary); }

@@ -18,42 +18,47 @@ let filterConditions = [];
 let currentLabelSearch = null;
 let currentValueSearch = null;
 
+// One filter condition's row: field, operator, value and a remove button
+function filterConditionRow(index, condition) {
+    const row = document.createElement('div');
+    row.className = 'm-row';
+    const option = (value, current) => `<option value="${escapeHtml(value)}"${value === current ? ' selected' : ''}>${escapeHtml(value)}</option>`;
+    row.innerHTML = `
+        <select data-change="updateFilterCondition" data-args="${mateActions.attr([index, 'field', '$value'])}" aria-label="Field" class="m-input m-input-sm">
+            ${['Block Name', 'Content'].map(v => option(v, condition.field)).join('')}
+        </select>
+        <select data-change="updateFilterCondition" data-args="${mateActions.attr([index, 'operator', '$value'])}" aria-label="Operator" class="m-input m-input-sm">
+            ${['contains', 'equals', 'starts with'].map(v => option(v, condition.operator)).join('')}
+        </select>
+        <input type="text" value="${escapeHtml(condition.value)}" data-change="updateFilterCondition" data-args="${mateActions.attr([index, 'value', '$value'])}" placeholder="Search..." aria-label="Value" class="m-input m-input-sm mb-filter-value">
+        <button type="button" data-click="removeFilterCondition" data-args="${mateActions.attr([index])}" aria-label="Remove condition" class="m-btn m-btn-ghost m-btn-danger m-btn-icon">
+            <i class="fas fa-times" aria-hidden="true"></i>
+        </button>`;
+    return row;
+}
+
+function renderFilterConditions() {
+    const conditionsEl = document.getElementById('filterConditions');
+    conditionsEl.textContent = '';
+    filterConditions.forEach((condition, index) => conditionsEl.appendChild(filterConditionRow(index, condition)));
+}
+
 // Show memory blocks modal for an agent
 function showMemoryBlocksModal(agentName) {
     currentAgentName = agentName;
     document.getElementById('createBlockAgentName').value = agentName;
-    
+
     // Add default filter condition: Block Name contains 'system_instruction_'
     filterConditions = [{
         field: 'Block Name',
         operator: 'contains',
         value: 'system_instruction_'
     }];
-    
-    // Render the filter condition in the UI
-    const conditionsEl = document.getElementById('filterConditions');
-    conditionsEl.innerHTML = '';
-    const conditionEl = document.createElement('div');
-    conditionEl.className = 'flex items-center space-x-2';
-    conditionEl.innerHTML = `
-        <select data-change="updateFilterCondition" data-args="${mateActions.attr([0, 'field', '$value'])}" class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white">
-            <option value="Block Name" selected>Block Name</option>
-            <option value="Content">Content</option>
-        </select>
-        <select data-change="updateFilterCondition" data-args="${mateActions.attr([0, 'operator', '$value'])}" class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white">
-            <option value="contains" selected>contains</option>
-            <option value="equals">equals</option>
-            <option value="starts with">starts with</option>
-        </select>
-        <input type="text" value="system_instruction_" data-change="updateFilterCondition" data-args="${mateActions.attr([0, 'value', '$value'])}" placeholder="Search..." class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white w-32" />
-        <button data-click="removeFilterCondition" data-args="${mateActions.attr([0])}" class="text-red-500 hover:text-red-700">
-            <i class="fas fa-times"></i>
-        </button>
-    `;
-    conditionsEl.appendChild(conditionEl);
-    
-    document.getElementById('memoryBlocksModal').classList.remove('hidden');
-    
+    renderFilterConditions();
+
+    // Escape and a click beside it close it too (dialogs.js)
+    mateDialog.open('memoryBlocksModal', { onClose: resetMemoryBlocksModal });
+
     // Load blocks with the default filter
     currentLabelSearch = 'system_instruction_';
     currentValueSearch = null;
@@ -62,13 +67,16 @@ function showMemoryBlocksModal(agentName) {
 
 // Hide memory blocks modal
 function hideMemoryBlocksModal() {
-    document.getElementById('memoryBlocksModal').classList.add('hidden');
+    mateDialog.close('memoryBlocksModal');
+}
+
+function resetMemoryBlocksModal() {
     currentAgentName = null;
     currentBlocks = [];
     filterConditions = [];
     currentLabelSearch = null;
     currentValueSearch = null;
-    document.getElementById('filterConditions').innerHTML = '';
+    document.getElementById('filterConditions').textContent = '';
 }
 
 // Load memory blocks for current agent
@@ -77,9 +85,9 @@ async function loadMemoryBlocks(labelSearch = null, valueSearch = null) {
     const loadingEl = document.getElementById('memoryBlocksLoading');
     const emptyEl = document.getElementById('memoryBlocksEmpty');
     
-    listEl.classList.add('hidden');
-    emptyEl.classList.add('hidden');
-    loadingEl.classList.remove('hidden');
+    listEl.hidden = true;
+    emptyEl.hidden = true;
+    loadingEl.hidden = false;
     
     try {
         const url = `/dashboard/api/agents/${encodeURIComponent(currentAgentName)}/memory-blocks${labelSearch || valueSearch ? '?' + new URLSearchParams({ label_search: labelSearch || '', value_search: valueSearch || '' }).toString() : ''}`;
@@ -94,14 +102,14 @@ async function loadMemoryBlocks(labelSearch = null, valueSearch = null) {
             renderMemoryBlocks(currentBlocks);
         } else {
             showNotification(data.error || 'Failed to load memory blocks', 'error');
-            emptyEl.classList.remove('hidden');
+            emptyEl.hidden = false;
         }
     } catch (error) {
         console.error('Error loading memory blocks:', error);
         showNotification('Error loading memory blocks', 'error');
-        emptyEl.classList.remove('hidden');
+        emptyEl.hidden = false;
     } finally {
-        loadingEl.classList.add('hidden');
+        loadingEl.hidden = true;
     }
 }
 
@@ -111,13 +119,13 @@ function renderMemoryBlocks(blocks) {
     const emptyEl = document.getElementById('memoryBlocksEmpty');
     
     if (blocks.length === 0) {
-        listEl.classList.add('hidden');
-        emptyEl.classList.remove('hidden');
+        listEl.hidden = true;
+        emptyEl.hidden = false;
         return;
     }
-    
-    listEl.classList.remove('hidden');
-    emptyEl.classList.add('hidden');
+
+    listEl.hidden = false;
+    emptyEl.hidden = true;
     
     listEl.innerHTML = blocks.map((block, index) => {
         // Always prefer block_id (UUID) over label for API calls
@@ -143,29 +151,20 @@ function renderMemoryBlocks(blocks) {
         const isJson = value.trim().startsWith('{') || value.trim().startsWith('[');
         
         return `
-            <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 border border-gray-200 dark:border-gray-600">
-                <div class="flex items-start justify-between mb-2">
-                    <div class="flex items-center space-x-2 flex-1">
-                        <i class="fas fa-database text-gray-400"></i>
-                        <span class="font-medium text-gray-900 dark:text-white">${escapeHtml(label)}</span>
-                        <span class="text-xs text-gray-500 dark:text-gray-400">block...${shortId.substring(Math.max(0, shortId.length - 12))}</span>
-                        <button data-click="copyToClipboard" data-args="${mateActions.attr([identifier])}" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300" title="Copy block ID">
-                            <i class="fas fa-copy text-xs"></i>
-                        </button>
-                    </div>
-                    <div class="flex items-center">
-                        <button data-click="showMemoryBlockHistory" data-args="${mateActions.attr([identifier, label, false])}" class="px-3 py-1 text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200">
-                            History
-                        </button>
-                        <button data-click="editMemoryBlock" data-args="${mateActions.attr([identifier, label])}" class="px-3 py-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">
-                            Edit
-                        </button>
-                    </div>
+            <div class="mb-card">
+                <div class="m-row">
+                    <i class="fas fa-database m-muted" aria-hidden="true"></i>
+                    <span class="m-list-title">${escapeHtml(label)}</span>
+                    <span class="m-hint">block...${escapeHtml(shortId.substring(Math.max(0, shortId.length - 12)))}</span>
+                    <button type="button" data-click="copyToClipboard" data-args="${mateActions.attr([identifier])}" class="m-btn m-btn-ghost m-btn-icon" title="Copy block ID" aria-label="Copy block ID">
+                        <i class="fas fa-copy" aria-hidden="true"></i>
+                    </button>
+                    <span class="m-spacer"></span>
+                    <button type="button" data-click="showMemoryBlockHistory" data-args="${mateActions.attr([identifier, label, false])}" class="m-btn m-btn-ghost m-btn-sm">History</button>
+                    <button type="button" data-click="editMemoryBlock" data-args="${mateActions.attr([identifier, label])}" class="m-btn m-btn-secondary m-btn-sm">Edit</button>
                 </div>
-                ${description ? `<p class="text-sm text-gray-600 dark:text-gray-400 mb-2">${escapeHtml(description)}</p>` : ''}
-                <div class="bg-white dark:bg-gray-800 rounded p-3 border border-gray-200 dark:border-gray-600">
-                    <pre class="text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap font-mono">${escapeHtml(valuePreview)}</pre>
-                </div>
+                ${description ? `<p class="m-hint">${escapeHtml(description)}</p>` : ''}
+                <pre class="m-pre mb-value">${escapeHtml(valuePreview)}</pre>
             </div>
         `;
     }).join('');
@@ -173,36 +172,13 @@ function renderMemoryBlocks(blocks) {
 
 // Add filter condition
 function addFilterCondition() {
-    const conditionsEl = document.getElementById('filterConditions');
-    const conditionIndex = filterConditions.length;
-    
     const condition = {
         field: 'Block Name',
         operator: 'contains',
         value: ''
     };
-    
     filterConditions.push(condition);
-    
-    const conditionEl = document.createElement('div');
-    conditionEl.className = 'flex items-center space-x-2';
-    conditionEl.innerHTML = `
-        <select data-change="updateFilterCondition" data-args="${mateActions.attr([conditionIndex, 'field', '$value'])}" class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white">
-            <option value="Block Name" selected>Block Name</option>
-            <option value="Content">Content</option>
-        </select>
-        <select data-change="updateFilterCondition" data-args="${mateActions.attr([conditionIndex, 'operator', '$value'])}" class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white">
-            <option value="contains" selected>contains</option>
-            <option value="equals">equals</option>
-            <option value="starts with">starts with</option>
-        </select>
-        <input type="text" data-change="updateFilterCondition" data-args="${mateActions.attr([conditionIndex, 'value', '$value'])}" placeholder="Search..." class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white w-32" />
-        <button data-click="removeFilterCondition" data-args="${mateActions.attr([conditionIndex])}" class="text-red-500 hover:text-red-700">
-            <i class="fas fa-times"></i>
-        </button>
-    `;
-    
-    conditionsEl.appendChild(conditionEl);
+    document.getElementById('filterConditions').appendChild(filterConditionRow(filterConditions.length - 1, condition));
 }
 
 // Update filter condition
@@ -215,28 +191,7 @@ function updateFilterCondition(index, key, value) {
 // Remove filter condition
 function removeFilterCondition(index) {
     filterConditions.splice(index, 1);
-    const conditionsEl = document.getElementById('filterConditions');
-    conditionsEl.innerHTML = '';
-    filterConditions.forEach((condition, idx) => {
-        const conditionEl = document.createElement('div');
-        conditionEl.className = 'flex items-center space-x-2';
-        conditionEl.innerHTML = `
-            <select data-change="updateFilterCondition" data-args="${mateActions.attr([idx, 'field', '$value'])}" class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white">
-                <option value="Block Name" ${condition.field === 'Block Name' ? 'selected' : ''}>Block Name</option>
-                <option value="Content" ${condition.field === 'Content' ? 'selected' : ''}>Content</option>
-            </select>
-            <select data-change="updateFilterCondition" data-args="${mateActions.attr([idx, 'operator', '$value'])}" class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white">
-                <option value="contains" ${condition.operator === 'contains' ? 'selected' : ''}>contains</option>
-                <option value="equals" ${condition.operator === 'equals' ? 'selected' : ''}>equals</option>
-                <option value="starts with" ${condition.operator === 'starts with' ? 'selected' : ''}>starts with</option>
-            </select>
-            <input type="text" value="${escapeHtml(condition.value)}" data-change="updateFilterCondition" data-args="${mateActions.attr([idx, 'value', '$value'])}" placeholder="Search..." class="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white w-32" />
-            <button data-click="removeFilterCondition" data-args="${mateActions.attr([idx])}" class="text-red-500 hover:text-red-700">
-                <i class="fas fa-times"></i>
-            </button>
-        `;
-        conditionsEl.appendChild(conditionEl);
-    });
+    renderFilterConditions();
 }
 
 // Search memory blocks
@@ -284,9 +239,11 @@ async function editMemoryBlock(blockId, label) {
             document.getElementById('editBlockReadOnly').checked = block.metadata?.read_only || false;
             document.getElementById('editBlockPreserveOnMigration').checked = block.metadata?.preserve_on_migration || false;
             
-            updateCharCount('editBlockValue', 'editBlockValueCharCount');
-            
-            document.getElementById('editMemoryBlockModal').classList.remove('hidden');
+            showCharCount('editBlockValue', 'editBlockValueCharCount');
+
+            mateDialog.open('editMemoryBlockModal', {
+                onClose: () => document.getElementById('editMemoryBlockForm').reset(),
+            });
         } else {
             showNotification(data.error || 'Failed to load memory block', 'error');
         }
@@ -298,8 +255,7 @@ async function editMemoryBlock(blockId, label) {
 
 // Hide edit memory block modal
 function hideEditMemoryBlockModal() {
-    document.getElementById('editMemoryBlockModal').classList.add('hidden');
-    document.getElementById('editMemoryBlockForm').reset();
+    mateDialog.close('editMemoryBlockModal');
 }
 
 // Update memory block
@@ -381,14 +337,17 @@ async function deleteMemoryBlock() {
 // Show create memory block modal
 function showCreateMemoryBlockModal() {
     document.getElementById('createBlockAgentName').value = currentAgentName;
-    document.getElementById('createMemoryBlockModal').classList.remove('hidden');
+    mateDialog.open('createMemoryBlockModal', {
+        onClose: () => {
+            document.getElementById('createMemoryBlockForm').reset();
+            document.getElementById('createBlockValueCharCount').textContent = '0 Chars';
+        },
+    });
 }
 
 // Hide create memory block modal
 function hideCreateMemoryBlockModal() {
-    document.getElementById('createMemoryBlockModal').classList.add('hidden');
-    document.getElementById('createMemoryBlockForm').reset();
-    document.getElementById('createBlockValueCharCount').textContent = '0 Chars';
+    mateDialog.close('createMemoryBlockModal');
 }
 
 // Create memory block
@@ -446,38 +405,37 @@ const CHANGE_LABELS = {
 };
 
 function hideMemoryBlockHistory() {
-    document.getElementById('memoryBlockHistoryModal').classList.add('hidden');
+    mateDialog.close('memoryBlockHistoryModal');
 }
 
 function _openHistoryModal(title, note) {
     document.getElementById('memoryBlockHistoryTitle').textContent = title;
     document.getElementById('memoryBlockHistoryNote').textContent = note;
     document.getElementById('memoryBlockHistoryList').innerHTML =
-        '<div class="text-center py-6"><i class="fas fa-spinner fa-spin text-xl text-gray-400"></i></div>';
-    document.getElementById('memoryBlockHistoryModal').classList.remove('hidden');
+        '<p class="mb-state"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading…</p>';
+    mateDialog.open('memoryBlockHistoryModal');
 }
 
 function _versionCard(v, actions) {
     const when = v.created_at ? new Date(v.created_at).toLocaleString() : '';
     const who = v.changed_by ? ` &middot; ${escapeHtml(v.changed_by)}` : '';
     const description = v.description
-        ? `<p class="text-xs text-gray-600 dark:text-gray-400 mb-2">${escapeHtml(v.description)}</p>` : '';
+        ? `<p class="m-hint">${escapeHtml(v.description)}</p>` : '';
     return `
-        <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 border border-gray-200 dark:border-gray-600">
-            <div class="flex items-start justify-between mb-2">
-                <div class="text-sm">
-                    <span class="font-medium text-gray-900 dark:text-white">${escapeHtml(v.label)}</span>
-                    <span class="text-xs text-gray-500 dark:text-gray-400 ml-2">v${v.version_number} &middot; ${escapeHtml(CHANGE_LABELS[v.change_type] || v.change_type)}${who} &middot; ${escapeHtml(when)}</span>
-                </div>
-                <div class="flex items-center">${actions}</div>
+        <div class="mb-card">
+            <div class="m-row">
+                <span class="m-list-title">${escapeHtml(v.label)}</span>
+                <span class="m-hint">v${escapeHtml(v.version_number)} &middot; ${escapeHtml(CHANGE_LABELS[v.change_type] || v.change_type)}${who} &middot; ${escapeHtml(when)}</span>
+                <span class="m-spacer"></span>
+                ${actions}
             </div>
             ${description}
-            <pre class="text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap font-mono bg-white dark:bg-gray-800 rounded p-3 border border-gray-200 dark:border-gray-600 max-h-48 overflow-y-auto">${escapeHtml(v.value || '')}</pre>
+            <pre class="m-pre mb-value mb-value-short">${escapeHtml(v.value || '')}</pre>
         </div>`;
 }
 
 function _restoreButton(v) {
-    return `<button data-click="restoreMemoryBlockVersion" data-args="${mateActions.attr([v.id, v.label, v.version_number])}" class="px-3 py-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300">Restore</button>`;
+    return `<button type="button" data-click="restoreMemoryBlockVersion" data-args="${mateActions.attr([v.id, v.label, v.version_number])}" class="m-btn m-btn-secondary m-btn-sm">Restore</button>`;
 }
 
 // History of one block. `deleted` is true when the block no longer exists, in
@@ -491,19 +449,19 @@ async function showMemoryBlockHistory(blockId, label, deleted) {
         });
         const data = await response.json();
         if (!data.success) {
-            listEl.innerHTML = `<p class="text-sm text-red-600">${escapeHtml(data.error || 'Failed to load history')}</p>`;
+            listEl.innerHTML = `<p class="m-error">${escapeHtml(data.error || 'Failed to load history')}</p>`;
             return;
         }
         if (!data.versions.length) {
-            listEl.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">No history yet. The next change to this block starts it.</p>';
+            listEl.innerHTML = '<p class="m-hint">No history yet. The next change to this block starts it.</p>';
             return;
         }
         listEl.innerHTML = data.versions.map((v, i) =>
-            _versionCard(v, (i === 0 && !deleted) ? '<span class="text-xs text-green-600 dark:text-green-400">Current</span>' : _restoreButton(v))
+            _versionCard(v, (i === 0 && !deleted) ? '<span class="m-badge m-badge-success">Current</span>' : _restoreButton(v))
         ).join('');
     } catch (error) {
         console.error('Error loading block history:', error);
-        listEl.innerHTML = '<p class="text-sm text-red-600">Error loading history</p>';
+        listEl.innerHTML = '<p class="m-error">Error loading history</p>';
     }
 }
 
@@ -516,19 +474,19 @@ async function showDeletedMemoryBlocks() {
         });
         const data = await response.json();
         if (!data.success) {
-            listEl.innerHTML = `<p class="text-sm text-red-600">${escapeHtml(data.error || 'Failed to load deleted blocks')}</p>`;
+            listEl.innerHTML = `<p class="m-error">${escapeHtml(data.error || 'Failed to load deleted blocks')}</p>`;
             return;
         }
         if (!data.blocks.length) {
-            listEl.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">No deleted blocks.</p>';
+            listEl.innerHTML = '<p class="m-hint">No deleted blocks.</p>';
             return;
         }
         listEl.innerHTML = data.blocks.map(v => _versionCard(v,
-            `<button data-click="showMemoryBlockHistory" data-args="${mateActions.attr([v.block_id, v.label, true])}" class="px-3 py-1 text-xs font-medium text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200">History</button>` + _restoreButton(v)
+            `<button type="button" data-click="showMemoryBlockHistory" data-args="${mateActions.attr([v.block_id, v.label, true])}" class="m-btn m-btn-ghost m-btn-sm">History</button>` + _restoreButton(v)
         )).join('');
     } catch (error) {
         console.error('Error loading deleted blocks:', error);
-        listEl.innerHTML = '<p class="text-sm text-red-600">Error loading deleted blocks</p>';
+        listEl.innerHTML = '<p class="m-error">Error loading deleted blocks</p>';
     }
 }
 
@@ -555,16 +513,18 @@ async function restoreMemoryBlockVersion(versionId, label, versionNumber) {
     }
 }
 
-// Update character count
-function updateCharCount(textareaId, countId) {
+// Character count: updateCharCount listens once, at load; showCharCount shows the count now
+function showCharCount(textareaId, countId) {
     const textarea = document.getElementById(textareaId);
     const countEl = document.getElementById(countId);
-    if (textarea && countEl) {
-        textarea.addEventListener('input', function() {
-            countEl.textContent = `${this.value.length} Chars`;
-        });
-        countEl.textContent = `${textarea.value.length} Chars`;
-    }
+    if (textarea && countEl) countEl.textContent = `${textarea.value.length} Chars`;
+}
+
+function updateCharCount(textareaId, countId) {
+    const textarea = document.getElementById(textareaId);
+    if (!textarea) return;
+    textarea.addEventListener('input', () => showCharCount(textareaId, countId));
+    showCharCount(textareaId, countId);
 }
 
 // Copy to clipboard
@@ -585,10 +545,11 @@ function jsArg(value) {
         .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Text for HTML, inside an attribute's quotes too
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text == null ? '' : text)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // Initialize character count listeners on page load
