@@ -42,13 +42,21 @@ role under **Members with this agent role decide too** (`"approver_role": "finan
 the tool config), and give that role to those members on **Members**.
 
 - They see **Approvals** in their sidebar, beside the Work Room, and on it only the
-  requests of agents that name their role. They see no other admin page.
+  requests of agents that name their role, among those the inbox answers: not one the
+  chat it came from answers. They see the tool and its arguments, not the run's
+  session or what the tool returned. They see no other admin page.
 - They decide them as an admin would, there or with [Slack's buttons](#deciding-in-slack).
 - **Never a request of their own run**, such as one from their own conversation with
   the agent: someone else decides it.
+- **A Slack conversation's request** is decided with Slack's buttons, where MATE knows
+  who clicked, and not by the person whose conversation it is. On the Approvals page
+  only an owner or admin decides it: MATE can't tell which member a Slack user is.
+- **A widget visitor** is anonymous: MATE can't tell when a member is the visitor, so
+  a member holding the role could decide a request they made through the widget.
 - Owners and admins still decide every request of the workspace.
-- A request keeps the role it was recorded with: changing the setting later moves only
-  the requests that come after.
+- **Only while the agent's settings name the role:** a request recorded with it is the
+  role's only while the setting still names it. Changing or clearing the setting takes
+  the waiting requests from the role's members; owners and admins decide them.
 
 ## Waiting
 
@@ -104,10 +112,13 @@ waits**, and enter the channel: its ID, or `#name`. It is the same as
   own run, whose MATE account has the email their Slack account has. For the Default
   workspace's Slack app, a platform administrator too. Anyone else is told so, in a message only they see, and nothing is
   decided.
-- **After a click** the buttons give way to the outcome, such as "Approved by
-  ana@example.com (slack)". The decision is made as in the inbox: once, in the audit
-  log with the Slack user beside it, and the run continues the same way. If it was
-  decided already, the message shows that decision instead.
+- **After a click** the buttons give way to the outcome, such as "Approved in Slack by
+  @ana", the Slack user who clicked; never their MATE account, which everyone in the
+  channel would see. The decision is made as in the inbox: once, in the audit log with
+  the MATE user and the Slack user beside it, and the run continues the same way. If it
+  was decided already, the message says so ("Approved in MATE", "Rejected in Slack").
+- **Two MATE accounts with the same email** decide nothing from Slack: whose click it
+  is would be a guess.
 - **Open in MATE** links to the request when `MATE_PUBLIC_URL` is set.
 
 A Slack webhook URL still works, as a message without buttons. Without settings of its

@@ -278,34 +278,63 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
         session.close()
 
 
-def decider_filters(session: Any, workspace_id: int, user_id: str, is_admin: bool) -> Optional[Tuple]:
-    """The filters of the requests this caller sees in the inbox and may decide there: the
-    workspace's, for one of its owners or admins (or a platform administrator); for any
-    other member, those whose approver_role is one of their agent roles in the workspace,
-    and not of their own run. None when that is none."""
+SLACK_RUN_PREFIX = "slack_"
+
+
+def decider_filters(session: Any, workspace_id: int, user_id: str, is_admin: bool,
+                    own_runs: Optional[Iterable[str]] = None) -> Optional[Tuple]:
+    """
+    The filters of the requests this caller sees in the inbox and may decide there: the
+    workspace's, for one of its owners or admins (or a platform administrator).
+
+    For any other member, the requests the inbox answers whose approver_role is one of
+    their agent roles in the workspace, and still the role their agent's settings name
+    now (a role taken out of the settings decides nothing more), and not of their own
+    run. own_runs are the caller's other run ids: a Slack click names the clicker's
+    Slack runs. Without them, a Slack run's request is none a member decides, as MATE
+    can't tell whose it is; an admin decides it, or the member with Slack's buttons.
+    None when that is none.
+    """
+    from sqlalchemy import and_, select
+
     from .workspaces import agent_roles_in, rows_of
     rows = rows_of(ApprovalRequest, workspace_id)
     if is_admin:
         return rows
-    roles = agent_roles_in(session, workspace_id, user_id)
-    if not roles:
+    roles = set(agent_roles_in(session, workspace_id, user_id))
+    deciding = [(name, role) for name, role in _configured_roles(session, workspace_id).items() if role in roles]
+    if not deciding:
         return None
-    return rows + (ApprovalRequest.approver_role.in_(roles), ApprovalRequest.user_id != user_id)
+    known = select(AgentConfig.name).scalar_subquery()
+    # The settings that recorded a request: its agent's, or its root's for an agent the database doesn't know
+    of_agent = [and_(ApprovalRequest.approver_role == role,
+                     or_(ApprovalRequest.agent_name == name,
+                         and_(ApprovalRequest.app_name == name, ApprovalRequest.agent_name.notin_(known))))
+                for name, role in deciding]
+    mine = {user_id, *(own_runs or ())}
+    filters = rows + (inbox_clause(), or_(*of_agent), ApprovalRequest.user_id.notin_(mine))
+    if own_runs is None:
+        filters += (~ApprovalRequest.user_id.startswith(SLACK_RUN_PREFIX, autoescape=True),)
+    return filters
 
 
-def named_roles(session: Any, workspace_id: int) -> Set[str]:
-    """The agent roles that decide requests in the workspace: those its agents' approval
-    settings name, and those its requests were recorded with."""
+def _configured_roles(session: Any, workspace_id: int) -> Dict[str, str]:
+    """The workspace's agents whose approval settings name an approver_role, with it."""
     from .models import Project
-    roles = {role for (role,) in session.query(ApprovalRequest.approver_role).filter(
-        ApprovalRequest.workspace_id == workspace_id, ApprovalRequest.approver_role.isnot(None)).distinct()}
-    for (tool_config,) in session.query(AgentConfig.tool_config).join(
+    found: Dict[str, str] = {}
+    for name, tool_config in session.query(AgentConfig.name, AgentConfig.tool_config).join(
             Project, Project.id == AgentConfig.project_id).filter(
             Project.workspace_id == workspace_id, AgentConfig.tool_config.like('%approver_role%')):
         role = parse(tool_config).approver_role
         if role:
-            roles.add(role)
-    return roles
+            found[name] = role
+    return found
+
+
+def named_roles(session: Any, workspace_id: int) -> Set[str]:
+    """The agent roles that decide requests in the workspace: those its agents' approval
+    settings name now."""
+    return set(_configured_roles(session, workspace_id).values())
 
 
 def decides_by_role(session: Any, workspace_id: int, user_id: str) -> bool:

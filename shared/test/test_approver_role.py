@@ -3,7 +3,8 @@
 The approver role (#424, Approvals 3): an agent's approval settings name an agent role
 of the workspace, and its members, who are no admins, see and decide that agent's
 requests, on the Approvals page and with Slack's buttons, never one of their own run,
-and no other admin page.
+and no other admin page. Only while the settings name the role; only the requests the
+inbox answers; a Slack run's only with Slack's buttons, where MATE knows who clicked.
 """
 
 import asyncio
@@ -42,23 +43,27 @@ class _Requests(_TwoWorkspaces):
             "admins_only": self._request(A_ROOT, A, "someone", None),
             "of_b": self._request(B_ROOT, B, "someone", "developer"),
         }
+        self._name_role("developer")
         self.alice = TestClient(__import__("auth_server").app, cookies=_signed_in(ALICE))
 
-    def _request(self, agent: str, workspace_id: int, user_id: str, role: Any) -> int:
+    def _request(self, agent: str, workspace_id: int, user_id: str, role: Any, source: str = "trigger",
+                 approver: str = "chat") -> int:
         session = self.Session()
         row = ApprovalRequest(agent_name=agent, app_name=agent, user_id=user_id, session_id=f"s-{agent}-{user_id}-{role}",
-                              confirmation_call_id="adk-1", tool_name="issue_refund", source="trigger",
-                              workspace_id=workspace_id, approver_role=role)
+                              confirmation_call_id=f"adk-{source}", tool_name="issue_refund", source=source,
+                              approver=approver, workspace_id=workspace_id, approver_role=role,
+                              resume_result="the refund's receipt")
         session.add(row)
         session.commit()
         row_id = row.id
         session.close()
         return row_id
 
-    def _name_role(self, role: str) -> None:
+    def _name_role(self, role: Any) -> None:
         session = self.Session()
         agent = session.query(AgentConfig).filter_by(name=A_ROOT).one()
-        agent.tool_config = json.dumps({"require_confirmation": {"tools": ["issue_refund"], "approver_role": role}})
+        settings = {"tools": ["issue_refund"], **({"approver_role": role} if role else {})}
+        agent.tool_config = json.dumps({"require_confirmation": settings})
         session.commit()
         session.close()
 
@@ -89,13 +94,46 @@ class TestWhoDecides(_Requests):
         self.assertEqual(len(self._visible(BOB, B, True)), 2)
         self.assertEqual(self._visible("nobody@a.example", A, False), [])
 
-    def test_the_page_is_for_a_member_whose_role_decides(self) -> None:
+    def test_a_role_taken_out_of_the_settings_decides_nothing_more(self) -> None:
+        # A sub-agent the database knows has settings of its own, without the role now
+        sub = self._request("ws_a_sub", A, "someone", "developer")
+        session = self.Session()
+        session.query(ApprovalRequest).filter_by(id=sub).update({"app_name": A_ROOT})
+        session.commit()
+        session.close()
+        self.assertEqual(self._visible(ALICE, A, False), [self.ids_by_name["for_developers"]])
+        for role in ("finance", None):
+            self._name_role(role)
+            self.assertEqual(self._visible(ALICE, A, False), [], role)
+        # Back in the settings, the request recorded with it is the role's again
+        self._name_role("developer")
+        self.assertEqual(self._visible(ALICE, A, False), [self.ids_by_name["for_developers"]])
+
+    def test_only_what_the_inbox_answers(self) -> None:
+        in_chat = self._request(A_ROOT, A, "someone", "developer", source="chat")
+        in_inbox = self._request(A_ROOT, A, "other", "developer", source="chat", approver="inbox")
+        visible = self._visible(ALICE, A, False)
+        self.assertNotIn(in_chat, visible)
+        self.assertIn(in_inbox, visible)
+
+    def test_a_slack_run_s_request_is_decided_in_slack_by_someone_else(self) -> None:
+        slack_run = self._request(A_ROOT, A, "slack_T_A_U_ALICE", "developer", source="slack")
+        self.assertNotIn(slack_run, self._visible(ALICE, A, False))
         session = self.Session()
         try:
-            # The requests name developer already
-            self.assertTrue(decides_by_role(session, A, ALICE))
-            session.query(ApprovalRequest).update({"approver_role": None})
-            session.commit()
+            # With Slack's buttons MATE knows the clicker: not alice's own Slack run, another's
+            self.assertIsNone(slack_approvals.decider(session, ALICE, A, slack_run,
+                                                      own_runs=slack_approvals.slack_runs("T_A", "U_ALICE", A)))
+            self.assertEqual(slack_approvals.decider(session, ALICE, A, slack_run,
+                                                     own_runs=slack_approvals.slack_runs("T_A", "U_OTHER", A)), ALICE)
+        finally:
+            session.close()
+
+    def test_the_page_is_for_a_member_whose_role_decides(self) -> None:
+        self._name_role(None)
+        session = self.Session()
+        try:
+            # A role the requests were recorded with, but no agent's settings name now
             self.assertFalse(decides_by_role(session, A, ALICE))
         finally:
             session.close()
@@ -112,12 +150,26 @@ class TestWhoDecides(_Requests):
         self.assertIn('"/dashboard/approvals"', workroom[workroom.index('id="commandPalette"') - 20000:])
 
 
+    def test_a_page_asks_once(self) -> None:
+        from unittest.mock import patch
+
+        from server import workspace_routes
+        with patch.object(workspace_routes, "_decides_approvals", return_value=True) as asked:
+            page = self.alice.get("/dashboard/workroom").text
+        self.assertIn('id="approvalsMemberNav"', page)
+        self.assertEqual(asked.call_count, 1)
+
+
 class TestRoutes(_Requests):
 
     def test_the_list_holds_what_the_member_decides(self) -> None:
         listed = self.alice.get("/dashboard/api/approvals").json()
         self.assertEqual(([r["id"] for r in listed["requests"]], listed["can_decide"]),
                          ([self.ids_by_name["for_developers"]], True))
+        # The call to decide, not the run's session or its output
+        self.assertNotIn("session_id", listed["requests"][0])
+        self.assertNotIn("resume_result", listed["requests"][0])
+        self.assertIn("tool_args", listed["requests"][0])
         self.assertEqual(self.alice.get("/dashboard/api/approvals",
                                         params={"id": self.ids_by_name["own_run"]}).json()["total"], 0)
 
@@ -140,10 +192,7 @@ class TestRoutes(_Requests):
         self.assertEqual(self.alice.get("/dashboard/members", follow_redirects=False).status_code, 302)
 
     def test_a_member_without_the_role_gets_nothing(self) -> None:
-        session = self.Session()
-        session.query(ApprovalRequest).update({"approver_role": "finance"})
-        session.commit()
-        session.close()
+        self._name_role("finance")
         self.assertEqual(self.alice.get("/dashboard/api/approvals").json(),
                          {"requests": [], "total": 0, "can_decide": False})
 
@@ -153,10 +202,20 @@ class TestSlack(_Requests):
     def test_a_role_holder_decides_in_slack_but_not_their_own_run(self) -> None:
         session = self.Session()
         try:
-            self.assertEqual(slack_approvals.decider(session, ALICE, A, "developer", "someone"), ALICE)
-            self.assertIsNone(slack_approvals.decider(session, ALICE, A, "developer", ALICE))
-            self.assertIsNone(slack_approvals.decider(session, ALICE, A, "finance", "someone"))
-            self.assertIsNone(slack_approvals.decider(session, ALICE, A, None, "someone"))
+            for name, decides in (("for_developers", ALICE), ("own_run", None), ("for_finance", None),
+                                  ("admins_only", None), ("of_b", None)):
+                self.assertEqual(slack_approvals.decider(session, ALICE, A, self.ids_by_name[name]), decides, name)
+            self.assertIsNone(slack_approvals.decider(session, ALICE, A))
+        finally:
+            session.close()
+
+    def test_an_email_two_users_have_decides_nothing(self) -> None:
+        from shared.utils.models import User
+        session = self.Session()
+        try:
+            session.add(User(user_id="alice-other", email=ALICE.upper(), roles='["admin"]'))
+            session.commit()
+            self.assertIsNone(slack_approvals.decider(session, ALICE, A, self.ids_by_name["for_developers"]))
         finally:
             session.close()
 

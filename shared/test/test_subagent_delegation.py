@@ -333,7 +333,7 @@ class TestSubagentDelegationTool(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["status"], "approval_needed")
         self.assertEqual(result["needs_approval"], [{"tool": "issue_refund", "arguments": {"order": "7"}}])
         self.assertIn("Call it yourself", result["error"])
-        self.assertEqual((res["completed_tasks"], res["failed_tasks"], res["approval_needed_tasks"]), (0, 1, 1))
+        self.assertEqual((res["completed_tasks"], res["failed_tasks"], res["approval_needed_tasks"]), (0, 0, 1))
         self.assertIn("approval", res["note"])
 
         # The same tool without the setting runs, and nothing is said about approvals

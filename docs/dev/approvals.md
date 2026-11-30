@@ -148,22 +148,36 @@ Two predicates in `approval_service` say who may answer a row:
 - **`chat_may_answer(source, approver)`:** the source is `chat` and `approver` isn't `inbox`.
 - **`inbox_decides(source, approver)`:** the source isn't `chat`, or `approver` is `inbox` or `either`. `inbox_clause()` is the same as a filter. The Waiting tab (`inbox=true`), `claim_decision` and expiry use it.
 
-**Who decides in the inbox.** `decider_filters(session, workspace_id, user_id, is_admin)`
+**Who decides in the inbox.** `decider_filters(session, workspace_id, user_id, is_admin, own_runs=None)`
 gives the rows a caller sees and decides: the workspace's for an owner, admin or
-platform administrator; for another member, those whose `approver_role` (V058, copied
-from the agent's `require_confirmation.approver_role` when the row is written) is one of
-their agent roles in the workspace (`WorkspaceMember.agent_roles`), and whose `user_id`
-isn't theirs; `None` when they hold no agent role.
+platform administrator. For another member, the rows that pass `inbox_clause()` and:
+- whose `approver_role` (V058, copied from the agent's `require_confirmation.approver_role`
+  when the row is written) is one of their agent roles in the workspace
+  (`WorkspaceMember.agent_roles`);
+- and is still the role the settings that recorded it name now: the agent's, or its
+  root's (`app_name`) for an agent the database doesn't know (`_configured_roles`). A
+  role taken out of the settings decides nothing more;
+- whose `user_id` is neither theirs nor one of `own_runs`;
+- and, without `own_runs`, isn't a Slack run's (`slack_...`): MATE can't tell which member
+  a Slack user is. Slack's click passes the clicker's run ids (`slack_runs`), so another
+  Slack user's run is decided there.
+
+`None` when none of their roles is named. A widget visitor's id is the client's: a member
+who is the visitor is not told apart.
 - `GET /dashboard/api/approvals` and `POST .../decide` are on the member allowlists
   (`server/dashboard_authz.py`), and filter with it: another request is 404 to decide.
   The list's `can_decide` is `decides_by_role()`: one of the member's roles is one
-  `named_roles()` gives, those the workspace's agents name or its rows were recorded
-  with. The template global `decides_approvals(request)`
-  (`server/workspace_routes.py`) asks the same, so the member's sidebar and command
-  palette offer **Approvals**.
+  `named_roles()` gives, those the workspace's agents' settings name now. A member's
+  list leaves out `session_id` and `resume_result`. The template global
+  `decides_approvals(request)` (`server/workspace_routes.py`) asks the same, once a
+  request (cached on `request.state`), so the member's sidebar and command palette offer
+  **Approvals**; the async invitation page asks first in a thread.
 - `/dashboard/approvals` opens for such a member, with `is_admin` false: the admin
   navigation and the session link stay hidden.
-- `slack_approvals.decider` takes the row's `approver_role` and `user_id` the same way.
+- `slack_approvals.decider(session, email, workspace_id, request_id, own_runs)` finds the
+  one MATE user with the email (`User.email` or `User.user_id`; none when two match),
+  and for a member who is no admin asks `decider_filters` for that row. A row with no
+  workspace (a hardcoded agent's) is the default workspace's, as `rows_of` reads it.
 
 **What the chat shows.** `answered_in(source, approver)` gives `inbox` when the chat
 may not answer, and `either` when both may. Both runtimes put that value in the call's
