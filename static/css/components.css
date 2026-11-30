@@ -177,6 +177,7 @@ textarea.m-input { resize: vertical; }
 .m-tone-success { color: var(--success); }
 .m-tone-warning { color: var(--warning); }
 .m-tone-danger { color: var(--danger); }
+.m-tone-violet { color: var(--accent-3); }
 
 /* A button that reads as a link: a name in a table that opens its row */
 .m-link.m-link {
@@ -648,6 +649,7 @@ a.m-tab.m-tab { text-decoration: none; }
 }
 .m-menu-list > a:hover, .m-menu-list > button:hover { background: var(--bg-surface-2); }
 .m-menu-list > .m-tone-danger { color: var(--danger); }
+.m-tone-violet { color: var(--accent-3); }
 
 /* ── Save bar: pinned to the bottom of the page while there is something to save ── */
 .m-savebar {
@@ -810,3 +812,22 @@ a.m-tab.m-tab { text-decoration: none; }
 @media (max-width: 1024px) {
     .m-grid-3 { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── Service health: a status dot and its name per service (the Overview) ──
+   <div class="m-health"><div><span class="m-dot is-ok"></span><div><strong>Database</strong><span>SQLite</span></div></div></div> */
+.m-health { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.m-health > div { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--border); }
+.m-health strong { display: block; font-size: 12.5px; color: var(--text-primary); }
+.m-health span:not(.m-dot) { display: block; margin-top: 2px; font-size: 11px; color: var(--text-tertiary); }
+.m-dot { display: inline-block; flex-shrink: 0; width: 9px; height: 9px; border-radius: 999px; background: var(--border-strong); }
+.m-dot.is-ok { background: var(--success); }
+.m-dot.is-bad { background: var(--danger); }
+
+/* ── A feed of recent events: a badge, the text cut to one line, the time ── */
+.m-feed { margin: 0; padding: 0; list-style: none; }
+.m-feed > li { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-secondary); }
+.m-feed > li > .m-grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-feed > li > time, .m-feed > li > .m-muted { flex-shrink: 0; font-size: 11.5px; color: var(--text-tertiary); }
+
+/* An icon that turns once, such as a Refresh button's after a click */
+.m-spin-once { animation: mate-spin 0.7s linear; }

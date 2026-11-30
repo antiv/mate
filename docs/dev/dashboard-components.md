@@ -121,9 +121,13 @@ Two pages are built on them alone; copy from them:
 | `m-table-tall` | With `m-table-wrap`: a table that scrolls inside its card past 288px |
 | `m-grid-3`, `m-input-auto` | Three columns that stack below 1024px; a menu at its own width in an `m-row-fill` |
 | `is-selected`, `is-worse`, `is-top` | On a table's row: the one open beside the table; one that got worse; a cell aligned to the top (Evals) |
+| `m-health`, `m-dot` (+ `is-ok` / `is-bad`) | Services with a status dot each (the Overview) |
+| `m-feed` | A card's list of recent events: a badge, the text on one line, the time |
+| `m-tone-violet`, `m-spin-once` | Text in the third accent; an icon that turns once (a Refresh button) |
 | `m-all-workspaces` | The **All workspaces** switch under a log page's title (`_all_workspaces.html`) |
 
-Rules for new markup:
+Rules for new markup (`shared/test/test_dashboard_components.py` checks the first rule
+on every page moved to the components; add a page there once it is):
 
 - **No Tailwind colour classes**, and no `style=` attributes. If something is
   missing, add a class to `components.css`, on the tokens.

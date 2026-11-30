@@ -3,136 +3,71 @@
 {% block title %}Overview - MATE{% endblock %}
 
 {% block content %}
-<div class="space-y-4" style="display: flex; flex-direction: column; gap: 18px;">
-    <!-- Header -->
-    <div class="flex items-center justify-between flex-wrap gap-2.5">
+<div class="m-stack">
+    <div class="m-page-head">
         <div>
-            <h2 style="margin: 0; font-size: 22px; font-weight: 800; color: var(--text-primary);">Overview</h2>
-            <p style="margin: 4px 0 0; font-size: 13px; color: var(--text-secondary);">MATE Multi-Agent Engine</p>
+            <h2 class="m-page-title">Overview</h2>
+            <p class="m-page-subtitle">MATE Multi-Agent Engine</p>
         </div>
-        <button data-click="refreshOverview" class="flex items-center gap-1.5" style="padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-secondary); font-size: 12.5px; font-weight: 600; cursor: pointer;">
-            <i class="fas fa-sync-alt" id="overviewRefreshIcon"></i> Refresh
+        <button type="button" data-click="refreshOverview" class="m-btn m-btn-secondary">
+            <i class="fas fa-sync-alt" id="overviewRefreshIcon" aria-hidden="true"></i>Refresh
         </button>
     </div>
 
-    <!-- Stats Cards -->
-    <div class="grid gap-3.5" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
-        <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; padding: 18px; box-shadow: var(--shadow-card);">
-            <div class="flex items-center justify-between" style="margin-bottom: 12px;">
-                <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">LLM Requests</span>
-                <div style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent-soft); display: flex; align-items: center; justify-content: center;">
-                    <i class="fas fa-chart-line" style="font-size: 13px; color: var(--accent);"></i>
-                </div>
-            </div>
-            <p style="margin: 0; font-size: 26px; font-weight: 800; color: var(--text-primary);">{{ stats.total_requests }}</p>
-            <p style="margin: 4px 0 0; font-size: 11.5px; color: var(--text-tertiary);">via ADK</p>
-        </div>
-
-        <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; padding: 18px; box-shadow: var(--shadow-card);">
-            <div class="flex items-center justify-between" style="margin-bottom: 12px;">
-                <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Total Tokens</span>
-                <div style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent-2-soft); display: flex; align-items: center; justify-content: center;">
-                    <i class="fas fa-coins" style="font-size: 13px; color: var(--accent-2);"></i>
-                </div>
-            </div>
-            <p style="margin: 0; font-size: 26px; font-weight: 800; color: var(--text-primary);">{{ "{:,}".format(stats.total_prompt_tokens + stats.total_response_tokens) }}</p>
-            <p style="margin: 4px 0 0; font-size: 11.5px; color: var(--text-tertiary);">prompt + response</p>
-        </div>
-
-        <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; padding: 18px; box-shadow: var(--shadow-card);">
-            <div class="flex items-center justify-between" style="margin-bottom: 12px;">
-                <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Active Users</span>
-                <div style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent-3-soft); display: flex; align-items: center; justify-content: center;">
-                    <i class="fas fa-users" style="font-size: 13px; color: var(--accent-3);"></i>
-                </div>
-            </div>
-            <p style="margin: 0; font-size: 26px; font-weight: 800; color: var(--text-primary);">{{ stats.unique_users }}</p>
-            <p style="margin: 4px 0 0; font-size: 11.5px; color: var(--text-tertiary);">unique callers</p>
-        </div>
-
-        <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; padding: 18px; box-shadow: var(--shadow-card);">
-            <div class="flex items-center justify-between" style="margin-bottom: 12px;">
-                <span style="font-size: 12px; font-weight: 600; color: var(--text-secondary);">Published Agents</span>
-                <div style="width: 32px; height: 32px; border-radius: 10px; background: var(--accent-4-soft); display: flex; align-items: center; justify-content: center;">
-                    <i class="fas fa-robot" style="font-size: 13px; color: var(--accent-4);"></i>
-                </div>
-            </div>
-            <p style="margin: 0; font-size: 26px; font-weight: 800; color: var(--text-primary);">{{ stats.unique_agents }}</p>
-            <p style="margin: 4px 0 0; font-size: 11.5px; color: var(--text-tertiary);">total deployed</p>
-        </div>
+    <div class="m-stats">
+        <div class="m-card m-stat"><i class="fas fa-chart-line m-tone-accent" aria-hidden="true"></i>
+            <strong>{{ stats.total_requests }}</strong><span>LLM Requests</span><small>via ADK</small></div>
+        <div class="m-card m-stat"><i class="fas fa-coins m-tone-success" aria-hidden="true"></i>
+            <strong>{{ "{:,}".format(stats.total_prompt_tokens + stats.total_response_tokens) }}</strong><span>Total Tokens</span><small>prompt + response</small></div>
+        <div class="m-card m-stat"><i class="fas fa-users m-tone-violet" aria-hidden="true"></i>
+            <strong>{{ stats.unique_users }}</strong><span>Active Users</span><small>unique callers</small></div>
+        <div class="m-card m-stat"><i class="fas fa-robot m-tone-warning" aria-hidden="true"></i>
+            <strong>{{ stats.unique_agents }}</strong><span>Published Agents</span><small>total deployed</small></div>
     </div>
 
-    <!-- Charts Row -->
-    <div class="grid grid-cols-1 lg:grid-cols-[1.3fr_1fr]" style="gap: 14px;">
-        <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; padding: 18px; box-shadow: var(--shadow-card); min-width: 0;">
-            <h3 style="margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--text-primary);">Daily Usage — Last 7 Days</h3>
-            <div style="height: 220px;">
-                <canvas id="dailyUsageChart"></canvas>
-            </div>
-        </div>
-        <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; padding: 18px; box-shadow: var(--shadow-card); min-width: 0;">
-            <h3 style="margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--text-primary);">Top Agents by Requests</h3>
-            <div style="height: 220px;">
-                <canvas id="topAgentsChart"></canvas>
-            </div>
-        </div>
+    <div class="m-grid-2">
+        <section class="m-card m-card-body m-stack" aria-labelledby="dailyTitle">
+            <h3 id="dailyTitle" class="m-section-title">Daily Usage — Last 7 Days</h3>
+            <div class="m-chart"><canvas id="dailyUsageChart" role="img" aria-label="Daily usage, last 7 days"></canvas></div>
+        </section>
+        <section class="m-card m-card-body m-stack" aria-labelledby="topAgentsTitle">
+            <h3 id="topAgentsTitle" class="m-section-title">Top Agents by Requests</h3>
+            <div class="m-chart"><canvas id="topAgentsChart" role="img" aria-label="Top agents by requests"></canvas></div>
+        </section>
     </div>
 
-    <!-- Service Health -->
-    <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-card); overflow: hidden;">
-        <div class="flex items-center justify-between" style="padding: 14px 18px; border-bottom: 1px solid var(--border);">
-            <h3 style="margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary);">Service Health</h3>
-            <span id="healthBadge" style="font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--bg-surface-2); color: var(--text-secondary);">
-                checking…
-            </span>
+    <section class="m-card" aria-labelledby="healthTitle">
+        <div class="m-card-body m-row">
+            <h3 id="healthTitle" class="m-section-title">Service Health</h3>
+            <span class="m-spacer"></span>
+            <span id="healthBadge" class="m-badge">checking…</span>
         </div>
-        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
-            <div style="padding: 14px 18px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border);">
-                <span id="healthDotAdk" style="display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: var(--border-strong); flex-shrink: 0;"></span>
-                <div>
-                    <p id="healthTitleAgent" style="margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-primary);">Agent Server</p>
-                    <p id="healthTextAdk" style="margin: 2px 0 0; font-size: 11px; color: var(--text-tertiary);">Checking…</p>
-                </div>
-            </div>
-            <div style="padding: 14px 18px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border);">
-                <span style="display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: var(--success); flex-shrink: 0;"></span>
-                <div>
-                    <p style="margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-primary);">Database</p>
-                    <p style="margin: 2px 0 0; font-size: 11px; color: var(--text-tertiary);">
-                        {% if stats.database_info.type == 'SQLITE' %}SQLite
-                        {% elif stats.database_info.type == 'POSTGRESQL' %}PostgreSQL
-                        {% elif stats.database_info.type == 'MYSQL' %}MySQL
-                        {% else %}{{ stats.database_info.type }}{% endif %}
-                    </p>
-                </div>
-            </div>
-            <div style="padding: 14px 18px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border);">
-                <span style="display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: var(--success); flex-shrink: 0;"></span>
-                <div>
-                    <p style="margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-primary);">Authentication</p>
-                    <p style="margin: 2px 0 0; font-size: 11px; color: var(--text-tertiary);">Active</p>
-                </div>
-            </div>
-            <div style="padding: 14px 18px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border);">
-                <span style="display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: var(--success); flex-shrink: 0;"></span>
-                <div>
-                    <p style="margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-primary);">Rate Limiter</p>
-                    <p style="margin: 2px 0 0; font-size: 11px; color: var(--text-tertiary);">Active</p>
-                </div>
-            </div>
+        <div class="m-health">
+            <div><span id="healthDotAdk" class="m-dot"></span>
+                <div><strong id="healthTitleAgent">Agent Server</strong><span id="healthTextAdk">Checking…</span></div></div>
+            <div><span class="m-dot is-ok"></span>
+                <div><strong>Database</strong><span>
+                    {% if stats.database_info.type == 'SQLITE' %}SQLite
+                    {% elif stats.database_info.type == 'POSTGRESQL' %}PostgreSQL
+                    {% elif stats.database_info.type == 'MYSQL' %}MySQL
+                    {% else %}{{ stats.database_info.type }}{% endif %}</span></div></div>
+            <div><span class="m-dot is-ok"></span>
+                <div><strong>Authentication</strong><span>Active</span></div></div>
+            <div><span class="m-dot is-ok"></span>
+                <div><strong>Rate Limiter</strong><span>Active</span></div></div>
         </div>
-    </div>
+    </section>
 
-    <!-- Recent Activity -->
-    <div style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-card); overflow: hidden;">
-        <div class="flex items-center justify-between" style="padding: 14px 18px; border-bottom: 1px solid var(--border);">
-            <h3 style="margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary);">Recent Activity</h3>
-            <a href="/dashboard/audit-logs" style="font-size: 12px; color: var(--accent); font-weight: 600; text-decoration: none;">View all →</a>
+    <section class="m-card" aria-labelledby="activityTitle">
+        <div class="m-card-body m-row">
+            <h3 id="activityTitle" class="m-section-title">Recent Activity</h3>
+            <span class="m-spacer"></span>
+            <a href="/dashboard/audit-logs" class="m-btn m-btn-ghost m-btn-sm">View all →</a>
         </div>
-        <div id="recentActivityList">
-            <div style="padding: 11px 18px; font-size: 12px; color: var(--text-tertiary);">Loading…</div>
-        </div>
-    </div>
+        <ul id="recentActivityList" class="m-feed">
+            <li>Loading…</li>
+        </ul>
+    </section>
 </div>
 {% endblock %}
 
@@ -228,8 +163,8 @@
     function refreshOverview() {
         const icon = document.getElementById('overviewRefreshIcon');
         if (icon) {
-            icon.style.animation = 'mate-spin 0.7s linear';
-            setTimeout(() => { icon.style.animation = ''; }, 700);
+            icon.classList.add('m-spin-once');
+            setTimeout(() => { icon.classList.remove('m-spin-once'); }, 700);
         }
         if (document.body.dataset.platformAdmin === 'true') {
             refreshSystemStatus();
@@ -245,26 +180,24 @@
         const text = document.getElementById('healthTextAdk');
         const title = document.getElementById('healthTitleAgent');
         const badge = document.getElementById('healthBadge');
-        dot.style.background = 'var(--border-strong)';
+        dot.className = 'm-dot';
         text.textContent = 'Checking…';
 
         apiCall('/dashboard/api/server/status')
             .then(data => {
                 const running = data.status === 'running';
                 if (title) title.textContent = `${data.framework_label || 'Agent'} Server`;
-                dot.style.background = running ? 'var(--success)' : 'var(--danger)';
+                dot.className = running ? 'm-dot is-ok' : 'm-dot is-bad';
                 text.textContent = running ? 'Running' : 'Stopped';
                 const healthy = running ? 4 : 3;
                 badge.textContent = `${healthy}/4 OK`;
-                badge.style.background = healthy === 4 ? 'var(--success-soft)' : 'var(--warning-soft)';
-                badge.style.color = healthy === 4 ? 'var(--success)' : 'var(--warning)';
+                badge.className = healthy === 4 ? 'm-badge m-badge-success' : 'm-badge m-badge-warning';
             })
             .catch(() => {
-                dot.style.background = 'var(--danger)';
+                dot.className = 'm-dot is-bad';
                 text.textContent = 'Unreachable';
                 badge.textContent = '3/4 OK';
-                badge.style.background = 'var(--warning-soft)';
-                badge.style.color = 'var(--warning)';
+                badge.className = 'm-badge m-badge-warning';
             });
     }
 
@@ -280,19 +213,19 @@
             .then(data => {
                 const entries = data.logs || data.items || (Array.isArray(data) ? data : []);
                 if (!entries.length) {
-                    list.innerHTML = '<div style="padding: 11px 18px; font-size: 12px; color: var(--text-tertiary);">No recent activity.</div>';
+                    list.innerHTML = '<li>No recent activity.</li>';
                     return;
                 }
                 const typeColors = {
-                    create: 'background: var(--success-soft); color: var(--success);',
-                    update: 'background: var(--accent-3-soft); color: var(--accent-3);',
-                    delete: 'background: var(--danger-soft); color: var(--danger);',
-                    login:  'background: var(--accent-4-soft); color: var(--accent-4);',
+                    create: 'm-badge-success',
+                    update: 'm-badge-violet',
+                    delete: 'm-badge-danger',
+                    login:  'm-badge-warning',
                 };
                 list.innerHTML = entries.slice(0, 5).map(e => {
                     const action = (e.action || e.event_type || e.event || 'event').toLowerCase();
                     const colorKey = Object.keys(typeColors).find(k => action.includes(k));
-                    const badgeStyle = colorKey ? typeColors[colorKey] : 'background: var(--bg-surface-2); color: var(--text-secondary);';
+                    const badgeClass = colorKey ? typeColors[colorKey] : '';
                     const ts = e.timestamp || e.created_at || '';
                     let relTime = '';
                     if (ts) {
@@ -302,15 +235,15 @@
                     const user = e.actor || 'system';
                     const resource = e.resource_type ? `${e.resource_type}${e.resource_id ? ' #' + e.resource_id : ''}` : '';
                     return `
-                        <div style="display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-top: 1px solid var(--border);">
-                            <span style="font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 7px; text-transform: uppercase; flex-shrink: 0; ${badgeStyle}">${esc(action)}</span>
-                            <span style="flex: 1; font-size: 12.5px; color: var(--text-secondary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(user)}${resource ? ' — ' + esc(resource) : ''}</span>
-                            <span style="font-size: 11.5px; color: var(--text-tertiary); flex-shrink: 0;">${relTime}</span>
-                        </div>`;
+                        <li>
+                            <span class="m-badge ${badgeClass}">${esc(action)}</span>
+                            <span class="m-grow">${esc(user)}${resource ? ' — ' + esc(resource) : ''}</span>
+                            <span class="m-muted">${relTime}</span>
+                        </li>`;
                 }).join('');
             })
             .catch(() => {
-                list.innerHTML = '<div style="padding: 11px 18px; font-size: 12px; color: var(--text-tertiary);">Could not load activity.</div>';
+                list.innerHTML = '<li>Could not load activity.</li>';
             });
     }
 
