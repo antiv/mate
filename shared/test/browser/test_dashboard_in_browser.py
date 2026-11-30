@@ -317,6 +317,39 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertEqual(page.input_value("#vbPanelInstruction"), "Answer in one sentence.")
         self.assertEqual(self.problems, [])
 
+    def test_keys_sync_and_versions(self) -> None:
+        page = self._open("desktop", "light")
+        page.goto(self.mate.url + f"/dashboard/agents?project_id={self.mate.project_id}")
+        page.select_option("#rootAgentFilter", self.mate.agent)
+        # Widget keys: a new key's card, and its embed code over the list
+        page.click("#rootAgentWidgetKeysBtn")
+        keys = page.locator("#widgetKeysModal")
+        keys.wait_for()
+        page.fill("#widgetKeyLabel", 'Site "one" <b>')
+        keys.get_by_role("button", name="Generate Key").click()
+        card = keys.locator(".wk-card", has_text='Site "one" <b>')
+        card.wait_for()
+        card.get_by_role("button", name="Embed code").click()
+        page.locator("#widgetEmbedCode", has_text="<script").wait_for()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.keyboard.press("Escape")
+        self.assertFalse(page.is_visible("#widgetEmbedModal"))
+        self.assertTrue(keys.is_visible())
+        page.keyboard.press("Escape")
+        # Template sync: the project was made from a template
+        page.get_by_role("button", name="Check for Updates").click()
+        page.locator("#templateSyncModal .m-dialog-foot:not([hidden])").wait_for()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.keyboard.press("Escape")
+        self.assertFalse(page.is_visible("#templateSyncModal"))
+        # Versions: the agent page's tab lists them, and one shows its diff and actions
+        page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}?tab=versions")
+        page.click("#tab-versions")
+        page.locator("#vhVersionList .vh-item").first.click()
+        page.locator("#vhDiffActions").wait_for()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        self.assertEqual(self.problems, [])
+
     def test_agent_configuration_fields(self) -> None:
         page = self._open("phone", "dark")
         page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")

@@ -17,23 +17,23 @@ function showWidgetKeysModal(agentName, projectId) {
     _widgetKeysAgent = agentName;
     _widgetKeysProjectId = projectId;
     document.getElementById('widgetKeysAgentName').textContent = agentName;
-    document.getElementById('widgetKeysModal').classList.remove('hidden');
+    mateDialog.open('widgetKeysModal', { focus: 'widgetKeyLabel' });
     document.getElementById('widgetKeyLabel').value = '';
     document.getElementById('widgetKeyOrigins').value = '';
     _loadWidgetKeys();
 }
 
 function hideWidgetKeysModal() {
-    document.getElementById('widgetKeysModal').classList.add('hidden');
+    mateDialog.close('widgetKeysModal');
 }
 
 function hideWidgetEmbedModal() {
-    document.getElementById('widgetEmbedModal').classList.add('hidden');
+    mateDialog.close('widgetEmbedModal');
 }
 
 function _loadWidgetKeys() {
     const list = document.getElementById('widgetKeysList');
-    list.innerHTML = '<div class="text-xs text-gray-400 text-center py-2"><i class="fas fa-spinner fa-spin mr-1"></i> Loading...</div>';
+    list.innerHTML = '<p class="m-hint wk-state"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading...</p>';
 
     let url = '/dashboard/api/widget-keys';
     if (_widgetKeysProjectId) url += '?project_id=' + _widgetKeysProjectId;
@@ -43,45 +43,39 @@ function _loadWidgetKeys() {
         .then(res => {
             const keys = (res.keys || []).filter(k => k.agent_name === _widgetKeysAgent);
             if (keys.length === 0) {
-                list.innerHTML = '<div class="text-xs text-gray-400 text-center py-4">No widget keys yet. Generate one below.</div>';
+                list.innerHTML = '<p class="m-hint wk-state">No widget keys yet. Generate one below.</p>';
                 return;
             }
             list.innerHTML = keys.map(k => _renderKeyCard(k)).join('');
         })
         .catch(() => {
-            list.innerHTML = '<div class="text-xs text-red-500 text-center py-2">Failed to load keys.</div>';
+            list.innerHTML = '<p class="m-error wk-state">Failed to load keys.</p>';
         });
 }
 
 function _renderKeyCard(k) {
-    const statusClass = k.is_active
-        ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300'
-        : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300';
-    const statusText = k.is_active ? 'Active' : 'Inactive';
     const origins = k.allowed_origins ? k.allowed_origins.join(', ') : 'All origins';
     const maskedKey = k.api_key.slice(0, 12) + '...' + k.api_key.slice(-6);
+    const toggle = k.is_active ? 'Deactivate' : 'Activate';
 
     return `
-        <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-3">
-            <div class="flex items-center justify-between mb-2">
-                <div>
-                    <span class="text-xs font-medium text-gray-900 dark:text-white">${_esc(k.label || 'Unnamed')}</span>
-                    <span class="ml-2 px-1.5 py-0.5 text-[10px] rounded-full ${statusClass}">${statusText}</span>
-                </div>
-                <div class="flex items-center space-x-1">
-                    <button data-click="showWidgetEmbedCode" data-args="${mateActions.attr([k.id])}" class="text-blue-600 hover:text-blue-800 dark:text-blue-400 p-1" title="Embed code">
-                        <i class="fas fa-code text-xs"></i>
-                    </button>
-                    <button data-click="toggleWidgetKey" data-args="${mateActions.attr([k.id, !k.is_active])}" class="text-yellow-600 hover:text-yellow-800 dark:text-yellow-400 p-1" title="${k.is_active ? 'Deactivate' : 'Activate'}">
-                        <i class="fas fa-${k.is_active ? 'pause' : 'play'} text-xs"></i>
-                    </button>
-                    <button data-click="deleteWidgetKey" data-args="${mateActions.attr([k.id])}" class="text-red-600 hover:text-red-800 dark:text-red-400 p-1" title="Delete">
-                        <i class="fas fa-trash text-xs"></i>
-                    </button>
-                </div>
+        <div class="wk-card">
+            <div class="m-row">
+                <span class="m-list-title">${_esc(k.label || 'Unnamed')}</span>
+                <span class="m-badge ${k.is_active ? 'm-badge-success' : 'm-badge-danger'}">${k.is_active ? 'Active' : 'Inactive'}</span>
+                <span class="m-spacer"></span>
+                <button type="button" data-click="showWidgetEmbedCode" data-args="${mateActions.attr([k.id])}" class="m-btn m-btn-ghost m-btn-icon" title="Embed code" aria-label="Embed code">
+                    <i class="fas fa-code" aria-hidden="true"></i>
+                </button>
+                <button type="button" data-click="toggleWidgetKey" data-args="${mateActions.attr([k.id, !k.is_active])}" class="m-btn m-btn-ghost m-btn-icon" title="${toggle}" aria-label="${toggle}">
+                    <i class="fas fa-${k.is_active ? 'pause' : 'play'}" aria-hidden="true"></i>
+                </button>
+                <button type="button" data-click="deleteWidgetKey" data-args="${mateActions.attr([k.id])}" class="m-btn m-btn-ghost m-btn-danger m-btn-icon" title="Delete" aria-label="Delete">
+                    <i class="fas fa-trash" aria-hidden="true"></i>
+                </button>
             </div>
-            <div class="text-[10px] text-gray-500 dark:text-gray-400 font-mono">${_esc(maskedKey)}</div>
-            <div class="text-[10px] text-gray-400 dark:text-gray-500 mt-1">Origins: ${_esc(origins)}</div>
+            <div class="m-hint m-mono">${_esc(maskedKey)}</div>
+            <div class="m-hint">Origins: ${_esc(origins)}</div>
         </div>
     `;
 }
@@ -158,7 +152,7 @@ function showWidgetEmbedCode(keyId) {
                 adminLink.href = adminUrl;
                 adminLink.textContent = adminUrl;
                 document.getElementById('widgetFeedbackKey').textContent = res.feedback_key || '—';
-                document.getElementById('widgetEmbedModal').classList.remove('hidden');
+                mateDialog.open('widgetEmbedModal');
             }
         });
 }
@@ -183,8 +177,9 @@ function _authHeaders() {
     return {};
 }
 
+// Text for HTML, inside an attribute's quotes too
 function _esc(text) {
-    const d = document.createElement('div');
-    d.textContent = text || '';
-    return d.innerHTML;
+    return String(text || '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
