@@ -720,6 +720,7 @@ class TestConvertedTemplates(unittest.TestCase):
         "integrations-page.js",
         "models-page.js",
         "migrations-page.js",
+        "usage-page.js",
         "shop-orders-page.js",
         "wizard-leads-page.js",
         "wizard-pricing-page.js",

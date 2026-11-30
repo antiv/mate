@@ -119,15 +119,22 @@ class TestUsagePage(_TwoUsers):
         self.assertEqual(resp.status_code, 200)
         return resp.text
 
+    def logs(self, user: str, is_admin: bool) -> str:
+        """Raw Data's logs, which the page asks the API for."""
+        as_caller(self.app, user, is_admin)
+        resp = TestClient(self.app).get("/dashboard/api/usage/logs")
+        self.assertEqual(resp.status_code, 200)
+        return resp.text
+
     def test_non_admin_sees_only_their_own_usage(self):
-        for query in ("", "?view=logs"):
-            page = self.get("alice", is_admin=False, query=query)
-            self.assertIn("alice_agent", page, query)
-            self.assertNotIn("bob_agent", page, query)
-            self.assertNotIn("s-bob", page, query)
+        for name, page in (("analytics", self.get("alice", is_admin=False)), ("logs", self.logs("alice", False))):
+            self.assertIn("alice_agent", page, name)
+            self.assertNotIn("bob_agent", page, name)
+            self.assertNotIn("s-bob", page, name)
+        self.assertNotIn("bob_agent", self.get("alice", is_admin=False, query="?view=logs"))
 
     def test_admin_still_sees_everyone(self):
-        page = self.get("admin", is_admin=True, query="?view=logs")
+        page = self.logs("admin", True)
         self.assertIn("alice_agent", page)
         self.assertIn("bob_agent", page)
 

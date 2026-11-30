@@ -3,36 +3,18 @@
 {% block title %}{% if is_admin %}Usage Analytics{% else %}My Usage{% endif %} - MATE{% endblock %}
 
 {% block content %}
-<div class="space-y-4">
-    <!-- Header -->
-    <div class="flex flex-col gap-4 md:flex-row md:justify-between md:items-center">
+{% macro usd(value) %}{% if value >= 1 or value == 0 %}${{ "{:,.2f}".format(value) }}{% else %}${{ "%.4f"|format(value) }}{% endif %}{% endmacro %}
+<div class="m-stack">
+    <div class="m-page-head">
         <div>
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">
-                {% if view != "analytics" %}Token Usage Logs{% elif is_admin %}Usage Analytics{% else %}My Usage{% endif %}
-            </h2>
+            <h2 class="m-page-title">{% if view != "analytics" %}Token Usage Logs{% elif is_admin %}Usage Analytics{% else %}My Usage{% endif %}</h2>
             {% include "dashboard/_all_workspaces.html" %}
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                {% if view == "analytics" %}
-                    Detailed usage statistics and trends (Last {{ days }} days)
-                {% else %}
-                    Raw token usage data (Last {{ days }} days, showing {{ logs|length }} records)
-                {% endif %}
+            <p class="m-page-subtitle">
+                {% if view == "analytics" %}Detailed usage statistics and trends (Last {{ days }} days){% else %}Raw token usage data, newest first{% endif %}
             </p>
         </div>
-        <div class="flex flex-wrap gap-2 items-center mate-toolbar">
-            <!-- View Toggle Switch -->
-            <div class="flex items-center space-x-1 bg-gray-100 dark:bg-gray-700 rounded-lg p-0.5 mate-segmented">
-                <button data-click="switchView" data-args='["analytics"]' 
-                        class="px-3 py-2 min-h-[44px] rounded-md text-xs font-medium transition-colors touch-target {% if view == 'analytics' %}bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300{% endif %}">
-                    <i class="fas fa-chart-bar mr-1"></i>Analytics
-                </button>
-                <button data-click="switchView" data-args='["logs"]' 
-                        class="px-3 py-2 min-h-[44px] rounded-md text-xs font-medium transition-colors touch-target {% if view == 'logs' %}bg-white dark:bg-gray-600 text-gray-900 dark:text-white shadow-sm{% else %}text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300{% endif %}">
-                    <i class="fas fa-table mr-1"></i>Raw Data
-                </button>
-            </div>
-            
-            <select id="timeRangeSelect" data-change="updateTimeRange" class="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg px-3 py-1 text-xs">
+        <div class="m-row">
+            <select id="timeRangeSelect" data-change="UsagePage.updateTimeRange" class="m-input m-input-sm" aria-label="Period">
                 {% if view == "analytics" %}
                     <option value="7" {% if days == 7 %}selected{% endif %}>Last 7 days</option>
                     <option value="30" {% if days == 30 %}selected{% endif %}>Last 30 days</option>
@@ -48,1033 +30,184 @@
                     <option value="30d">Last 30 Days</option>
                 {% endif %}
             </select>
-            <button data-click="refreshPage" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 text-xs rounded-lg flex items-center min-h-[44px] touch-target">
-                <i class="fas fa-sync-alt mr-1"></i>
-                Refresh
+            <button type="button" data-click="UsagePage.refresh" class="m-btn m-btn-primary">
+                <i class="fas fa-sync-alt" aria-hidden="true"></i>Refresh
             </button>
         </div>
     </div>
 
-    {% macro usd(value) %}{% if value >= 1 or value == 0 %}${{ "{:,.2f}".format(value) }}{% else %}${{ "%.4f"|format(value) }}{% endif %}{% endmacro %}
+    <nav class="m-tabs" aria-label="View">
+        <a class="m-tab" href="{{ request.url.include_query_params(view='analytics') }}" {% if view == "analytics" %}aria-current="page"{% endif %}><i class="fas fa-chart-bar" aria-hidden="true"></i>Analytics</a>
+        <a class="m-tab" href="{{ request.url.include_query_params(view='logs') }}" {% if view != "analytics" %}aria-current="page"{% endif %}><i class="fas fa-table" aria-hidden="true"></i>Raw Data</a>
+    </nav>
 
     {% if view == "analytics" %}
-    <!-- Summary Stats -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center">
-                    <i class="fas fa-chart-line text-sm text-blue-600 dark:text-blue-400"></i>
-                </div>
-                <div class="ml-3">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Total Requests</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="totalRequests">{{ stats.total_requests }}</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900 flex items-center justify-center">
-                    <i class="fas fa-coins text-sm text-green-600 dark:text-green-400"></i>
-                </div>
-                <div class="ml-3">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Prompt Tokens</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="promptTokens">{{ "{:,}".format(stats.total_prompt_tokens) }}</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-yellow-100 dark:bg-yellow-900 flex items-center justify-center">
-                    <i class="fas fa-reply text-sm text-yellow-600 dark:text-yellow-400"></i>
-                </div>
-                <div class="ml-3">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Response Tokens</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="responseTokens">{{ "{:,}".format(stats.total_response_tokens) }}</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900 flex items-center justify-center">
-                    <i class="fas fa-users text-sm text-purple-600 dark:text-purple-400"></i>
-                </div>
-                <div class="ml-3">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Unique Users</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="uniqueUsers">{{ stats.unique_users }}</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-orange-100 dark:bg-orange-900 flex items-center justify-center">
-                    <i class="fas fa-robot text-sm text-orange-600 dark:text-orange-400"></i>
-                </div>
-                <div class="ml-3">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Active Agents</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="activeAgents">{{ stats.unique_agents }}</p>
-                </div>
-            </div>
-        </div>
+    <div class="m-stats">
+        <div class="m-card m-stat"><i class="fas fa-chart-line m-tone-accent" aria-hidden="true"></i>
+            <strong id="totalRequests">{{ stats.total_requests }}</strong><span>Total Requests</span></div>
+        <div class="m-card m-stat"><i class="fas fa-coins m-tone-success" aria-hidden="true"></i>
+            <strong id="promptTokens">{{ "{:,}".format(stats.total_prompt_tokens) }}</strong><span>Prompt Tokens</span></div>
+        <div class="m-card m-stat"><i class="fas fa-reply m-tone-warning" aria-hidden="true"></i>
+            <strong id="responseTokens">{{ "{:,}".format(stats.total_response_tokens) }}</strong><span>Response Tokens</span></div>
+        <div class="m-card m-stat"><i class="fas fa-users m-tone-accent" aria-hidden="true"></i>
+            <strong id="uniqueUsers">{{ stats.unique_users }}</strong><span>Unique Users</span></div>
+        <div class="m-card m-stat"><i class="fas fa-robot m-tone-accent" aria-hidden="true"></i>
+            <strong id="activeAgents">{{ stats.unique_agents }}</strong><span>Active Agents</span></div>
     </div>
 
     <!-- Response quality: did it help, how long did it take, what did a conversation cost -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900 flex items-center justify-center">
-                    <i class="fas fa-thumbs-up text-sm text-emerald-600 dark:text-emerald-400"></i>
-                </div>
-                <div class="ml-3 min-w-0">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Satisfaction</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="satisfactionRate">
-                        {% if stats.satisfaction and stats.satisfaction.rate_pct is not none %}{{ stats.satisfaction.rate_pct }}%{% else %}—{% endif %}
-                    </p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400" id="satisfactionSample">
-                        {% if stats.satisfaction %}{{ stats.satisfaction.rated }} of {{ stats.satisfaction.responses }} rated{% endif %}
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-sky-100 dark:bg-sky-900 flex items-center justify-center">
-                    <i class="fas fa-stopwatch text-sm text-sky-600 dark:text-sky-400"></i>
-                </div>
-                <div class="ml-3 min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Response Latency</h3>
-                        <select id="originSelect" data-change="updateOriginFilter" title="Which traffic the percentiles cover"
-                                class="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-1 py-0.5 text-xs">
-                            <option value="interactive" {% if origin == "interactive" %}selected{% endif %}>Interactive</option>
-                            <option value="chat" {% if origin == "chat" %}selected{% endif %}>Chat</option>
-                            <option value="api" {% if origin == "api" %}selected{% endif %}>API</option>
-                            <option value="trigger" {% if origin == "trigger" %}selected{% endif %}>Triggers</option>
-                            <option value="slack" {% if origin == "slack" %}selected{% endif %}>Slack</option>
-                            <option value="eval" {% if origin == "eval" %}selected{% endif %}>Evals</option>
-                            <option value="mcp" {% if origin == "mcp" %}selected{% endif %}>MCP</option>
-                            <option value="all" {% if origin == "all" %}selected{% endif %}>All</option>
-                        </select>
-                    </div>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="latencyP50">
-                        {% if stats.latency %}{{ "%.1f"|format(stats.latency.p50_ms / 1000) }}s{% else %}—{% endif %}
-                        <span class="text-xs font-normal text-gray-500 dark:text-gray-400">p50</span>
-                    </p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400" id="latencyP95">
-                        {% if stats.latency %}p95 {{ "%.1f"|format(stats.latency.p95_ms / 1000) }}s · {{ stats.latency.samples }} responses{% if stats.latency.unfinished %} · {{ stats.latency.unfinished }} unfinished{% endif %}{% endif %}
-                    </p>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-violet-100 dark:bg-violet-900 flex items-center justify-center">
-                    <i class="fas fa-comments text-sm text-violet-600 dark:text-violet-400"></i>
-                </div>
-                <div class="ml-3 min-w-0">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Tokens per Conversation</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="tokensPerConversation">
-                        {% if stats.conversations %}{{ "{:,}".format(stats.conversations.avg_tokens) }}{% else %}—{% endif %}
-                    </p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400" id="conversationSample">
-                        {% if stats.conversations %}median {{ "{:,}".format(stats.conversations.median_tokens) }} · {{ stats.conversations.count }} conversations{% endif %}
-                    </p>
-                </div>
-            </div>
-        </div>
+    <div class="m-stats">
+        <div class="m-card m-stat"><i class="fas fa-thumbs-up m-tone-success" aria-hidden="true"></i>
+            <strong id="satisfactionRate">{% if stats.satisfaction and stats.satisfaction.rate_pct is not none %}{{ stats.satisfaction.rate_pct }}%{% else %}—{% endif %}</strong>
+            <span>Satisfaction</span>
+            <small id="satisfactionSample">{% if stats.satisfaction %}{{ stats.satisfaction.rated }} of {{ stats.satisfaction.responses }} rated{% endif %}</small></div>
+        <div class="m-card m-stat"><i class="fas fa-stopwatch m-tone-accent" aria-hidden="true"></i>
+            <strong id="latencyP50">{% if stats.latency %}{{ "%.1f"|format(stats.latency.p50_ms / 1000) }}s p50{% else %}—{% endif %}</strong>
+            <span>Response Latency</span>
+            <small id="latencyP95">{% if stats.latency %}p95 {{ "%.1f"|format(stats.latency.p95_ms / 1000) }}s · {{ stats.latency.samples }} responses{% if stats.latency.unfinished %} · {{ stats.latency.unfinished }} unfinished{% endif %}{% endif %}</small>
+            <select id="originSelect" data-change="UsagePage.updateOrigin" title="Which traffic the percentiles cover" aria-label="Traffic the latency covers" class="m-input m-input-sm">
+                <option value="interactive" {% if origin == "interactive" %}selected{% endif %}>Interactive</option>
+                <option value="chat" {% if origin == "chat" %}selected{% endif %}>Chat</option>
+                <option value="api" {% if origin == "api" %}selected{% endif %}>API</option>
+                <option value="trigger" {% if origin == "trigger" %}selected{% endif %}>Triggers</option>
+                <option value="slack" {% if origin == "slack" %}selected{% endif %}>Slack</option>
+                <option value="eval" {% if origin == "eval" %}selected{% endif %}>Evals</option>
+                <option value="mcp" {% if origin == "mcp" %}selected{% endif %}>MCP</option>
+                <option value="all" {% if origin == "all" %}selected{% endif %}>All</option>
+            </select></div>
+        <div class="m-card m-stat"><i class="fas fa-comments m-tone-accent" aria-hidden="true"></i>
+            <strong id="tokensPerConversation">{% if stats.conversations %}{{ "{:,}".format(stats.conversations.avg_tokens) }}{% else %}—{% endif %}</strong>
+            <span>Tokens per Conversation</span>
+            <small id="conversationSample">{% if stats.conversations %}median {{ "{:,}".format(stats.conversations.median_tokens) }} · {{ stats.conversations.count }} conversations{% endif %}</small></div>
     </div>
 
     {% if stats.cost %}
     <!-- Cost: list prices in US dollars; calls whose model has no price are left out -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900 flex items-center justify-center">
-                    <i class="fas fa-dollar-sign text-sm text-amber-600 dark:text-amber-400"></i>
-                </div>
-                <div class="ml-3 min-w-0">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Cost (USD)</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="totalCost">{{ usd(stats.cost.total_usd) }}</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">list prices, priced calls only</p>
-                </div>
-            </div>
-        </div>
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-orange-100 dark:bg-orange-900 flex items-center justify-center">
-                    <i class="fas fa-life-ring text-sm text-orange-600 dark:text-orange-400"></i>
-                </div>
-                <div class="ml-3 min-w-0">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Fallback Model Cost</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="fallbackCost">{{ usd(stats.cost.fallback_usd) }}</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">{{ stats.cost.fallback_calls }} calls answered by a fallback model</p>
-                </div>
-            </div>
-        </div>
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-3">
-            <div class="flex items-center">
-                <div class="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
-                    <i class="fas fa-question text-sm text-gray-500 dark:text-gray-400"></i>
-                </div>
-                <div class="ml-3 min-w-0">
-                    <h3 class="text-xs font-medium text-gray-500 dark:text-gray-400">Without a Price</h3>
-                    <p class="text-lg font-bold text-gray-900 dark:text-white" id="unpricedShare">{{ stats.cost.unpriced_tokens_pct }}% of tokens</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">{{ stats.cost.unpriced_calls }} calls ·
-                        {% if is_admin %}<a href="/dashboard/settings#model-prices" class="text-blue-600 dark:text-blue-400 hover:underline">set prices</a>{% else %}not in the cost{% endif %}</p>
-                </div>
-            </div>
-        </div>
+    <div class="m-stats">
+        <div class="m-card m-stat"><i class="fas fa-dollar-sign m-tone-warning" aria-hidden="true"></i>
+            <strong id="totalCost">{{ usd(stats.cost.total_usd) }}</strong><span>Cost (USD)</span>
+            <small>list prices, priced calls only</small></div>
+        <div class="m-card m-stat"><i class="fas fa-life-ring m-tone-warning" aria-hidden="true"></i>
+            <strong id="fallbackCost">{{ usd(stats.cost.fallback_usd) }}</strong><span>Fallback Model Cost</span>
+            <small>{{ stats.cost.fallback_calls }} calls answered by a fallback model</small></div>
+        <div class="m-card m-stat"><i class="fas fa-question m-muted" aria-hidden="true"></i>
+            <strong id="unpricedShare">{{ stats.cost.unpriced_tokens_pct }}% of tokens</strong><span>Without a Price</span>
+            <small>{{ stats.cost.unpriced_calls }} calls ·
+                {% if is_admin %}<a href="/dashboard/settings#model-prices" class="m-link">set prices</a>{% else %}not in the cost{% endif %}</small></div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="m-grid-2">
         {% for title, rows, key in [("Cost by Agent", stats.cost.by_agent, "agent"), ("Cost by Project", stats.cost.by_project, "project")] %}
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-2">{{ title }}</h3>
+        <section class="m-card" aria-label="{{ title }}">
+            <div class="m-card-body"><h3 class="m-section-title">{{ title }}</h3></div>
             {% if rows %}
-            <div class="overflow-x-auto max-h-72 overflow-y-auto">
-                <table class="w-full text-xs">
-                    <thead>
-                        <tr class="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                            <th class="px-2 py-1 font-medium">{{ key|capitalize }}</th>
-                            <th class="px-2 py-1 font-medium text-right">Calls</th>
-                            <th class="px-2 py-1 font-medium text-right">Cost</th>
-                            <th class="px-2 py-1 font-medium text-right">Unpriced calls</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+            <div class="m-table-wrap m-table-tall">
+                <table class="m-table">
+                    <thead><tr>
+                        <th scope="col">{{ key|capitalize }}</th>
+                        <th scope="col" class="is-right">Calls</th>
+                        <th scope="col" class="is-right">Cost</th>
+                        <th scope="col" class="is-right">Unpriced calls</th>
+                    </tr></thead>
+                    <tbody>
                         {% for row in rows %}
-                        <tr class="text-gray-700 dark:text-gray-300">
-                            <td class="px-2 py-1">{{ row[key] }}{% if row.fallback_cost_usd %} <span class="text-orange-600 dark:text-orange-400" title="of which the fallback model">({{ usd(row.fallback_cost_usd) }} fallback)</span>{% endif %}</td>
-                            <td class="px-2 py-1 text-right">{{ "{:,}".format(row.calls) }}</td>
-                            <td class="px-2 py-1 text-right font-medium">{{ usd(row.cost_usd) }}</td>
-                            <td class="px-2 py-1 text-right {% if row.unpriced_calls %}text-gray-500{% else %}text-gray-300 dark:text-gray-600{% endif %}">{{ row.unpriced_calls }}</td>
+                        <tr>
+                            <td>{{ row[key] }}{% if row.fallback_cost_usd %} <span class="m-tone-warning" title="of which the fallback model">({{ usd(row.fallback_cost_usd) }} fallback)</span>{% endif %}</td>
+                            <td class="is-right">{{ "{:,}".format(row.calls) }}</td>
+                            <td class="is-right m-cell-strong">{{ usd(row.cost_usd) }}</td>
+                            <td class="is-right{% if not row.unpriced_calls %} m-muted{% endif %}">{{ row.unpriced_calls }}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
             {% else %}
-            <p class="text-xs text-gray-500 dark:text-gray-400">No calls in this period.</p>
+            <p class="m-card-body m-hint">No calls in this period.</p>
             {% endif %}
-        </div>
+        </section>
         {% endfor %}
     </div>
     {% endif %}
 
     {% if stats.satisfaction and stats.satisfaction.per_agent %}
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-        <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-2">Satisfaction by Agent</h3>
-        <div class="overflow-x-auto">
-            <table class="w-full text-xs">
-                <thead>
-                    <tr class="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                        <th class="px-2 py-1 font-medium">Agent</th>
-                        <th class="px-2 py-1 font-medium">Helpful</th>
-                        <th class="px-2 py-1 font-medium">Not helpful</th>
-                        <th class="px-2 py-1 font-medium">Rate</th>
-                        <th class="px-2 py-1 font-medium text-right" title="The cost of every rated answer, not helpful ones included, divided by the number rated helpful. An answer's cost includes the sub-agents it handed to.">Cost per helpful answer</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+    <section class="m-card" aria-label="Satisfaction by Agent">
+        <div class="m-card-body"><h3 class="m-section-title">Satisfaction by Agent</h3></div>
+        <div class="m-table-wrap">
+            <table class="m-table">
+                <thead><tr>
+                    <th scope="col">Agent</th>
+                    <th scope="col">Helpful</th>
+                    <th scope="col">Not helpful</th>
+                    <th scope="col">Rate</th>
+                    <th scope="col" class="is-right" title="The cost of every rated answer, not helpful ones included, divided by the number rated helpful. An answer's cost includes the sub-agents it handed to.">Cost per helpful answer</th>
+                </tr></thead>
+                <tbody>
                     {% for row in stats.satisfaction.per_agent %}
-                    <tr class="text-gray-700 dark:text-gray-300">
-                        <td class="px-2 py-1">{{ row.agent }}</td>
-                        <td class="px-2 py-1 text-emerald-600 dark:text-emerald-400">{{ row.up }}</td>
-                        <td class="px-2 py-1 text-red-600 dark:text-red-400">{{ row.down }}</td>
-                        <td class="px-2 py-1">{% if row.rate_pct is not none %}{{ row.rate_pct }}%{% else %}—{% endif %}
-                            <span class="text-gray-400">({{ row.rated }})</span></td>
-                        <td class="px-2 py-1 text-right">
+                    <tr>
+                        <td class="m-cell-strong">{{ row.agent }}</td>
+                        <td class="m-tone-success">{{ row.up }}</td>
+                        <td class="m-tone-danger">{{ row.down }}</td>
+                        <td>{% if row.rate_pct is not none %}{{ row.rate_pct }}%{% else %}—{% endif %} <span class="m-muted">({{ row.rated }})</span></td>
+                        <td class="is-right">
                             {%- if row.cost_per_up_usd is not none -%}
-                            <span class="{% if row.cost_per_up_tentative %}text-gray-400 dark:text-gray-500{% else %}font-medium{% endif %}"
+                            <span class="{% if row.cost_per_up_tentative %}m-muted{% else %}m-cell-strong{% endif %}"
                                   {% if row.cost_per_up_tentative %}title="Fewer than {{ min_rated_for_cost }} rated answers: one rating more or less moves this a lot"{% endif %}>{{ usd(row.cost_per_up_usd) }}</span>
-                            {%- elif not row.up -%}<span class="text-gray-400">no helpful answers</span>
+                            {%- elif not row.up -%}<span class="m-muted">no helpful answers</span>
                             {%- else -%}—{%- endif -%}
-                            {%- if row.rated_unpriced_calls %} <span class="text-gray-500" title="Calls without a price are not in the cost">+ {{ row.rated_unpriced_calls }} unpriced</span>{% endif -%}
+                            {%- if row.rated_unpriced_calls %} <span class="m-muted" title="Calls without a price are not in the cost">+ {{ row.rated_unpriced_calls }} unpriced</span>{% endif -%}
                         </td>
                     </tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
     {% endif %}
 
-    <!-- Charts Row 1 -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- Daily Usage Chart -->
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div class="flex justify-between items-center mb-2">
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Daily Usage Trend</h3>
-                <div class="text-xs text-gray-500 dark:text-gray-400">Requests & Tokens</div>
-            </div>
-            <div style="height: 200px; max-height: 200px;">
-                <canvas id="dailyUsageChart"></canvas>
-            </div>
-        </div>
-
-        <!-- Token Distribution Chart -->
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div class="flex justify-between items-center mb-2">
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Token Distribution</h3>
-                <div class="text-xs text-gray-500 dark:text-gray-400">Prompt vs Response</div>
-            </div>
-            <div style="height: 200px; max-height: 200px;">
-                <canvas id="tokenDistributionChart"></canvas>
-            </div>
-        </div>
+    <div class="m-grid-2">
+        {% for id, title, note in [("dailyUsageChart", "Daily Usage Trend", "Requests & Tokens"),
+                                   ("tokenDistributionChart", "Token Distribution", "Prompt vs Response"),
+                                   ("topAgentsChart", "Top Agents by Usage", "Request Count"),
+                                   ("hourlyActivityChart", "Activity by Hour", "Average Requests")] %}
+        <section class="m-card m-card-body m-stack" aria-label="{{ title }}">
+            <div class="m-row"><h3 class="m-section-title">{{ title }}</h3><span class="m-spacer"></span><span class="m-hint">{{ note }}</span></div>
+            <div class="m-chart"><canvas id="{{ id }}" aria-label="{{ title }}" role="img"></canvas></div>
+        </section>
+        {% endfor %}
     </div>
 
-    <!-- Charts Row 2 -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- Top Agents Chart -->
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div class="flex justify-between items-center mb-2">
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Top Agents by Usage</h3>
-                <div class="text-xs text-gray-500 dark:text-gray-400">Request Count</div>
-            </div>
-            <div style="height: 200px; max-height: 200px;">
-                <canvas id="topAgentsChart"></canvas>
-            </div>
-        </div>
-
-        <!-- Hourly Activity Chart -->
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
-            <div class="flex justify-between items-center mb-2">
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Activity by Hour</h3>
-                <div class="text-xs text-gray-500 dark:text-gray-400">Average Requests</div>
-            </div>
-            <div style="height: 200px; max-height: 200px;">
-                <canvas id="hourlyActivityChart"></canvas>
-            </div>
-        </div>
-    </div>
-
-    <!-- Top Agents Table -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow">
-        <div class="px-4 py-2 border-b border-gray-200 dark:border-gray-700">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Agent Performance Details</h3>
-        </div>
-        <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-200px)] table-responsive">
-            <table id="usageAnalyticsTable" class="w-full divide-y divide-gray-200 dark:divide-gray-700 min-w-[500px] table-cards-mobile">
-                <thead class="bg-gray-50 dark:bg-gray-700">
-                    <tr>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-2/5">Agent Name</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/5">Requests</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/5">Avg. Response Time</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/5">Success Rate</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/5">Last Used</th>
-                    </tr>
-                </thead>
-                <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    {% for agent in stats.top_agents %}
-                    <tr>
-                        <td class="px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-white truncate" data-label="Agent Name">{{ agent.agent or 'Unknown' }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Requests">{{ agent.requests }}</td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Avg. Response Time"
-                            data-sort="{{ agent.avg_response_ms if agent.avg_response_ms is not none else -1 }}"
-                            title="{% if agent.invocations %}mean over {{ agent.invocations }} invocation(s){% else %}no invocations recorded in this period{% endif %}">{{ agent.avg_response_label or '—' }}</td>
-                        <td class="px-3 py-1.5" data-label="Success Rate"
-                            data-sort="{{ agent.success_rate_pct if agent.success_rate_pct is not none else -1 }}">
-                            {% if agent.success_rate_pct is none %}
-                            <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300" title="no invocations recorded in this period">—</span>
-                            {% elif agent.success_rate_pct >= 95 %}
-                            <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200">{{ agent.success_rate_pct }}%</span>
-                            {% elif agent.success_rate_pct >= 80 %}
-                            <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 dark:bg-yellow-900 text-yellow-800 dark:text-yellow-200">{{ agent.success_rate_pct }}%</span>
-                            {% else %}
-                            <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200">{{ agent.success_rate_pct }}%</span>
-                            {% endif %}
-                        </td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Last Used"
-                            data-sort="{{ agent.last_used or '' }}" title="{{ agent.last_used or '' }}">{{ agent.last_used_label or '—' }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
+    <h3 class="m-section-title">Agent Performance Details</h3>
+    <div id="agentTable"></div>
     {% else %}
-    <!-- Raw Data Table -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow">
-        <div class="px-4 py-2 border-b border-gray-200 dark:border-gray-700">
-            <div class="flex justify-between items-center">
-                <div>
-                    <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Token Usage Logs</h3>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Raw token usage data</p>
-                </div>
-                <div>
-                    <select id="logPageSize" data-change="updateLogFilters" class="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg px-2 py-1 text-xs">
-                        <option value="50">50 per page</option>
-                        <option value="100" selected>100 per page</option>
-                        <option value="200">200 per page</option>
-                        <option value="500">500 per page</option>
-                    </select>
-                </div>
-            </div>
-        </div>
-        <div class="overflow-x-auto overflow-y-auto max-h-[calc(100vh-200px)] table-responsive">
-            <table id="usageLogsTable" class="w-full divide-y divide-gray-200 dark:divide-gray-700 min-w-[600px] table-cards-mobile">
-                <thead class="bg-gray-50 dark:bg-gray-700">
-                    <tr>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/6">Timestamp</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/6">Request ID</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/12">User ID</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/12">Agent</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/4">Model</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/12">Prompt Tokens</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/12">Response Tokens</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/12">Cost</th>
-                        <th class="px-3 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider w-1/12">Status</th>
-                    </tr>
-                </thead>
-                <tbody id="logsTableBody" class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                    {% for log in logs %}
-                    <tr class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700" data-click="showLogDetails" data-args='{{ [log.id | string] | tojson }}'>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Timestamp">
-                            {% if log.timestamp %}
-                                <time datetime="{{ log.timestamp }}" data-local-time>{{ log.timestamp[:19].replace('T', ' ') }}</time>
-                            {% else %}
-                                —
-                            {% endif %}
-                        </td>
-                        <td class="px-3 py-1.5 text-xs font-mono text-gray-900 dark:text-white truncate" data-label="Request ID">
-                            <button data-click="showLogDetails" data-args='{{ [log.id | string] | tojson }}' data-stop class="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline min-h-[44px] touch-target">
-                                {{ log.request_id[:8] }}...
-                            </button>
-                        </td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="User ID">
-                            {{ log.user_id or '—' }}
-                        </td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Agent">
-                            {{ log.agent_name or '—' }}
-                        </td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Model">
-                            {{ log.model_name or '—' }}{% if log.model_group %}<div class="text-gray-400">group/{{ log.model_group }}</div>{% endif %}
-                        </td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Prompt Tokens">
-                            {{ log.prompt_tokens or 0 }}
-                        </td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Response Tokens">
-                            {{ log.response_tokens or 0 }}
-                        </td>
-                        <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Cost"
-                            data-sort="{{ log.cost_usd if (log.cost_usd is defined and log.cost_usd is not none) else -1 }}">
-                            {% if log.cost_usd is not defined or log.cost_usd is none %}
-                                <span title="Model has no price">—</span>
-                            {% else %}
-                                {{ usd(log.cost_usd) }}
-                            {% endif %}
-                        </td>
-                        <td class="px-3 py-1.5" data-label="Status">
-                            {% if log.status == 'SUCCESS' %}
-                                <span class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-800 dark:text-green-100">
-                                    {{ log.status }}
-                                </span>
-                            {% elif log.status == 'ERROR' %}
-                                <span class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-800 dark:text-red-100">
-                                    {{ log.status }}
-                                </span>
-                            {% else %}
-                                <span class="inline-flex items-center px-1 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 dark:bg-gray-600 dark:text-gray-200">
-                                    {{ log.status or 'UNKNOWN' }}
-                                </span>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                    {% if not logs %}
-                    <tr>
-                        <td colspan="9" class="px-3 py-6 text-center text-gray-500 dark:text-gray-400">
-                            <i class="fas fa-database text-2xl mb-2"></i>
-                            <p class="text-sm font-medium">No usage logs found</p>
-                            <p class="text-xs">No token usage data available for the selected time period.</p>
-                        </td>
-                    </tr>
-                    {% endif %}
-                </tbody>
-            </table>
-        </div>
-        <div id="paginationControls" class="px-3 py-2 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600 {% if not logs %}hidden{% endif %}">
-            <div class="flex items-center justify-between">
-                <div class="text-xs text-gray-500 dark:text-gray-400">
-                    Showing <span id="currentPageInfo">1-{{ logs|length }}</span> of <span id="totalRecords">{{ logs|length }}</span> records
-                </div>
-                <div class="flex space-x-1">
-                    <button id="prevPageBtn" data-click="changePage" data-args="[-1]" class="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
-                        <i class="fas fa-chevron-left mr-1"></i> Previous
-                    </button>
-                    <span class="px-2 py-1 text-xs text-gray-700 dark:text-gray-300">
-                        Page <span id="currentPage">1</span> of <span id="totalPages">1</span>
-                    </span>
-                    <button id="nextPageBtn" data-click="changePage" data-args="[1]" class="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded-md text-xs text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
-                        Next <i class="fas fa-chevron-right ml-1"></i>
-                    </button>
-                </div>
-            </div>
-        </div>
+    <!-- The page size goes into the table's toolbar -->
+    <div id="logFilters">
+        <select id="logPageSize" data-change="UsagePage.updatePageSize" class="m-input m-input-sm" aria-label="Logs per page">
+            <option value="50">50 per page</option>
+            <option value="100" selected>100 per page</option>
+            <option value="200">200 per page</option>
+            <option value="500">500 per page</option>
+        </select>
     </div>
+    <div id="logsTable"></div>
     {% endif %}
+</div>
 
-    <!-- Log Details Modal -->
-    <div id="logDetailsModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50 dashboard-modal log-details-modal">
-        <div class="log-details-modal-inner relative top-4 md:top-20 mx-auto p-4 md:p-5 border w-full md:w-3/4 lg:w-1/2 max-w-full md:max-w-none shadow-lg rounded-md md:rounded-md bg-white dark:bg-gray-800 flex flex-col h-[calc(100dvh-2rem)] md:h-auto md:max-h-none max-h-[calc(100dvh-2rem)]">
-            <div class="mt-3 flex flex-col flex-1 min-h-0">
-                <div class="flex items-center justify-between mb-4 flex-shrink-0">
-                    <h3 class="text-lg font-medium text-gray-900 dark:text-white">Log Details</h3>
-                    <button type="button" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 flex items-center justify-center p-1" data-click="closeModal" data-args='["logDetailsModal"]'>
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-                <div id="logDetailsContent" class="text-gray-700 dark:text-gray-300 flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-                    <!-- Details will be loaded here -->
-                </div>
-                <div class="flex justify-end mt-6 flex-shrink-0">
-                    <button type="button" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 min-h-[44px] rounded-lg transition-colors touch-target" data-click="closeModal" data-args='["logDetailsModal"]'>Close</button>
-                </div>
-            </div>
+<!-- One log -->
+<div id="logDetailsModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="logDetailsTitle">
+        <div class="m-dialog-head">
+            <h3 id="logDetailsTitle" class="m-dialog-title">Log Details</h3>
+            <button type="button" aria-label="Close" data-click="UsagePage.closeDetails" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div id="logDetailsContent" class="m-dialog-body m-stack"></div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="UsagePage.closeDetails" class="m-btn m-btn-secondary">Close</button>
         </div>
     </div>
 </div>
-{% endblock %}
 
-{% block scripts %}
-<script src="/static/js/table-sorting.js"></script>
-<script nonce="{{ request.state.csp_nonce }}">
-// Handlers this page's markup calls through data-click and friends (csp-actions.js)
-mateActions.allow('changePage', 'closeModal', 'refreshPage', 'showLogDetails', 'switchView',
-                  'updateLogFilters', 'updateOriginFilter', 'updateTimeRange');
-
-// Log fields come from callers: a widget visitor partly chooses their user_id
-function esc(value) {
-    return String(value == null ? '' : value)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-function formatUsd(value) {
-    const num = Number(value);
-    if (num >= 1 || num === 0) {
-        return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-    return '$' + num.toFixed(4);
-}
-    let dailyChart, tokenChart, agentsChart, hourlyChart;
-    
-    function initializeCharts() {
-        const stats = {{ stats | tojson }};
-        
-        // Daily Usage Chart
-        const dailyCtx = document.getElementById('dailyUsageChart').getContext('2d');
-        const dailyData = stats.daily_usage || [];
-        
-        dailyChart = new Chart(dailyCtx, {
-            type: 'line',
-            data: {
-                labels: dailyData.map(d => new Date(d.date).toLocaleDateString()),
-                datasets: [{
-                    label: 'Requests',
-                    data: dailyData.map(d => d.requests),
-                    borderColor: 'rgb(59, 130, 246)',
-                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                    tension: 0.4,
-                    fill: true
-                }, {
-                    label: 'Tokens',
-                    data: dailyData.map(d => d.tokens || 0),
-                    borderColor: 'rgb(16, 185, 129)',
-                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                    tension: 0.4,
-                    fill: true,
-                    yAxisID: 'y1'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    // Tokens outrun requests by three orders of magnitude, so a shared
-                    // axis flattened the request line onto zero and made a busy week
-                    // look idle. Scaling tokens by 100 only moved the problem. Each
-                    // series now gets its own axis, matching the overview chart.
-                    y: {
-                        beginAtZero: true,
-                        position: 'left',
-                        title: { display: true, text: 'Requests' }
-                    },
-                    y1: {
-                        beginAtZero: true,
-                        position: 'right',
-                        title: { display: true, text: 'Tokens' },
-                        grid: { drawOnChartArea: false }
-                    }
-                },
-                plugins: {
-                    legend: {
-                        position: 'top',
-                    }
-                }
-            }
-        });
-
-        // Token Distribution Chart
-        const tokenCtx = document.getElementById('tokenDistributionChart').getContext('2d');
-        tokenChart = new Chart(tokenCtx, {
-            type: 'doughnut',
-            data: {
-                labels: ['Prompt Tokens', 'Response Tokens'],
-                datasets: [{
-                    data: [stats.total_prompt_tokens || 0, stats.total_response_tokens || 0],
-                    backgroundColor: [
-                        'rgb(59, 130, 246)',
-                        'rgb(16, 185, 129)'
-                    ],
-                    borderWidth: 2,
-                    borderColor: '#fff'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                    }
-                }
-            }
-        });
-
-        // Top Agents Chart
-        const agentsCtx = document.getElementById('topAgentsChart').getContext('2d');
-        const agentsData = stats.top_agents || [];
-        
-        agentsChart = new Chart(agentsCtx, {
-            type: 'bar',
-            data: {
-                labels: agentsData.map(a => a.agent || 'Unknown'),
-                datasets: [{
-                    label: 'Requests',
-                    data: agentsData.map(a => a.requests),
-                    backgroundColor: 'rgba(59, 130, 246, 0.8)',
-                    borderColor: 'rgb(59, 130, 246)',
-                    borderWidth: 1
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    y: {
-                        beginAtZero: true
-                    }
-                },
-                plugins: {
-                    legend: {
-                        display: false
-                    }
-                }
-            }
-        });
-
-        // Hourly Activity Chart
-        const hourlyCtx = document.getElementById('hourlyActivityChart').getContext('2d');
-        const hourlyData = stats.hourly_usage || Array.from({length: 24}, () => 0);
-        
-        hourlyChart = new Chart(hourlyCtx, {
-            type: 'bar',
-            data: {
-                labels: Array.from({length: 24}, (_, i) => i + ':00'),
-                datasets: [{
-                    label: 'Requests',
-                    data: hourlyData,
-                    backgroundColor: 'rgba(139, 92, 246, 0.8)',
-                    borderColor: 'rgb(139, 92, 246)',
-                    borderWidth: 1
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    y: {
-                        beginAtZero: true
-                    }
-                },
-                plugins: {
-                    legend: {
-                        display: false
-                    }
-                }
-            }
-        });
-    }
-
-    function refreshPage() {
-        // Simple page reload, like Ctrl+R
-        window.location.reload();
-    }
-
-    function switchView(view) {
-        const url = new URL(window.location);
-        url.searchParams.set('view', view);
-        window.location.href = url.toString();
-    }
-
-    function showLogDetails(logId) {
-        // Use filtered logs if available, otherwise use initial logs
-        const logsToSearch = filteredLogs.length > 0 ? filteredLogs : {{ logs | tojson }};
-        const log = logsToSearch.find(l => l.id == logId);
-        
-        if (log) {
-            const content = `
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">Request ID:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1 font-mono text-sm">${esc(log.request_id)}</p>
-                    </div>
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">Session ID:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1 font-mono text-sm">${esc(log.session_id || EMPTY_VALUE)}</p>
-                    </div>
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">User ID:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1">${esc(log.user_id || EMPTY_VALUE)}</p>
-                    </div>
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">Agent Name:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1">${esc(log.agent_name || EMPTY_VALUE)}</p>
-                    </div>
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">Model Name:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1">${esc(log.model_name || EMPTY_VALUE)}${log.model_group ? ` (group/${esc(log.model_group)})` : ''}</p>
-                    </div>
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">Status:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1">${esc(log.status || EMPTY_VALUE)}</p>
-                    </div>
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">Timestamp:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1">${esc(formatDateTime(log.timestamp))}</p>
-                    </div>
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">Total Tokens:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1">${(log.prompt_tokens || 0) + (log.response_tokens || 0) + (log.thoughts_tokens || 0) + (log.tool_use_tokens || 0)}</p>
-                    </div>
-                    <div>
-                        <strong class="text-gray-700 dark:text-gray-300">Cost:</strong>
-                        <p class="text-gray-600 dark:text-gray-400 mt-1">${log.cost_usd == null ? `<span title="Model has no price">${esc(EMPTY_VALUE)}</span>` : esc(formatUsd(log.cost_usd))}</p>
-                    </div>
-                </div>
-                <div class="mt-4">
-                    <strong class="text-gray-700 dark:text-gray-300">Token Breakdown:</strong>
-                    <div class="mt-2 grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <div class="bg-blue-50 dark:bg-blue-900 p-3 rounded-lg">
-                            <p class="text-sm text-blue-600 dark:text-blue-400">Prompt Tokens</p>
-                            <p class="text-lg font-semibold text-blue-800 dark:text-blue-200">${log.prompt_tokens || 0}</p>
-                        </div>
-                        <div class="bg-green-50 dark:bg-green-900 p-3 rounded-lg">
-                            <p class="text-sm text-green-600 dark:text-green-400">Response Tokens</p>
-                            <p class="text-lg font-semibold text-green-800 dark:text-green-200">${log.response_tokens || 0}</p>
-                        </div>
-                        <div class="bg-purple-50 dark:bg-purple-900 p-3 rounded-lg">
-                            <p class="text-sm text-purple-600 dark:text-purple-400">Thoughts Tokens</p>
-                            <p class="text-lg font-semibold text-purple-800 dark:text-purple-200">${log.thoughts_tokens || 0}</p>
-                        </div>
-                        <div class="bg-orange-50 dark:bg-orange-900 p-3 rounded-lg">
-                            <p class="text-sm text-orange-600 dark:text-orange-400">Tool Use Tokens</p>
-                            <p class="text-lg font-semibold text-orange-800 dark:text-orange-200">${log.tool_use_tokens || 0}</p>
-                        </div>
-                    </div>
-                </div>
-                ${log.error_description ? `
-                <div class="mt-4">
-                    <strong class="text-gray-700 dark:text-gray-300">Error Description:</strong>
-                    <p class="text-red-600 dark:text-red-400 mt-1 bg-red-50 dark:bg-red-900 p-3 rounded-lg">${esc(log.error_description)}</p>
-                </div>
-                ` : ''}
-            `;
-            document.getElementById('logDetailsContent').innerHTML = content;
-            document.getElementById('logDetailsModal').classList.remove('hidden');
-        }
-    }
-
-    function closeModal(modalId) {
-        document.getElementById(modalId).classList.add('hidden');
-    }
-
-    function updateOriginFilter() {
-        // Same shape as updateTimeRange: reload with the parameter, keeping the
-        // day range and the current view so the selection is not silently reset.
-        const url = new URL(window.location);
-        url.searchParams.set('origin', document.getElementById('originSelect').value);
-        window.location.href = url.toString();
-    }
-
-    async function updateTimeRange() {
-        const timeValue = document.getElementById('timeRangeSelect').value;
-        const currentView = new URLSearchParams(window.location.search).get('view') || 'analytics';
-        
-        if (currentView === 'analytics') {
-            // For analytics view, reload page with days parameter
-            localStorage.setItem('selectedTimeRange', timeValue);
-            const url = new URL(window.location);
-            url.searchParams.set('days', timeValue);
-            url.searchParams.set('view', currentView);
-            window.location.href = url.toString();
-        } else {
-            // For raw data view, update logs dynamically
-            localStorage.setItem('usageLogTimeFilter', timeValue);
-            updateLogFilters();
-        }
-    }
-
-    // Pagination state
-    let currentPageNum = 1;
-    let totalPagesNum = 1;
-    let logsData = [];
-    let filteredLogs = [];
-
-    async function updateLogFilters() {
-        const timeFilter = document.getElementById('timeRangeSelect').value;
-        const pageSize = parseInt(document.getElementById('logPageSize').value);
-        
-        // Save selections to localStorage
-        localStorage.setItem('usageLogTimeFilter', timeFilter);
-        localStorage.setItem('usageLogPageSize', pageSize);
-        
-        // Reset to first page when filters change
-        currentPageNum = 1;
-        
-        // Convert time filter to hours
-        let hours = 24; // default to 1 day
-        if (timeFilter.endsWith('h')) {
-            hours = parseInt(timeFilter);
-        } else if (timeFilter.endsWith('d')) {
-            hours = parseInt(timeFilter) * 24;
-        }
-        
-        // Fetch logs with new filters
-        try {
-            const response = await fetch(mateScope.url(`/dashboard/api/usage/logs?hours=${hours}&limit=${pageSize}&page=${currentPageNum}`));
-            const data = await response.json();
-            
-            if (data.logs) {
-                logsData = data.logs;
-                totalPagesNum = data.total_pages || 1;
-                currentPageNum = data.current_page || 1;
-                
-                updateLogsTable(data.logs);
-                updatePaginationControls(data.total_records || 0, data.current_page || 1, data.total_pages || 1, pageSize);
-            }
-        } catch (error) {
-            console.error('Error fetching logs:', error);
-            showNotification('Error loading logs', 'error');
-        }
-    }
-    
-    function restoreLogFilters() {
-        // Restore saved filter values from localStorage
-        const savedTimeFilter = localStorage.getItem('usageLogTimeFilter') || '1d';
-        const savedPageSize = localStorage.getItem('usageLogPageSize') || '100';
-        
-        const timeFilterSelect = document.getElementById('timeRangeSelect');
-        const pageSizeSelect = document.getElementById('logPageSize');
-        
-        if (timeFilterSelect) {
-            timeFilterSelect.value = savedTimeFilter;
-        }
-        if (pageSizeSelect) {
-            pageSizeSelect.value = savedPageSize;
-        }
-        
-        // Load data with saved filters
-        updateLogFilters();
-    }
-
-    function updateLogsTable(logs) {
-        const tbody = document.querySelector('#logsTableBody');
-        if (!tbody) return;
-        
-        if (logs.length === 0) {
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="9" class="px-6 py-12 text-center text-gray-500 dark:text-gray-400">
-                        <i class="fas fa-database text-4xl mb-4"></i>
-                        <p class="text-lg font-medium">No usage logs found</p>
-                        <p class="text-sm">No token usage data available for the selected time period.</p>
-                    </td>
-                </tr>
-            `;
-            return;
-        }
-        
-        tbody.innerHTML = logs.map(log => `
-            <tr class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700" data-click="showLogDetails" data-args="${mateActions.attr([String(log.id)])}">
-                <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Timestamp">
-                    ${esc(formatDateTime(log.timestamp))}
-                </td>
-                <td class="px-3 py-1.5 text-xs font-mono text-gray-900 dark:text-white truncate" data-label="Request ID">
-                    <button data-click="showLogDetails" data-args="${mateActions.attr([String(log.id)])}" data-stop class="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 underline min-h-[44px] touch-target">
-                        ${esc(log.request_id.substring(0, 8))}...
-                    </button>
-                </td>
-                <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="User ID">
-                    ${esc(log.user_id || EMPTY_VALUE)}
-                </td>
-                <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Agent">
-                    ${esc(log.agent_name || EMPTY_VALUE)}${mateScope.label(log) ? `<div class="text-gray-400">${esc(mateScope.label(log))}</div>` : ''}
-                </td>
-                <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Model">
-                    ${esc(log.model_name || EMPTY_VALUE)}${log.model_group ? `<div class="text-gray-400">group/${esc(log.model_group)}</div>` : ''}
-                </td>
-                <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Prompt Tokens">
-                    ${log.prompt_tokens || 0}
-                </td>
-                <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Response Tokens">
-                    ${log.response_tokens || 0}
-                </td>
-                <td class="px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate" data-label="Cost" data-sort="${log.cost_usd != null ? log.cost_usd : -1}">
-                    ${log.cost_usd == null ? `<span title="Model has no price">${esc(EMPTY_VALUE)}</span>` : esc(formatUsd(log.cost_usd))}
-                </td>
-                <td class="px-3 py-1.5" data-label="Status">
-                    ${getStatusBadge(log.status)}
-                </td>
-            </tr>
-        `).join('');
-        
-        // Store logs for modal access
-        filteredLogs = logs;
-    }
-
-    function getStatusBadge(status) {
-        if (status === 'SUCCESS') {
-            return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-800 dark:text-green-100">SUCCESS</span>';
-        } else if (status === 'ERROR') {
-            return '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-800 dark:text-red-100">ERROR</span>';
-        } else {
-            return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800 dark:bg-gray-600 dark:text-gray-200">${esc(status || 'UNKNOWN')}</span>`;
-        }
-    }
-
-    function updatePaginationControls(totalRecords, currentPage, totalPages, pageSize) {
-        const paginationControls = document.getElementById('paginationControls');
-        if (paginationControls) {
-            if (totalRecords > 0) {
-                paginationControls.classList.remove('hidden');
-            } else {
-                paginationControls.classList.add('hidden');
-            }
-        }
-
-        const start = (currentPage - 1) * pageSize + 1;
-        const end = Math.min(currentPage * pageSize, totalRecords);
-        
-        const currentPageInfo = document.getElementById('currentPageInfo');
-        const totalRecordsEl = document.getElementById('totalRecords');
-        const currentPageEl = document.getElementById('currentPage');
-        const totalPagesEl = document.getElementById('totalPages');
-
-        if (currentPageInfo) currentPageInfo.textContent = `${start}-${end}`;
-        if (totalRecordsEl) totalRecordsEl.textContent = totalRecords;
-        if (currentPageEl) currentPageEl.textContent = currentPage;
-        if (totalPagesEl) totalPagesEl.textContent = totalPages;
-        
-        // Update button states
-        const prevBtn = document.getElementById('prevPageBtn');
-        const nextBtn = document.getElementById('nextPageBtn');
-        
-        if (prevBtn) {
-            prevBtn.disabled = currentPage <= 1;
-        }
-        if (nextBtn) {
-            nextBtn.disabled = currentPage >= totalPages;
-        }
-    }
-
-    async function changePage(direction) {
-        const newPage = currentPageNum + direction;
-        if (newPage < 1 || newPage > totalPagesNum) return;
-        
-        currentPageNum = newPage;
-        
-        const timeFilter = document.getElementById('timeRangeSelect').value;
-        const pageSize = parseInt(document.getElementById('logPageSize').value);
-        
-        // Convert time filter to hours
-        let hours = 24; // default to 1 day
-        if (timeFilter.endsWith('h')) {
-            hours = parseInt(timeFilter);
-        } else if (timeFilter.endsWith('d')) {
-            hours = parseInt(timeFilter) * 24;
-        }
-        
-        try {
-            const response = await fetch(mateScope.url(`/dashboard/api/usage/logs?hours=${hours}&limit=${pageSize}&page=${currentPageNum}`));
-            const data = await response.json();
-            
-            if (data.logs) {
-                updateLogsTable(data.logs);
-                updatePaginationControls(data.total_records || 0, data.current_page || 1, data.total_pages || 1, pageSize);
-            }
-        } catch (error) {
-            console.error('Error fetching logs:', error);
-            showNotification('Error loading logs', 'error');
-        }
-    }
-
-
-    // Close modals when clicking outside
-    document.addEventListener('click', function(event) {
-        if (event.target.classList.contains('fixed') && event.target.classList.contains('inset-0')) {
-            event.target.classList.add('hidden');
-        }
-    });
-
-    // Initialize charts when page loads (only for analytics view)
-    document.addEventListener('DOMContentLoaded', function() {
-        {% if view == "analytics" %}
-        initializeCharts();
-        {% else %}
-        // Initialize logs data for raw data view
-        const initialLogs = {{ logs | tojson }};
-        filteredLogs = initialLogs;
-        
-        // Restore saved filters and load data
-        restoreLogFilters();
-        {% endif %}
-        
-        // Initialize table sorting
-        {% if view == "analytics" %}
-        initMultiColumnTableSorting('usageAnalyticsTable', {
-            0: { sortable: true, dataType: 'text' }, // Agent Name
-            1: { sortable: true, dataType: 'number' }, // Requests
-            // These three render formatted text ("1.2s", "3h ago"), so sort on the
-            // raw value in data-sort instead. Rows with no data carry -1 and sink.
-            2: { sortable: true, dataType: 'number',
-                 valueExtractor: (cell) => cell.dataset.sort || -1 }, // Avg. Response Time
-            3: { sortable: true, dataType: 'number',
-                 valueExtractor: (cell) => cell.dataset.sort || -1 }, // Success Rate
-            4: { sortable: true, dataType: 'number',
-                 valueExtractor: (cell) => Date.parse(cell.dataset.sort) || -1 } // Last Used
-        });
-        {% else %}
-        initMultiColumnTableSorting('usageLogsTable', {
-            0: { sortable: true, dataType: 'date' }, // Timestamp
-            1: { sortable: true, dataType: 'text' }, // Request ID
-            2: { sortable: true, dataType: 'text' }, // User ID
-            3: { sortable: true, dataType: 'text' }, // Agent
-            4: { sortable: true, dataType: 'text' }, // Model
-            5: { sortable: true, dataType: 'number' }, // Prompt Tokens
-            6: { sortable: true, dataType: 'number' }, // Response Tokens
-            7: { sortable: true, dataType: 'number',
-                 valueExtractor: (cell) => cell.dataset.sort || -1 }, // Cost
-            8: { sortable: true, dataType: 'text' } // Status
-        });
-        {% endif %}
-    });
-</script>
+<script type="application/json" id="usageData" nonce="{{ request.state.csp_nonce }}">{{ {"view": view, "stats": stats if view == "analytics" else None} | tojson }}</script>
+<script src="/static/js/usage-page.js?v=2"></script>
 {% endblock %}
