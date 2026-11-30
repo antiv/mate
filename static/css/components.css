@@ -301,6 +301,8 @@ textarea.m-input { resize: vertical; }
     overflow: hidden;
 }
 .m-dialog-lg { max-width: 640px; }
+/* A wide dialog, such as the Session Inspector: m-dialog m-dialog-lg m-dialog-wide (a phone gets the whole screen) */
+.m-dialog-wide { max-width: 1024px; }
 .m-dialog-head {
     display: flex;
     align-items: center;
@@ -450,6 +452,7 @@ textarea.m-input { resize: vertical; }
    <div id="panel-a" role="tabpanel" aria-labelledby="tab-a">                     */
 .m-tabs {
     display: flex;
+    flex-shrink: 0;   /* in a column that scrolls, such as a dialog's body, it keeps its height */
     gap: 2px;
     border-bottom: 1px solid var(--border);
     overflow-x: auto;
@@ -717,3 +720,37 @@ textarea.m-input { resize: vertical; }
 .m-palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-palette-hint { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--text-tertiary); }
 .m-palette-note { padding: 10px; }
+
+/* ── A conversation's turns (the Session Inspector) ───────────
+   <div class="m-turn m-turn-user"><div class="m-turn-head">…</div><div class="m-turn-text">…</div></div>
+   A tool's call and output go in an m-turn-tool, its JSON in an m-pre */
+.m-turns { display: flex; flex-direction: column; gap: 12px; }
+.m-turn {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-surface);
+}
+.m-turn-user { background: var(--accent-soft); }
+.m-turn-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+.m-turn-head > span { display: inline-flex; align-items: center; gap: 6px; }
+.m-turn-text { color: var(--text-primary); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.m-turn-tool { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 12px; font-weight: 600; }
+.m-turn .m-section { margin-bottom: 8px; }
+
+/* ── A trace's spans, as a tree ──────────────────────────────
+   <div class="m-span">name … </div><div class="m-span-children">…</div> */
+.m-span { padding: 4px 0; font-size: 12px; color: var(--text-primary); }
+.m-span.is-error { color: var(--danger); }
+.m-span-attrs { display: block; overflow: hidden; color: var(--text-tertiary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.m-span-children { margin-left: 6px; padding-left: 10px; border-left: 2px solid var(--border); }
