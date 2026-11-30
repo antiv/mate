@@ -6,6 +6,7 @@ Runs with MATE_BROWSER_TESTS=1 and Chromium installed (playwright install chromi
 pages load scripts and fonts from CDNs, so it needs the internet. docs/dev/browser-tests.md.
 """
 
+import json
 import os
 import re
 import unittest
@@ -178,6 +179,38 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertEqual(self.problems + page.evaluate(LOOK), [])
         page.locator(".react-flow__node", has_text=self.mate.agent).first.click()
         page.wait_for_timeout(1000)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        # The tool dialog (config_modals.html): a tool's own fields show once it is ticked
+        page.get_by_role("button", name="Configure").first.click()
+        dialog = page.locator("#vbToolConfigModal")
+        dialog.wait_for()
+        self.assertFalse(page.is_visible("#vbGoogleCalendarIdContainer"))
+        page.check("#vbGoogleCalendar")
+        self.assertTrue(page.is_visible("#vbGoogleCalendarIdContainer"))
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.keyboard.press("Escape")
+        self.assertFalse(dialog.is_visible())
+        page.get_by_role("button", name="Configure").first.click()
+        page.check("#vbBrowser")
+        dialog.get_by_role("button", name="Save", exact=True).click()
+        page.get_by_text("Saved", exact=True).wait_for()
+        self.assertFalse(dialog.is_visible())
+        agents = self.mate.call("GET", "/dashboard/api/agents")["configs"]
+        tools = json.loads(next(a["tool_config"] for a in agents if a["name"] == self.mate.agent) or "{}")
+        self.assertTrue(tools.get("browser"))
+        self.assertEqual(self.problems, [])
+
+    def test_agent_configuration_fields(self) -> None:
+        page = self._open("phone", "dark")
+        page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")
+        page.click("details[data-section=tools] > summary")
+        page.click("details[data-section=planner] > summary")
+        self.assertFalse(page.is_visible("#agentImageModelContainer"))
+        page.check("#agentImageTools")
+        self.assertTrue(page.is_visible("#agentImageModelContainer"))
+        self.assertIn('"image_tools"', page.input_value("#agentToolConfig"))
+        page.select_option("#agentPlannerType", "BuiltInPlanner")
+        self.assertTrue(page.is_visible("#agentThinkingModeContainer"))
         self.assertEqual(self.problems + page.evaluate(LOOK), [])
 
     def test_an_agent_is_put_on_a_model_group(self) -> None:

@@ -32,11 +32,9 @@
 }
 .agent-instruction-fallback { resize: vertical; font-family: var(--m-font-mono); font-size: 13px; }
 
-/* The fields of the configuration dialogs (config_modals.html) in a section: their
+/* The configuration fields (config_modals.html, agent-config.css) in a section: their
    side-by-side columns follow the screen, not the section, so they are one column here */
-.agent-section-fields .md\:grid-cols-3 { grid-template-columns: minmax(0, 1fr); }
-.agent-section-fields .md\:col-span-1,
-.agent-section-fields .md\:col-span-2 { grid-column: auto; }
+.agent-section-fields .cfg-split { grid-template-columns: minmax(0, 1fr); }
 .agent-section-fields textarea { max-width: 100%; }
 
 /* The Versions tab: the version list and the diff of dashboard/partials/version_history_panes.html */

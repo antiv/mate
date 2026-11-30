@@ -122,9 +122,9 @@ function handleImageToolsChange(prefix) {
     
     if (imageTools && imageModelContainer) {
         if (imageTools.checked) {
-            imageModelContainer.style.display = 'block';
+            imageModelContainer.hidden = false;
         } else {
-            imageModelContainer.style.display = 'none';
+            imageModelContainer.hidden = true;
         }
     }
     
@@ -138,7 +138,7 @@ function handleGoogleCalendarChange(prefix) {
     const cb = document.getElementById(prefix + 'GoogleCalendar');
     const container = document.getElementById(prefix + 'GoogleCalendarIdContainer');
     if (cb && container) {
-        container.style.display = cb.checked ? 'block' : 'none';
+        container.hidden = !cb.checked;
     }
     syncToolConfigToJson(prefix);
 }
@@ -150,7 +150,7 @@ function handleShopChange(prefix) {
     const cb = document.getElementById(prefix + 'Shop');
     const hint = document.getElementById(prefix + 'ShopHint');
     if (cb && hint) {
-        hint.style.display = cb.checked ? 'block' : 'none';
+        hint.hidden = !cb.checked;
     }
     syncToolConfigToJson(prefix);
 }
@@ -173,13 +173,13 @@ function updateCodeExecutorWidgetWarning(prefix) {
     const checkbox = document.getElementById(prefix + 'CodeExecutor');
     if (!warning || !checkbox) return;
     if (!checkbox.checked) {
-        warning.style.display = 'none';
+        warning.hidden = true;
         return;
     }
     const nameField = document.getElementById(prefix + 'Name');
     const agentName = nameField ? (nameField.value || '').trim() : '';
     if (!agentName) {
-        warning.style.display = 'none';
+        warning.hidden = true;
         return;
     }
     if (!_widgetKeyAgentsPromise) {
@@ -191,7 +191,7 @@ function updateCodeExecutorWidgetWarning(prefix) {
     }
     _widgetKeyAgentsPromise.then(agentsWithKeys => {
         const stillChecked = checkbox.checked;
-        warning.style.display = (stillChecked && agentsWithKeys.has(agentName)) ? 'block' : 'none';
+        warning.hidden = !(stillChecked && agentsWithKeys.has(agentName));
     });
 }
 
@@ -234,7 +234,7 @@ function syncJsonToToolConfig(prefix = '') {
         if (googleCalendar) {
             googleCalendar.checked = !!config.google_calendar;
             const calContainer = document.getElementById(prefix + 'GoogleCalendarIdContainer');
-            if (calContainer) calContainer.style.display = config.google_calendar ? 'block' : 'none';
+            if (calContainer) calContainer.hidden = !config.google_calendar;
             const gc = (config.google_calendar && typeof config.google_calendar === 'object') ? config.google_calendar : {};
             const calId = document.getElementById(prefix + 'GoogleCalendarId');
             const calTz = document.getElementById(prefix + 'GoogleCalendarTz');
@@ -256,13 +256,13 @@ function syncJsonToToolConfig(prefix = '') {
         if (shop) {
             shop.checked = !!config.shop;
             const shopHint = document.getElementById(prefix + 'ShopHint');
-            if (shopHint) shopHint.style.display = config.shop ? 'block' : 'none';
+            if (shopHint) shopHint.hidden = !config.shop;
         }
         const subagentDelegation = document.getElementById(prefix + 'SubagentDelegation');
         if (subagentDelegation) {
             subagentDelegation.checked = !!config.subagent_delegation;
             const saHint = document.getElementById(prefix + 'SubagentDelegationHint');
-            if (saHint) saHint.style.display = config.subagent_delegation ? 'block' : 'none';
+            if (saHint) saHint.hidden = !config.subagent_delegation;
         }
         if (memoryBlocks) {
             memoryBlocks.checked = config.memory_blocks === true ||
@@ -276,14 +276,14 @@ function syncJsonToToolConfig(prefix = '') {
             // Show/hide image model container
             if (imageModelContainer) {
                 if (config.image_tools) {
-                    imageModelContainer.style.display = 'block';
+                    imageModelContainer.hidden = false;
                     
                     // Set the model if it's an object with model property
                     if (imageModel && typeof config.image_tools === 'object' && config.image_tools.model) {
                         imageModel.value = config.image_tools.model;
                     }
                 } else {
-                    imageModelContainer.style.display = 'none';
+                    imageModelContainer.hidden = true;
                 }
             }
         }
@@ -294,13 +294,13 @@ function syncJsonToToolConfig(prefix = '') {
             
             if (imageDataExtractionModelContainer) {
                 if (config.image_data_extraction) {
-                    imageDataExtractionModelContainer.style.display = 'block';
+                    imageDataExtractionModelContainer.hidden = false;
                     
                     if (imageDataExtractionModel && typeof config.image_data_extraction === 'object' && config.image_data_extraction.model) {
                         imageDataExtractionModel.value = config.image_data_extraction.model;
                     }
                 } else {
-                    imageDataExtractionModelContainer.style.display = 'none';
+                    imageDataExtractionModelContainer.hidden = true;
                 }
             }
         }
@@ -326,8 +326,8 @@ function setupToolListeners(prefix) {
         return;
     }
     
-    // Find the parent container (should be the div with class "space-y-2")
-    let parentContainer = firstCheckbox.closest('.space-y-2');
+    // The column of tool checkboxes (config_modals.html)
+    let parentContainer = firstCheckbox.closest('.cfg-tools');
     if (!parentContainer) {
         // Fallback: use the parent of the first checkbox
         parentContainer = firstCheckbox.parentElement;
@@ -453,9 +453,9 @@ function handleImageDataExtractionChange(prefix) {
     
     if (checkbox && modelContainer) {
         if (checkbox.checked) {
-            modelContainer.style.display = 'block';
+            modelContainer.hidden = false;
         } else {
-            modelContainer.style.display = 'none';
+            modelContainer.hidden = true;
         }
     }
     
@@ -469,7 +469,7 @@ function handleSubagentDelegationChange(prefix) {
     const checkbox = document.getElementById(prefix + 'SubagentDelegation');
     const hint = document.getElementById(prefix + 'SubagentDelegationHint');
     if (checkbox && hint) {
-        hint.style.display = checkbox.checked ? 'block' : 'none';
+        hint.hidden = !checkbox.checked;
     }
     syncToolConfigToJson(prefix);
 }

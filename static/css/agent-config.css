@@ -1,0 +1,30 @@
+/* An agent's configuration fields (templates/dashboard/modals/config_modals.html): in
+   the agent page's sections, and in the Visual Builder's tool dialog */
+
+/* The form beside its JSON: side by side on a wide screen */
+.cfg-split { display: grid; gap: 16px; }
+@media (min-width: 768px) {
+    .cfg-split { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}
+.m-stack.cfg-tight { gap: 8px; }
+.cfg-tight .m-label > i { margin-right: 4px; }
+.m-input-sm.cfg-wide { width: 100%; }
+.m-input-sm.cfg-num { width: 5rem; flex: none; }
+.cfg-range { flex: 1; min-width: 0; accent-color: var(--accent); }
+.cfg-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+/* What a tool asks for once it is ticked */
+.cfg-sub { margin-left: 6px; padding-left: 10px; border-left: 2px solid var(--border); }
+
+/* A guardrail preset */
+.cfg-preset { padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
+
+/* Monaco in place of a textarea (toggleJsonEditor, monaco-fields.js) */
+.cfg-editor { height: 200px; border: 1px solid var(--border-strong); border-radius: 9px; overflow: hidden; }
+.cfg-editor-md { height: 260px; }
+.cfg-editor-lg { height: 350px; }
+
+/* The Visual Builder's tool dialog; a phone gets the whole screen (m-dialog-lg) */
+@media (min-width: 641px) {
+    .m-dialog-lg.cfg-dialog { max-width: 768px; }
+}

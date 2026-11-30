@@ -80,10 +80,10 @@ function toggleJsonEditor(textareaId, editorId, language = 'json') {
     const textarea = document.getElementById(textareaId);
     const editorContainer = document.getElementById(editorId);
 
-    if (editorContainer.style.display === 'none') {
+    if (editorContainer.hidden) {
         // Show Monaco editor
-        textarea.style.display = 'none';
-        editorContainer.style.display = 'block';
+        textarea.hidden = true;
+        editorContainer.hidden = false;
 
         if (!monacoEditors[editorId]) {
             initMonacoEditor(editorId, textarea.value, language).then(editor => {
@@ -92,8 +92,8 @@ function toggleJsonEditor(textareaId, editorId, language = 'json') {
         }
     } else {
         // Show textarea
-        editorContainer.style.display = 'none';
-        textarea.style.display = 'block';
+        editorContainer.hidden = true;
+        textarea.hidden = false;
 
         if (monacoEditors[editorId]) {
             textarea.value = getJsonFromEditor(monacoEditors[editorId]);

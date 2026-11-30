@@ -428,20 +428,11 @@ function openConfigModal(prefix, fieldSuffix) {
     if (fieldSuffix === 'GuardrailConfig' && typeof syncJsonToGuardrailConfig === 'function') {
         syncJsonToGuardrailConfig(prefix);
     }
-    modal.classList.remove('hidden');
-    document.body.classList.add('config-modal-open');
+    mateDialog.open(modal);
 }
 
 function closeConfigModal(prefix, fieldSuffix) {
-    const modal = document.getElementById(`${prefix}${fieldSuffix}Modal`);
-    if (!modal) return;
-    modal.classList.add('hidden');
-    // Remove the body class if no visible config modals remain
-    const anyVisible = Array.from(document.querySelectorAll('[id$="ConfigModal"], [id$="SchemaModal"]'))
-        .some(element => !element.classList.contains('hidden'));
-    if (!anyVisible) {
-        document.body.classList.remove('config-modal-open');
-    }
+    mateDialog.close(`${prefix}${fieldSuffix}Modal`);
 }
 
 function clearJsonField(prefix, fieldSuffix) {
@@ -473,12 +464,12 @@ function resetToolConfig(prefix) {
         }
     });
     const shopHint = document.getElementById(prefix + 'ShopHint');
-    if (shopHint) shopHint.style.display = 'none';
+    if (shopHint) shopHint.hidden = true;
     const saHint = document.getElementById(prefix + 'SubagentDelegationHint');
-    if (saHint) saHint.style.display = 'none';
+    if (saHint) saHint.hidden = true;
     const imageModelContainer = document.getElementById(prefix + 'ImageModelContainer');
     if (imageModelContainer) {
-        imageModelContainer.style.display = 'none';
+        imageModelContainer.hidden = true;
     }
     const imageModel = document.getElementById(prefix + 'ImageModel');
     if (imageModel) {
@@ -501,7 +492,7 @@ function resetPlannerConfig(prefix) {
     if (plannerType) plannerType.value = '';
     if (thinkingMode) thinkingMode.value = 'default';
     if (plannerMaxIterations) plannerMaxIterations.value = '';
-    if (thinkingContainer) thinkingContainer.style.display = 'none';
+    if (thinkingContainer) thinkingContainer.hidden = true;
 
     const textarea = document.getElementById(prefix + 'PlannerConfig');
     if (textarea) {

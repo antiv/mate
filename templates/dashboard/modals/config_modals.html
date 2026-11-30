@@ -1,263 +1,153 @@
-{# Macro for Config Modals - Tool, MCP, Planner, GenerateContent, InputSchema, OutputSchema #}
-{# The fields of each dialog below, one macro each. The dialogs (config_modals) hold
-   them for the Visual Builder; the agent page (agent_page.html) puts them in its
-   sections. Either way the ids are <prefix><Field>, which agent-forms.js,
-   agent-tools.js and agent-config.js read. #}
+{# The fields of an agent's configuration, one macro each. The agent page
+   (agent_page.html) puts them in its sections; the Visual Builder shows the tools'
+   in a dialog (config_modals). Either way the ids are <prefix><Field>, which
+   agent-forms.js, agent-tools.js and agent-config.js read. Styles: static/css/agent-config.css #}
+
+{% macro json_head(id_prefix, field, title, icon=True) %}
+                        <div class="m-row">
+                            <span class="m-label">{% if icon %}<i class="fas fa-code m-tone-accent" aria-hidden="true"></i> {% endif %}{{ title }}</span>
+                            <span class="m-spacer"></span>
+                            <button type="button" class="m-btn m-btn-secondary m-btn-sm"
+                                data-click="toggleJsonEditor" data-args='[{{ (id_prefix ~ field)|tojson }}, {{ (id_prefix ~ field ~ "Editor")|tojson }}]'>
+                                <i class="fas fa-code" aria-hidden="true"></i>JSON
+                            </button>
+                        </div>
+{% endmacro %}
+
+{% macro tool_check(id_prefix, field, label, title=None) %}
+                        <label class="m-check"{% if title %} title="{{ title }}"{% endif %}><input type="checkbox" id="{{ id_prefix }}{{ field }}"><span>{{ label }}</span></label>
+{% endmacro %}
+
 {% macro tool_config_fields(id_prefix) %}
-                <div class="grid gap-3 md:grid-cols-3">
-                    <div class="space-y-2 md:col-span-1">
-                        <div class="flex items-center mb-1">
-                            <i class="fas fa-tools mr-1 text-blue-600 dark:text-blue-400"></i>
-                            <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Tool Selection</span>
-                        </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}GoogleDrive"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}GoogleDrive"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Google Drive</label>
-                        </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}CvTools"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}CvTools"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">CV Tools</label>
-                        </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}Browser"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}Browser"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Browser</label>
-                        </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}GoogleCalendar"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}GoogleCalendar"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Google Calendar</label>
-                        </div>
-                        <div id="{{ id_prefix }}GoogleCalendarIdContainer" style="display: none;" class="space-y-1.5 pl-1 border-l-2 border-gray-200 dark:border-gray-600 ml-1">
-                            <div>
-                                <label for="{{ id_prefix }}GoogleCalendarId"
-                                    class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Calendar ID / email</label>
+                <div class="cfg-split">
+                    <div class="m-stack cfg-tight cfg-tools">
+                        <span class="m-label"><i class="fas fa-tools m-tone-accent" aria-hidden="true"></i> Tool Selection</span>
+                        {{ tool_check(id_prefix, 'GoogleDrive', 'Google Drive') }}
+                        {{ tool_check(id_prefix, 'CvTools', 'CV Tools') }}
+                        {{ tool_check(id_prefix, 'Browser', 'Browser') }}
+                        {{ tool_check(id_prefix, 'GoogleCalendar', 'Google Calendar') }}
+                        <div id="{{ id_prefix }}GoogleCalendarIdContainer" class="m-stack cfg-tight cfg-sub" hidden>
+                            <div class="m-field">
+                                <label for="{{ id_prefix }}GoogleCalendarId">Calendar ID / email</label>
                                 <input type="text" id="{{ id_prefix }}GoogleCalendarId"
-                                    placeholder="customer@gmail.com (empty = demo calendar)"
-                                    class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
-                                <p class="text-[10px] text-gray-400 mt-0.5">Share this calendar with the service account email first.</p>
+                                    placeholder="customer@gmail.com (empty = demo calendar)" class="m-input m-input-sm cfg-wide">
+                                <p class="m-hint">Share this calendar with the service account email first.</p>
                             </div>
-                            <div>
-                                <label for="{{ id_prefix }}GoogleCalendarTz"
-                                    class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Timezone</label>
-                                <input type="text" id="{{ id_prefix }}GoogleCalendarTz"
-                                    placeholder="Europe/Belgrade"
-                                    class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                            <div class="m-field">
+                                <label for="{{ id_prefix }}GoogleCalendarTz">Timezone</label>
+                                <input type="text" id="{{ id_prefix }}GoogleCalendarTz" placeholder="Europe/Belgrade" class="m-input m-input-sm cfg-wide">
                             </div>
-                            <div>
-                                <label for="{{ id_prefix }}GoogleCalendarHours"
-                                    class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Working hours</label>
+                            <div class="m-field">
+                                <label for="{{ id_prefix }}GoogleCalendarHours">Working hours</label>
                                 <input type="text" id="{{ id_prefix }}GoogleCalendarHours"
-                                    placeholder="Mon-Fri 09:00-17:00, Sat 09:00-13:00"
-                                    class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                                    placeholder="Mon-Fri 09:00-17:00, Sat 09:00-13:00" class="m-input m-input-sm cfg-wide">
                             </div>
-                            <div>
-                                <label for="{{ id_prefix }}GoogleCalendarSlot"
-                                    class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Appointment length (min)</label>
-                                <input type="number" id="{{ id_prefix }}GoogleCalendarSlot" min="5" step="5"
-                                    placeholder="30"
-                                    class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                            <div class="m-field">
+                                <label for="{{ id_prefix }}GoogleCalendarSlot">Appointment length (min)</label>
+                                <input type="number" id="{{ id_prefix }}GoogleCalendarSlot" min="5" step="5" placeholder="30" class="m-input m-input-sm cfg-wide">
                             </div>
                         </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}ImageTools"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}ImageTools"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Image Tools</label>
-                        </div>
-                        <div id="{{ id_prefix }}ImageModelContainer" style="display: none;">
-                            <label for="{{ id_prefix }}ImageModel"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Image
-                                Model</label>
+                        {{ tool_check(id_prefix, 'ImageTools', 'Image Tools') }}
+                        <div id="{{ id_prefix }}ImageModelContainer" class="m-field cfg-sub" hidden>
+                            <label for="{{ id_prefix }}ImageModel">Image Model</label>
                             <input type="text" id="{{ id_prefix }}ImageModel" list="{{ id_prefix }}ImageModelOptions"
-                                placeholder="server default (Settings page)"
-                                class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                                placeholder="server default (Settings page)" class="m-input m-input-sm cfg-wide">
                             <datalist id="{{ id_prefix }}ImageModelOptions">
                                 {% include 'dashboard/partials/image_model_options.html' %}
                             </datalist>
-                            <p class="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">Any LiteLLM image model, as provider/model. Needs that provider's API key on the server.</p>
+                            <p class="m-hint">Any LiteLLM image model, as provider/model. Needs that provider's API key on the server.</p>
                         </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}MemoryBlocks"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}MemoryBlocks"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Memory
-                                Blocks</label>
-                        </div>
-                        <div class="flex items-center mt-2">
-                            <input type="checkbox" id="{{ id_prefix }}CreateAgent"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}CreateAgent"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Create Agent</label>
-                        </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}CodeExecutor"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}CodeExecutor"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Code
-                                Executor</label>
-                        </div>
-                        <div id="{{ id_prefix }}CodeExecutorWidgetWarning" style="display: none"
-                            class="col-span-full text-xs rounded border border-red-300 bg-red-50 px-2 py-1.5 text-red-700 dark:border-red-800 dark:bg-red-900/30 dark:text-red-300">
-                            <i class="fas fa-triangle-exclamation mr-1"></i>
-                            This agent has a widget API key. The code executor is not a sandbox, so it
+                        {{ tool_check(id_prefix, 'MemoryBlocks', 'Memory Blocks') }}
+                        {{ tool_check(id_prefix, 'CreateAgent', 'Create Agent') }}
+                        {{ tool_check(id_prefix, 'CodeExecutor', 'Code Executor') }}
+                        <div id="{{ id_prefix }}CodeExecutorWidgetWarning" class="m-notice m-notice-warning" role="alert" hidden>
+                            <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                            <p>This agent has a widget API key. The code executor is not a sandbox, so it
                             will be refused at load time — anonymous visitors could otherwise run shell
                             commands on the host. Delete the widget key, or set
-                            <code>MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET=true</code> if you mean it.
+                            <code class="m-code">MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET=true</code> if you mean it.</p>
                         </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}ImageDataExtraction"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}ImageDataExtraction"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Image Data Extraction</label>
+                        {{ tool_check(id_prefix, 'ImageDataExtraction', 'Image Data Extraction') }}
+                        <div id="{{ id_prefix }}ImageDataExtractionModelContainer" class="m-field cfg-sub" hidden>
+                            <label for="{{ id_prefix }}ImageDataExtractionModel">Extraction Model</label>
+                            <input type="text" id="{{ id_prefix }}ImageDataExtractionModel" placeholder="google/gemini-2.5-flash" class="m-input m-input-sm cfg-wide">
                         </div>
-                        <div id="{{ id_prefix }}ImageDataExtractionModelContainer" style="display: none;">
-                            <label for="{{ id_prefix }}ImageDataExtractionModel"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Extraction
-                                Model</label>
-                            <input type="text" id="{{ id_prefix }}ImageDataExtractionModel"
-                                placeholder="google/gemini-2.5-flash"
-                                class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
-                        </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}Shop"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}Shop"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300" title="E-commerce shop (catalog, cart, orders). Edit the catalog in the JSON on the right.">Shop (E-commerce)</label>
-                        </div>
-                        <div id="{{ id_prefix }}ShopHint" style="display: none;" class="pl-1 border-l-2 border-gray-200 dark:border-gray-600 ml-1">
-                            <p class="text-[10px] text-gray-400">Edit <code>shop.catalog</code> / currency / partner_key in the JSON editor on the right.</p>
-                        </div>
-                        <div class="flex items-center">
-                            <input type="checkbox" id="{{ id_prefix }}SubagentDelegation"
-                                class="w-3 h-3 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-1 dark:bg-gray-700 dark:border-gray-600">
-                            <label for="{{ id_prefix }}SubagentDelegation"
-                                class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300" title="Dynamically spawn parallel runtime subagents (Fan-out / Fan-in)">Subagent Delegation</label>
-                        </div>
-                        <div id="{{ id_prefix }}SubagentDelegationHint" style="display: none;" class="pl-1 border-l-2 border-gray-200 dark:border-gray-600 ml-1">
-                            <p class="text-[10px] text-gray-400">Enables <code>delegate_subtasks</code> tool. Customize limits/model in JSON on the right.</p>
-                        </div>
+                        {{ tool_check(id_prefix, 'Shop', 'Shop (E-commerce)', 'E-commerce shop (catalog, cart, orders). Edit the catalog in the JSON on the right.') }}
+                        <p id="{{ id_prefix }}ShopHint" class="m-hint cfg-sub" hidden>Edit <code class="m-code">shop.catalog</code> / currency / partner_key in the JSON editor on the right.</p>
+                        {{ tool_check(id_prefix, 'SubagentDelegation', 'Subagent Delegation', 'Dynamically spawn parallel runtime subagents (Fan-out / Fan-in)') }}
+                        <p id="{{ id_prefix }}SubagentDelegationHint" class="m-hint cfg-sub" hidden>Enables <code class="m-code">delegate_subtasks</code> tool. Customize limits/model in JSON on the right.</p>
                     </div>
-                    <div class="md:col-span-2 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center">
-                                <i class="fas fa-code mr-1 text-blue-600 dark:text-blue-400"></i>
-                                <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Manual JSON</span>
-                            </div>
-                            <button type="button"
-                                data-click="toggleJsonEditor" data-args='[{{ (id_prefix ~ "ToolConfig")|tojson }}, {{ (id_prefix ~ "ToolConfigEditor")|tojson }}]'
-                                class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-1.5 py-0.5 rounded">
-                                <i class="fas fa-code mr-0.5"></i>JSON
-                            </button>
-                        </div>
-                        <textarea id="{{ id_prefix }}ToolConfig" name="{{ id_prefix }}ToolConfig" rows="18"
-                            placeholder='{"google_search": true, "google_drive": true}'
-                            class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs font-mono"></textarea>
-                        <div id="{{ id_prefix }}ToolConfigEditor"
-                            style="display: none; height: 350px; border: 1px solid #d1d5db; border-radius: 0.25rem;"
-                            class="mt-0.5"></div>
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">Available keys: google_search,
-                            google_drive, google_calendar, browser,
+                    <div class="m-stack cfg-tight">
+                        {{ json_head(id_prefix, 'ToolConfig', 'Manual JSON') }}
+                        <textarea id="{{ id_prefix }}ToolConfig" name="{{ id_prefix }}ToolConfig" rows="18" aria-label="Tools as JSON"
+                            placeholder='{"google_search": true, "google_drive": true}' class="m-input m-input-mono"></textarea>
+                        <div id="{{ id_prefix }}ToolConfigEditor" class="cfg-editor cfg-editor-lg" hidden></div>
+                        <p class="m-hint">Available keys: google_search, google_drive, google_calendar, browser,
                             cv_tools, image_tools, memory_blocks, create_agent, custom_functions, code_executor, image_data_extraction,
                             shop, subagent_delegation.</p>
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">subagent_delegation enables parallel runtime worker subagents, e.g.
-                            <code class="text-[10px]">{"subagent_delegation": true}</code> or <code class="text-[10px]">{"subagent_delegation": {"max_subagents": 4, "timeout_seconds": 60, "default_model": "gemini-2.5-flash"}}</code>.</p>
-                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">shop (e-commerce) is configured via JSON, e.g.
-                            <code class="text-[10px]">{"shop": {"catalog": [{"id": "a", "name": "Item", "price": 10}], "currency": "EUR", "shop_name": "Store", "vendor_email": "orders@x.com", "partner_key": "store-key"}}</code>.
+                        <p class="m-hint">subagent_delegation enables parallel runtime worker subagents, e.g.
+                            <code class="m-code">{"subagent_delegation": true}</code> or <code class="m-code">{"subagent_delegation": {"max_subagents": 4, "timeout_seconds": 60, "default_model": "gemini-2.5-flash"}}</code>.</p>
+                        <p class="m-hint">shop (e-commerce) is configured via JSON, e.g.
+                            <code class="m-code">{"shop": {"catalog": [{"id": "a", "name": "Item", "price": 10}], "currency": "EUR", "shop_name": "Store", "vendor_email": "orders@x.com", "partner_key": "store-key"}}</code>.
                             vendor_email enables order emails; partner_key enables saving to Shop Orders.</p>
                     </div>
                 </div>
 {% endmacro %}
 
 {% macro mcp_servers_fields(id_prefix) %}
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">JSON Configuration</span>
-                    <button type="button"
-                        data-click="toggleJsonEditor" data-args='[{{ (id_prefix ~ "McpServersConfig")|tojson }}, {{ (id_prefix ~ "McpServersConfigEditor")|tojson }}]'
-                        class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-1.5 py-0.5 rounded">
-                        <i class="fas fa-code mr-0.5"></i>JSON
-                    </button>
-                </div>
-                <textarea id="{{ id_prefix }}McpServersConfig" name="{{ id_prefix }}McpServersConfig" rows="10"
-                    placeholder='{
+                <div class="m-stack cfg-tight">
+                    {{ json_head(id_prefix, 'McpServersConfig', 'JSON Configuration', icon=False) }}
+                    <textarea id="{{ id_prefix }}McpServersConfig" name="{{ id_prefix }}McpServersConfig" rows="10" aria-label="MCP servers as JSON"
+                        placeholder='{
   "mcpServers": {
     "example-remote": {
       "url": "https://your-mcp-server.example/mcp",
       "headers": {"Authorization": "Bearer ${AUTH_TOKEN}"}
     }
   }
-}' class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs font-mono"></textarea>
-                <div id="{{ id_prefix }}McpServersConfigEditor"
-                    style="display: none; height: 200px; border: 1px solid #d1d5db; border-radius: 0.25rem;"
-                    class="mt-0.5"></div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">A server with a <code>url</code> is
-                    reached over HTTP; one with <code>command</code> and <code>args</code> runs as a local
-                    subprocess. Write secrets as <code>${AUTH_TOKEN}</code> to read them from the server
-                    environment instead of storing them here; if the variable is unset, the server is
-                    skipped rather than called without it.</p>
+}' class="m-input m-input-mono"></textarea>
+                    <div id="{{ id_prefix }}McpServersConfigEditor" class="cfg-editor" hidden></div>
+                    <p class="m-hint">A server with a <code class="m-code">url</code> is
+                        reached over HTTP; one with <code class="m-code">command</code> and <code class="m-code">args</code> runs as a local
+                        subprocess. Write secrets as <code class="m-code">${AUTH_TOKEN}</code> to read them from the server
+                        environment instead of storing them here; if the variable is unset, the server is
+                        skipped rather than called without it.</p>
+                </div>
 {% endmacro %}
 
 {% macro planner_fields(id_prefix) %}
-                <div class="grid gap-3 md:grid-cols-3">
-                    <div class="space-y-2 md:col-span-1">
-                        <div>
-                            <label for="{{ id_prefix }}PlannerType"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Planner
-                                Type</label>
-                            <select id="{{ id_prefix }}PlannerType"
-                                class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                <div class="cfg-split">
+                    <div class="m-stack cfg-tight">
+                        <div class="m-field">
+                            <label for="{{ id_prefix }}PlannerType">Planner Type</label>
+                            <select id="{{ id_prefix }}PlannerType" class="m-input m-input-sm cfg-wide">
                                 <option value="">Select planner...</option>
                                 <option value="PlanReActPlanner">PlanReActPlanner</option>
                                 <option value="BuiltInPlanner">BuiltInPlanner</option>
                             </select>
                         </div>
-                        <div id="{{ id_prefix }}ThinkingModeContainer" style="display: none;">
-                            <label for="{{ id_prefix }}ThinkingMode"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Thinking
-                                Mode</label>
-                            <select id="{{ id_prefix }}ThinkingMode"
-                                class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <div id="{{ id_prefix }}ThinkingModeContainer" class="m-field" hidden>
+                            <label for="{{ id_prefix }}ThinkingMode">Thinking Mode</label>
+                            <select id="{{ id_prefix }}ThinkingMode" class="m-input m-input-sm cfg-wide">
                                 <option value="default">Default</option>
                                 <option value="thinking">Thinking</option>
                                 <option value="fast">Fast</option>
                             </select>
                         </div>
-                        <div>
-                            <label for="{{ id_prefix }}PlannerMaxIterations"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Max
-                                Iterations</label>
-                            <input type="number" id="{{ id_prefix }}PlannerMaxIterations" min="1" max="50" value="10"
-                                class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <div class="m-field">
+                            <label for="{{ id_prefix }}PlannerMaxIterations">Max Iterations</label>
+                            <input type="number" id="{{ id_prefix }}PlannerMaxIterations" min="1" max="50" value="10" class="m-input m-input-sm cfg-wide">
                         </div>
                     </div>
-                    <div class="md:col-span-2 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center">
-                                <i class="fas fa-code mr-1 text-blue-600 dark:text-blue-400"></i>
-                                <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Manual JSON</span>
-                            </div>
-                            <button type="button"
-                                data-click="toggleJsonEditor" data-args='[{{ (id_prefix ~ "PlannerConfig")|tojson }}, {{ (id_prefix ~ "PlannerConfigEditor")|tojson }}]'
-                                class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-1.5 py-0.5 rounded">
-                                <i class="fas fa-code mr-0.5"></i>JSON
-                            </button>
-                        </div>
-                        <textarea id="{{ id_prefix }}PlannerConfig" name="{{ id_prefix }}PlannerConfig" rows="8"
-                            placeholder='{"type": "PlanReActPlanner"}'
-                            class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs font-mono"></textarea>
-                        <div id="{{ id_prefix }}PlannerConfigEditor"
-                            style="display: none; height: 180px; border: 1px solid #d1d5db; border-radius: 0.25rem;"
-                            class="mt-0.5"></div>
-                        <p class="text-xs text-gray-500 dark:text-gray-400">Use planner presets and optionally override
-                            <code>thinking_mode</code> or <code>max_iterations</code>. Custom JSON keys are preserved —
-                            graph agents also configure the workflow here: <code>edges</code>, <code>router_nodes</code>,
-                            <code>join_nodes</code>, <code>retry_config</code>, <code>node_retry</code>
+                    <div class="m-stack cfg-tight">
+                        {{ json_head(id_prefix, 'PlannerConfig', 'Manual JSON') }}
+                        <textarea id="{{ id_prefix }}PlannerConfig" name="{{ id_prefix }}PlannerConfig" rows="8" aria-label="Planner as JSON"
+                            placeholder='{"type": "PlanReActPlanner"}' class="m-input m-input-mono"></textarea>
+                        <div id="{{ id_prefix }}PlannerConfigEditor" class="cfg-editor" hidden></div>
+                        <p class="m-hint">Use planner presets and optionally override
+                            <code class="m-code">thinking_mode</code> or <code class="m-code">max_iterations</code>. Custom JSON keys are preserved —
+                            graph agents also configure the workflow here: <code class="m-code">edges</code>, <code class="m-code">router_nodes</code>,
+                            <code class="m-code">join_nodes</code>, <code class="m-code">retry_config</code>, <code class="m-code">node_retry</code>
                             (see <em>Workflow (graph) agents</em> in the Documentation page).
                         </p>
                     </div>
@@ -265,563 +155,169 @@
 {% endmacro %}
 
 {% macro generate_content_fields(id_prefix) %}
-                <div class="grid gap-3 md:grid-cols-3">
-                    <div class="space-y-2 md:col-span-1">
-                        <div>
-                            <label for="{{ id_prefix }}Temperature"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Temperature</label>
-                            <div class="flex items-center space-x-2">
-                                <input type="range" id="{{ id_prefix }}Temperature" min="0" max="1" step="0.01"
-                                    value="0.7"
-                                    class="flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider">
-                                <input type="number" id="{{ id_prefix }}TemperatureValue" min="0" max="1" step="0.01"
-                                    value="0.7"
-                                    class="w-12 px-1 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                <div class="cfg-split">
+                    <div class="m-stack cfg-tight">
+                        <div class="m-field">
+                            <label for="{{ id_prefix }}Temperature">Temperature</label>
+                            <div class="m-row">
+                                <input type="range" id="{{ id_prefix }}Temperature" min="0" max="1" step="0.01" value="0.7" class="cfg-range">
+                                <input type="number" id="{{ id_prefix }}TemperatureValue" min="0" max="1" step="0.01" value="0.7"
+                                    aria-label="Temperature value" class="m-input m-input-sm cfg-num">
                             </div>
                         </div>
-                        <div>
-                            <label for="{{ id_prefix }}MaxOutputTokens"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Max Output
-                                Tokens</label>
-                            <input type="number" id="{{ id_prefix }}MaxOutputTokens" min="1" max="8192" value="8192"
-                                class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <div class="m-field">
+                            <label for="{{ id_prefix }}MaxOutputTokens">Max Output Tokens</label>
+                            <input type="number" id="{{ id_prefix }}MaxOutputTokens" min="1" max="8192" value="8192" class="m-input m-input-sm cfg-wide">
                         </div>
-                        <div>
-                            <label for="{{ id_prefix }}TopP"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Top P</label>
-                            <div class="flex items-center space-x-2">
-                                <input type="range" id="{{ id_prefix }}TopP" min="0" max="1" step="0.01" value="0.95"
-                                    class="flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer slider">
-                                <input type="number" id="{{ id_prefix }}TopPValue" min="0" max="1" step="0.01"
-                                    value="0.95"
-                                    class="w-12 px-1 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <div class="m-field">
+                            <label for="{{ id_prefix }}TopP">Top P</label>
+                            <div class="m-row">
+                                <input type="range" id="{{ id_prefix }}TopP" min="0" max="1" step="0.01" value="0.95" class="cfg-range">
+                                <input type="number" id="{{ id_prefix }}TopPValue" min="0" max="1" step="0.01" value="0.95"
+                                    aria-label="Top P value" class="m-input m-input-sm cfg-num">
                             </div>
                         </div>
-                        <div>
-                            <label for="{{ id_prefix }}TopK"
-                                class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Top K</label>
-                            <input type="number" id="{{ id_prefix }}TopK" min="1" max="100" value="40"
-                                class="w-full px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <div class="m-field">
+                            <label for="{{ id_prefix }}TopK">Top K</label>
+                            <input type="number" id="{{ id_prefix }}TopK" min="1" max="100" value="40" class="m-input m-input-sm cfg-wide">
                         </div>
                     </div>
-                    <div class="md:col-span-2 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center">
-                                <i class="fas fa-code mr-1 text-blue-600 dark:text-blue-400"></i>
-                                <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Manual JSON</span>
-                            </div>
-                            <button type="button"
-                                data-click="toggleJsonEditor" data-args='[{{ (id_prefix ~ "GenerateContentConfig")|tojson }}, {{ (id_prefix ~ "GenerateContentConfigEditor")|tojson }}]'
-                                class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-1.5 py-0.5 rounded">
-                                <i class="fas fa-code mr-0.5"></i>JSON
-                            </button>
-                        </div>
-                        <textarea id="{{ id_prefix }}GenerateContentConfig" name="{{ id_prefix }}GenerateContentConfig"
-                            rows="8"
-                            placeholder='{"temperature": 0.7, "max_output_tokens": 8192, "top_p": 0.95, "top_k": 40}'
-                            class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs font-mono"></textarea>
-                        <div id="{{ id_prefix }}GenerateContentConfigEditor"
-                            style="display: none; height: 180px; border: 1px solid #d1d5db; border-radius: 0.25rem;"
-                            class="mt-0.5"></div>
-                        <p class="text-xs text-gray-500 dark:text-gray-400">Changes here update the JSON payload passed
-                            to the ADK <code>generate_content</code> call.</p>
+                    <div class="m-stack cfg-tight">
+                        {{ json_head(id_prefix, 'GenerateContentConfig', 'Manual JSON') }}
+                        <textarea id="{{ id_prefix }}GenerateContentConfig" name="{{ id_prefix }}GenerateContentConfig" rows="8" aria-label="Generation settings as JSON"
+                            placeholder='{"temperature": 0.7, "max_output_tokens": 8192, "top_p": 0.95, "top_k": 40}' class="m-input m-input-mono"></textarea>
+                        <div id="{{ id_prefix }}GenerateContentConfigEditor" class="cfg-editor" hidden></div>
+                        <p class="m-hint">Changes here update the JSON payload passed
+                            to the ADK <code class="m-code">generate_content</code> call.</p>
                     </div>
                 </div>
 {% endmacro %}
 
 {% macro input_schema_fields(id_prefix) %}
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">JSON Schema</span>
-                    <button type="button"
-                        data-click="toggleJsonEditor" data-args='[{{ (id_prefix ~ "InputSchema")|tojson }}, {{ (id_prefix ~ "InputSchemaEditor")|tojson }}]'
-                        class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-1.5 py-0.5 rounded">
-                        <i class="fas fa-code mr-0.5"></i>JSON
-                    </button>
+                <div class="m-stack cfg-tight">
+                    {{ json_head(id_prefix, 'InputSchema', 'JSON Schema', icon=False) }}
+                    <textarea id="{{ id_prefix }}InputSchema" name="{{ id_prefix }}InputSchema" rows="10" aria-label="Input schema"
+                        placeholder='{"type": "object", "properties": {"query": {"type": "string"}}}' class="m-input m-input-mono"></textarea>
+                    <div id="{{ id_prefix }}InputSchemaEditor" class="cfg-editor" hidden></div>
+                    <p class="m-hint">Use standard JSON schema. Leave empty if the agent
+                        accepts free-form input.</p>
                 </div>
-                <textarea id="{{ id_prefix }}InputSchema" name="{{ id_prefix }}InputSchema" rows="10"
-                    placeholder='{"type": "object", "properties": {"query": {"type": "string"}}}'
-                    class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs font-mono"></textarea>
-                <div id="{{ id_prefix }}InputSchemaEditor"
-                    style="display: none; height: 200px; border: 1px solid #d1d5db; border-radius: 0.25rem;"
-                    class="mt-0.5"></div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Use standard JSON schema. Leave empty if the agent
-                    accepts free-form input.</p>
+{% endmacro %}
+
+{% macro guardrail_preset(id_prefix, field, label, actions) %}
+                        <div class="cfg-preset m-stack cfg-tight">
+                            <div class="m-row">
+                                <label class="m-check m-spacer"><input type="checkbox" id="{{ id_prefix }}Gr{{ field }}"><span>{{ label }}</span></label>
+                                <select id="{{ id_prefix }}Gr{{ field }}Action" aria-label="{{ label }} action" class="m-input m-input-sm">
+                                    {% for value in actions %}<option value="{{ value }}">{{ value | capitalize }}</option>{% endfor %}
+                                </select>
+                            </div>
+                            {{ caller() }}
+                        </div>
 {% endmacro %}
 
 {% macro guardrail_fields(id_prefix) %}
-                <div class="grid gap-3 md:grid-cols-3">
-                    <div class="space-y-3 md:col-span-1">
-                        <div class="flex items-center mb-1">
-                            <i class="fas fa-shield-alt mr-1 text-orange-600 dark:text-orange-400"></i>
-                            <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Guardrail Presets</span>
-                        </div>
-                        <!-- PII Detection -->
-                        <div class="border border-gray-200 dark:border-gray-600 rounded p-2 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center">
-                                    <input type="checkbox" id="{{ id_prefix }}GrPii"
-                                        class="w-3 h-3 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600">
-                                    <label for="{{ id_prefix }}GrPii"
-                                        class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">PII
-                                        Detection</label>
-                                </div>
-                                <select id="{{ id_prefix }}GrPiiAction"
-                                    class="px-1.5 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
-                                    <option value="redact">Redact</option>
-                                    <option value="block">Block</option>
-                                    <option value="warn">Warn</option>
-                                    <option value="log">Log</option>
-                                </select>
-                            </div>
-                            <p class="text-[10px] text-gray-500 dark:text-gray-400">Email, phone, SSN, credit card, IP
-                            </p>
-                        </div>
-                        <!-- Prompt Injection -->
-                        <div class="border border-gray-200 dark:border-gray-600 rounded p-2 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center">
-                                    <input type="checkbox" id="{{ id_prefix }}GrInjection"
-                                        class="w-3 h-3 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600">
-                                    <label for="{{ id_prefix }}GrInjection"
-                                        class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Prompt
-                                        Injection</label>
-                                </div>
-                                <select id="{{ id_prefix }}GrInjectionAction"
-                                    class="px-1.5 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
-                                    <option value="block">Block</option>
-                                    <option value="warn">Warn</option>
-                                    <option value="log">Log</option>
-                                </select>
-                            </div>
-                            <div class="flex items-center space-x-1 mt-1">
-                                <label class="text-[10px] text-gray-500 dark:text-gray-400">Sensitivity:</label>
-                                <select id="{{ id_prefix }}GrInjectionSensitivity"
-                                    class="px-1.5 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
+                <div class="cfg-split">
+                    <div class="m-stack cfg-tight">
+                        <span class="m-label"><i class="fas fa-shield-alt m-tone-warning" aria-hidden="true"></i> Guardrail Presets</span>
+                        {% call guardrail_preset(id_prefix, 'Pii', 'PII Detection', ['redact', 'block', 'warn', 'log']) %}
+                            <p class="m-hint">Email, phone, SSN, credit card, IP</p>
+                        {% endcall %}
+                        {% call guardrail_preset(id_prefix, 'Injection', 'Prompt Injection', ['block', 'warn', 'log']) %}
+                            <div class="m-row">
+                                <label for="{{ id_prefix }}GrInjectionSensitivity" class="m-hint">Sensitivity</label>
+                                <select id="{{ id_prefix }}GrInjectionSensitivity" class="m-input m-input-sm">
                                     <option value="low">Low</option>
                                     <option value="medium" selected>Medium</option>
                                     <option value="high">High</option>
                                 </select>
                             </div>
-                        </div>
-                        <!-- Content Policy -->
-                        <div class="border border-gray-200 dark:border-gray-600 rounded p-2 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center">
-                                    <input type="checkbox" id="{{ id_prefix }}GrContentPolicy"
-                                        class="w-3 h-3 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600">
-                                    <label for="{{ id_prefix }}GrContentPolicy"
-                                        class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Content
-                                        Policy</label>
+                        {% endcall %}
+                        {% call guardrail_preset(id_prefix, 'ContentPolicy', 'Content Policy', ['block', 'redact', 'warn', 'log']) %}
+                            <p class="m-hint">Blocklist words &amp; regex patterns</p>
+                        {% endcall %}
+                        {% call guardrail_preset(id_prefix, 'OutputLength', 'Output Length', ['warn', 'block', 'redact', 'log']) %}
+                            <div class="cfg-pair">
+                                <div class="m-field">
+                                    <label for="{{ id_prefix }}GrMaxChars">Max chars</label>
+                                    <input type="number" id="{{ id_prefix }}GrMaxChars" value="10000" class="m-input m-input-sm cfg-wide">
                                 </div>
-                                <select id="{{ id_prefix }}GrContentPolicyAction"
-                                    class="px-1.5 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
-                                    <option value="block">Block</option>
-                                    <option value="redact">Redact</option>
-                                    <option value="warn">Warn</option>
-                                    <option value="log">Log</option>
-                                </select>
-                            </div>
-                            <p class="text-[10px] text-gray-500 dark:text-gray-400">Blocklist words &amp; regex patterns
-                            </p>
-                        </div>
-                        <!-- Output Length -->
-                        <div class="border border-gray-200 dark:border-gray-600 rounded p-2 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center">
-                                    <input type="checkbox" id="{{ id_prefix }}GrOutputLength"
-                                        class="w-3 h-3 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600">
-                                    <label for="{{ id_prefix }}GrOutputLength"
-                                        class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Output
-                                        Length</label>
-                                </div>
-                                <select id="{{ id_prefix }}GrOutputLengthAction"
-                                    class="px-1.5 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
-                                    <option value="warn">Warn</option>
-                                    <option value="block">Block</option>
-                                    <option value="redact">Redact</option>
-                                    <option value="log">Log</option>
-                                </select>
-                            </div>
-                            <div class="grid grid-cols-2 gap-1 mt-1">
-                                <div>
-                                    <label class="text-[10px] text-gray-500 dark:text-gray-400">Max chars</label>
-                                    <input type="number" id="{{ id_prefix }}GrMaxChars" value="10000"
-                                        class="w-full px-1 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
-                                </div>
-                                <div>
-                                    <label class="text-[10px] text-gray-500 dark:text-gray-400">Max words</label>
-                                    <input type="number" id="{{ id_prefix }}GrMaxWords" value="2000"
-                                        class="w-full px-1 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
+                                <div class="m-field">
+                                    <label for="{{ id_prefix }}GrMaxWords">Max words</label>
+                                    <input type="number" id="{{ id_prefix }}GrMaxWords" value="2000" class="m-input m-input-sm cfg-wide">
                                 </div>
                             </div>
-                        </div>
-                        <!-- Hallucination Check -->
-                        <div class="border border-gray-200 dark:border-gray-600 rounded p-2 space-y-1">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center">
-                                    <input type="checkbox" id="{{ id_prefix }}GrHallucination"
-                                        class="w-3 h-3 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:bg-gray-700 dark:border-gray-600">
-                                    <label for="{{ id_prefix }}GrHallucination"
-                                        class="ml-1.5 text-xs font-medium text-gray-700 dark:text-gray-300">Hallucination
-                                        Check</label>
+                        {% endcall %}
+                        {% call guardrail_preset(id_prefix, 'Hallucination', 'Hallucination Check', ['warn', 'block', 'log']) %}
+                            <p class="m-hint">LLM-as-judge. Needs a judge model.</p>
+                            <div class="cfg-pair">
+                                <div class="m-field">
+                                    <label for="{{ id_prefix }}GrHallucinationModel">Judge model</label>
+                                    <input type="text" id="{{ id_prefix }}GrHallucinationModel" placeholder="e.g. gpt-4o-mini" class="m-input m-input-sm cfg-wide">
                                 </div>
-                                <select id="{{ id_prefix }}GrHallucinationAction"
-                                    class="px-1.5 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
-                                    <option value="warn">Warn</option>
-                                    <option value="block">Block</option>
-                                    <option value="log">Log</option>
-                                </select>
-                            </div>
-                            <p class="text-[10px] text-gray-500 dark:text-gray-400">LLM-as-judge. Needs a judge model.</p>
-                            <div class="grid grid-cols-2 gap-1 mt-1">
-                                <div>
-                                    <label class="text-[10px] text-gray-500 dark:text-gray-400">Judge model</label>
-                                    <input type="text" id="{{ id_prefix }}GrHallucinationModel" placeholder="e.g. gpt-4o-mini"
-                                        class="w-full px-1 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
-                                </div>
-                                <div>
-                                    <label class="text-[10px] text-gray-500 dark:text-gray-400">Threshold</label>
-                                    <input type="number" id="{{ id_prefix }}GrHallucinationThreshold" value="0.7" step="0.05" min="0" max="1"
-                                        class="w-full px-1 py-0.5 text-[10px] border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded">
+                                <div class="m-field">
+                                    <label for="{{ id_prefix }}GrHallucinationThreshold">Threshold</label>
+                                    <input type="number" id="{{ id_prefix }}GrHallucinationThreshold" value="0.7" step="0.05" min="0" max="1" class="m-input m-input-sm cfg-wide">
                                 </div>
                             </div>
-                        </div>
+                        {% endcall %}
                     </div>
-                    <div class="md:col-span-2 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center">
-                                <i class="fas fa-code mr-1 text-orange-600 dark:text-orange-400"></i>
-                                <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Manual JSON</span>
-                            </div>
-                            <button type="button"
-                                data-click="toggleJsonEditor" data-args='[{{ (id_prefix ~ "GuardrailConfig")|tojson }}, {{ (id_prefix ~ "GuardrailConfigEditor")|tojson }}]'
-                                class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-1.5 py-0.5 rounded">
-                                <i class="fas fa-code mr-0.5"></i>JSON
-                            </button>
-                        </div>
-                        <textarea id="{{ id_prefix }}GuardrailConfig" name="{{ id_prefix }}GuardrailConfig" rows="14"
+                    <div class="m-stack cfg-tight">
+                        {{ json_head(id_prefix, 'GuardrailConfig', 'Manual JSON') }}
+                        <textarea id="{{ id_prefix }}GuardrailConfig" name="{{ id_prefix }}GuardrailConfig" rows="14" aria-label="Guardrails as JSON"
                             placeholder='{
   "guardrails": [
     {"type": "pii_detection", "enabled": true, "action": "redact", "config": {}},
     {"type": "prompt_injection", "enabled": true, "action": "block", "config": {"sensitivity": "medium"}}
   ]
-}' class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs font-mono"></textarea>
-                        <div id="{{ id_prefix }}GuardrailConfigEditor"
-                            style="display: none; height: 260px; border: 1px solid #d1d5db; border-radius: 0.25rem;"
-                            class="mt-0.5"></div>
-                        <p class="text-xs text-gray-500 dark:text-gray-400">Guardrail types: <code>pii_detection</code>,
-                            <code>prompt_injection</code>, <code>content_policy</code>, <code>output_length</code>,
-                            <code>hallucination_check</code>. Actions: <code>block</code>, <code>warn</code>,
-                            <code>log</code>, <code>redact</code>.
+}' class="m-input m-input-mono"></textarea>
+                        <div id="{{ id_prefix }}GuardrailConfigEditor" class="cfg-editor cfg-editor-md" hidden></div>
+                        <p class="m-hint">Guardrail types: <code class="m-code">pii_detection</code>,
+                            <code class="m-code">prompt_injection</code>, <code class="m-code">content_policy</code>, <code class="m-code">output_length</code>,
+                            <code class="m-code">hallucination_check</code>. Actions: <code class="m-code">block</code>, <code class="m-code">warn</code>,
+                            <code class="m-code">log</code>, <code class="m-code">redact</code>.
                         </p>
                     </div>
                 </div>
 {% endmacro %}
 
 {% macro output_schema_fields(id_prefix) %}
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-medium text-gray-700 dark:text-gray-300">JSON Schema</span>
-                    <button type="button"
-                        data-click="toggleJsonEditor" data-args='[{{ (id_prefix ~ "OutputSchema")|tojson }}, {{ (id_prefix ~ "OutputSchemaEditor")|tojson }}]'
-                        class="text-xs bg-blue-500 hover:bg-blue-600 text-white px-1.5 py-0.5 rounded">
-                        <i class="fas fa-code mr-0.5"></i>JSON
-                    </button>
+                <div class="m-stack cfg-tight">
+                    {{ json_head(id_prefix, 'OutputSchema', 'JSON Schema', icon=False) }}
+                    <textarea id="{{ id_prefix }}OutputSchema" name="{{ id_prefix }}OutputSchema" rows="10" aria-label="Output schema"
+                        placeholder='{"type": "object", "properties": {"result": {"type": "string"}}}' class="m-input m-input-mono"></textarea>
+                    <div id="{{ id_prefix }}OutputSchemaEditor" class="cfg-editor" hidden></div>
+                    <p class="m-hint">Leave empty to allow arbitrary output. Otherwise
+                        provide a schema to validate responses.</p>
                 </div>
-                <textarea id="{{ id_prefix }}OutputSchema" name="{{ id_prefix }}OutputSchema" rows="10"
-                    placeholder='{"type": "object", "properties": {"result": {"type": "string"}}}'
-                    class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 text-xs font-mono"></textarea>
-                <div id="{{ id_prefix }}OutputSchemaEditor"
-                    style="display: none; height: 200px; border: 1px solid #d1d5db; border-radius: 0.25rem;"
-                    class="mt-0.5"></div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Leave empty to allow arbitrary output. Otherwise
-                    provide a schema to validate responses.</p>
 {% endmacro %}
 
+{# The Visual Builder's tool dialog: agents-visual-builder.js opens it for the agent
+   picked on the canvas, and saves what it holds #}
 {% macro config_modals(id_prefix) %}
-<!-- Tool Configuration Modal -->
-<div id="{{ id_prefix }}ToolConfigModal" class="fixed inset-0 z-[120] hidden">
-    <div class="absolute inset-0 bg-black/60" data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "ToolConfig"]'></div>
-    <div class="relative z-10 mx-auto my-6 w-full max-w-3xl px-2">
-        <div
-            class="config-modal-box bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col min-h-[560px] max-h-[90vh]">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <div>
-                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Tool Configuration</h4>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Toggle built-in tools or author custom JSON.</p>
-                </div>
-                <button type="button" aria-label="Close"
-                    class="text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "ToolConfig"]'>
-                    <i class="fas fa-times text-base"></i>
-                </button>
+<div id="{{ id_prefix }}ToolConfigModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg cfg-dialog" role="dialog" aria-modal="true" aria-labelledby="{{ id_prefix }}ToolConfigTitle">
+        <div class="m-dialog-head">
+            <div class="m-grow">
+                <h3 id="{{ id_prefix }}ToolConfigTitle" class="m-dialog-title">Tool Configuration</h3>
+                <p class="m-hint">Toggle built-in tools or author custom JSON.</p>
             </div>
-            <div class="px-4 py-4 overflow-y-auto flex-1 min-h-0 space-y-4">
-                {{ tool_config_fields(id_prefix) }}
-            </div>
-            <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "ToolConfig"]'>
-                    Cancel
-                </button>
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="resetToolConfig" data-args='[{{ id_prefix|string|tojson }}]'>
-                    Reset
-                </button>
-                <button type="button" class="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded"
-                    data-click="applyConfigModal" data-args='[{{ id_prefix|string|tojson }}, "ToolConfig"]'>
-                    Save
-                </button>
-            </div>
+            <button type="button" aria-label="Close" class="m-btn m-btn-ghost m-btn-icon"
+                data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "ToolConfig"]'>
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body">
+            {{ tool_config_fields(id_prefix) }}
+        </div>
+        <div class="m-dialog-foot">
+            <button type="button" class="m-btn m-btn-secondary"
+                data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "ToolConfig"]'>Cancel</button>
+            <button type="button" class="m-btn m-btn-secondary"
+                data-click="resetToolConfig" data-args='[{{ id_prefix|string|tojson }}]'>Reset</button>
+            <button type="button" class="m-btn m-btn-primary"
+                data-click="applyConfigModal" data-args='[{{ id_prefix|string|tojson }}, "ToolConfig"]'>Save</button>
         </div>
     </div>
 </div>
-
-<!-- MCP Configuration Modal -->
-<div id="{{ id_prefix }}McpServersConfigModal" class="fixed inset-0 z-[120] hidden">
-    <div class="absolute inset-0 bg-black/60" data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "McpServersConfig"]'></div>
-    <div class="relative z-10 mx-auto my-6 w-full max-w-3xl px-2">
-        <div
-            class="config-modal-box bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col min-h-[480px] max-h-[85vh]">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <div>
-                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white">MCP Servers Configuration</h4>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Define remote MCP endpoints and auth headers.
-                    </p>
-                </div>
-                <button type="button" aria-label="Close"
-                    class="text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "McpServersConfig"]'>
-                    <i class="fas fa-times text-base"></i>
-                </button>
-            </div>
-            <div class="px-4 py-4 overflow-y-auto space-y-2">
-                {{ mcp_servers_fields(id_prefix) }}
-            </div>
-            <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "McpServersConfig"]'>
-                    Cancel
-                </button>
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="clearJsonField" data-args='[{{ id_prefix|string|tojson }}, "McpServersConfig"]'>
-                    Clear
-                </button>
-                <button type="button" class="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded"
-                    data-click="applyConfigModal" data-args='[{{ id_prefix|string|tojson }}, "McpServersConfig"]'>
-                    Save
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Planner Configuration Modal -->
-<div id="{{ id_prefix }}PlannerConfigModal" class="fixed inset-0 z-[120] hidden">
-    <div class="absolute inset-0 bg-black/60" data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "PlannerConfig"]'></div>
-    <div class="relative z-10 mx-auto my-6 w-full max-w-3xl px-2">
-        <div
-            class="config-modal-box bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col min-h-[480px] max-h-[85vh]">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <div>
-                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Planner Configuration</h4>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Select presets or fine-tune planner JSON.</p>
-                </div>
-                <button type="button" aria-label="Close"
-                    class="text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "PlannerConfig"]'>
-                    <i class="fas fa-times text-base"></i>
-                </button>
-            </div>
-            <div class="px-4 py-4 overflow-y-auto space-y-4">
-                {{ planner_fields(id_prefix) }}
-            </div>
-            <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "PlannerConfig"]'>
-                    Cancel
-                </button>
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="resetPlannerConfig" data-args='[{{ id_prefix|string|tojson }}]'>
-                    Reset
-                </button>
-                <button type="button" class="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded"
-                    data-click="applyConfigModal" data-args='[{{ id_prefix|string|tojson }}, "PlannerConfig"]'>
-                    Save
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Generate Content Modal -->
-<div id="{{ id_prefix }}GenerateContentConfigModal" class="fixed inset-0 z-[120] hidden">
-    <div class="absolute inset-0 bg-black/60" data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "GenerateContentConfig"]'>
-    </div>
-    <div class="relative z-10 mx-auto my-6 w-full max-w-3xl px-2">
-        <div
-            class="config-modal-box bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col min-h-[480px] max-h-[85vh]">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <div>
-                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Generate Content Config</h4>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Adjust temperature, tokens, and sampling
-                        strategies.</p>
-                </div>
-                <button type="button" aria-label="Close"
-                    class="text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "GenerateContentConfig"]'>
-                    <i class="fas fa-times text-base"></i>
-                </button>
-            </div>
-            <div class="px-4 py-4 overflow-y-auto space-y-4">
-                {{ generate_content_fields(id_prefix) }}
-            </div>
-            <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "GenerateContentConfig"]'>
-                    Cancel
-                </button>
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="resetContentConfig" data-args='[{{ id_prefix|string|tojson }}]'>
-                    Reset
-                </button>
-                <button type="button" class="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded"
-                    data-click="applyConfigModal" data-args='[{{ id_prefix|string|tojson }}, "GenerateContentConfig"]'>
-                    Save
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Input Schema Modal -->
-<div id="{{ id_prefix }}InputSchemaModal" class="fixed inset-0 z-[120] hidden">
-    <div class="absolute inset-0 bg-black/60" data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "InputSchema"]'></div>
-    <div class="relative z-10 mx-auto my-6 w-full max-w-3xl px-2">
-        <div
-            class="config-modal-box bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col min-h-[440px] max-h-[85vh]">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <div>
-                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Input Schema</h4>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Define the JSON schema that validates incoming
-                        payloads.</p>
-                </div>
-                <button type="button" aria-label="Close"
-                    class="text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "InputSchema"]'>
-                    <i class="fas fa-times text-base"></i>
-                </button>
-            </div>
-            <div class="px-4 py-4 overflow-y-auto space-y-2">
-                {{ input_schema_fields(id_prefix) }}
-            </div>
-            <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "InputSchema"]'>
-                    Cancel
-                </button>
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="clearJsonField" data-args='[{{ id_prefix|string|tojson }}, "InputSchema"]'>
-                    Clear
-                </button>
-                <button type="button" class="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded"
-                    data-click="applyConfigModal" data-args='[{{ id_prefix|string|tojson }}, "InputSchema"]'>
-                    Save
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Guardrail Configuration Modal -->
-<div id="{{ id_prefix }}GuardrailConfigModal" class="fixed inset-0 z-[120] hidden">
-    <div class="absolute inset-0 bg-black/60" data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "GuardrailConfig"]'></div>
-    <div class="relative z-10 mx-auto my-6 w-full max-w-4xl px-2">
-        <div
-            class="config-modal-box bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col min-h-[600px] max-h-[90vh]">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <div>
-                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Guardrail Configuration</h4>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Toggle built-in guardrails, set actions (block /
-                        warn / log / redact), or edit raw JSON.</p>
-                </div>
-                <button type="button" aria-label="Close"
-                    class="text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "GuardrailConfig"]'>
-                    <i class="fas fa-times text-base"></i>
-                </button>
-            </div>
-            <div class="px-4 py-4 overflow-y-auto space-y-4">
-                {{ guardrail_fields(id_prefix) }}
-            </div>
-            <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "GuardrailConfig"]'>
-                    Cancel
-                </button>
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="clearJsonField" data-args='[{{ id_prefix|string|tojson }}, "GuardrailConfig"]'>
-                    Clear
-                </button>
-                <button type="button" class="px-3 py-1.5 text-xs bg-orange-600 hover:bg-orange-700 text-white rounded"
-                    data-click="applyConfigModal" data-args='[{{ id_prefix|string|tojson }}, "GuardrailConfig"]'>
-                    Save
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Output Schema Modal -->
-<div id="{{ id_prefix }}OutputSchemaModal" class="fixed inset-0 z-[120] hidden">
-    <div class="absolute inset-0 bg-black/60" data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "OutputSchema"]'></div>
-    <div class="relative z-10 mx-auto my-6 w-full max-w-3xl px-2">
-        <div
-            class="config-modal-box bg-white dark:bg-gray-800 rounded-lg shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col min-h-[440px] max-h-[85vh]">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <div>
-                    <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Output Schema</h4>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Describe the JSON structure your agent returns.
-                    </p>
-                </div>
-                <button type="button" aria-label="Close"
-                    class="text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-gray-100"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "OutputSchema"]'>
-                    <i class="fas fa-times text-base"></i>
-                </button>
-            </div>
-            <div class="px-4 py-4 overflow-y-auto space-y-2">
-                {{ output_schema_fields(id_prefix) }}
-            </div>
-            <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="closeConfigModal" data-args='[{{ id_prefix|string|tojson }}, "OutputSchema"]'>
-                    Cancel
-                </button>
-                <button type="button"
-                    class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded text-gray-600 dark:text-gray-300 hover:border-gray-400 dark:hover:border-gray-500"
-                    data-click="clearJsonField" data-args='[{{ id_prefix|string|tojson }}, "OutputSchema"]'>
-                    Clear
-                </button>
-                <button type="button" class="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded"
-                    data-click="applyConfigModal" data-args='[{{ id_prefix|string|tojson }}, "OutputSchema"]'>
-                    Save
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
 {% endmacro %}

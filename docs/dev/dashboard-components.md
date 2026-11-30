@@ -8,6 +8,9 @@ covers:
   - static/js/data-table.js
   - static/js/dialogs.js
   - static/js/tabs.js
+  - templates/dashboard/modals/config_modals.html
+  - static/css/agent-config.css
+  - static/js/monaco-fields.js
   - package.json
   - scripts/tailwind/tailwind.config.js
   - templates/dashboard/triggers.html
@@ -335,13 +338,16 @@ runs it as `window.mateAgentPage`.
   which the helpers in `agent-forms.js`, `agent-tools.js` and `agent-config.js`
   take.
 - **The right-hand sections hold the configuration fields** of
-  `config_modals.html`: each dialog's fields are a macro there
-  (`tool_config_fields`, `guardrail_fields`, ...), which the Visual Builder's
-  dialogs and the agent page's sections both call. The ids are the same either
-  way. The tool, planner and generation listeners keep the controls and the JSON
-  in step as you type; `agent-page.js` does it for the guardrails, whose dialog
-  builds its JSON only on Save. Inside a section the fields' `md:` columns are one
-  column (`agent-page.css`).
+  `config_modals.html`: each section's fields are a macro there
+  (`tool_config_fields`, `guardrail_fields`, ...). The Visual Builder shows
+  `tool_config_fields` in its one dialog (`config_modals('vb')`, opened with
+  `mateDialog`), with the prefix `vb`. The tool, planner and generation listeners
+  keep the controls and the JSON in step as you type; `agent-page.js` does it for
+  the guardrails. The fields are on the components, with `static/css/agent-config.css`
+  for their two columns (`cfg-split`, one column inside a section: `agent-page.css`),
+  the fields a tool asks for once ticked (`cfg-sub`) and the Monaco box
+  (`cfg-editor`). What shows or hides goes by the `hidden` attribute, the JSON
+  button's Monaco editor too (`toggleJsonEditor`, `monaco-fields.js`).
 - **Saving** posts the same form fields the agents API always took: `POST
   /dashboard/api/agents`, or `PUT /dashboard/api/agents/<id>`. The page then
   reloads at the agent's address, which a rename changes, and shows "Saved." from

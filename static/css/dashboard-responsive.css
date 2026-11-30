@@ -2,26 +2,6 @@
  * Breakpoints: 375px (mobile), 768px (tablet), 1024px (desktop)
  */
 
-/* Config modals: scrollable body, sticky footer (all viewports) */
-.config-modal-box {
-  display: flex;
-  flex-direction: column;
-  max-height: min(90vh, 100dvh);
-}
-.config-modal-box.max-h-\[85vh\] {
-  max-height: min(85vh, 100dvh);
-}
-.config-modal-box > div:first-child,
-.config-modal-box > div:last-child {
-  flex-shrink: 0;
-}
-.config-modal-box > div:nth-child(2) {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
 /* Touch targets - WCAG 2.5.5 min 44x44px */
 @media (max-width: 767px) {
   .touch-target {
@@ -253,43 +233,6 @@
   }
   .agents-toolbar > div.flex {
     width: 100%;
-  }
-
-  /* Config modals on mobile: full width, safe height */
-  [id$="ToolConfigModal"] > div.relative.z-10,
-  [id$="McpServersConfigModal"] > div.relative.z-10,
-  [id$="PlannerConfigModal"] > div.relative.z-10,
-  [id$="GenerateContentConfigModal"] > div.relative.z-10,
-  [id$="InputSchemaModal"] > div.relative.z-10,
-  [id$="OutputSchemaModal"] > div.relative.z-10,
-  [id$="GuardrailConfigModal"] > div.relative.z-10 {
-    width: 100%;
-    max-width: 100%;
-    margin: 0.5rem 0;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    min-height: 0;
-    max-height: calc(100dvh - 1rem);
-  }
-  .config-modal-box {
-    max-height: calc(100dvh - 1rem);
-    height: calc(100dvh - 1rem);
-    min-height: 0;
-  }
-  .config-modal-box textarea,
-  .config-modal-box pre {
-    word-break: break-word;
-    min-width: 0;
-  }
-  /* Tighter padding in config modal content on mobile so more fits above the fold */
-  .config-modal-box > div:nth-child(2) {
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    padding-top: 0.75rem;
-    padding-bottom: 0.75rem;
   }
 
   /* Log Details modal: ensure content area is visible and scrollable on mobile */
