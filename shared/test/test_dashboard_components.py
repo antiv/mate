@@ -24,14 +24,14 @@ TEMPLATES = [
     "_all_workspaces", "alerts", "approvals", "audit_logs", "evals", "guardrail_logs", "index", "integrations",
     "members", "migrations", "models", "rate_limits", "sessions", "settings", "traces", "triggers", "usage",
     "users", "wizard_leads", "wizard_orders", "wizard_pricing", "workspaces",
-    "../widget/admin", "../wizard/wizard", "../login", "modals/config_modals", "modals/memory_blocks_modal", "modals/file_search_modal", "agents_visual",
+    "../widget/admin", "../wizard/wizard", "../login", "modals/config_modals", "modals/memory_blocks_modal", "modals/file_search_modal", "agents_visual", "agents",
 ]
 SCRIPTS = [
     "alerts-page", "approvals-page", "audit-logs-page", "data-table", "evals-page", "evals-playground",
     "guardrail-logs-page", "integrations-page", "members-page", "migrations-page", "models-page",
     "rate-limits-page", "sessions", "settings-page", "shop-orders-page", "traces", "triggers-page",
     "usage-page", "users-page", "wizard-leads-page", "wizard-pricing-page", "workspace-groups", "workspaces-page",
-    "agent-tools", "agent-config", "monaco-fields", "modals/memory-blocks", "modals/file-search", "agents-visual-builder",
+    "agent-tools", "agent-config", "monaco-fields", "modals/memory-blocks", "modals/file-search", "agents-visual-builder", "agent-management", "table-sorting",
 ]
 
 

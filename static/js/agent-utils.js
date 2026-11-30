@@ -25,16 +25,14 @@ function slugifyProjectName(name) {
 function showCloneAgentModal(rootName) {
     cloneAgentRootName = rootName;
     const select = document.getElementById('cloneTargetProject');
-    select.innerHTML = (window.projects || []).map(
-        p => `<option value="${p.id}">${p.name}</option>`).join('');
+    select.replaceChildren(...(window.projects || []).map(p => new Option(p.name, p.id)));
     document.getElementById('cloneAgentRootLabel').textContent = rootName;
     updateCloneSuffix();
-    document.getElementById('cloneAgentModal').classList.remove('hidden');
+    mateDialog.open('cloneAgentModal', { onClose: () => { cloneAgentRootName = null; } });
 }
 
 function hideCloneAgentModal() {
-    document.getElementById('cloneAgentModal').classList.add('hidden');
-    cloneAgentRootName = null;
+    mateDialog.close('cloneAgentModal');
 }
 
 function updateCloneSuffix() {
@@ -449,32 +447,23 @@ function computeFilterResult(agentConfigs, searchTerm, rootAgent) {
 }
 
 function createTypeBadgeClass(agentType) {
-    switch ((agentType || '').toLowerCase()) {
-        case 'llm':
-            return 'inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200';
-        case 'graph':
-            return 'inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200';
-        case 'loop':
-            return 'inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200';
-        default:
-            return 'inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200';
-    }
+    const tone = { llm: 'm-badge-accent', graph: 'm-badge-violet', loop: 'm-badge-warning' }[(agentType || '').toLowerCase()];
+    return 'm-badge' + (tone ? ' ' + tone : '');
 }
 
 function createStatusBadge(config) {
     const wrappers = [];
 
     const statusSpan = document.createElement('span');
-    statusSpan.className = config.disabled
-        ? 'inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200'
-        : 'inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200';
+    statusSpan.className = config.disabled ? 'm-badge m-badge-danger' : 'm-badge m-badge-success';
     statusSpan.textContent = config.disabled ? 'Disabled' : 'Active';
     wrappers.push(statusSpan);
 
     if (config.hardcoded) {
         const hardcodedSpan = document.createElement('span');
-        hardcodedSpan.className = 'inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-purple-100 dark:bg-purple-900 text-purple-800 dark:text-purple-200 ml-1';
-        hardcodedSpan.innerHTML = '<i class="fas fa-code text-xs mr-1"></i>HC';
+        hardcodedSpan.className = 'm-badge m-badge-violet';
+        hardcodedSpan.title = 'Hardcoded';
+        hardcodedSpan.innerHTML = '<i class="fas fa-code" aria-hidden="true"></i>HC';
         wrappers.push(hardcodedSpan);
     }
 
@@ -484,9 +473,10 @@ function createStatusBadge(config) {
 function createActionButton({ title, icon, className, onClick }) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = className + ' touch-target inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-2 py-1.5';
+    button.className = 'm-btn m-btn-ghost m-btn-icon touch-target' + (className ? ' ' + className : '');
     button.title = title;
-    button.innerHTML = `<i class="${icon}"></i>`;
+    button.setAttribute('aria-label', title);
+    button.innerHTML = `<i class="${icon}" aria-hidden="true"></i>`;
     button.addEventListener('click', onClick);
     return button;
 }
@@ -498,7 +488,7 @@ function agentPageUrl(name) {
 
 function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, rowKey, parentKey) {
     const row = document.createElement('tr');
-    row.className = 'agent-row cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700';
+    row.className = 'agent-row';
     const parents = getParentList(config);
     const isRootAgent = parents.length === 0;
 
@@ -506,10 +496,10 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
 
     const nameCell = document.createElement('td');
     nameCell.setAttribute('data-label', 'Name');
-    nameCell.className = 'px-3 py-1.5 text-xs font-medium text-gray-900 dark:text-white truncate';
+    nameCell.className = 'm-cell-strong';
     const nameContainer = document.createElement('div');
-    nameContainer.className = 'flex items-center space-x-2';
-    nameContainer.style.marginLeft = `${depth * 1.25}rem`;
+    // Indented by its depth in the tree (agents.css: ag-depth-1 to ag-depth-8)
+    nameContainer.className = 'ag-name' + (depth ? ` ag-depth-${Math.min(depth, 8)}` : '');
 
     let toggleButton = null;
     let toggleIcon = null;
@@ -517,8 +507,9 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
     if (hasChildren) {
         toggleButton = document.createElement('button');
         toggleButton.type = 'button';
-        toggleButton.className = 'toggle-children text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 focus:outline-none w-4 h-4 flex items-center justify-center';
-        toggleButton.innerHTML = '<i class="fas fa-chevron-right text-xs"></i>';
+        toggleButton.className = 'toggle-children ag-toggle';
+        toggleButton.setAttribute('aria-label', 'Show or hide sub-agents');
+        toggleButton.innerHTML = '<i class="fas fa-chevron-right" aria-hidden="true"></i>';
         toggleIcon = toggleButton.querySelector('i');
         toggleButton.addEventListener('click', (event) => {
             event.stopPropagation();
@@ -527,14 +518,14 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
         nameContainer.appendChild(toggleButton);
     } else {
         const spacer = document.createElement('span');
-        spacer.className = 'inline-block w-3';
+        spacer.className = 'ag-toggle-space';
         nameContainer.appendChild(spacer);
     }
 
     const nameLabel = document.createElement('span');
     nameLabel.textContent = config.name || '';
     if (isHighlighted) {
-        nameLabel.className = 'bg-yellow-100 dark:bg-yellow-900/60 text-yellow-900 dark:text-yellow-100 px-1.5 py-0.5 rounded';
+        nameLabel.className = 'ag-match';
     }
     nameContainer.appendChild(nameLabel);
     nameCell.appendChild(nameContainer);
@@ -542,7 +533,6 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
 
     const typeCell = document.createElement('td');
     typeCell.setAttribute('data-label', 'Type');
-    typeCell.className = 'px-3 py-1.5';
     const typeBadge = document.createElement('span');
     typeBadge.className = createTypeBadgeClass(config.type);
     typeBadge.textContent = config.type || '';
@@ -551,33 +541,33 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
 
     const modelCell = document.createElement('td');
     modelCell.setAttribute('data-label', 'Model');
-    modelCell.className = 'px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate';
+    modelCell.className = 'm-muted ag-truncate';
     modelCell.textContent = config.model_name || 'N/A';
     row.appendChild(modelCell);
 
     const parentsCell = document.createElement('td');
     parentsCell.setAttribute('data-label', 'Parents');
-    parentsCell.className = 'px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400 truncate';
+    parentsCell.className = 'm-muted ag-truncate';
     parentsCell.textContent = parents.length ? parents.join(', ') : 'None';
     row.appendChild(parentsCell);
 
     const statusCell = document.createElement('td');
     statusCell.setAttribute('data-label', 'Status');
-    statusCell.className = 'px-3 py-1.5';
+    statusCell.className = 'ag-badges';
     const statusBadges = createStatusBadge(config);
     statusBadges.forEach(badge => statusCell.appendChild(badge));
     row.appendChild(statusCell);
 
     const actionsCell = document.createElement('td');
     actionsCell.setAttribute('data-label', 'Actions');
-    actionsCell.className = 'px-3 py-1.5 text-xs font-medium space-x-1 whitespace-nowrap';
+    actionsCell.className = 'm-cell-nowrap';
     const actionsWrap = document.createElement('div');
-    actionsWrap.className = 'table-card-actions flex flex-nowrap gap-1';
+    actionsWrap.className = 'table-card-actions ag-actions';
 
     actionsWrap.appendChild(createActionButton({
         title: 'Edit',
         icon: 'fas fa-edit',
-        className: 'text-blue-600 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-300',
+        className: '',
         onClick: (event) => {
             event.stopPropagation();
             window.location.href = agentPageUrl(config.name);
@@ -587,7 +577,7 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
     actionsWrap.appendChild(createActionButton({
         title: 'Copy',
         icon: 'fas fa-copy',
-        className: 'text-purple-600 dark:text-purple-400 hover:text-purple-900 dark:hover:text-purple-300',
+        className: '',
         onClick: (event) => {
             event.stopPropagation();
             window.location.href = '/dashboard/agents/new?from=' + encodeURIComponent(config.name);
@@ -598,7 +588,7 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
         actionsWrap.appendChild(createActionButton({
             title: 'Clone to project',
             icon: 'fas fa-clone',
-            className: 'text-teal-600 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-300',
+            className: '',
             onClick: (event) => {
                 event.stopPropagation();
                 showCloneAgentModal(config.name);
@@ -609,7 +599,7 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
     actionsWrap.appendChild(createActionButton({
         title: 'Reload',
         icon: 'fas fa-redo',
-        className: 'text-yellow-600 dark:text-yellow-400 hover:text-yellow-900 dark:hover:text-yellow-300',
+        className: '',
         onClick: (event) => {
             event.stopPropagation();
             reinitializeAgent(config.name);
@@ -619,7 +609,7 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
     actionsWrap.appendChild(createActionButton({
         title: 'Delete',
         icon: 'fas fa-trash',
-        className: 'text-red-600 dark:text-red-400 hover:text-red-900 dark:hover:text-red-300',
+        className: 'm-btn-danger',
         onClick: (event) => {
             event.stopPropagation();
             deleteAgent(config.id, config.name, !!config.hardcoded);
@@ -651,7 +641,7 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
         actionsWrap.appendChild(createActionButton({
             title: 'Memory Blocks',
             icon: 'fas fa-database',
-            className: 'text-indigo-600 dark:text-indigo-400 hover:text-indigo-900 dark:hover:text-indigo-300',
+            className: '',
             onClick: (event) => {
                 event.stopPropagation();
                 if (typeof showMemoryBlocksModal === 'function') {
@@ -722,7 +712,8 @@ function appendAgentRow(agentName, depth, parentKey, parentName, tableBody, high
 function updateToggleIcon(rowKey) {
     const state = agentTableState.rowState.get(rowKey);
     if (!state || !state.toggleIcon) return;
-    state.toggleIcon.className = state.expanded ? 'fas fa-chevron-down text-xs' : 'fas fa-chevron-right text-xs';
+    state.toggleIcon.className = state.expanded ? 'fas fa-chevron-down' : 'fas fa-chevron-right';
+    if (state.toggleButton) state.toggleButton.setAttribute('aria-expanded', String(state.expanded));
 }
 
 function applyRowVisibility() {
@@ -736,14 +727,10 @@ function applyRowVisibility() {
 
         const row = state.row;
         if (!state.parentKey) {
-            row.style.display = '';
+            row.hidden = false;
         } else {
             const parentState = agentTableState.rowState.get(state.parentKey);
-            if (parentState && parentState.row.style.display !== 'none' && parentState.expanded) {
-                row.style.display = '';
-            } else {
-                row.style.display = 'none';
-            }
+            row.hidden = !(parentState && !parentState.row.hidden && parentState.expanded);
         }
 
         updateToggleIcon(rowKey);
@@ -779,9 +766,9 @@ function renderAgentTable(agentConfigs, filterResult) {
 
     if (agentTableState.allowedAgents.size === 0) {
         const emptyRow = document.createElement('tr');
+        emptyRow.className = 'm-table-empty';
         const emptyCell = document.createElement('td');
         emptyCell.colSpan = 6;
-        emptyCell.className = 'px-3 py-3 text-center text-xs text-gray-500 dark:text-gray-400';
         emptyCell.textContent = 'No agents match the current filters.';
         emptyRow.appendChild(emptyCell);
         tableBody.appendChild(emptyRow);
@@ -907,13 +894,11 @@ function updateRootAgentChatButton() {
 
     if (chatButton) {
         if (isEnabled) {
-            chatButton.classList.remove('hidden');
+            chatButton.hidden = false;
             chatButton.disabled = false;
             chatButton.title = `Open ${rootSelect.value} chat`;
         } else {
-            if (!chatButton.classList.contains('hidden')) {
-                chatButton.classList.add('hidden');
-            }
+            chatButton.hidden = true;
             chatButton.disabled = true;
             chatButton.removeAttribute('title');
         }
@@ -921,13 +906,11 @@ function updateRootAgentChatButton() {
 
     if (widgetKeysButton) {
         if (isEnabled) {
-            widgetKeysButton.classList.remove('hidden');
+            widgetKeysButton.hidden = false;
             widgetKeysButton.disabled = false;
             widgetKeysButton.title = `Widget Keys · ${rootSelect.value}`;
         } else {
-            if (!widgetKeysButton.classList.contains('hidden')) {
-                widgetKeysButton.classList.add('hidden');
-            }
+            widgetKeysButton.hidden = true;
             widgetKeysButton.disabled = true;
             widgetKeysButton.removeAttribute('title');
         }
