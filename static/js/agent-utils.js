@@ -98,7 +98,6 @@ function initializeInstructionModalHandlers() {
     const saveBtn = document.getElementById('editInstructionModalSaveBtn');
     const cancelBtn = document.getElementById('editInstructionModalCancelBtn');
     const closeBtn = document.getElementById('editInstructionModalCloseBtn');
-    const backdrop = document.getElementById('editInstructionModalBackdrop');
 
     if (toggle) {
         toggle.addEventListener('change', () => {
@@ -106,8 +105,8 @@ function initializeInstructionModalHandlers() {
             if (toggle.checked) {
                 // Switch to Monaco Markdown Editor
                 const currentText = textarea.value || '';
-                textarea.style.display = 'none';
-                monacoContainer.style.display = 'block';
+                textarea.hidden = true;
+                monacoContainer.hidden = false;
 
                 if (!monacoEditors[editorId]) {
                     initMonacoEditor(editorId, currentText, 'markdown').then(editor => {
@@ -125,8 +124,8 @@ function initializeInstructionModalHandlers() {
                 if (monacoEditors[editorId]) {
                     textarea.value = monacoEditors[editorId].getValue() || '';
                 }
-                monacoContainer.style.display = 'none';
-                textarea.style.display = 'block';
+                monacoContainer.hidden = true;
+                textarea.hidden = false;
                 textarea.focus();
             }
         });
@@ -141,17 +140,7 @@ function initializeInstructionModalHandlers() {
     if (closeBtn) {
         closeBtn.addEventListener('click', () => closeInstructionModal(false));
     }
-    if (backdrop) {
-        backdrop.addEventListener('click', () => closeInstructionModal(false));
-    }
-    if (textarea) {
-        textarea.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                closeInstructionModal(false);
-            }
-        });
-    }
+    // Escape and a click beside it close it without saving (dialogs.js)
 
     modal.dataset.handlersAttached = 'true';
 }
@@ -178,12 +167,12 @@ function openInstructionModal(fieldId) {
     }
 
     // Reset elements visibility
-    textarea.style.display = 'block';
+    textarea.hidden = false;
     if (monacoContainer) {
-        monacoContainer.style.display = 'none';
+        monacoContainer.hidden = true;
     }
 
-    modal.classList.remove('hidden');
+    mateDialog.open(modal, { focus: textarea, onClose: finishInstructionModal });
 
     setTimeout(() => {
         textarea.focus();
@@ -191,7 +180,12 @@ function openInstructionModal(fieldId) {
     }, 0);
 }
 
+// Save closes it with true, the other ways without
 function closeInstructionModal(saveChanges) {
+    mateDialog.close('editInstructionModal', !!saveChanges);
+}
+
+function finishInstructionModal(saveChanges) {
     const modal = document.getElementById('editInstructionModal');
     const textarea = document.getElementById('editInstructionModalTextarea');
     const targetField = document.getElementById(instructionModalTargetId);
@@ -220,7 +214,6 @@ function closeInstructionModal(saveChanges) {
         }
     }
 
-    modal.classList.add('hidden');
     instructionModalTargetId = '';
 
     if (targetField) {
@@ -231,17 +224,19 @@ function closeInstructionModal(saveChanges) {
 }
 
 function showImportModal() {
-    document.getElementById('importAgentsModal').classList.remove('hidden');
+    mateDialog.open('importAgentsModal', { onClose: resetImportModal });
 }
 
 function hideImportModal() {
-    document.getElementById('importAgentsModal').classList.add('hidden');
-    // Reset file input and preview
+    mateDialog.close('importAgentsModal');
+}
+
+function resetImportModal() {
     const fileInput = document.getElementById('importFile');
     const preview = document.getElementById('importPreview');
     const submitBtn = document.getElementById('importSubmitBtn');
     if (fileInput) fileInput.value = '';
-    if (preview) preview.classList.add('hidden');
+    if (preview) preview.hidden = true;
     if (submitBtn) submitBtn.disabled = true;
 }
 
@@ -998,9 +993,9 @@ function toggleMaxIterationsField(selectElement, fieldId) {
     const field = document.getElementById(fieldId);
     if (!field) return;
     if (selectElement.value === 'loop') {
-        field.classList.remove('hidden');
+        field.hidden = false;
     } else {
-        field.classList.add('hidden');
+        field.hidden = true;
     }
 }
 
