@@ -3,7 +3,7 @@
 {% block title %}Visual Builder - MATE{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="/static/css/agents.css?v=22">
+<link rel="stylesheet" href="/static/css/agents.css?v=23">
 <link rel="stylesheet" href="/static/css/agent-config.css?v=1">
 <link rel="stylesheet" href="/static/css/memory-blocks.css?v=1">
 <link rel="stylesheet" href="/static/css/file-search.css?v=1">
@@ -13,56 +13,38 @@
 {% from 'dashboard/modals/config_modals.html' import config_modals %}
 <div class="vb-page">
     <div class="vb-page-inner">
-            <!-- Header -->
-            <div class="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center">
-                <div class="min-w-0">
-                    <h2 class="text-xl font-bold text-gray-900 dark:text-white">Visual Builder</h2>
-                    <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                        Drag agents, connect hierarchies, and edit configs visually.
-                    </p>
+            <div class="m-page-head">
+                <div>
+                    <h2 class="m-page-title">Visual Builder</h2>
+                    <p class="m-page-subtitle">Drag agents, connect hierarchies, and edit configs visually.</p>
                     {% if selected_project_id %}
-                    {% set selected_project = (projects | selectattr('id', 'equalto', selected_project_id) | list |
-                    first) %}
+                    {% set selected_project = (projects | selectattr('id', 'equalto', selected_project_id) | list | first) %}
                     {% if selected_project %}
-                    <div class="flex items-center gap-3 mt-0.5">
-                        <p class="text-xs text-blue-600 dark:text-blue-300 font-medium">Project: {{
-                            selected_project.name }}</p>
+                    <div class="m-row vb-project">
+                        <span class="m-hint m-tone-accent">Project: {{ selected_project.name }}</span>
                         {% if selected_project.template_id %}
-                        <div
-                            class="flex items-center gap-1.5 bg-purple-50 dark:bg-purple-900/30 px-2.5 py-1 rounded-md border border-purple-100 dark:border-purple-800">
-                            <span
-                                class="inline-flex items-center text-[10px] sm:text-xs font-semibold text-purple-700 dark:text-purple-300">
-                                <i class="fas fa-layer-group mr-1.5 opacity-80"></i>
-                                Template: {{ selected_project.template_id }} (v{{ selected_project.template_version or
-                                '1.0' }})
-                            </span>
-                            <div class="h-3 w-px bg-purple-200 dark:bg-purple-700 mx-1"></div>
-                            <button data-click="showTemplateSyncModal" data-args='[{{ selected_project.id|tojson }}]'
-                                class="text-[10px] sm:text-xs font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 transition-colors flex items-center group bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-800/50 px-2 py-0.5 rounded">
-                                <i class="fas fa-sync-alt mr-1 group-hover:animate-spin-once"></i> Check for Updates
-                            </button>
-                        </div>
+                        <span class="m-badge m-badge-violet">
+                            <i class="fas fa-layer-group" aria-hidden="true"></i>
+                            Template: {{ selected_project.template_id }} (v{{ selected_project.template_version or '1.0' }})
+                        </span>
+                        <button type="button" data-click="showTemplateSyncModal" data-args='[{{ selected_project.id|tojson }}]' class="m-btn m-btn-ghost m-btn-sm">
+                            <i class="fas fa-sync-alt" aria-hidden="true"></i> Check for Updates
+                        </button>
                         {% endif %}
                     </div>
                     {% endif %}
                     {% endif %}
                 </div>
-                <div class="flex flex-wrap gap-2 min-w-0 flex-1 sm:flex-initial justify-end">
-                    <button
-                        data-click="backToAgentsTable"
-                        class="m-btn m-btn-secondary">
-                        <i class="fas fa-table"></i>
-                        Agents Table
+                <div class="m-row">
+                    <button type="button" data-click="backToAgentsTable" class="m-btn m-btn-secondary">
+                        <i class="fas fa-table" aria-hidden="true"></i> Agents Table
                     </button>
                     {% if selected_project_id %}
-                    <button data-click="saveProjectAsTemplate"
-                        class="m-btn m-btn-secondary">
-                        <i class="fas fa-save"></i> Save as Template
+                    <button type="button" data-click="saveProjectAsTemplate" class="m-btn m-btn-secondary">
+                        <i class="fas fa-save" aria-hidden="true"></i> Save as Template
                     </button>
-                    <button data-click="downloadBinary"
-                        class="m-btn m-btn-secondary"
-                        title="Build & download standalone executable">
-                        <i class="fas fa-box"></i> Download Binary
+                    <button type="button" data-click="downloadBinary" class="m-btn m-btn-secondary" title="Build & download standalone executable">
+                        <i class="fas fa-box" aria-hidden="true"></i> Download Binary
                     </button>
                     {% endif %}
                 </div>
@@ -71,33 +53,31 @@
             <!-- React Flow Visual Builder Root -->
             {% if selected_project_id %}
             <div class="vb-canvas">
-                <div id="agentVisualRoot" class="w-full h-full"></div>
+                <div id="agentVisualRoot" class="vb-root"></div>
             </div>
             {% else %}
             <!-- No project selected — show selection prompt -->
-            <div class="vb-canvas flex items-center justify-center">
-                <div class="text-center max-w-md min-w-0 mx-auto">
-                    <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-indigo-100 to-blue-100 dark:from-indigo-900/40 dark:to-blue-900/40 flex items-center justify-center">
-                        <i class="fas fa-project-diagram text-2xl text-indigo-500 dark:text-indigo-400"></i>
+            <div class="vb-canvas vb-pick">
+                <div class="m-stack vb-pick-box">
+                    <div class="vb-pick-icon"><i class="fas fa-project-diagram" aria-hidden="true"></i></div>
+                    <div>
+                        <h3 class="m-section-title">Select a Project</h3>
+                        <p class="m-hint">Choose a project to load agents in the Visual Builder.</p>
                     </div>
-                    <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">Select a Project</h3>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Choose a project to load agents in the Visual Builder.</p>
                     {% if projects %}
-                    <div class="flex items-center justify-center gap-3">
-                        <select id="vbProjectSelect"
-                            class="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent min-w-0 flex-1">
+                    <div class="m-row m-row-fill">
+                        <select id="vbProjectSelect" aria-label="Project" class="m-input">
                             <option value="">— Select project —</option>
                             {% for project in projects %}
                             <option value="{{ project.id }}">{{ project.name }}</option>
                             {% endfor %}
                         </select>
-                        <button data-click="loadVisualBuilderProject"
-                            class="px-4 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                            <i class="fas fa-arrow-right mr-1.5"></i>Load
+                        <button type="button" data-click="loadVisualBuilderProject" class="m-btn m-btn-primary">
+                            <i class="fas fa-arrow-right" aria-hidden="true"></i>Load
                         </button>
                     </div>
                     {% else %}
-                    <p class="text-sm text-gray-400 dark:text-gray-500">No projects found. Create one first on the <a href="/dashboard/agents" class="text-indigo-500 hover:underline">Agents page</a>.</p>
+                    <p class="m-hint">No projects found. Create one first on the <a href="/dashboard/agents" class="m-link">Agents page</a>.</p>
                     {% endif %}
                 </div>
             </div>
@@ -122,7 +102,7 @@
 {# Trace Replay opens the version an agent ran on #}
 {% include 'dashboard/modals/version_history_modal.html' %}
 {% include 'dashboard/modals/approval_settings_modal.html' %}
-<textarea id="vbInstruction" class="hidden"></textarea>
+<textarea id="vbInstruction" hidden></textarea>
 {% endblock %}
 
 {% block scripts %}
@@ -154,7 +134,7 @@
 <script src="/static/js/trace-replay.js?v=2"></script>
 <script src="/static/js/approval-settings.js?v=3"></script>
 <script src="/static/js/model-choice.js?v=1"></script>
-<script src="/static/js/agents-visual-builder.js?v=30"></script>
+<script src="/static/js/agents-visual-builder.js?v=31"></script>
 
 <script src="/static/js/agent-management.js?v=22"></script>
 <script nonce="{{ request.state.csp_nonce }}">
