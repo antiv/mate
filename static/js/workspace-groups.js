@@ -38,35 +38,35 @@ const WorkspaceGroups = (function () {
             groups = (await call(`${API}/groups`, 'GET')).groups;
             render();
         } catch (e) {
-            el('groupsBody').innerHTML = `<tr><td colspan="4" class="px-3 py-4 text-xs text-center text-red-600">${esc(e.message)}</td></tr>`;
+            el('groupsBody').innerHTML = `<tr class="m-table-empty"><td colspan="4" class="m-tone-danger">${esc(e.message)}</td></tr>`;
         }
     }
 
     function _list(names) {
-        return names.length ? names.map((m) => `<span class="font-mono">${esc(m)}</span>`).join(', ') : '—';
+        return names.length ? names.map((m) => `<span class="m-mono">${esc(m)}</span>`).join(', ') : '—';
     }
 
     function render() {
         el('groupsBody').innerHTML = groups.map((g) => {
             const own = Array.isArray(g.own_models);
             const list = own
-                ? `<span class="font-medium">This workspace's:</span> ${_list(g.own_models.map((m) => m.model))}`
-                : `<span class="text-gray-500 dark:text-gray-400">The group's:</span> ${_list(g.platform_models.map((m) => m.model))}`;
+                ? `<strong>This workspace's:</strong> ${_list(g.own_models.map((m) => m.model))}`
+                : `<span class="m-muted">The group's:</span> ${_list(g.platform_models.map((m) => m.model))}`;
             const answers = g.answers
-                ? `<span class="font-mono">${esc(g.answers)}</span>`
-                : `<span class="text-red-600 dark:text-red-400">${esc(g.reason || 'none')}</span>`;
+                ? `<span class="m-mono">${esc(g.answers)}</span>`
+                : `<span class="m-tone-danger">${esc(g.reason || 'none')}</span>`;
             const args = mateActions.attr([g.name]);
             return `<tr>
-                <td class="px-3 py-1.5 text-xs text-gray-900 dark:text-white" data-label="Group">${esc(g.label)}
-                    <div class="font-mono text-gray-500 dark:text-gray-400">${esc(g.model_name)}</div></td>
-                <td class="px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300" data-label="List in use">${list}</td>
-                <td class="px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300" data-label="Answers now">${answers}</td>
-                <td class="px-3 py-1.5 text-xs font-medium whitespace-nowrap" data-label="Actions">
-                    <button type="button" data-click="WorkspaceGroups.edit" data-args="${args}" class="text-blue-600 dark:text-blue-400 hover:underline px-2 min-h-[44px]" aria-label="Edit this workspace's list for ${esc(g.label)}"><i class="fas fa-edit" aria-hidden="true"></i> Edit</button>
-                    ${own ? `<button type="button" data-click="WorkspaceGroups.useGroups" data-args="${args}" class="text-gray-600 dark:text-gray-300 hover:underline px-2 min-h-[44px]">Use the group's</button>` : ''}
-                </td>
+                <td><span class="m-cell-strong">${esc(g.label)}</span>
+                    <span class="m-cell-sub m-mono">${esc(g.model_name)}</span></td>
+                <td>${list}</td>
+                <td>${answers}</td>
+                <td class="is-right"><span class="m-cell-actions">
+                    <button type="button" data-click="WorkspaceGroups.edit" data-args="${args}" class="m-btn m-btn-ghost m-btn-sm" aria-label="Edit this workspace's list for ${esc(g.label)}"><i class="fas fa-edit" aria-hidden="true"></i>Edit</button>
+                    ${own ? `<button type="button" data-click="WorkspaceGroups.useGroups" data-args="${args}" class="m-btn m-btn-ghost m-btn-sm">Use the group's</button>` : ''}
+                </span></td>
             </tr>`;
-        }).join('') || '<tr><td colspan="4" class="px-3 py-4 text-xs text-center text-gray-500 dark:text-gray-400">No model groups on this installation.</td></tr>';
+        }).join('') || '<tr class="m-table-empty"><td colspan="4">No model groups on this installation.</td></tr>';
     }
 
     function _needed() {

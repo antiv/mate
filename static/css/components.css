@@ -153,7 +153,7 @@ textarea.m-input { resize: vertical; }
 .m-spacer { flex: 1; }
 /* A row of fields and their button, lined up at the bottom; a child that takes the free space */
 .m-row-end { align-items: flex-end; }
-.m-grow { flex: 1; min-width: 0; }
+.m-grow { flex: 1 1 200px; min-width: 0; }
 .m-divider { border: 0; border-top: 1px solid var(--border); margin: 0; }
 @media (max-width: 640px) {
     .m-grid-2 { grid-template-columns: minmax(0, 1fr); }
@@ -406,6 +406,8 @@ textarea.m-input { resize: vertical; }
 }
 /* A value kept on one line, such as a time */
 .m-table .m-cell-nowrap { white-space: nowrap; }
+/* A long value with no spaces, such as a model name, broken anywhere */
+.m-table .m-cell-break { overflow-wrap: anywhere; }
 /* Long text in one line, cut with an ellipsis; give the cell a title with the whole of it */
 .m-table .m-cell-clip {
     display: block;
@@ -754,3 +756,8 @@ textarea.m-input { resize: vertical; }
 .m-span.is-error { color: var(--danger); }
 .m-span-attrs { display: block; overflow: hidden; color: var(--text-tertiary); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .m-span-children { margin-left: 6px; padding-left: 10px; border-left: 2px solid var(--border); }
+
+/* A number field for a few digits, such as a price in a table's row */
+.m-input.m-input-narrow { display: inline-block; width: 88px; }
+/* A card that reads better narrow, such as a form of one field */
+.m-page-narrow { max-width: 760px; }

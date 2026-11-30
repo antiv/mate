@@ -21,13 +21,13 @@
         const icon = document.createElement('i');
         const text = document.createElement('span');
         if (state.check.ok) {
-            icon.className = 'fas fa-check-circle text-green-600 dark:text-green-400 mr-1';
+            icon.className = 'fas fa-check-circle m-tone-success';
             text.textContent = 'set' + (state.check.provider ? ' for ' + state.check.provider : '');
         } else {
-            icon.className = 'fas fa-exclamation-triangle text-amber-500 mr-1';
+            icon.className = 'fas fa-exclamation-triangle m-tone-warning';
             text.textContent = state.check.error || 'not set';
         }
-        check.append(icon, text);
+        check.append(icon, ' ', text);
     }
 
     async function request(method, body) {
@@ -91,7 +91,7 @@
 
     function cell(text, className) {
         const td = document.createElement('td');
-        td.className = 'px-2 py-1 ' + (className || '');
+        if (className) td.className = className;
         td.textContent = text;
         return td;
     }
@@ -104,7 +104,7 @@
         input.placeholder = label;
         input.setAttribute('aria-label', label);
         input.value = value == null ? '' : value;
-        input.className = 'w-20 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-1 py-0.5 text-xs';
+        input.className = 'm-input m-input-sm m-input-narrow';
         return input;
     }
 
@@ -112,28 +112,27 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = text;
-        b.className = 'px-2 py-0.5 text-xs rounded ' + className;
+        b.className = 'm-btn m-btn-sm ' + className;
         b.addEventListener('click', onClick);
         return b;
     }
 
     function row(model) {
         const tr = document.createElement('tr');
-        tr.className = 'text-gray-700 dark:text-gray-300';
-        tr.append(cell(model.model_name, 'font-mono break-all'), cell(model.calls.toLocaleString(), 'text-right'),
-                  cell(model.unpriced_calls ? model.unpriced_calls.toLocaleString() : '', 'text-right text-amber-600 dark:text-amber-400'));
+        tr.append(cell(model.model_name, 'm-mono m-cell-break'), cell(model.calls.toLocaleString(), 'is-right'),
+                  cell(model.unpriced_calls ? model.unpriced_calls.toLocaleString() : '', 'is-right m-tone-warning'));
 
         const price = cell(model.source == null ? 'no price'
             : money(model.input_usd_per_mtok) + ' / ' + money(model.output_usd_per_mtok) + ' (' + (SOURCES[model.source] || model.source) + ')',
-            model.source == null ? 'text-amber-600 dark:text-amber-400' : '');
+            model.source == null ? 'm-tone-warning' : '');
         tr.appendChild(price);
 
         const manual = model.manual || {};
         const input = priceInput(manual.input_usd_per_mtok, 'in');
         const output = priceInput(manual.output_usd_per_mtok, 'out');
         const edit = document.createElement('td');
-        edit.className = 'px-2 py-1 whitespace-nowrap';
-        const save = button('Save', 'bg-blue-600 hover:bg-blue-700 text-white', async () => {
+        edit.className = 'm-cell-nowrap';
+        const save = button('Save', 'm-btn-primary', async () => {
             if (input.value === '' || output.value === '') {
                 showNotification('Enter both prices, 0 for free', 'error');
                 return;
@@ -151,7 +150,7 @@
         });
         edit.append(input, document.createTextNode(' / '), output, document.createTextNode(' '), save);
         if (model.manual) {
-            edit.append(document.createTextNode(' '), button('Remove', 'border border-gray-300 dark:border-gray-600', async () => {
+            edit.append(document.createTextNode(' '), button('Remove', 'm-btn-secondary', async () => {
                 try {
                     render(await request('DELETE', API + '?model=' + encodeURIComponent(model.model_name)));
                     showNotification('Manual price removed', 'success');
@@ -168,9 +167,11 @@
         const body = document.getElementById('modelPricesBody');
         body.textContent = '';
         if (!data.models.length) {
-            const empty = cell('No model calls logged yet.', 'text-gray-500 dark:text-gray-400 py-3');
+            const empty = cell('No model calls logged yet.');
             empty.colSpan = 5;
-            body.appendChild(document.createElement('tr')).appendChild(empty);
+            const tr = body.appendChild(document.createElement('tr'));
+            tr.className = 'm-table-empty';
+            tr.appendChild(empty);
             return;
         }
         data.models.forEach(m => body.appendChild(row(m)));
