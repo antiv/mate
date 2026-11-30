@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The agent wizard without Tailwind** (#424) - the embeddable wizard no longer loads Tailwind from its CDN: it takes the dashboard's light theme, font and components, with a stylesheet of its own for its cards and steps (`static/css/wizard/wizard.css`). Every step works as before; it looks much the same, in the dashboard's colours and font
 - **The widget's admin page on the dashboard's components** (#424) - it no longer loads Tailwind from its CDN: it takes the dashboard's theme, font and components, with its four sections as tabs along the top and the memory block form as a dialog. The page's figures are escaped where they were not (a file's type, a store's name in its menu). Nothing else it does changed
 - **The Overview on the dashboard's components** (#424) - its cards, charts, Service Health and Recent Activity use the components, without the 72 `style` attributes it had. `shared/test/test_dashboard_components.py` keeps every page moved so far off Tailwind's colour classes and `style` attributes
 - **Evals on the dashboard's components** (#424) - the Suites and Playground tabs and the four dialogs use the components only, with no Tailwind colour classes or style attributes, and the page's script is a file of its own. The score history chart takes the theme's colours. Nothing else it does changed

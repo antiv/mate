@@ -37,6 +37,8 @@ covers:
   - static/js/evals-page.js
   - static/js/evals-playground.js
   - templates/widget/admin.html
+  - templates/wizard/wizard.html
+  - static/css/wizard/wizard.css
   - static/js/widget/admin.js
   - static/js/traces.js
   - shared/utils/list_query.py
@@ -55,8 +57,10 @@ keeps them apart from Tailwind's classes. The plan they come from is
 `documents/design/dashboard-2.1.md`, "Components".
 
 `base.html` loads `components.css`, `data-table.js`, `dialogs.js` and `tabs.js` on every page.
-A page that doesn't extend it, as the widget's admin page (`templates/widget/admin.html`),
-loads `redesign.css` (the tokens, the font), `components.css` and the scripts it uses.
+A page that doesn't extend it, as the widget's admin page (`templates/widget/admin.html`)
+or the agent wizard (`templates/wizard/wizard.html`, always light), loads `redesign.css`
+(the tokens, the font), `components.css`, a stylesheet of its own for what only it has,
+and the scripts it uses.
 `components.css` starts with the little reset the components take for granted
 (`box-sizing`, `body`'s margin, the fields' font), which Tailwind's preflight did before.
 

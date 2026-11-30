@@ -332,11 +332,9 @@
     document.querySelectorAll("[data-stepdot]").forEach(function (el) {
       var s = el.getAttribute("data-stepdot");
       var on = s === dotStep;
-      el.classList.toggle("text-blue-600", on);
-      el.classList.toggle("text-slate-400", !on);
+      el.classList.toggle("is-current", on);
       var canNav = !!state.visited[s] && stepName !== "done";
-      el.classList.toggle("cursor-pointer", canNav);
-      el.classList.toggle("underline", canNav && !on);
+      el.classList.toggle("is-navigable", canNav);
     });
     ssSet(SS_STEP, stepName);
     notifyResize();
@@ -389,7 +387,7 @@
       })
       .catch(function () {
         document.getElementById("tierList").innerHTML =
-          '<div class="text-red-600 text-sm">' + escapeHtml(t("err_tiers")) + "</div>";
+          '<p class="m-tone-danger">' + escapeHtml(t("err_tiers")) + "</p>";
       });
   }
 
@@ -398,25 +396,24 @@
     list.innerHTML = "";
     state.tiers.forEach(function (tier) {
       var card = document.createElement("button");
-      card.className =
-        "tier-card text-left border border-slate-200 rounded-xl p-4 bg-white hover:border-blue-400 transition";
+      card.type = "button";
+      card.className = "tier-card wz-card";
       if (state.tier === tier.id) card.className += " selected";
 
       var badgeHtml = tier.provisionable
-        ? '<span class="inline-block text-xs font-semibold text-green-700 bg-green-100 rounded px-1.5 py-0.5 mb-1">' +
-          '<i class="fas fa-vial mr-1"></i>' + escapeHtml(t("free_trial_badge")) + '</span>'
+        ? '<span><span class="m-badge m-badge-success"><i class="fas fa-vial" aria-hidden="true"></i>' + escapeHtml(t("free_trial_badge")) + '</span></span>'
         : '';
 
       card.innerHTML =
         badgeHtml +
-        '<div class="flex items-baseline justify-between mb-1">' +
-          '<span class="font-semibold">' + escapeHtml(tier.label) + "</span>" +
-          '<span class="text-blue-600 font-bold text-sm">' + escapeHtml(tier.monthly_estimate || "") + "</span>" +
-        "</div>" +
-        '<p class="text-sm text-slate-500 mb-2">' + escapeHtml(tier.description || "") + "</p>" +
-        '<ul class="text-xs text-slate-400 space-y-0.5">' +
+        '<span class="wz-card-head">' +
+          '<span>' + escapeHtml(tier.label) + "</span>" +
+          '<span class="wz-price">' + escapeHtml(tier.monthly_estimate || "") + "</span>" +
+        "</span>" +
+        '<span class="m-hint">' + escapeHtml(tier.description || "") + "</span>" +
+        '<ul class="wz-checks">' +
           (tier.features || []).map(function (f) {
-            return '<li><i class="fas fa-check text-green-500 mr-1"></i>' + escapeHtml(f) + "</li>";
+            return '<li><i class="fas fa-check" aria-hidden="true"></i>' + escapeHtml(f) + "</li>";
           }).join("") +
         "</ul>";
       card.addEventListener("click", function () { selectTier(tier); });
@@ -480,9 +477,9 @@
     if (list.childElementCount) return;  // already rendered
     var industries = T4_INDUSTRIES[state.lang] || T4_INDUSTRIES.en;
     list.innerHTML = industries.map(function (ind) {
-      return '<button type="button" class="industry-card border border-slate-200 rounded-xl p-3 bg-white hover:border-blue-400 transition text-center" data-id="' + escapeHtml(ind.id) + '">' +
-        '<i class="' + escapeHtml(ind.icon) + ' text-blue-500 text-xl mb-1 block"></i>' +
-        '<span class="text-sm font-medium text-slate-700">' + escapeHtml(ind.label) + '</span>' +
+      return '<button type="button" class="industry-card wz-card is-centered" data-id="' + escapeHtml(ind.id) + '">' +
+        '<i class="' + escapeHtml(ind.icon) + '" aria-hidden="true"></i>' +
+        '<span>' + escapeHtml(ind.label) + '</span>' +
         '</button>';
     }).join("");
     list.querySelectorAll(".industry-card").forEach(function (btn) {
@@ -516,8 +513,8 @@
     if (list.childElementCount) return;  // already rendered
     var goals = T4_GOALS[state.lang] || T4_GOALS.en;
     list.innerHTML = goals.map(function (g) {
-      return '<button type="button" class="goal-card border border-slate-200 rounded-lg px-4 py-3 bg-white hover:border-blue-400 transition text-left text-sm font-medium text-slate-700" data-id="' + escapeHtml(g.id) + '">' +
-        '<i class="fas fa-square-check mr-2 text-slate-300 goal-icon"></i>' + escapeHtml(g.label) +
+      return '<button type="button" class="goal-card wz-card" data-id="' + escapeHtml(g.id) + '">' +
+        '<span><i class="fas fa-square-check goal-icon" aria-hidden="true"></i> ' + escapeHtml(g.label) + '</span>' +
         '</button>';
     }).join("");
     list.querySelectorAll(".goal-card").forEach(function (btn) {
@@ -527,18 +524,15 @@
         if (idx === -1) {
           state.t4Goals.push(id);
           btn.classList.add("selected");
-          btn.querySelector(".goal-icon").classList.replace("text-slate-300", "text-blue-500");
         } else {
           state.t4Goals.splice(idx, 1);
           btn.classList.remove("selected");
-          btn.querySelector(".goal-icon").classList.replace("text-blue-500", "text-slate-300");
         }
         clearError("t4GoalsError");
       });
       // Restore previously selected
       if (state.t4Goals.indexOf(btn.getAttribute("data-id")) !== -1) {
         btn.classList.add("selected");
-        btn.querySelector(".goal-icon").classList.replace("text-slate-300", "text-blue-500");
       }
     });
   }
@@ -679,7 +673,7 @@
     var mail = state.contactEmail || "";
     var link = document.getElementById("doneEmail");
     link.href = mail ? "mailto:" + mail : "#";
-    link.style.display = mail ? "" : "none";
+    link.classList.toggle("hidden", !mail);
     var emailText = document.getElementById("doneEmailText");
     if (emailText) emailText.textContent = mail;
 
@@ -698,8 +692,7 @@
       featEl.innerHTML = "";
       (tm.features || []).forEach(function (f) {
         var li = document.createElement("li");
-        li.className = "flex items-start gap-2";
-        li.innerHTML = '<i class="fas fa-check text-green-500 mt-0.5 flex-shrink-0 text-xs"></i><span>' + escapeHtml(f) + "</span>";
+        li.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i><span>' + escapeHtml(f) + "</span>";
         featEl.appendChild(li);
       });
 
@@ -875,11 +868,7 @@
   function setActiveThemeBtn(theme) {
     document.querySelectorAll(".appear-theme-btn").forEach(function (btn) {
       var active = btn.getAttribute("data-theme") === theme;
-      btn.classList.toggle("border-blue-500", active);
-      btn.classList.toggle("bg-blue-50", active);
-      btn.classList.toggle("text-blue-700", active);
-      btn.classList.toggle("font-semibold", active);
-      btn.classList.toggle("border-slate-200", !active);
+      btn.classList.toggle("is-active", active);
     });
   }
 
@@ -926,7 +915,7 @@
     var btn = document.getElementById("appearApply");
     btn.textContent = t("appear_applying");
     btn.disabled = true;
-    var activeThemeBtn = document.querySelector(".appear-theme-btn.border-blue-500");
+    var activeThemeBtn = document.querySelector(".appear-theme-btn.is-active");
     var payload = {
       title: document.getElementById("appearTitle").value.trim(),
       greeting: document.getElementById("appearGreeting").value.trim(),
