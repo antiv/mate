@@ -18,6 +18,9 @@ covers:
   - static/js/usage-chart.js
   - static/js/command-palette.js
   - templates/dashboard/partials/command_palette.html
+  - static/js/audit-logs-page.js
+  - static/js/guardrail-logs-page.js
+  - shared/utils/list_query.py
 ---
 
 # Dashboard components
@@ -41,6 +44,9 @@ Two pages are built on them alone; copy from them:
   `static/js/triggers-page.js`).
 - **Approvals:** tabs, a client-side table and one the API pages, and a dialog of
   details (`templates/dashboard/approvals.html`, `static/js/approvals-page.js`).
+- **Audit Logs, Guardrail Logs:** a list the API searches, sorts and pages, with
+  filters in the toolbar (`templates/dashboard/audit_logs.html`,
+  `static/js/audit-logs-page.js`, and the guardrail ones).
 - **The agent page:** a form in three columns, collapsible sections, pickers, a menu
   and a save bar ([below](#the-agent-page)).
 
@@ -75,6 +81,8 @@ Two pages are built on them alone; copy from them:
 | `m-code`, `m-mono`, `m-muted`, `m-tone-*` | Inline code, monospace text, quieter text, text in a token's colour |
 | `m-dialog-backdrop`, `m-dialog` (+ `-lg`, `-plain`) | A dialog; see below |
 | `m-table` and the `m-table-*` classes | The shared table; `data-table.js` writes them |
+| `m-cell-nowrap`, `m-cell-clip` | A table cell kept on one line (a time); long text cut with an ellipsis, with the whole of it in `title` |
+| `m-all-workspaces` | The **All workspaces** switch under a log page's title (`_all_workspaces.html`) |
 
 Rules for new markup:
 
@@ -166,6 +174,17 @@ new MateTable(el, {
 ```
 
 A response that arrives after a newer request was sent is dropped.
+
+On the server, `shared/utils/list_query.py` does what the table asks for:
+`search(query, q, columns)` keeps the rows that hold every word in one of the columns
+(in any case, `%` and `_` as themselves, at most 8 words), and
+`ordered(query, sort, dir, allowed, default)` sorts by one of the columns the route
+allows, by `default` for anything else, with `default` breaking ties. The two log
+routes bound `limit` to 500.
+
+Filters of the toolbar that the page sends with `fetch` are the page's, so the table
+can't tell when they narrow the list. `filtered: () => Boolean(status.value)` says when
+one is set: an empty page then reads "No rows match the filters", not the `empty` text.
 
 ## Dialogs
 

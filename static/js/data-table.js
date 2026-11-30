@@ -20,6 +20,7 @@
  * the sort to send it:
  *
  *   fetch: async ({ offset, limit, q, sort, dir }) => ({ rows, total })
+ *   filtered: () => Boolean(status.value)    // its toolbar's filters are set: "No rows match"
  *
  * A column's value(row) is what it sorts and searches by (default row[key]); render(row)
  * returns the cell's HTML (default: the value, escaped). render must escape what it puts in.
@@ -94,6 +95,7 @@
             this.noun = options.noun || ['row', 'rows'];
             this.empty = options.empty || `No ${this.noun[1]} yet.`;
             this.filter = options.filter || null;
+            this.filtered = options.filtered || null;
             this.fetcher = options.fetch || null;
             this.label = options.label || '';
             this.searchable = options.search !== false;
@@ -288,7 +290,8 @@
         }
 
         _renderEmpty() {
-            const narrowed = this.query || (this.filter && this.rows.length);
+            // A filter of the toolbar narrows a list the API pages: filtered() says when one is set
+            const narrowed = this.query || (this.filter && this.rows.length) || (this.filtered && this.filtered());
             const text = narrowed
                 ? (this.query ? `No ${this.noun[1]} match “${this.query}”.` : `No ${this.noun[1]} match the filters.`)
                 : this.empty;

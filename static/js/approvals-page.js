@@ -45,6 +45,8 @@ const ApprovalsPage = (function () {
             filters: document.getElementById('historyFilters'),
             search: { placeholder: 'Search agent, tool or user' },
             fetch: _fetchHistory,
+            filtered: () => Boolean(document.getElementById('historyStatus').value
+                                    || document.getElementById('historySource').value),
             columns: [
                 { key: 'requested_at', label: 'Requested', sortable: false, render: (r) => esc(_when(r.requested_at)) },
                 { key: 'agent_name', label: 'Agent', sortable: false, className: 'm-cell-strong' },

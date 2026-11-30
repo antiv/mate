@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Audit Logs and Guardrail Logs on the shared table** (#424) - each list has a search box (every word, in any of its text columns), sorting by a click on a column's header, and pages of 50 with the count; Audit Logs keeps **From** and **To** dates, Guardrail Logs the phase and action menus. The two pages use the dashboard's components only, with no Tailwind colour classes. `GET /dashboard/api/audit-logs` and `/dashboard/api/guardrail-logs` take `q`, `sort` and `dir`, the audit export `q`; `limit` is at most 500. The exact filters (`actor`, `action`, `agent_name`, ...) still work. See `docs/user/usage-and-audit.md`
 - **MATE's MCP servers are on the MCP SDK, and an agent runs as the caller** (#389) - agents, Image Generation and Google Drive, at the same addresses with the same authentication:
   - **An agent's tool works on the LangGraph runtime too,** where a call failed
   - **The agent runs as the caller,** where it ran as nobody in particular: its sub-agents' roles, tools that need an administrator, usage and cost, rate limits and budgets are the caller's. An administrator's token therefore lets the agent do what it does for an administrator. **When upgrading:** a conversation begun with a `session_id` starts anew

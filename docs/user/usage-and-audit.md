@@ -153,8 +153,12 @@ What is recorded:
 - templates imported, created, synced and deleted
 - database migrations, and the agent server being started, stopped or restarted
 
-Filter by actor, action (for example `agent.update` or `rbac.denial`), resource and
-date range. **Export CSV** and **Export JSON** download what the filter shows.
+The newest entries come first, 50 to a page. The search box finds entries that hold
+every word you type, in the actor, the action (for example `agent.update` or
+`rbac.denial`), the resource, its ID, the IP or the details. **From** and **To** keep
+a date range. A click on a column's header sorts by it, and a second click reverses
+it. **Export CSV** and **Export JSON** download what the search and the dates keep,
+oldest first.
 
 ### How long entries are kept
 
