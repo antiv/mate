@@ -20,11 +20,7 @@
     <script src="/static/js/dialogs.js?v=1"></script>
     <script src="/static/js/data-table.js?v=2"></script>
     <script src="/static/js/tabs.js?v=1"></script>
-    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
     <script nonce="{{ request.state.csp_nonce }}">
-        tailwind.config = {
-            darkMode: 'class',
-        }
         // All workspaces (dashboard/_all_workspaces.html): with ?all_workspaces=1 on the
         // page, a platform administrator's log views ask their API for every workspace,
         // and name each row's workspace
@@ -440,6 +436,8 @@
     {% block extra_head %}{% endblock %}
     <script src="/static/js/server-control.js"></script>
     <script src="/static/js/dashboard-nav.js?v=3"></script>
+    {# Last, as the Tailwind CDN's styles were: its classes win over the page's own (npm run build:css) #}
+    <link rel="stylesheet" href="/static/css/tailwind.css?v=1">
 </head>
 {# The installation's own pages are for platform administrators only #}
 {% set platform_admin = is_platform_admin(request) if is_platform_admin is defined else true %}

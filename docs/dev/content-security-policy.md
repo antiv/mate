@@ -21,7 +21,7 @@ list, to send data to one, or to let another site frame the dashboard.
 
 | Directive | Allows |
 |---|---|
-| `script-src` | `'self'`, inline scripts that carry the response's nonce (see below), `cdn.tailwindcss.com`, and on jsdelivr and cdnjs only the paths of the versions the templates load (see below) |
+| `script-src` | `'self'`, inline scripts that carry the response's nonce (see below), and on jsdelivr and cdnjs only the paths of the versions the templates load (see below) |
 | `style-src` | `'self'`, inline styles, `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`, `fonts.googleapis.com` |
 | `font-src` | `'self'`, `data:`, `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`, `fonts.gstatic.com` |
 | `connect-src` | `'self'` (including the Work Room's WebSocket), `cdn.jsdelivr.net`, `cdnjs.cloudflare.com` |
@@ -200,9 +200,8 @@ code.
 
 Each such tag names an exact version and has an `integrity` hash, so a file changed on
 the CDN is not run; `test_csp.py` fails on a tag without one. To move a version, take the
-hash of the new file and compare it with the npm package's own. Three things have no hash:
+hash of the new file and compare it with the npm package's own. Two things have no hash:
 
-- **Tailwind:** its CDN sends no CORS headers, which `integrity` needs. The version is fixed.
 - **What Monaco, Ace and Pyodide load themselves,** of their fixed version.
 - **FastAPI's `/admin-docs` and `/docs` pages** (Swagger UI, ReDoc), whose tags are FastAPI's.
 

@@ -1,0 +1,11 @@
+{
+  "name": "mate-dashboard-css",
+  "private": true,
+  "description": "Builds static/css/tailwind.css; the server needs no Node.js",
+  "scripts": {
+    "build:css": "tailwindcss -c scripts/tailwind/tailwind.config.js -i scripts/tailwind/input.css -o static/css/tailwind.css"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}

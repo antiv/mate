@@ -144,3 +144,20 @@ jobs:
       - name: Guides whose covered code changed
         if: github.event_name == 'pull_request'
         run: python scripts/gen_docs.py drift --base "origin/${{ github.base_ref }}"
+
+  css:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The runner's own Node.js; the lock pins Tailwind and what it needs
+      - name: static/css/tailwind.css is current
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:css
+          git diff --exit-code static/css/tailwind.css || {
+            echo "::error::static/css/tailwind.css is stale: run npm ci && npm run build:css and commit it"
+            exit 1
+          }

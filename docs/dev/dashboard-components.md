@@ -8,6 +8,8 @@ covers:
   - static/js/data-table.js
   - static/js/dialogs.js
   - static/js/tabs.js
+  - package.json
+  - scripts/tailwind/tailwind.config.js
   - templates/dashboard/triggers.html
   - templates/dashboard/modals/trigger_modal.html
   - templates/dashboard/agent_page.html
@@ -52,6 +54,21 @@ The dashboard's colours are tokens in `static/css/redesign.css`, defined once fo
 the light theme and once for the dark one. Older pages use Tailwind classes, and
 `redesign.css` maps those classes onto the tokens. A class the map misses keeps
 Tailwind's colour, so it looks wrong in one of the themes.
+
+The Tailwind classes come from `static/css/tailwind.css`, a file built from the
+templates and scripts and committed; the server needs no Node.js. `base.html` loads it
+last in `<head>`, where the Tailwind CDN put its styles before, so it wins over a page's
+own stylesheet as it did. Tailwind reads the classes from the files
+(`templates/**/*.html`, `static/js/**/*.js`, in `scripts/tailwind/tailwind.config.js`),
+so a class that is put together at run time from pieces is not in the file. After
+adding a Tailwind class that no other file has, rebuild it:
+
+```bash
+npm ci               # once: Tailwind 3.4.17, pinned by package-lock.json
+npm run build:css    # writes static/css/tailwind.css
+```
+
+The `css` job in CI builds it again and fails when the committed file differs.
 
 New markup uses the `m-` classes of `static/css/components.css` instead. Every
 colour in them is a token, so both themes are right without a remap. The prefix

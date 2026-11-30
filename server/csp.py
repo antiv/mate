@@ -45,7 +45,6 @@ REPORT_PATH = "/csp-report"
 # a tag load their own script. A path ending in "/" is a prefix; any other path
 # must match exactly. Pyodide is not here: it runs only on the canvas page.
 _SCRIPT_HOSTS = [
-    "https://cdn.tailwindcss.com",  # serves only Tailwind
     "https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js",
     "https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/",
     "https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js",

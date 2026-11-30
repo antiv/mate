@@ -120,8 +120,8 @@ class TestPolicy(unittest.TestCase):
             self.assertTrue(allowed(url), url)
 
     def test_every_cdn_file_is_of_one_version_and_checked(self):
-        # An exact version, and the hash the browser compares it with. Tailwind's CDN sends
-        # no CORS headers, which integrity needs, and Google makes its font sheets per browser
+        # An exact version, and the hash the browser compares it with. Google makes its
+        # font sheets per browser
         import re
         root = Path(__file__).resolve().parents[2]
         tags = []
@@ -138,10 +138,17 @@ class TestPolicy(unittest.TestCase):
                 continue
             with self.subTest(page=name, url=url):
                 self.assertRegex(url, r"[@/]v?\d+\.\d+\.\d+(?:/|$)")
-                if not url.startswith("https://cdn.tailwindcss.com/"):
-                    self.assertRegex(tag, r'integrity="sha384-[A-Za-z0-9+/]{64}" crossorigin="anonymous"')
-                    checked += 1
+                self.assertRegex(tag, r'integrity="sha384-[A-Za-z0-9+/]{64}" crossorigin="anonymous"')
+                checked += 1
         self.assertGreater(checked, 10)
+
+    def test_tailwind_is_a_file_of_ours(self):
+        # Compiled into static/css/tailwind.css (npm run build:css); its CDN ran a script
+        # that had no integrity hash
+        root = Path(__file__).resolve().parents[2]
+        self.assertNotIn("tailwindcss", " ".join(_directives(csp.build_policy())["script-src"]))
+        self.assertIn('href="/static/css/tailwind.css', (root / "templates/base.html").read_text(encoding="utf-8"))
+        self.assertTrue((root / "static/css/tailwind.css").is_file())
 
     def test_the_dashboard_may_only_be_framed_by_itself(self):
         d = _directives(csp.build_policy())
@@ -485,7 +492,8 @@ class TestWidgetChatPage(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(self._ancestors(r), ["'self'", "https://shop.example.com"])
         # The rest is the dashboard's policy
-        self.assertIn("https://cdn.tailwindcss.com", _directives(r.headers[csp.CSP_REPORT_ONLY_HEADER])["script-src"])
+        self.assertIn("https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js",
+                      _directives(r.headers[csp.CSP_REPORT_ONLY_HEADER])["script-src"])
 
     def test_without_strict_origins_any_site_may_frame_it(self):
         self.assertEqual(self._ancestors(self._get(["https://shop.example.com"], strict=False)), ["*"])
