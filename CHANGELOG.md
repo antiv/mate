@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The sign-in page followed `?redirect=` to another site** - after a sign-in with a password, `/login?redirect=https://...` (or `//host`) sent the browser there, so a link to MATE's own sign-in page could land a user on a look-alike page. It follows only a path on this server now, and goes to the dashboard otherwise. Single sign-on's `?next=` was already kept to this site
 - **Evals drew a test case's text as markup** - the Test Cases table put a case's input and expected output into the page unescaped, and a case made with **Add to evals** holds a user's question: markup in a rated-down question ran on an administrator's Evals page. Every field is escaped now
 - **Approvals: what the security review of steps 1-4 found** (#424) - a member whose agent role decides an agent's requests could approve one from their own Slack conversation: in the inbox they no longer decide a Slack conversation's request, and with Slack's buttons not their own. They no longer see requests the chat answers, nor a run's session id or tool output. A role taken out of an agent's settings no longer decides the requests recorded with it. Slack's buttons work on a hardcoded agent's request; two MATE accounts with the same email decide nothing from Slack; the channel sees the Slack user who decided, not their MATE account. A subtask that needs approval isn't counted as failed. **When upgrading:** requests recorded with a role that the agent's settings no longer name wait for an owner or admin. See `docs/user/approvals.md`
 - **A Google address has to be verified** - signing in with one that Google hasn't verified is refused, as the address is who the user is
@@ -47,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The sign-in page without Tailwind** (#424) - `/login` no longer loads Tailwind from its CDN: its styles are a stylesheet of its own (`static/css/login.css`) on the dashboard's theme and font. It looks and works as before
 - **The agent wizard without Tailwind** (#424) - the embeddable wizard no longer loads Tailwind from its CDN: it takes the dashboard's light theme, font and components, with a stylesheet of its own for its cards and steps (`static/css/wizard/wizard.css`). Every step works as before; it looks much the same, in the dashboard's colours and font
 - **The widget's admin page on the dashboard's components** (#424) - it no longer loads Tailwind from its CDN: it takes the dashboard's theme, font and components, with its four sections as tabs along the top and the memory block form as a dialog. The page's figures are escaped where they were not (a file's type, a store's name in its menu). Nothing else it does changed
 - **The Overview on the dashboard's components** (#424) - its cards, charts, Service Health and Recent Activity use the components, without the 72 `style` attributes it had. `shared/test/test_dashboard_components.py` keeps every page moved so far off Tailwind's colour classes and `style` attributes

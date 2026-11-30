@@ -131,7 +131,9 @@ invitation may be named by its id instead of the token (`invitation_id`): one of
 any other id is 404. The page `/dashboard/invite/{token}`
 sends `Referrer-Policy: no-referrer`. A signed-out visitor goes to
 `/login?redirect=...`, whose Google and GitHub buttons carry it on as `?next=`, which
-`_safe_next` keeps to this site. Single sign-on checks `OAUTH_ALLOWED_DOMAINS` and
+`_safe_next` keeps to this site. A sign-in with a password follows `redirect` only to a
+path on this site (`safeRedirect` in `templates/login.html`); anything else goes to
+`/dashboard`. Single sign-on checks `OAUTH_ALLOWED_DOMAINS` and
 `OAUTH_ALLOWED_EMAILS` before any session exists, so an invitation doesn't get around
 them. Platform → Workspaces creates a workspace with `owner_email` instead of `owner`
 through the same `create_invitation`.
