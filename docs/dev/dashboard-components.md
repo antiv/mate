@@ -28,6 +28,8 @@ covers:
   - static/js/sessions.js
   - static/js/settings-page.js
   - static/js/models-page.js
+  - static/js/rate-limits-page.js
+  - static/js/migrations-page.js
   - static/js/traces.js
   - shared/utils/list_query.py
 ---
@@ -105,6 +107,8 @@ Two pages are built on them alone; copy from them:
 | `m-dialog-wide` | With `m-dialog-lg`: a dialog up to 1024px wide, such as the Session Inspector |
 | `m-turns`, `m-turn` (+ `-user`), `m-turn-head`, `m-turn-text`, `m-turn-tool` | A conversation's turns, as the Session Inspector draws them |
 | `m-span`, `m-span-children`, `m-span-attrs` | A trace's steps as a tree; `is-error` on a failed one |
+| `m-stats`, `m-stat` | A row of figures, each an `m-card m-stat` with an icon, a `<strong>` number and a `<span>` label (Migrations) |
+| `m-list-title` | The name in an `m-list` row (Rate Limits) |
 | `m-all-workspaces` | The **All workspaces** switch under a log page's title (`_all_workspaces.html`) |
 
 Rules for new markup:

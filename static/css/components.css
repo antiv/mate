@@ -601,6 +601,7 @@ textarea.m-input { resize: vertical; }
 .m-list > li { display: flex; align-items: center; gap: 4px; padding: 8px 10px; }
 .m-list > li + li { border-top: 1px solid var(--border); }
 .m-list-main { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.m-list-title { color: var(--text-primary); font-size: 13px; font-weight: 600; }
 .m-list-plain { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .m-row-fill { flex-wrap: nowrap; }
 .m-row-fill > .m-input { flex: 1; min-width: 0; }
@@ -761,3 +762,10 @@ textarea.m-input { resize: vertical; }
 .m-input.m-input-narrow { display: inline-block; width: 88px; }
 /* A card that reads better narrow, such as a form of one field */
 .m-page-narrow { max-width: 760px; }
+
+/* ── A row of figures: <div class="m-stats"><div class="m-card m-stat"><i …></i><strong>12</strong><span>Applied</span></div> ── */
+.m-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.m-stat { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; padding: 14px 16px; }
+.m-stat > strong { grid-row: 1; grid-column: 1; font-size: 22px; font-weight: 800; color: var(--text-primary); }
+.m-stat > span { grid-row: 2; grid-column: 1; font-size: 12px; color: var(--text-secondary); }
+.m-stat > i { grid-row: 1 / 3; grid-column: 2; font-size: 20px; }

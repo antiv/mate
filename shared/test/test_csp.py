@@ -719,6 +719,8 @@ class TestConvertedTemplates(unittest.TestCase):
         "workspaces-page.js",
         "integrations-page.js",
         "models-page.js",
+        "migrations-page.js",
+        "rate-limits-page.js",
         "settings-page.js",
         "workspace-groups.js",
         "template-gallery.js",
