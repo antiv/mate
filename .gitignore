@@ -190,3 +190,6 @@ scratch/
 agent-configs-*.json
 chess_mate_root.json
 test_sync_status.py
+
+# Node.js, only to build static/css/tailwind.css
+node_modules/

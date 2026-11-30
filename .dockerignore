@@ -63,3 +63,6 @@ test_*.*
 
 # The dashboard serves docs/ at runtime, so its pages must be in the image.
 !docs/**/*.md
+
+# Node.js, only to build static/css/tailwind.css
+node_modules
