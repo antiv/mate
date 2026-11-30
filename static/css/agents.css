@@ -589,3 +589,15 @@ th.sortable {
 .ag-build-download { padding: 6px 14px; background: #fff; color: var(--success); font-weight: 600; }
 .ag-build-download:hover { background: rgb(255 255 255 / 0.9); }
 .m-card > .m-table-toolbar.agents-toolbar { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+
+/* ─── The Agents page's dialogs (templates/dashboard/modals/) ─── */
+.ia-list { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
+.ia-preview { max-height: 160px; font-size: 12px; white-space: normal; }
+.ei-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.ei-text, .ei-editor { flex: 1; min-height: 400px; }
+.ei-text { font-family: var(--m-font-mono); font-size: 13px; }
+.ei-editor { border: 1px solid var(--border-strong); border-radius: 9px; overflow: hidden; }
+.ei-monaco { width: 100%; height: 100%; min-height: 400px; }
+@media (min-width: 641px) {
+    .m-dialog-lg.ei-dialog { max-width: 896px; height: min(90vh, 760px); }
+}

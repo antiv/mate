@@ -73,7 +73,7 @@ async function importAgents() {
     const btnText = document.getElementById('importBtnText');
     
     submitBtn.disabled = true;
-    loader.classList.remove('hidden');
+    loader.hidden = false;
     btnText.textContent = 'Importing...';
     
     try {
@@ -116,7 +116,7 @@ async function importAgents() {
         showNotification('Error importing agents: ' + error.message, 'error');
     } finally {
         submitBtn.disabled = false;
-        loader.classList.add('hidden');
+        loader.hidden = true;
         btnText.textContent = 'Import Agents';
     }
 }
@@ -140,22 +140,22 @@ function handleFileSelect(event) {
                         <div>Total agents: ${data.agents.length}</div>
                         <div>Agent names: ${escapeImportText(data.agents.map(a => a.name).join(', '))}</div>
                     `;
-                    preview.classList.remove('hidden');
+                    preview.hidden = false;
                     submitBtn.disabled = false;
                 } else {
                     previewContent.innerHTML = '<div class="m-error">✗ Invalid file format</div>';
-                    preview.classList.remove('hidden');
+                    preview.hidden = false;
                     submitBtn.disabled = true;
                 }
             } catch (error) {
                 previewContent.innerHTML = '<div class="m-error">✗ Invalid JSON file</div>';
-                preview.classList.remove('hidden');
+                preview.hidden = false;
                 submitBtn.disabled = true;
             }
         };
         reader.readAsText(file);
     } else {
-        preview.classList.add('hidden');
+        preview.hidden = true;
         submitBtn.disabled = true;
     }
 }
@@ -250,11 +250,11 @@ function showSaveTemplateModal() {
     document.getElementById('saveTemplateName').value = '';
     document.getElementById('saveTemplateDescription').value = '';
     document.getElementById('saveTemplateCategory').value = 'custom';
-    document.getElementById('saveTemplateModal').classList.remove('hidden');
+    mateDialog.open('saveTemplateModal');
 }
 
 function hideSaveTemplateModal() {
-    document.getElementById('saveTemplateModal').classList.add('hidden');
+    mateDialog.close('saveTemplateModal');
 }
 
 async function submitSaveTemplate() {
@@ -274,7 +274,7 @@ async function submitSaveTemplate() {
     const loader = document.getElementById('saveTemplateLoader');
     const btnText = document.getElementById('saveTemplateBtnText');
     submitBtn.disabled = true;
-    loader.classList.remove('hidden');
+    loader.hidden = false;
     btnText.textContent = 'Saving...';
     try {
         const result = await apiCall('/dashboard/api/templates/create-from-agents', 'POST', {
@@ -297,7 +297,7 @@ async function submitSaveTemplate() {
         showNotification(typeof msg === 'string' ? msg : JSON.stringify(msg), 'error');
     } finally {
         submitBtn.disabled = false;
-        loader.classList.add('hidden');
+        loader.hidden = true;
         btnText.textContent = 'Save Template';
     }
 }

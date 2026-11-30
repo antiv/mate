@@ -42,16 +42,14 @@ mateActions.allow('deleteProject', 'handleProjectSelection', 'hideProjectModal',
         const modal = document.getElementById('projectModal');
         if (!modal) return;
         startCreateProject();
-        modal.classList.remove('hidden');
+        mateDialog.open(modal, { focus: 'projectName' });
     }
 
     /**
      * Hide the project management modal
      */
     function hideProjectModal() {
-        const modal = document.getElementById('projectModal');
-        if (!modal) return;
-        modal.classList.add('hidden');
+        mateDialog.close('projectModal');
     }
 
     /**
@@ -115,8 +113,7 @@ mateActions.allow('deleteProject', 'handleProjectSelection', 'hideProjectModal',
         setProjectFormMode('edit', project.name || '');
         const hint = document.getElementById('projectFormHint');
         if (hint) hint.textContent = 'Updating a project will affect all associated agents.';
-        const modal = document.getElementById('projectModal');
-        if (modal) modal.classList.remove('hidden');
+        // Edit is clicked inside the open dialog
         if (nameInput) nameInput.focus();
     }
 
@@ -210,7 +207,7 @@ mateActions.allow('deleteProject', 'handleProjectSelection', 'hideProjectModal',
             const method = isEdit ? 'PUT' : 'POST';
 
             if (submitBtn) submitBtn.disabled = true;
-            if (loader) loader.classList.remove('hidden');
+            if (loader) loader.hidden = false;
             if (submitText) submitText.textContent = isEdit ? 'Updating...' : 'Creating...';
 
             try {
@@ -243,7 +240,7 @@ mateActions.allow('deleteProject', 'handleProjectSelection', 'hideProjectModal',
                 }
             } finally {
                 if (submitBtn) submitBtn.disabled = false;
-                if (loader) loader.classList.add('hidden');
+                if (loader) loader.hidden = true;
                 if (submitText) submitText.textContent = isEdit ? 'Update Project' : 'Create Project';
             }
         });
