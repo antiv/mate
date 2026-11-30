@@ -3,326 +3,124 @@
 {% block title %}Rate Limits - MATE{% endblock %}
 
 {% block content %}
-<div class="space-y-4">
-    <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
-        <div class="min-w-0">
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Rate Limits</h2>
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                Configure per-user, per-agent, per-project and whole-workspace limits. Enable with <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">RATE_LIMIT_ENABLED=true</code>.
-            </p>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Budget notifications live on the <a href="/dashboard/alerts" class="text-blue-600 hover:underline">Alerts</a> page now.
+<div class="m-stack">
+    <div class="m-page-head">
+        <div>
+            <h2 class="m-page-title">Rate Limits</h2>
+            <p class="m-page-subtitle">
+                Configure per-user, per-agent, per-project and whole-workspace limits. Enable with <code class="m-code">RATE_LIMIT_ENABLED=true</code>.
+                Budget notifications live on the <a href="/dashboard/alerts" class="m-link">Alerts</a> page now.
             </p>
         </div>
-        <button data-click="openAddModal" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm flex items-center min-h-[44px] touch-target flex-shrink-0">
-            <i class="fas fa-plus mr-2"></i>Add Config
+        <button type="button" data-click="RateLimitsPage.openAdd" class="m-btn m-btn-primary">
+            <i class="fas fa-plus" aria-hidden="true"></i>Add Config
         </button>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4 min-w-0">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-3">Configs</h3>
-            <div id="configList" class="space-y-2">
-                <p class="text-sm text-gray-500 dark:text-gray-400">Loading...</p>
+    <div class="m-grid-2">
+        <section class="m-card m-card-body m-stack" aria-labelledby="configsTitle">
+            <h3 id="configsTitle" class="m-section-title">Configs</h3>
+            <p id="configsEmpty" class="m-hint">Loading…</p>
+            <ul id="configList" class="m-list"></ul>
+        </section>
+        <section class="m-card m-card-body m-stack" aria-labelledby="usageTitle">
+            <div>
+                <h3 id="usageTitle" class="m-section-title">Usage vs Limits</h3>
+                <p class="m-section-subtitle">Select a config to view current usage</p>
             </div>
-        </div>
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4 min-w-0">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-3">Usage vs Limits</h3>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Select a config to view current usage</p>
-            <div id="usagePanel" class="space-y-2 text-sm text-gray-500 dark:text-gray-400">
-                Select a config or enter scope below
+            <div id="usagePanel" class="m-hint">Select a config or enter scope below</div>
+            <div class="m-row">
+                <input type="text" id="usageUserId" aria-label="User ID" placeholder="user_id" class="m-input m-input-sm m-grow">
+                <input type="text" id="usageAgentName" aria-label="Agent name" placeholder="agent_name" class="m-input m-input-sm m-grow">
+                <input type="number" id="usageProjectId" aria-label="Project ID" placeholder="project_id" class="m-input m-input-sm m-input-narrow">
+                <button type="button" data-click="RateLimitsPage.loadUsage" class="m-btn m-btn-secondary m-btn-sm">Load</button>
+                <button type="button" data-click="RateLimitsPage.loadWorkspaceUsage" class="m-btn m-btn-secondary m-btn-sm">Whole workspace</button>
             </div>
-            <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:gap-2">
-                <input type="text" id="usageUserId" aria-label="User ID" placeholder="user_id" class="w-full sm:flex-1 min-w-0 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
-                <input type="text" id="usageAgentName" aria-label="Agent name" placeholder="agent_name" class="w-full sm:flex-1 min-w-0 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
-                <input type="number" id="usageProjectId" aria-label="Project ID" placeholder="project_id" class="w-full sm:w-28 min-w-0 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
-                <button data-click="loadUsage" class="bg-gray-600 hover:bg-gray-700 text-white px-3 py-1.5 rounded text-sm min-h-[44px] touch-target w-full sm:w-auto">Load</button>
-                <button data-click="loadWorkspaceUsage" class="bg-gray-600 hover:bg-gray-700 text-white px-3 py-1.5 rounded text-sm min-h-[44px] touch-target w-full sm:w-auto">Whole workspace</button>
-            </div>
-        </div>
+        </section>
     </div>
 </div>
 
-<!-- Add/Edit Modal -->
-<div id="configModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center dashboard-modal">
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full mx-4 p-4">
-        <h3 id="modalTitle" class="text-lg font-semibold text-gray-900 dark:text-white mb-4">Add Rate Limit Config</h3>
-        <form id="configForm" class="space-y-3">
-            <div>
-                <label for="formScope" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Scope</label>
-                <select id="formScope" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" required>
+<!-- Add / edit a config -->
+<div id="configModal" class="m-dialog-backdrop" hidden>
+    <form id="configForm" class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="m-dialog-head">
+            <h3 id="modalTitle" class="m-dialog-title">Add Rate Limit Config</h3>
+            <button type="button" aria-label="Close" data-click="RateLimitsPage.closeModal" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="formScope">Scope</label>
+                <select id="formScope" class="m-input" required>
                     <option value="user">User</option>
                     <option value="agent">Agent</option>
                     <option value="project">Project</option>
                     <option value="workspace">Whole workspace</option>
                 </select>
-                <p id="formWorkspaceNote" class="hidden text-[11px] text-gray-500 dark:text-gray-400 mt-1">Counts every agent of this workspace. Requests/min and max tokens/request don't apply.</p>
+                <p id="formWorkspaceNote" class="m-hint" hidden>Counts every agent of this workspace. Requests/min and max tokens/request don't apply.</p>
             </div>
-            <div id="formScopeIdRow">
-                <label for="formScopeId" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Scope ID (user_id, agent_name, or project_id)</label>
-                <input type="text" id="formScopeId" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" required placeholder="e.g. user123 or chess_mate_root">
+            <div id="formScopeIdRow" class="m-field">
+                <label for="formScopeId">Scope ID (user_id, agent_name, or project_id)</label>
+                <input type="text" id="formScopeId" class="m-input" required placeholder="e.g. user123 or chess_mate_root">
             </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label for="formRequestsPerMin" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Requests/min</label>
-                    <input type="number" id="formRequestsPerMin" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" placeholder="60" min="1">
+            <div class="m-grid-2">
+                <div class="m-field">
+                    <label for="formRequestsPerMin">Requests/min</label>
+                    <input type="number" id="formRequestsPerMin" class="m-input" placeholder="60" min="1">
                 </div>
-                <div>
-                    <label for="formTokensPerHour" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tokens/hour</label>
-                    <input type="number" id="formTokensPerHour" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" placeholder="10000" min="0">
+                <div class="m-field">
+                    <label for="formTokensPerHour">Tokens/hour</label>
+                    <input type="number" id="formTokensPerHour" class="m-input" placeholder="10000" min="0">
+                </div>
+                <div class="m-field">
+                    <label for="formTokensPerDay">Tokens/day</label>
+                    <input type="number" id="formTokensPerDay" class="m-input" placeholder="50000" min="0">
+                </div>
+                <div class="m-field">
+                    <label for="formTokensPerMonth">Tokens/month (project)</label>
+                    <input type="number" id="formTokensPerMonth" class="m-input" placeholder="500000" min="0">
+                </div>
+                <div class="m-field">
+                    <label for="formUsdPerDay">USD/day</label>
+                    <input type="number" id="formUsdPerDay" class="m-input" placeholder="5.00" min="0" step="0.01">
+                </div>
+                <div class="m-field">
+                    <label for="formUsdPerMonth">USD/month</label>
+                    <input type="number" id="formUsdPerMonth" class="m-input" placeholder="100.00" min="0" step="0.01">
                 </div>
             </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label for="formTokensPerDay" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tokens/day</label>
-                    <input type="number" id="formTokensPerDay" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" placeholder="50000" min="0">
-                </div>
-                <div>
-                    <label for="formTokensPerMonth" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Tokens/month (project)</label>
-                    <input type="number" id="formTokensPerMonth" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" placeholder="500000" min="0">
-                </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label for="formUsdPerDay" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">USD/day</label>
-                    <input type="number" id="formUsdPerDay" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" placeholder="5.00" min="0" step="0.01">
-                </div>
-                <div>
-                    <label for="formUsdPerMonth" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">USD/month</label>
-                    <input type="number" id="formUsdPerMonth" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" placeholder="100.00" min="0" step="0.01">
-                </div>
-                <p class="col-span-2 text-[11px] text-gray-500 dark:text-gray-400">Spend over the last 24 hours and 30 days, at list prices. Calls whose model has no price do not count unless the box below is ticked; see <a href="/dashboard/settings#model-prices" class="text-blue-600 hover:underline">model prices</a>.</p>
-                <label class="col-span-2 flex items-start gap-2 text-xs text-gray-700 dark:text-gray-300">
-                    <input type="checkbox" id="formBlockUnpriced" class="mt-0.5">
-                    <span>Treat calls without a price as over the dollar budget</span>
-                </label>
-            </div>
-            <label class="flex items-start gap-2 text-xs text-gray-700 dark:text-gray-300">
-                <input type="checkbox" id="formIncludeSubAgents" class="mt-0.5">
+            <p class="m-hint">Spend over the last 24 hours and 30 days, at list prices. Calls whose model has no price do not count unless the box below is ticked; see <a href="/dashboard/settings#model-prices" class="m-link">model prices</a>.</p>
+            <label class="m-check">
+                <input type="checkbox" id="formBlockUnpriced">
+                <span>Treat calls without a price as over the dollar budget</span>
+            </label>
+            <label class="m-check">
+                <input type="checkbox" id="formIncludeSubAgents">
                 <span>Include sub-agents (agent scope): the agent's token and dollar budgets count what its sub-agents use too</span>
             </label>
-            <div>
-                <label for="formMaxTokensPerRequest" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Max tokens/request (agent)</label>
-                <input type="number" id="formMaxTokensPerRequest" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm" placeholder="4096" min="0">
+            <div class="m-field">
+                <label for="formMaxTokensPerRequest">Max tokens/request (agent)</label>
+                <input type="number" id="formMaxTokensPerRequest" class="m-input" placeholder="4096" min="0">
             </div>
-            <div>
-                <label for="formActionOnLimit" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Action on limit</label>
-                <select id="formActionOnLimit" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded px-2 py-1.5 text-sm">
+            <div class="m-field">
+                <label for="formActionOnLimit">Action on limit</label>
+                <select id="formActionOnLimit" class="m-input">
                     <option value="warn">Warn (log + continue)</option>
                     <option value="throttle">Throttle (delay)</option>
                     <option value="block">Block (429)</option>
                 </select>
-                <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1">Throttle delays requests over the per-minute limit; token limits are only logged.</p>
+                <p class="m-hint">Throttle delays requests over the per-minute limit; token limits are only logged.</p>
             </div>
-            <div class="flex justify-end gap-2 pt-2">
-                <button type="button" data-click="closeModal" class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded text-sm text-gray-700 dark:text-gray-300">Cancel</button>
-                <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">Save</button>
-            </div>
-        </form>
-    </div>
+        </div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="RateLimitsPage.closeModal" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="submit" class="m-btn m-btn-primary">Save</button>
+        </div>
+    </form>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script nonce="{{ request.state.csp_nonce }}">
-    // Handlers this page's markup calls through data-click (csp-actions.js)
-    mateActions.allow('closeModal', 'deleteConfig', 'editConfigByIndex', 'loadUsage',
-                      'loadUsageFor', 'loadWorkspaceUsage', 'openAddModal');
-
-    let editingId = null;
-    let configsCache = [];
-
-    async function loadConfigs() {
-        const res = await apiCall('/dashboard/api/rate-limits');
-        const list = document.getElementById('configList');
-        configsCache = res.configs || [];
-        if (configsCache.length === 0) {
-            list.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">No configs. Click Add Config to create one.</p>';
-            return;
-        }
-        const esc = s => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-        list.innerHTML = configsCache.map((c, i) => `
-            <div class="flex items-center justify-between p-2 rounded bg-gray-50 dark:bg-gray-700/50">
-                <div>
-                    <span class="font-medium text-gray-900 dark:text-white">${c.scope === 'workspace' ? 'Whole workspace' : esc(c.scope) + ':' + esc(c.scope_id)}</span>
-                    <span class="text-xs text-gray-500 dark:text-gray-400 ml-2">
-                        ${c.requests_per_minute ? c.requests_per_minute + '/min' : ''}
-                        ${c.tokens_per_day ? '| ' + c.tokens_per_day + ' tokens/day' : ''}
-                        ${c.usd_per_day != null ? '| $' + c.usd_per_day.toFixed(2) + '/day' : ''}
-                        ${c.usd_per_month != null ? '| $' + c.usd_per_month.toFixed(2) + '/month' : ''}
-                        ${c.block_unpriced ? '| unpriced = over' : ''}
-                        ${c.include_sub_agents ? '| incl. sub-agents' : ''}
-                        ${c.action_on_limit ? '| ' + c.action_on_limit : ''}
-                    </span>
-                </div>
-                <div class="flex gap-1">
-                    <button data-click="loadUsageFor" data-args="${mateActions.attr([c.scope, c.scope_id])}" class="text-blue-600 dark:text-blue-400 text-xs px-2 py-1 hover:underline">Usage</button>
-                    <button data-click="editConfigByIndex" data-args="[${i}]" class="text-gray-600 dark:text-gray-400 text-xs px-2 py-1 hover:underline">Edit</button>
-                    <button data-click="deleteConfig" data-args="${mateActions.attr([c.scope, c.scope_id])}" class="text-red-600 dark:text-red-400 text-xs px-2 py-1 hover:underline">Delete</button>
-                </div>
-            </div>
-        `).join('');
-    }
-
-    function editConfigByIndex(i) {
-        editConfig(configsCache[i]);
-    }
-
-    // The config whose usage is shown, for its sub-agent switch and dollar budget
-    let usageConfig = null;
-
-    function loadUsageFor(scope, scopeId) {
-        usageConfig = configsCache.find(c => c.scope === scope && c.scope_id === scopeId) || null;
-        if (scope === 'workspace') {
-            loadWorkspaceUsage(true);
-            return;
-        }
-        if (scope === 'user') {
-            document.getElementById('usageUserId').value = scopeId;
-            document.getElementById('usageAgentName').value = '';
-            document.getElementById('usageProjectId').value = '';
-        } else if (scope === 'agent') {
-            document.getElementById('usageUserId').value = '';
-            document.getElementById('usageAgentName').value = scopeId;
-            document.getElementById('usageProjectId').value = '';
-        } else {
-            document.getElementById('usageUserId').value = '';
-            document.getElementById('usageAgentName').value = '';
-            document.getElementById('usageProjectId').value = scopeId;
-        }
-        loadUsage(true);
-    }
-
-    function loadWorkspaceUsage(fromConfig) {
-        if (fromConfig !== true) usageConfig = configsCache.find(c => c.scope === 'workspace') || null;
-        loadUsage(true, true);
-    }
-
-    async function loadUsage(fromConfig, wholeWorkspace) {
-        if (fromConfig !== true) usageConfig = null;
-        if (wholeWorkspace === true) {
-            showUsage(await apiCall('/dashboard/api/rate-limits/usage?workspace=true'), true);
-            return;
-        }
-        const userId = document.getElementById('usageUserId').value.trim() || null;
-        const agentName = document.getElementById('usageAgentName').value.trim() || null;
-        const projectId = document.getElementById('usageProjectId').value ? parseInt(document.getElementById('usageProjectId').value) : null;
-        if (!userId && !agentName && !projectId) {
-            document.getElementById('usagePanel').innerHTML = 'Enter user_id, agent_name, or project_id and click Load';
-            return;
-        }
-        const params = new URLSearchParams();
-        if (userId) params.set('user_id', userId);
-        if (agentName) params.set('agent_name', agentName);
-        if (projectId) params.set('project_id', projectId);
-        if (usageConfig && usageConfig.include_sub_agents) params.set('include_sub_agents', 'true');
-        showUsage(await apiCall('/dashboard/api/rate-limits/usage?' + params.toString()), false);
-    }
-
-    function showUsage(res, wholeWorkspace) {
-        // Calls without a price add nothing to the spend, so a dollar budget can't see them
-        const unpriced = Math.max(res.unpriced_calls_day ?? 0, res.unpriced_calls_month ?? 0);
-        let unpricedNote = '';
-        if (unpriced > 0) {
-            const hasUsdBudget = usageConfig && (usageConfig.usd_per_day != null || usageConfig.usd_per_month != null);
-            const effect = !hasUsdBudget ? 'they are not in the spend above.'
-                : usageConfig.block_unpriced ? 'this budget treats them as over budget.'
-                : 'they do not count toward this dollar budget.';
-            unpricedNote = `<div class="text-xs text-amber-700 dark:text-amber-400"><i class="fas fa-exclamation-triangle mr-1"></i>${res.unpriced_calls_day ?? 0} calls in the last day and ${res.unpriced_calls_month ?? 0} in 30 days have no price; ${effect} Set a price under <a href="/dashboard/settings#model-prices" class="underline">model prices</a>.</div>`;
-        }
-        document.getElementById('usagePanel').innerHTML = `
-            <div class="space-y-1">
-                ${wholeWorkspace ? '<div class="font-medium text-gray-900 dark:text-white">Whole workspace</div>'
-                                 : `<div>Requests (last min): <strong>${res.requests_last_min ?? 0}</strong></div>`}
-                <div>Tokens (last hour): <strong>${(res.tokens_last_hour ?? 0).toLocaleString()}</strong></div>
-                <div>Tokens (last day): <strong>${(res.tokens_last_day ?? 0).toLocaleString()}</strong></div>
-                <div>Tokens (last 30 days): <strong>${(res.tokens_last_month ?? 0).toLocaleString()}</strong></div>
-                <div>Spent (last day / 30 days): <strong>$${(res.usd_last_day ?? 0).toFixed(2)}</strong> / <strong>$${(res.usd_last_month ?? 0).toFixed(2)}</strong>${usageConfig && usageConfig.include_sub_agents ? ' (with sub-agents)' : ''}</div>
-                ${unpricedNote}
-            </div>
-        `;
-    }
-
-    function openAddModal() {
-        editingId = null;
-        document.getElementById('modalTitle').textContent = 'Add Rate Limit Config';
-        document.getElementById('configForm').reset();
-        syncScope();
-        document.getElementById('configModal').classList.remove('hidden');
-    }
-
-    // A workspace budget names no scope id, and has no per-caller limits
-    function syncScope() {
-        const workspace = document.getElementById('formScope').value === 'workspace';
-        document.getElementById('formScopeIdRow').classList.toggle('hidden', workspace);
-        document.getElementById('formScopeId').required = !workspace;
-        document.getElementById('formWorkspaceNote').classList.toggle('hidden', !workspace);
-        for (const id of ['formRequestsPerMin', 'formMaxTokensPerRequest']) {
-            const input = document.getElementById(id);
-            input.disabled = workspace;
-            if (workspace) input.value = '';
-        }
-    }
-    document.getElementById('formScope').addEventListener('change', syncScope);
-
-    function editConfig(c) {
-        editingId = c.id;
-        document.getElementById('modalTitle').textContent = 'Edit Rate Limit Config';
-        document.getElementById('formScope').value = c.scope;
-        document.getElementById('formScope').disabled = true;
-        document.getElementById('formScopeId').value = c.scope_id;
-        document.getElementById('formScopeId').disabled = true;
-        document.getElementById('formRequestsPerMin').value = c.requests_per_minute || '';
-        document.getElementById('formTokensPerHour').value = c.tokens_per_hour || '';
-        document.getElementById('formTokensPerDay').value = c.tokens_per_day || '';
-        document.getElementById('formTokensPerMonth').value = c.tokens_per_month || '';
-        document.getElementById('formMaxTokensPerRequest').value = c.max_tokens_per_request || '';
-        // 0 is a real dollar budget (spend nothing), so only null leaves the field empty
-        document.getElementById('formUsdPerDay').value = c.usd_per_day ?? '';
-        document.getElementById('formUsdPerMonth').value = c.usd_per_month ?? '';
-        document.getElementById('formBlockUnpriced').checked = !!c.block_unpriced;
-        document.getElementById('formIncludeSubAgents').checked = !!c.include_sub_agents;
-        document.getElementById('formActionOnLimit').value = c.action_on_limit || 'block';
-        syncScope();
-        document.getElementById('configModal').classList.remove('hidden');
-    }
-
-    function closeModal() {
-        document.getElementById('configModal').classList.add('hidden');
-        document.getElementById('formScope').disabled = false;
-        document.getElementById('formScopeId').disabled = false;
-    }
-
-    document.getElementById('configForm').onsubmit = async (e) => {
-        e.preventDefault();
-        const body = {
-            scope: document.getElementById('formScope').value,
-            scope_id: document.getElementById('formScopeId').value,
-            requests_per_minute: document.getElementById('formRequestsPerMin').value ? parseInt(document.getElementById('formRequestsPerMin').value) : null,
-            tokens_per_hour: document.getElementById('formTokensPerHour').value ? parseInt(document.getElementById('formTokensPerHour').value) : null,
-            tokens_per_day: document.getElementById('formTokensPerDay').value ? parseInt(document.getElementById('formTokensPerDay').value) : null,
-            tokens_per_month: document.getElementById('formTokensPerMonth').value ? parseInt(document.getElementById('formTokensPerMonth').value) : null,
-            max_tokens_per_request: document.getElementById('formMaxTokensPerRequest').value ? parseInt(document.getElementById('formMaxTokensPerRequest').value) : null,
-            usd_per_day: document.getElementById('formUsdPerDay').value !== '' ? parseFloat(document.getElementById('formUsdPerDay').value) : null,
-            usd_per_month: document.getElementById('formUsdPerMonth').value !== '' ? parseFloat(document.getElementById('formUsdPerMonth').value) : null,
-            block_unpriced: document.getElementById('formBlockUnpriced').checked,
-            include_sub_agents: document.getElementById('formIncludeSubAgents').checked,
-            action_on_limit: document.getElementById('formActionOnLimit').value,
-            alert_thresholds: [80, 90, 100],
-        };
-        await apiCall('/dashboard/api/rate-limits', 'POST', body);
-        showNotification('Config saved');
-        closeModal();
-        loadConfigs();
-    };
-
-    async function deleteConfig(scope, scopeId) {
-        if (!await showConfirm(`Delete rate limit config for ${scope}:${scopeId}?`, 'Delete Config', 'Delete', 'Cancel', 'danger')) return;
-        await apiCall(`/dashboard/api/rate-limits/${scope}/${encodeURIComponent(scopeId)}`, 'DELETE');
-        showNotification('Config deleted');
-        loadConfigs();
-    }
-
-    document.addEventListener('DOMContentLoaded', loadConfigs);
-</script>
+<script src="/static/js/rate-limits-page.js?v=2"></script>
 {% endblock %}

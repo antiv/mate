@@ -300,17 +300,6 @@
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Rate limits page: config list items wrap on small screens */
-  #configList > div {
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  #configList > div > div:first-child {
-    min-width: 0;
-  }
-  #configList > div > div:last-child {
-    flex-shrink: 0;
-  }
 }
 
 /* Tablet */
