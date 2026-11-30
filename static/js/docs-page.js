@@ -84,8 +84,8 @@ const DocsPage = (() => {
             button.setAttribute('aria-selected', String(button.dataset.tab === tab));
         });
         const isApi = tab === 'api';
-        $('docsGuides').classList.toggle('hidden', isApi);
-        $('docsApi').classList.toggle('hidden', !isApi);
+        $('docsGuides').hidden = isApi;
+        $('docsApi').hidden = !isApi;
         if (isApi) {
             if (!state.apiStarted && typeof window.initApiExplorer === 'function') {
                 state.apiStarted = true;
@@ -116,7 +116,7 @@ const DocsPage = (() => {
             option.selected = page.path === state.path;
             select.append(option);
         }
-        select.classList.toggle('hidden', pages.length < 2);
+        select.hidden = pages.length < 2;
     }
 
     function selectTab(tab, push) {
@@ -144,12 +144,12 @@ const DocsPage = (() => {
     // ---- Article -------------------------------------------------------- //
 
     function showEmpty(title, detail) {
-        $('docsNotice').classList.add('hidden');
+        $('docsNotice').hidden = true;
         $('docsToc').replaceChildren();
         $('docsNavToc').replaceChildren();
-        $('docsNavToc').classList.add('hidden');
+        $('docsNavToc').hidden = true;
         $('docsGuides').classList.remove('docs-no-toc');
-        $('docsTocTitle').classList.add('hidden');
+        $('docsTocTitle').hidden = true;
         const article = $('docsArticle');
         article.classList.remove('is-wide');
         article.replaceChildren(el('h1', {text: title}), el('p', {text: detail}));
@@ -211,14 +211,14 @@ const DocsPage = (() => {
         const headings = $('docsArticle').querySelectorAll(wide ? 'h2[id]' : 'h2[id], h3[id]');
         headings.forEach((heading) => {
             target.append(el('a', {
-                class: 'docs-toc-link' + (heading.tagName === 'H3' ? ' pl-3' : ''),
+                class: 'docs-toc-link' + (heading.tagName === 'H3' ? ' is-sub' : ''),
                 href: `#${heading.id}`,
                 text: heading.textContent,
             }));
         });
         $('docsGuides').classList.toggle('docs-no-toc', wide);
-        $('docsTocTitle').classList.toggle('hidden', wide || headings.length === 0);
-        inNav.classList.toggle('hidden', !wide || headings.length === 0);
+        $('docsTocTitle').hidden = wide || headings.length === 0;
+        inNav.hidden = !wide || headings.length === 0;
     }
 
     function searchTerms(query) {
@@ -330,7 +330,7 @@ const DocsPage = (() => {
             migrated: 'Moved from the earlier documentation and not yet re-checked against the code. Details may be out of date.',
         };
         const note = page.generated ? notes.generated : (notes[page.status] || '');
-        notice.classList.toggle('hidden', !note);
+        notice.hidden = !note;
         notice.textContent = note;
 
         const article = $('docsArticle');
@@ -378,7 +378,7 @@ const DocsPage = (() => {
     // ---- Search --------------------------------------------------------- //
 
     function closeResults() {
-        $('docsResults').classList.add('hidden');
+        $('docsResults').hidden = true;
         $('docsSearch').setAttribute('aria-expanded', 'false');
         state.activeResult = -1;
     }
@@ -411,17 +411,17 @@ const DocsPage = (() => {
         panel.replaceChildren();
         if (!results.length) {
             panel.append(el('p', {
-                class: 'px-3 py-3 text-gray-500 dark:text-gray-400',
+                class: 'docs-results-note',
                 text: `Nothing matches "${query}". Every word has to match; try fewer words.`,
             }));
         }
         results.forEach((result, index) => {
-            const title = el('div', {class: 'font-medium text-gray-900 dark:text-white'});
+            const title = el('div', {class: 'docs-result-title'});
             appendHighlighted(title, result.heading ? `${result.title} › ${result.heading}` : result.title, terms);
-            const snippet = el('div', {class: 'text-xs text-gray-600 dark:text-gray-400 mt-0.5'});
+            const snippet = el('div', {class: 'docs-result-snippet'});
             appendHighlighted(snippet, result.snippet, terms);
             const section = el('div', {
-                class: 'text-[11px] text-gray-400 dark:text-gray-500 mt-0.5',
+                class: 'docs-result-section',
                 text: SECTION_LABELS[result.section] || result.section,
             });
             const button = el('button', {type: 'button', class: 'docs-result', role: 'option', 'aria-selected': 'false'},
@@ -429,7 +429,7 @@ const DocsPage = (() => {
             button.addEventListener('click', () => openResult(index));
             panel.append(button);
         });
-        panel.classList.remove('hidden');
+        panel.hidden = false;
         $('docsSearch').setAttribute('aria-expanded', 'true');
     }
 
@@ -445,10 +445,10 @@ const DocsPage = (() => {
         } catch (error) {
             if (seq !== state.searchSeq) return;
             $('docsResults').replaceChildren(el('p', {
-                class: 'px-3 py-3 text-red-600 dark:text-red-400',
+                class: 'docs-results-note is-error',
                 text: `Search failed: ${error.message}.`,
             }));
-            $('docsResults').classList.remove('hidden');
+            $('docsResults').hidden = false;
         }
     }
 
@@ -461,7 +461,7 @@ const DocsPage = (() => {
         });
         input.addEventListener('focus', () => {
             if (state.results.length && input.value.trim().length >= MIN_QUERY_LENGTH) {
-                $('docsResults').classList.remove('hidden');
+                $('docsResults').hidden = false;
                 input.setAttribute('aria-expanded', 'true');
             }
         });

@@ -69,175 +69,170 @@
     .docs-result:hover, .docs-result.is-active { background: var(--bg-surface-2); }
     .docs-tab:focus-visible, .docs-nav-link:focus-visible, .docs-toc-link:focus-visible,
     .docs-result:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .docs-toc-link.is-sub { padding-left: 0.75rem; }
+
+    /* The page: search, tabs, then the page list, the page and its contents */
+    .docs-search { position: relative; width: 100%; }
+    @media (min-width: 768px) { .docs-search { width: 24rem; } }
+    .docs-search > i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--text-tertiary); }
+    .docs-search .m-input { padding-left: 32px; }
+    .docs-results {
+        position: absolute; z-index: 40; right: 0; width: 100%; max-height: 70vh; margin-top: 4px; overflow-y: auto;
+        background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-card); font-size: 13px;
+    }
+    @media (min-width: 768px) { .docs-results { width: 34rem; } }
+    .docs-result-title { font-weight: 600; color: var(--text-primary); }
+    .docs-result-snippet { margin-top: 2px; font-size: 12px; color: var(--text-secondary); }
+    .docs-result-section { margin-top: 2px; font-size: 11px; color: var(--text-tertiary); }
+    .docs-results-note { margin: 0; padding: 12px; color: var(--text-tertiary); }
+    .docs-results-note.is-error { color: var(--danger); }
+    .docs-tabs { display: flex; gap: 20px; overflow-x: auto; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .docs-tab { padding: 0 0 8px; border-top: 0; border-left: 0; border-right: 0; background: none; font: inherit; white-space: nowrap; cursor: pointer; }
+    .docs-layout { display: grid; gap: 24px; }
+    .docs-nav-desk, .docs-toc-col { display: none; }
+    @media (min-width: 1024px) {
+        .docs-layout { grid-template-columns: 13rem minmax(0, 1fr); }
+        .docs-page-select { display: none; }
+        .docs-nav-desk { display: block; position: sticky; top: 80px; max-height: calc(100vh - 6rem); overflow-y: auto; }
+    }
+    @media (min-width: 1280px) {
+        .docs-layout { grid-template-columns: 13rem minmax(0, 1fr) 12rem; }
+        .docs-toc-col { display: block; }
+        .docs-toc-col > div { position: sticky; top: 80px; }
+    }
+    .docs-nav { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+    .docs-nav-toc { margin-top: 16px; padding: 12px 8px 0; border-top: 1px solid var(--border); font-size: 12px; }
+    .docs-toc-col { font-size: 12px; }
+    .docs-toc-title { margin: 0 0 8px; font-weight: 600; color: var(--text-primary); }
+    .docs-notice { margin-bottom: 12px; }
+
+    /* The API explorer: Swagger UI or ReDoc in a frame */
+    .docs-api-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+    .docs-api-head .m-segments span { white-space: nowrap; }
+    .docs-api-frame { position: relative; }
+    .docs-api-frame iframe { display: block; width: 100%; height: calc(100vh - 200px); border: 0; }
+    .docs-api-loader {
+        position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+        background: var(--bg-surface-2); color: var(--text-secondary);
+    }
+    .docs-api-loader > i { font-size: 28px; color: var(--text-tertiary); }
+    .docs-api-error ul { margin: 0; padding-left: 18px; list-style: disc; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="space-y-4" id="docsApp">
-    <!-- Header -->
-    <div class="flex flex-col gap-3 md:flex-row md:justify-between md:items-center">
+<div class="m-stack" id="docsApp">
+    <div class="m-page-head">
         <div>
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Documentation</h2>
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">Guides and reference for this installation, matching the code it runs</p>
+            <h2 class="m-page-title">Documentation</h2>
+            <p class="m-page-subtitle">Guides and reference for this installation, matching the code it runs</p>
         </div>
-        <div class="relative w-full md:w-96" id="docsSearchBox">
-            <label for="docsSearch" class="sr-only">Search the documentation</label>
-            <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400" aria-hidden="true"></i>
+        <div class="docs-search" id="docsSearchBox">
+            <label for="docsSearch" class="m-sr-only">Search the documentation</label>
+            <i class="fas fa-search" aria-hidden="true"></i>
             <input type="search" id="docsSearch" autocomplete="off" spellcheck="false"
                    placeholder="Search the documentation  ( / )"
                    role="combobox" aria-expanded="false" aria-controls="docsResults" aria-autocomplete="list"
-                   class="w-full pl-8 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <div id="docsResults" role="listbox" aria-label="Search results"
-                 class="hidden absolute z-40 mt-1 w-full md:w-[34rem] md:right-0 max-h-[70vh] overflow-y-auto rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"></div>
+                   class="m-input">
+            <div id="docsResults" role="listbox" aria-label="Search results" class="docs-results" hidden></div>
         </div>
     </div>
 
-    <!-- Tabs -->
-    <div class="flex gap-5 border-b border-gray-200 dark:border-gray-700 text-sm overflow-x-auto" role="tablist" aria-label="Documentation sections">
-        <button type="button" class="docs-tab pb-2 whitespace-nowrap" role="tab" data-tab="user" aria-selected="false">User guide</button>
-        <button type="button" class="docs-tab pb-2 whitespace-nowrap" role="tab" data-tab="dev" aria-selected="false">Developer guide</button>
-        <button type="button" class="docs-tab pb-2 whitespace-nowrap" role="tab" data-tab="reference" aria-selected="false">Reference</button>
+    <div class="docs-tabs" role="tablist" aria-label="Documentation sections">
+        <button type="button" class="docs-tab" role="tab" data-tab="user" aria-selected="false">User guide</button>
+        <button type="button" class="docs-tab" role="tab" data-tab="dev" aria-selected="false">Developer guide</button>
+        <button type="button" class="docs-tab" role="tab" data-tab="reference" aria-selected="false">Reference</button>
         {# The agent server's own API: platform administrators only (server/proxy_routes.py) #}
         {% if is_platform_admin(request) %}
-        <button type="button" class="docs-tab pb-2 whitespace-nowrap" role="tab" data-tab="api" aria-selected="false">API explorer</button>
+        <button type="button" class="docs-tab" role="tab" data-tab="api" aria-selected="false">API explorer</button>
         {% endif %}
     </div>
 
     <!-- Guides and reference -->
-    <div id="docsGuides" class="grid gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[13rem_minmax(0,1fr)_12rem]">
-        <nav aria-label="Pages in this section" class="text-sm">
-            <label for="docsPageSelect" class="sr-only">Page</label>
-            <select id="docsPageSelect" class="lg:hidden w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"></select>
-            <div class="hidden lg:block lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
-                <div id="docsNav" class="space-y-0.5"></div>
+    <div id="docsGuides" class="docs-layout">
+        <nav aria-label="Pages in this section">
+            <label for="docsPageSelect" class="m-sr-only">Page</label>
+            <select id="docsPageSelect" class="m-input docs-page-select"></select>
+            <div class="docs-nav-desk">
+                <div id="docsNav" class="docs-nav"></div>
                 <!-- Wide reference pages give the right-hand column to their tables; their sections are listed here instead. -->
-                <div id="docsNavToc" class="hidden mt-4 pt-3 px-2 text-xs border-t border-gray-200 dark:border-gray-700"></div>
+                <div id="docsNavToc" class="docs-nav-toc" hidden></div>
             </div>
         </nav>
 
-        <div class="min-w-0">
-            <div id="docsNotice" class="hidden mb-3 text-xs rounded-lg px-3 py-2 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400"></div>
+        <div class="m-grow">
+            <p id="docsNotice" class="m-notice docs-notice" hidden></p>
             <article id="docsArticle" class="docs-article" aria-live="polite"></article>
         </div>
 
-        <aside class="hidden xl:block text-xs" aria-label="On this page">
-            <div class="xl:sticky xl:top-20">
-                <p id="docsTocTitle" class="hidden font-semibold text-gray-900 dark:text-white mb-2">On this page</p>
+        <aside class="docs-toc-col" aria-label="On this page">
+            <div>
+                <p id="docsTocTitle" class="docs-toc-title" hidden>On this page</p>
                 <div id="docsToc"></div>
             </div>
         </aside>
     </div>
 
     <!-- API explorer (Swagger / ReDoc) -->
-    <div id="docsApi" class="hidden space-y-4">
-        <div class="flex justify-end">
-            <button data-click="refreshDocs" class="bg-gray-600 hover:bg-gray-700 text-white px-3 py-1.5 text-xs rounded-lg flex items-center">
-                <i class="fas fa-sync-alt mr-1.5"></i>
-                Refresh
-            </button>
-        </div>
-
-    <!-- Server Status Check -->
-    <div id="docsStatusCard" class="bg-yellow-50 dark:bg-yellow-900 border border-yellow-200 dark:border-yellow-700 rounded-lg p-3 hidden">
-        <div class="flex items-center">
-            <i class="fas fa-exclamation-triangle text-yellow-600 dark:text-yellow-400 mr-2"></i>
+    <div id="docsApi" class="m-stack" hidden>
+        <div id="docsStatusCard" class="m-notice m-notice-warning" hidden>
+            <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
             <div>
-                <h4 class="text-xs font-medium text-yellow-800 dark:text-yellow-200">ADK Server Status</h4>
-                <p id="docsStatusMessage" class="text-xs text-yellow-700 dark:text-yellow-300 mt-0.5"></p>
+                <strong>ADK Server Status</strong>
+                <p id="docsStatusMessage"></p>
             </div>
         </div>
-    </div>
 
-    <!-- API Documentation -->
-    <div class="bg-white rounded-lg shadow overflow-hidden">
-        <div class="px-4 py-2 border-b border-gray-200 flex justify-between items-center">
-            <h3 class="text-sm font-semibold text-gray-900">API Documentation</h3>
-            <div class="flex items-center space-x-2">
-                <!-- API Source Switcher -->
-                <div class="flex bg-gray-100 dark:bg-gray-700 rounded-lg p-0.5">
-                    <button id="adminApiBtn" data-click="switchToAdminApi" class="px-2 py-1 text-xs rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200">
-                        Admin API
-                    </button>
-                    <button id="adkApiBtn" data-click="switchToAdkApi" class="px-2 py-1 text-xs rounded-md bg-blue-600 text-white">
-                        ADK API
-                    </button>
+        <section class="m-card" aria-labelledby="docsApiTitle">
+            <div class="docs-api-head">
+                <h3 id="docsApiTitle" class="m-section-title">API Documentation</h3>
+                <span class="m-spacer"></span>
+                <div class="m-segments" role="radiogroup" aria-label="API">
+                    <label><input type="radio" name="docsApiSource" id="adminApiBtn" data-change="switchToAdminApi"><span>Admin API</span></label>
+                    <label><input type="radio" name="docsApiSource" id="adkApiBtn" data-change="switchToAdkApi" checked><span>ADK API</span></label>
                 </div>
-                <!-- Documentation Format Switcher -->
-                <div class="flex bg-gray-100 dark:bg-gray-700 rounded-lg p-0.5">
-                    <button id="swaggerBtn" data-click="switchToSwagger" class="px-2 py-1 text-xs rounded-md bg-blue-600 text-white">
-                        Swagger UI
-                    </button>
-                    <button id="redocBtn" data-click="switchToRedoc" class="px-2 py-1 text-xs rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200">
-                        ReDoc
-                    </button>
+                <div class="m-segments" role="radiogroup" aria-label="Format">
+                    <label><input type="radio" name="docsApiFormat" id="swaggerBtn" data-change="switchToSwagger" checked><span>Swagger UI</span></label>
+                    <label><input type="radio" name="docsApiFormat" id="redocBtn" data-change="switchToRedoc"><span>ReDoc</span></label>
                 </div>
-                <!-- Server Info & External Link -->
-                <div class="flex items-center space-x-1.5">
-                    <div class="text-xs text-gray-500">
-                        <i class="fas fa-server mr-1"></i>
-                        <span id="serverInfo">Agent Server</span>
-                    </div>
-                    <a id="externalLink" href="#" target="_blank" class="text-gray-500 hover:text-gray-700">
-                        <i class="fas fa-external-link-alt text-xs"></i>
-                    </a>
-                </div>
+                <span class="m-hint"><i class="fas fa-server" aria-hidden="true"></i> <span id="serverInfo">Agent Server</span></span>
+                <a id="externalLink" href="#" target="_blank" rel="noopener" class="m-btn m-btn-ghost m-btn-icon" title="Open in a new tab" aria-label="Open in a new tab">
+                    <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+                </a>
+                <button type="button" data-click="refreshDocs" class="m-btn m-btn-secondary m-btn-sm">
+                    <i class="fas fa-sync-alt" aria-hidden="true"></i>Refresh
+                </button>
             </div>
-        </div>
-        <div class="relative">
-            <div id="docsLoader" class="absolute inset-0 flex items-center justify-center bg-gray-50 z-10">
-                <div class="text-center">
-                    <i class="fas fa-spinner fa-spin text-3xl text-gray-400 mb-4"></i>
-                    <p class="text-gray-600">Loading API Documentation...</p>
+            <div class="docs-api-frame">
+                <div id="docsLoader" class="docs-api-loader">
+                    <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+                    <p>Loading API Documentation...</p>
                 </div>
+                <iframe id="docsIframe" src="" title="API documentation"
+                    sandbox="allow-same-origin allow-scripts allow-forms allow-popups"></iframe>
             </div>
-            <iframe 
-                id="docsIframe"
-                src=""
-                class="w-full h-[calc(100vh-200px)] border-0"
-                sandbox="allow-same-origin allow-scripts allow-forms allow-popups">
-            </iframe>
-        </div>
-    </div>
+        </section>
 
-    <!-- Fallback content -->
-    <div id="docsError" class="bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-700 rounded-lg p-4 hidden">
-        <div class="flex items-center mb-3">
-            <i class="fas fa-exclamation-circle text-red-600 dark:text-red-400 mr-2"></i>
-            <h4 class="text-sm font-medium text-red-800 dark:text-red-200">Unable to Load ADK Documentation</h4>
-        </div>
-        <p class="text-xs text-red-700 dark:text-red-300 mb-2">
-            The ADK server documentation could not be loaded. This might be because:
-        </p>
-        <ul class="list-disc list-inside text-xs text-red-700 dark:text-red-300 space-y-0.5 mb-3">
-            <li>ADK server is not running</li>
-            <li>ADK server is starting up</li>
-            <li>Network connectivity issues</li>
-            <li>CORS or security restrictions</li>
-        </ul>
-        <div class="flex flex-wrap gap-2">
-            <button data-click="checkServerAndRetry" class="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 text-xs rounded-lg inline-flex items-center">
-                <i class="fas fa-redo mr-1.5"></i>
-                Retry Loading
-            </button>
-            <div class="text-xs text-gray-600 dark:text-gray-400 self-center">Open in new tab:</div>
-            <a id="swaggerErrorLink" href="#" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 text-xs rounded-lg inline-flex items-center">
-                <i class="fas fa-external-link-alt mr-1.5"></i>
-                ADK Swagger
-            </a>
-            <a id="redocErrorLink" href="#" target="_blank" class="bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 text-xs rounded-lg inline-flex items-center">
-                <i class="fas fa-external-link-alt mr-1.5"></i>
-                ADK ReDoc
-            </a>
-            <a id="adminSwaggerErrorLink" href="/admin-docs" target="_blank" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 text-xs rounded-lg inline-flex items-center">
-                <i class="fas fa-external-link-alt mr-1.5"></i>
-                Admin Swagger
-            </a>
-            <a id="adminRedocErrorLink" href="/admin-redoc" target="_blank" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 text-xs rounded-lg inline-flex items-center">
-                <i class="fas fa-external-link-alt mr-1.5"></i>
-                Admin ReDoc
-            </a>
-        </div>
-    </div>
+        <section id="docsError" class="m-card m-card-body m-stack docs-api-error" role="alert" hidden>
+            <h4 class="m-section-title m-tone-danger"><i class="fas fa-exclamation-circle" aria-hidden="true"></i> Unable to Load ADK Documentation</h4>
+            <p class="m-hint">The ADK server documentation could not be loaded. This might be because:</p>
+            <ul class="m-hint">
+                <li>ADK server is not running</li>
+                <li>ADK server is starting up</li>
+                <li>Network connectivity issues</li>
+                <li>CORS or security restrictions</li>
+            </ul>
+            <div class="m-row">
+                <button type="button" data-click="checkServerAndRetry" class="m-btn m-btn-primary m-btn-sm">
+                    <i class="fas fa-redo" aria-hidden="true"></i>Retry Loading
+                </button>
+                <span class="m-hint">Open in new tab:</span>
+                <a id="swaggerErrorLink" href="#" target="_blank" rel="noopener" class="m-btn m-btn-secondary m-btn-sm"><i class="fas fa-external-link-alt" aria-hidden="true"></i>ADK Swagger</a>
+                <a id="redocErrorLink" href="#" target="_blank" rel="noopener" class="m-btn m-btn-secondary m-btn-sm"><i class="fas fa-external-link-alt" aria-hidden="true"></i>ADK ReDoc</a>
+                <a id="adminSwaggerErrorLink" href="/admin-docs" target="_blank" rel="noopener" class="m-btn m-btn-secondary m-btn-sm"><i class="fas fa-external-link-alt" aria-hidden="true"></i>Admin Swagger</a>
+                <a id="adminRedocErrorLink" href="/admin-redoc" target="_blank" rel="noopener" class="m-btn m-btn-secondary m-btn-sm"><i class="fas fa-external-link-alt" aria-hidden="true"></i>Admin ReDoc</a>
+            </div>
+        </section>
     </div>
 </div>
 {% endblock %}
@@ -260,13 +255,13 @@
     const sameOriginBase = `${currentProtocol}//${currentHost}${currentPort ? ':' + currentPort : ''}`;
     
     function hideDocsLoader() {
-        document.getElementById('docsLoader').style.display = 'none';
+        document.getElementById('docsLoader').hidden = true;
         docsLoaded = true;
     }
     
     function showDocsError() {
-        document.getElementById('docsLoader').style.display = 'none';
-        document.getElementById('docsError').classList.remove('hidden');
+        document.getElementById('docsLoader').hidden = true;
+        document.getElementById('docsError').hidden = false;
     }
     
     // The iframe starts with an empty src, which fires load too
@@ -285,9 +280,8 @@
         
         // Reset state
         docsLoaded = false;
-        loader.style.display = 'flex';
-        iframe.style.display = 'block';
-        errorDiv.classList.add('hidden');
+        loader.hidden = false;
+        errorDiv.hidden = true;
         
         // Build URL based on current selection
         let url, linkUrl, serverText;
@@ -318,49 +312,21 @@
     }
     
     function switchToAdminApi() {
-        const adminBtn = document.getElementById('adminApiBtn');
-        const adkBtn = document.getElementById('adkApiBtn');
-        
-        // Update button states
-        adminBtn.className = 'px-3 py-1 text-sm rounded-md bg-purple-600 text-white';
-        adkBtn.className = 'px-3 py-1 text-sm rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200';
-        
         currentApi = 'admin';
         loadCurrentDocs();
     }
     
     function switchToAdkApi() {
-        const adminBtn = document.getElementById('adminApiBtn');
-        const adkBtn = document.getElementById('adkApiBtn');
-        
-        // Update button states
-        adkBtn.className = 'px-3 py-1 text-sm rounded-md bg-blue-600 text-white';
-        adminBtn.className = 'px-3 py-1 text-sm rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200';
-        
         currentApi = 'adk';
         loadCurrentDocs();
     }
     
     function switchToSwagger() {
-        const swaggerBtn = document.getElementById('swaggerBtn');
-        const redocBtn = document.getElementById('redocBtn');
-        
-        // Update button states
-        swaggerBtn.className = 'px-3 py-1 text-sm rounded-md bg-blue-600 text-white';
-        redocBtn.className = 'px-3 py-1 text-sm rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200';
-        
         currentFormat = 'swagger';
         loadCurrentDocs();
     }
     
     function switchToRedoc() {
-        const swaggerBtn = document.getElementById('swaggerBtn');
-        const redocBtn = document.getElementById('redocBtn');
-        
-        // Update button states
-        redocBtn.className = 'px-3 py-1 text-sm rounded-md bg-green-600 text-white';
-        swaggerBtn.className = 'px-3 py-1 text-sm rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200';
-        
         currentFormat = 'redoc';
         loadCurrentDocs();
     }
@@ -385,7 +351,7 @@
                 // Server is not running
                 const statusCard = document.getElementById('docsStatusCard');
                 const statusMessage = document.getElementById('docsStatusMessage');
-                statusCard.classList.remove('hidden');
+                statusCard.hidden = false;
                 statusMessage.textContent = `${status.framework_label || 'ADK'} server is ${status.status}: ${status.message}`;
                 showNotification('ADK server is not running. Please start the server first.', 'error');
             }
@@ -415,7 +381,7 @@
             if (status.status !== 'running') {
                 const statusCard = document.getElementById('docsStatusCard');
                 const statusMessage = document.getElementById('docsStatusMessage');
-                statusCard.classList.remove('hidden');
+                statusCard.hidden = false;
                 statusMessage.textContent = `${status.framework_label || 'ADK'} server is ${status.status}: ${status.message}`;
             }
         } catch (error) {
@@ -430,5 +396,5 @@
         }, 10000); // 10 second timeout
     };
 </script>
-<script src="/static/js/docs-page.js"></script>
+<script src="/static/js/docs-page.js?v=2"></script>
 {% endblock %}

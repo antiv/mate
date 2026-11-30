@@ -350,6 +350,31 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertEqual(self.problems + page.evaluate(LOOK), [])
         self.assertEqual(self.problems, [])
 
+    def test_docs(self) -> None:
+        page = self._open("desktop", "dark")
+        page.goto(self.mate.url + "/dashboard/docs")
+        page.locator("#docsArticle h1").wait_for()
+        page.fill("#docsSearch", "approval")
+        page.locator("#docsResults .docs-result").first.wait_for()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.locator("#docsResults .docs-result").first.click()
+        self.assertFalse(page.is_visible("#docsResults"))
+        page.get_by_role("tab", name="Reference").click()
+        page.locator("#docsNav .docs-nav-link").first.wait_for()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        # The API explorer: the format switch changes the frame
+        page.get_by_role("tab", name="API explorer").click()
+        page.locator("#docsApi").wait_for()
+        page.get_by_role("radio", name="ReDoc").check(force=True)
+        self.assertTrue(page.get_attribute("#docsIframe", "src").endswith("/redoc"))
+        self.assertFalse(page.is_visible("#docsGuides"))
+        phone = self._open("phone", "light")
+        phone.goto(self.mate.url + "/dashboard/docs")
+        phone.locator("#docsArticle h1").wait_for()
+        self.assertTrue(phone.is_visible("#docsPageSelect"))
+        self.assertFalse(phone.is_visible("#docsNav"))
+        self.assertEqual(self.problems + phone.evaluate(LOOK), [])
+
     def test_agent_configuration_fields(self) -> None:
         page = self._open("phone", "dark")
         page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")
