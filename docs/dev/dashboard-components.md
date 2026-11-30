@@ -20,6 +20,9 @@ covers:
   - templates/dashboard/partials/command_palette.html
   - static/js/audit-logs-page.js
   - static/js/guardrail-logs-page.js
+  - static/js/users-page.js
+  - static/js/members-page.js
+  - static/js/workspaces-page.js
   - shared/utils/list_query.py
 ---
 
@@ -44,6 +47,8 @@ Two pages are built on them alone; copy from them:
   `static/js/triggers-page.js`).
 - **Approvals:** tabs, a client-side table and one the API pages, and a dialog of
   details (`templates/dashboard/approvals.html`, `static/js/approvals-page.js`).
+- **Users, Members, Workspaces:** lists loaded whole, with form dialogs; Members
+  edits rows in place, and Users takes its rows from the page (`#usersData`, JSON).
 - **Audit Logs, Guardrail Logs:** a list the API searches, sorts and pages, with
   filters in the toolbar (`templates/dashboard/audit_logs.html`,
   `static/js/audit-logs-page.js`, and the guardrail ones).
@@ -62,7 +67,7 @@ Two pages are built on them alone; copy from them:
 | `m-input` | Input, select and textarea. `m-input-sm` for toolbars, `m-input-mono` for code |
 | `m-check` | A label around a checkbox and its text |
 | `m-segments` | A choice of two or three, as radio buttons: `<div class="m-segments" role="radiogroup">` with a `<label>` around each input and its `<span>` |
-| `m-stack`, `m-row`, `m-grid-2`, `m-divider` | Layout: a column with gaps, a wrapping row (`m-row-fill`: one line, its input taking the free space), two columns that stack on a phone, a rule |
+| `m-stack`, `m-row`, `m-grid-2`, `m-divider` | Layout: a column with gaps, a wrapping row (`m-row-fill`: one line, its input taking the free space; `m-row-end`: fields and their button lined up at the bottom), two columns that stack on a phone, a rule. `m-grow` takes a row's free space |
 | `m-badge` + `-accent` / `-success` / `-warning` / `-danger` / `-violet` | A short label in a pill |
 | `m-count` | A number in a pill, beside a tab or a sidebar item |
 | `m-link` | A button that reads as a link, such as a name in a table that opens its row |

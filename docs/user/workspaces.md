@@ -151,6 +151,8 @@ A workspace's own keys are set by its owners on **Models and keys** (below).
 
 ### Edit, suspend, resume, close
 
+A workspace's row has an icon for each; hover over one for its name.
+
 - **Edit** changes the name, platform keys and features. The slug stays.
 - **Suspend** stops the workspace: its dashboard, personal access tokens, agents
   (chat, API, A2A, MCP and the Work Room), widgets, Slack integrations, triggers and

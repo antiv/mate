@@ -151,6 +151,9 @@ textarea.m-input { resize: vertical; }
 .m-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .m-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .m-spacer { flex: 1; }
+/* A row of fields and their button, lined up at the bottom; a child that takes the free space */
+.m-row-end { align-items: flex-end; }
+.m-grow { flex: 1; min-width: 0; }
 .m-divider { border: 0; border-top: 1px solid var(--border); margin: 0; }
 @media (max-width: 640px) {
     .m-grid-2 { grid-template-columns: minmax(0, 1fr); }
