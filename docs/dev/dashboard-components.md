@@ -30,6 +30,9 @@ covers:
   - static/js/models-page.js
   - static/js/rate-limits-page.js
   - static/js/migrations-page.js
+  - static/js/wizard-leads-page.js
+  - static/js/shop-orders-page.js
+  - static/js/wizard-pricing-page.js
   - static/js/traces.js
   - shared/utils/list_query.py
 ---
@@ -109,6 +112,8 @@ Two pages are built on them alone; copy from them:
 | `m-span`, `m-span-children`, `m-span-attrs` | A trace's steps as a tree; `is-error` on a failed one |
 | `m-stats`, `m-stat` | A row of figures, each an `m-card m-stat` with an icon, a `<strong>` number and a `<span>` label (Migrations) |
 | `m-list-title` | The name in an `m-list` row (Rate Limits) |
+| `m-input-price` | A price as a display string ("€49") in a table's row (Wizard Pricing) |
+| `m-sr-only` | Text for screen readers only, such as the name of a column of buttons |
 | `m-all-workspaces` | The **All workspaces** switch under a log page's title (`_all_workspaces.html`) |
 
 Rules for new markup:
