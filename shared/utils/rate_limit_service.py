@@ -245,40 +245,25 @@ class RateLimitService:
         include_sub_agents: bool = False,
         workspace_id: Optional[int] = None,
     ) -> UsageSnapshot:
-        """Get current usage for user/agent/project; a user's in `workspace_id` only
-        when it is given."""
+        """Get current usage for user/agent/project, for the Rate Limits page: the tokens of
+        the last hour, day and 30 days of each scope given (the largest when more than
+        one is), whichever limits the scope has; a user's in `workspace_id` only when it
+        is given. check_request_limit counts what it enforces on its own."""
         now = datetime.now(timezone.utc)
         requests_last_min = _request_count_last_minute_sync(user_id or "", agent_name) if user_id else 0
-        tokens_last_hour = 0
-        tokens_last_day = 0
-        tokens_last_month = 0
-
+        windows = (now - timedelta(hours=1), now - timedelta(days=1), now - timedelta(days=30))
+        counted = []
         if user_id:
-            tokens_last_hour = self.token_service.get_user_tokens_since(
-                user_id, now - timedelta(hours=1), workspace_id
-            )
-            tokens_last_day = self.token_service.get_user_tokens_since(
-                user_id, now - timedelta(days=1), workspace_id
-            )
-            tokens_last_month = self.token_service.get_user_tokens_since(
-                user_id, now - timedelta(days=30), workspace_id
-            )
-
+            counted.append([self.token_service.get_user_tokens_since(user_id, since, workspace_id)
+                            for since in windows])
         if agent_name:
-            tokens_last_day = max(
-                tokens_last_day,
-                self.token_service.get_agent_tokens_since(
-                    agent_name, now - timedelta(days=1), include_sub_agents=include_sub_agents
-                ),
-            )
-
+            counted.append([self.token_service.get_agent_tokens_since(
+                agent_name, since, include_sub_agents=include_sub_agents) for since in windows])
         if project_id:
-            tokens_last_month = max(
-                tokens_last_month,
-                self.token_service.get_project_tokens_since(
-                    project_id, now - timedelta(days=30)
-                ),
-            )
+            counted.append([self.token_service.get_project_tokens_since(project_id, since)
+                            for since in windows])
+        tokens_last_hour, tokens_last_day, tokens_last_month = (
+            [max(values) for values in zip(*counted)] if counted else [0, 0, 0])
 
         # Spend of the most specific scope asked for
         scope = (("project", str(project_id)) if project_id else

@@ -208,6 +208,16 @@ class TestRateLimitBudget(_Db):
         self.assertAlmostEqual(usage.usd_last_day, 0.25)
         self.assertAlmostEqual(usage.usd_last_month, 1.25)
 
+    def test_the_usage_panel_counts_an_agent_s_and_a_project_s_tokens_in_each_period(self):
+        # 20 tokens a call: one this hour, one 3 hours ago, one 3 days ago, one 40 days ago
+        for hours_ago in (0.5, 3, 24 * 3, 24 * 40):
+            self._spend(0.1, hours_ago=hours_ago)
+        self._spend(0.1, agent="helper", hours_ago=0.5)
+        usage = self.service.get_usage_snapshot(agent_name="seller")
+        self.assertEqual((usage.tokens_last_hour, usage.tokens_last_day, usage.tokens_last_month), (20, 40, 60))
+        usage = self.service.get_usage_snapshot(project_id=5)
+        self.assertEqual((usage.tokens_last_hour, usage.tokens_last_day, usage.tokens_last_month), (40, 60, 80))
+
     def test_the_usage_panel_counts_unpriced_calls(self):
         self._spend(None)
         self._spend(None, hours_ago=24 * 3)
