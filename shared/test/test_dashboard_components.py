@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""
+The dashboard pages moved to the components (#424, Dashboard 1-4) stay on them: no
+Tailwind colour class, no style attribute, in the templates and in the scripts that
+write their markup. A colour the components lack belongs in static/css/components.css,
+on the tokens (docs/dev/dashboard-components.md).
+"""
+
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+TAILWIND_COLOUR = re.compile(
+    r"\b(?:[a-z]+:)*(?:bg|text|border|divide|ring|from|to)-"
+    r"(?:gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|"
+    r"indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\d{2,3})?\b")
+STYLE = re.compile(r"\bstyle\s*=|\.style\.")
+
+TEMPLATES = [
+    "_all_workspaces", "alerts", "approvals", "audit_logs", "evals", "guardrail_logs", "index", "integrations",
+    "members", "migrations", "models", "rate_limits", "sessions", "settings", "traces", "triggers", "usage",
+    "users", "wizard_leads", "wizard_orders", "wizard_pricing", "workspaces",
+]
+SCRIPTS = [
+    "alerts-page", "approvals-page", "audit-logs-page", "data-table", "evals-page", "evals-playground",
+    "guardrail-logs-page", "integrations-page", "members-page", "migrations-page", "models-page",
+    "rate-limits-page", "sessions", "settings-page", "shop-orders-page", "traces", "triggers-page",
+    "usage-page", "users-page", "wizard-leads-page", "wizard-pricing-page", "workspace-groups", "workspaces-page",
+]
+
+
+class TestPagesStayOnTheComponents(unittest.TestCase):
+
+    def _check(self, path: str) -> None:
+        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+            source = f.read()
+        self.assertEqual(TAILWIND_COLOUR.findall(source), [], f"{path}: Tailwind colour classes")
+        self.assertEqual(STYLE.findall(source), [], f"{path}: style attributes")
+
+    def test_templates(self) -> None:
+        for name in TEMPLATES:
+            with self.subTest(template=name):
+                self._check(os.path.join("templates", "dashboard", f"{name}.html"))
+
+    def test_scripts(self) -> None:
+        for name in SCRIPTS:
+            with self.subTest(script=name):
+                self._check(os.path.join("static", "js", f"{name}.js"))
+
+    def test_the_check_finds_them(self) -> None:
+        for sample in ('class="bg-gray-100"', 'class="dark:text-white"', 'class="hover:bg-blue-700"', "text-red-600"):
+            self.assertTrue(TAILWIND_COLOUR.search(sample), sample)
+        for sample in ('<div style="x">', "el.style.background = 1"):
+            self.assertTrue(STYLE.search(sample), sample)
+        for sample in ('class="m-badge m-badge-success"', 'class="m-tone-danger"', "text-overflow: ellipsis"):
+            self.assertFalse(TAILWIND_COLOUR.search(sample), sample)
+
+
+if __name__ == "__main__":
+    unittest.main()
