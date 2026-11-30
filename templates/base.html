@@ -4,6 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#468de5">
+    <script nonce="{{ request.state.csp_nonce }}">
+        // The theme before anything is drawn: a page drawn light and turned dark later
+        // flashes on every page change. Dark unless the browser saved light (toggleTheme).
+        (function () {
+            let theme = null;
+            try { theme = localStorage.getItem('theme'); } catch (e) { /* storage blocked */ }
+            if ((theme || 'dark') === 'dark') document.documentElement.classList.add('dark');
+        })();
+    </script>
     <title>{% block title %}MATE Dashboard{% endblock %}</title>
     <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
     <link rel="manifest" href="/static/manifest.json">
@@ -893,22 +902,12 @@
             }
         }
 
-        // Theme management
+        // Theme management. The <head> sets the theme before the page is drawn; this
+        // saves the default, dark, when the browser has none yet.
         function initTheme() {
-            // Check localStorage first, then default to dark theme
-            const savedTheme = localStorage.getItem('theme');
-            const theme = savedTheme || 'dark';
-
-            if (theme === 'dark') {
-                document.documentElement.classList.add('dark');
-            } else {
-                document.documentElement.classList.remove('dark');
-            }
-
-            // Save the theme if it wasn't already saved (for default dark theme)
-            if (!savedTheme) {
-                localStorage.setItem('theme', 'dark');
-            }
+            try {
+                if (!localStorage.getItem('theme')) localStorage.setItem('theme', 'dark');
+            } catch (e) { /* storage blocked: dark each time */ }
         }
 
         function toggleTheme() {
