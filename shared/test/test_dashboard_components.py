@@ -24,7 +24,7 @@ TEMPLATES = [
     "_all_workspaces", "alerts", "approvals", "audit_logs", "evals", "guardrail_logs", "index", "integrations",
     "members", "migrations", "models", "rate_limits", "sessions", "settings", "traces", "triggers", "usage",
     "users", "wizard_leads", "wizard_orders", "wizard_pricing", "workspaces",
-    "../widget/admin", "../wizard/wizard",
+    "../widget/admin", "../wizard/wizard", "../login",
 ]
 SCRIPTS = [
     "alerts-page", "approvals-page", "audit-logs-page", "data-table", "evals-page", "evals-playground",

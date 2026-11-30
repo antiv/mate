@@ -1,0 +1,140 @@
+/* The login page (templates/login.html): its card, fields and buttons, on the theme's
+   tokens (redesign.css). It loads no Tailwind. */
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+    background-color: var(--bg-page) !important;
+    background-image: radial-gradient(at 0% 0%, var(--accent-soft) 0px, transparent 50%),
+                      radial-gradient(at 100% 100%, var(--accent-2-soft) 0px, transparent 50%);
+    background-attachment: fixed;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 16px;
+    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+.login-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: var(--shadow-card);
+    padding: 36px 32px;
+    width: 100%;
+    max-width: 420px;
+    position: relative;
+}
+
+.theme-toggle-btn {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-surface-2);
+    color: var(--text-primary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+
+.theme-toggle-btn:hover {
+    border-color: var(--border-strong);
+    background: var(--bg-surface);
+}
+
+html.dark .theme-toggle-btn .fa-sun {
+    display: none;
+}
+html:not(.dark) .theme-toggle-btn .fa-moon {
+    display: none;
+}
+
+/* Customize inputs for high premium feel */
+.login-input {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-surface-2);
+    color: var(--text-primary);
+    font-size: 13.5px;
+    font-family: inherit;
+    transition: all 0.2s ease;
+}
+
+.login-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+    background: var(--bg-surface);
+}
+
+.login-btn {
+    width: 100%;
+    background: var(--accent);
+    color: white;
+    font-weight: 600;
+    padding: 12px 16px;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-size: 14px;
+}
+
+.login-btn:hover {
+    background: var(--accent-hover);
+    transform: translateY(-1px);
+}
+
+.login-btn:active {
+    transform: translateY(0);
+}
+
+.social-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: 11px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-surface-2);
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 13.5px;
+    gap: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.social-btn:hover {
+    background: var(--bg-surface);
+    border-color: var(--border-strong);
+}
+
+.login-head { margin-bottom: 32px; text-align: center; }
+.login-logo { display: block; width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 12px; object-fit: contain; }
+.login-title { margin: 12px 0 0; font-size: 22px; font-weight: 800; color: var(--text-primary); }
+.login-subtitle { margin: 8px 0 0; font-size: 13.5px; color: var(--text-secondary); }
+.login-social { display: flex; flex-direction: column; gap: 12px; margin-bottom: 24px; }
+.social-btn { text-decoration: none; }
+.social-btn > svg { flex-shrink: 0; width: 20px; height: 20px; }
+.login-divider { display: flex; align-items: center; gap: 12px; margin: 24px 0; font-size: 12px; color: var(--text-tertiary); }
+.login-divider::before, .login-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.login-form { display: flex; flex-direction: column; gap: 16px; }
+.login-label { display: block; margin-bottom: 6px; color: var(--text-secondary); font-size: 11px; font-weight: 600;
+               letter-spacing: 0.05em; text-transform: uppercase; }
+.login-error { padding: 12px 16px; border: 1px solid var(--danger); border-radius: 12px; background: var(--danger-soft);
+               color: var(--danger); font-size: 14px; }
+.login-card > .login-error { margin-bottom: 16px; }
+.login-submit { padding-top: 8px; }
+.hidden { display: none !important; }

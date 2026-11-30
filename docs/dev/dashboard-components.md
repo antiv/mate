@@ -40,6 +40,8 @@ covers:
   - templates/wizard/wizard.html
   - static/css/wizard/wizard.css
   - static/js/widget/admin.js
+  - templates/login.html
+  - static/css/login.css
   - static/js/traces.js
   - shared/utils/list_query.py
 ---
@@ -60,7 +62,8 @@ keeps them apart from Tailwind's classes. The plan they come from is
 A page that doesn't extend it, as the widget's admin page (`templates/widget/admin.html`)
 or the agent wizard (`templates/wizard/wizard.html`, always light), loads `redesign.css`
 (the tokens, the font), `components.css`, a stylesheet of its own for what only it has,
-and the scripts it uses.
+and the scripts it uses. The sign-in page (`templates/login.html`) has no components:
+it loads `redesign.css` and `static/css/login.css` only.
 `components.css` starts with the little reset the components take for granted
 (`box-sizing`, `body`'s margin, the fields' font), which Tailwind's preflight did before.
 
