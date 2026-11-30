@@ -34,6 +34,8 @@ covers:
   - static/js/shop-orders-page.js
   - static/js/wizard-pricing-page.js
   - static/js/usage-page.js
+  - static/js/evals-page.js
+  - static/js/evals-playground.js
   - static/js/traces.js
   - shared/utils/list_query.py
 ---
@@ -117,6 +119,8 @@ Two pages are built on them alone; copy from them:
 | `m-sr-only` | Text for screen readers only, such as the name of a column of buttons |
 | `m-chart` | A chart's canvas, 200px high, for Chart.js; colour it with `getChartColors()` (base.html) |
 | `m-table-tall` | With `m-table-wrap`: a table that scrolls inside its card past 288px |
+| `m-grid-3`, `m-input-auto` | Three columns that stack below 1024px; a menu at its own width in an `m-row-fill` |
+| `is-selected`, `is-worse`, `is-top` | On a table's row: the one open beside the table; one that got worse; a cell aligned to the top (Evals) |
 | `m-all-workspaces` | The **All workspaces** switch under a log page's title (`_all_workspaces.html`) |
 
 Rules for new markup:
