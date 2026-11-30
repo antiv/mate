@@ -3,32 +3,32 @@
 {% block title %}Alerts - MATE{% endblock %}
 
 {% block content %}
-<div class="space-y-4">
-
-    <!-- Header -->
-    <div class="flex flex-col gap-4 md:flex-row md:justify-between md:items-center">
+<div class="m-stack">
+    <div class="m-page-head">
         <div>
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Alerts</h2>
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+            <h2 class="m-page-title">Alerts</h2>
+            <p class="m-page-subtitle">
                 Get notified when agents start failing, guardrails fire repeatedly, a token budget runs out, or agents keep answering with their fallback model.
-                Enable with <code class="bg-gray-100 dark:bg-gray-700 px-1 rounded">ALERTS_ENABLED=true</code>.
+                Enable with <code class="m-code">ALERTS_ENABLED=true</code>.
             </p>
         </div>
-        <button data-click="AlertPage.openCreateModal" class="m-btn m-btn-primary flex-shrink-0">
+        <button type="button" data-click="AlertPage.openCreateModal" class="m-btn m-btn-primary">
             <i class="fas fa-plus" aria-hidden="true"></i>New Rule
         </button>
     </div>
 
-    <!-- Filters -->
-    <div class="flex flex-wrap gap-2 items-center">
-        <select id="filterCondition" aria-label="Condition" data-change="AlertPage.loadRules" class="text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500">
+    <!-- The filters go into the table's toolbar -->
+    <div id="ruleFilters">
+        <select id="filterCondition" aria-label="Condition" data-change="AlertPage.refilter" class="m-input m-input-sm">
             <option value="">All Conditions</option>
             <option value="agent_error_count">Agent errors</option>
             <option value="budget_threshold">Budget threshold</option>
             <option value="guardrail_count">Guardrail hits</option>
             <option value="model_fallback_count">Fallback model used</option>
+            <option value="token_expiring">Personal access token expiring</option>
+            <option value="token_refused">Expired personal access token used</option>
         </select>
-        <select id="filterScope" aria-label="Scope" data-change="AlertPage.loadRules" class="text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500">
+        <select id="filterScope" aria-label="Scope" data-change="AlertPage.refilter" class="m-input m-input-sm">
             <option value="">All Scopes</option>
             <option value="global">Whole workspace</option>
             <option value="project">Project</option>
@@ -36,45 +36,28 @@
             <option value="user">User</option>
         </select>
     </div>
-
-    <!-- Rules table -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-x-auto">
-        <table class="w-full text-xs">
-            <thead>
-                <tr class="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                    <th class="px-3 py-2 font-medium">Name</th>
-                    <th class="px-3 py-2 font-medium">Condition</th>
-                    <th class="px-3 py-2 font-medium">Scope</th>
-                    <th class="px-3 py-2 font-medium">Destination</th>
-                    <th class="px-3 py-2 font-medium">Cooldown</th>
-                    <th class="px-3 py-2 font-medium">Last fired</th>
-                    <th class="px-3 py-2 font-medium">Status</th>
-                    <th class="px-3 py-2 font-medium text-right">Actions</th>
-                </tr>
-            </thead>
-            <tbody id="ruleTableBody" class="divide-y divide-gray-100 dark:divide-gray-700">
-                <tr><td colspan="8" class="px-3 py-6 text-center text-gray-500 dark:text-gray-400">Loading...</td></tr>
-            </tbody>
-        </table>
-    </div>
+    <div id="ruleTable"></div>
 </div>
 
-<!-- Create/Edit Modal -->
-<div id="ruleModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center dashboard-modal">
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full mx-4 p-4 max-h-[90vh] overflow-y-auto">
-        <h3 id="ruleModalTitle" class="text-lg font-semibold text-gray-900 dark:text-white mb-4">New Alert Rule</h3>
-        <form id="ruleForm" class="space-y-3">
-            <div>
-                <label for="formName" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Name</label>
-                <input type="text" id="formName" required placeholder="e.g. Support bot failing"
-                       class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+<!-- Create / edit a rule -->
+<div id="ruleModal" class="m-dialog-backdrop" hidden>
+    <form id="ruleForm" class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="ruleModalTitle">
+        <div class="m-dialog-head">
+            <h3 id="ruleModalTitle" class="m-dialog-title">New Alert Rule</h3>
+            <button type="button" aria-label="Close" data-click="AlertPage.closeModal" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="formName">Name</label>
+                <input type="text" id="formName" required placeholder="e.g. Support bot failing" class="m-input">
             </div>
 
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label for="formCondition" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Condition</label>
-                    <select id="formCondition" data-change="AlertPage.onConditionChange"
-                            class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+            <div class="m-grid-2">
+                <div class="m-field">
+                    <label for="formCondition">Condition</label>
+                    <select id="formCondition" data-change="AlertPage.onConditionChange" class="m-input">
                         <option value="agent_error_count">Agent errors</option>
                         <option value="budget_threshold">Budget threshold</option>
                         <option value="guardrail_count">Guardrail hits</option>
@@ -83,9 +66,9 @@
                         <option value="token_refused">Expired personal access token used</option>
                     </select>
                 </div>
-                <div>
-                    <label for="formScope" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Scope</label>
-                    <select id="formScope" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+                <div class="m-field">
+                    <label for="formScope">Scope</label>
+                    <select id="formScope" class="m-input">
                         <option value="agent">Agent</option>
                         <option value="project">Project</option>
                         <option value="user">User</option>
@@ -94,98 +77,86 @@
                 </div>
             </div>
 
-            <div>
-                <label for="formScopeId" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Scope ID (agent name, project id, or user id)</label>
-                <input type="text" id="formScopeId" placeholder="e.g. support_root"
-                       class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+            <div class="m-field">
+                <label for="formScopeId">Scope ID (agent name, project id, or user id)</label>
+                <input type="text" id="formScopeId" placeholder="e.g. support_root" class="m-input">
             </div>
 
             <!-- Count-based conditions -->
-            <div id="countFields" class="grid grid-cols-2 gap-2">
-                <div>
-                    <label for="formThreshold" id="formThresholdLabel" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Threshold (count)</label>
-                    <input type="number" id="formThreshold" min="1" value="5"
-                           class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+            <div id="countFields" class="m-grid-2">
+                <div class="m-field">
+                    <label for="formThreshold" id="formThresholdLabel">Threshold (count)</label>
+                    <input type="number" id="formThreshold" min="1" value="5" class="m-input">
                 </div>
-                <div>
-                    <label for="formWindow" id="formWindowLabel" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Window (minutes)</label>
-                    <input type="number" id="formWindow" min="1" value="15"
-                           class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+                <div class="m-field">
+                    <label for="formWindow" id="formWindowLabel">Window (minutes)</label>
+                    <input type="number" id="formWindow" min="1" value="15" class="m-input">
                 </div>
             </div>
 
             <!-- Budget condition -->
-            <div id="budgetFields" class="hidden grid grid-cols-2 gap-2">
-                <div class="col-span-2">
-                    <label for="formBudgetUnit" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Budget in</label>
-                    <select id="formBudgetUnit" data-change="AlertPage.onBudgetUnitChange"
-                            class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+            <div id="budgetFields" class="m-stack" hidden>
+                <div class="m-field">
+                    <label for="formBudgetUnit">Budget in</label>
+                    <select id="formBudgetUnit" data-change="AlertPage.onBudgetUnitChange" class="m-input">
                         <option value="tokens">Tokens</option>
                         <option value="usd">US dollars (priced calls only)</option>
                     </select>
                 </div>
-                <div>
-                    <label for="formThresholdPct" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Threshold (% of budget)</label>
-                    <input type="number" id="formThresholdPct" min="1" max="100" value="90"
-                           class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+                <div class="m-grid-2">
+                    <div class="m-field">
+                        <label for="formThresholdPct">Threshold (% of budget)</label>
+                        <input type="number" id="formThresholdPct" min="1" max="100" value="90" class="m-input">
+                    </div>
+                    <div class="m-field">
+                        <label for="formPeriod">Period</label>
+                        <select id="formPeriod" class="m-input">
+                            <option value="day">Day</option>
+                            <option value="hour">Hour</option>
+                            <option value="month">Month</option>
+                        </select>
+                    </div>
                 </div>
-                <div>
-                    <label for="formPeriod" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Period</label>
-                    <select id="formPeriod" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
-                        <option value="day">Day</option>
-                        <option value="hour">Hour</option>
-                        <option value="month">Month</option>
-                    </select>
-                </div>
-                <div class="col-span-2">
-                    <label for="formTokenLimit" id="formLimitLabel" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Token limit (blank = use the Rate Limits budget)</label>
-                    <input type="number" id="formTokenLimit" min="1" placeholder="from rate_limit_config"
-                           class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+                <div class="m-field">
+                    <label for="formTokenLimit" id="formLimitLabel">Token limit (blank = use the Rate Limits budget)</label>
+                    <input type="number" id="formTokenLimit" min="1" placeholder="from rate_limit_config" class="m-input">
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label for="formDestination" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Destination</label>
-                    <select id="formDestination" data-change="AlertPage.onDestinationChange"
-                            class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+            <div class="m-grid-2">
+                <div class="m-field">
+                    <label for="formDestination">Destination</label>
+                    <select id="formDestination" data-change="AlertPage.onDestinationChange" class="m-input">
                         <option value="http">HTTP POST</option>
                         <option value="email">Email</option>
                         <option value="slack">Slack (incoming webhook)</option>
                         <option value="discord">Discord (webhook)</option>
                     </select>
                 </div>
-                <div>
-                    <label for="formCooldown" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Cooldown (seconds)</label>
-                    <input type="number" id="formCooldown" min="0" value="3600"
-                           class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+                <div class="m-field">
+                    <label for="formCooldown">Cooldown (seconds)</label>
+                    <input type="number" id="formCooldown" min="0" value="3600" class="m-input">
                 </div>
             </div>
 
-            <div id="httpFields">
-                <label for="formUrl" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Webhook URL</label>
-                <input type="text" id="formUrl" placeholder="https://hooks.example.com/mate"
-                       class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
-                <p id="chatHint" class="hidden text-xs text-gray-500 dark:text-gray-400 mt-1">Posts the alert message as text. Anyone with this URL can post to the channel, so treat it as a secret.</p>
+            <div id="httpFields" class="m-field">
+                <label for="formUrl">Webhook URL</label>
+                <input type="text" id="formUrl" placeholder="https://hooks.example.com/mate" class="m-input">
+                <p id="chatHint" class="m-hint" hidden>Posts the alert message as text. Anyone with this URL can post to the channel, so treat it as a secret.</p>
             </div>
 
-            <div id="emailFields" class="hidden">
-                <label for="formTo" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Recipient</label>
-                <input type="text" id="formTo" placeholder="ops@example.com"
-                       class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Requires SMTP_HOST and related env vars.</p>
+            <div id="emailFields" class="m-field" hidden>
+                <label for="formTo">Recipient</label>
+                <input type="text" id="formTo" placeholder="ops@example.com" class="m-input">
+                <p class="m-hint">Requires SMTP_HOST and related env vars.</p>
             </div>
-
-            <div class="flex justify-end gap-2 pt-2">
-                <button type="button" data-click="AlertPage.closeModal" class="px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 dark:text-gray-200 rounded-lg">Cancel</button>
-                <button type="button" data-click="AlertPage.saveRule" class="px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg">Save</button>
-            </div>
-        </form>
-    </div>
+        </div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="AlertPage.closeModal" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="submit" class="m-btn m-btn-primary">Save</button>
+        </div>
+    </form>
 </div>
 
-<script src="/static/js/alerts-page.js?v=6"></script>
-<script nonce="{{ request.state.csp_nonce }}">
-    document.addEventListener('DOMContentLoaded', function () { AlertPage.init(); });
-</script>
+<script src="/static/js/alerts-page.js?v=7"></script>
 {% endblock %}

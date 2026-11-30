@@ -23,6 +23,8 @@ covers:
   - static/js/users-page.js
   - static/js/members-page.js
   - static/js/workspaces-page.js
+  - static/js/integrations-page.js
+  - static/js/alerts-page.js
   - shared/utils/list_query.py
 ---
 
@@ -47,7 +49,8 @@ Two pages are built on them alone; copy from them:
   `static/js/triggers-page.js`).
 - **Approvals:** tabs, a client-side table and one the API pages, and a dialog of
   details (`templates/dashboard/approvals.html`, `static/js/approvals-page.js`).
-- **Users, Members, Workspaces:** lists loaded whole, with form dialogs; Members
+- **Users, Members, Workspaces, Integrations, Alerts:** lists loaded whole, with form
+  dialogs; Members
   edits rows in place, and Users takes its rows from the page (`#usersData`, JSON).
 - **Audit Logs, Guardrail Logs:** a list the API searches, sorts and pages, with
   filters in the toolbar (`templates/dashboard/audit_logs.html`,
