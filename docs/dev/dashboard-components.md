@@ -33,6 +33,7 @@ covers:
   - static/js/wizard-leads-page.js
   - static/js/shop-orders-page.js
   - static/js/wizard-pricing-page.js
+  - static/js/usage-page.js
   - static/js/traces.js
   - shared/utils/list_query.py
 ---
@@ -91,7 +92,7 @@ Two pages are built on them alone; copy from them:
 | `m-details` | A `<dl>` of labels and values in two columns |
 | `m-pre` | A block of code or JSON, scrolled when long |
 | `m-spacer` | Takes the free space in a row, such as between a link and the buttons of a dialog's foot |
-| `m-tabs`, `m-tab` | Tabs; see below |
+| `m-tabs`, `m-tab` | Tabs; see below. Tabs that are links to views of a page are `<a class="m-tab">`, the shown one with `aria-current="page"` (Usage) |
 | `m-section` | A collapsible part of a form: `<details class="m-section">` with a `<summary>` holding an icon, the title and an `m-section-state` (a word such as `3 on`; `is-set` colours it), then an `m-section-body` |
 | `m-chips`, `m-chip` | The values of a picker, each with a remove button; an empty `m-chips` takes no space |
 | `m-list`, `m-list-main` | An `<ol>` or `<ul>` of rows in a box: a row's text in `m-list-main`, its buttons after it. `m-list-plain` is a list without marks, such as in a table's cell |
@@ -110,10 +111,12 @@ Two pages are built on them alone; copy from them:
 | `m-dialog-wide` | With `m-dialog-lg`: a dialog up to 1024px wide, such as the Session Inspector |
 | `m-turns`, `m-turn` (+ `-user`), `m-turn-head`, `m-turn-text`, `m-turn-tool` | A conversation's turns, as the Session Inspector draws them |
 | `m-span`, `m-span-children`, `m-span-attrs` | A trace's steps as a tree; `is-error` on a failed one |
-| `m-stats`, `m-stat` | A row of figures, each an `m-card m-stat` with an icon, a `<strong>` number and a `<span>` label (Migrations) |
+| `m-stats`, `m-stat` | A row of figures, each an `m-card m-stat` with an icon, a `<strong>` number and a `<span>` label, then an optional `<small>` line and a control (Migrations, Usage) |
 | `m-list-title` | The name in an `m-list` row (Rate Limits) |
 | `m-input-price` | A price as a display string ("€49") in a table's row (Wizard Pricing) |
 | `m-sr-only` | Text for screen readers only, such as the name of a column of buttons |
+| `m-chart` | A chart's canvas, 200px high, for Chart.js; colour it with `getChartColors()` (base.html) |
+| `m-table-tall` | With `m-table-wrap`: a table that scrolls inside its card past 288px |
 | `m-all-workspaces` | The **All workspaces** switch under a log page's title (`_all_workspaces.html`) |
 
 Rules for new markup:

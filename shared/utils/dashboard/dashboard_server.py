@@ -4442,18 +4442,12 @@ class DashboardServer:
             scope = None if is_admin else current_user_id
             stats = self._get_usage_stats(days, self.resolve_origins(origin), user_id=scope,
                                           workspace_id=workspace_view)
-            logs = (self._get_token_usage_logs(24, limit=1000, user_id=scope,
-                                               workspace_id=workspace_view)
-                    if view == "logs" else {"logs": []})
-            if isinstance(logs, dict) and logs.get("logs"):
-                self._with_workspaces(logs["logs"], [log["workspace_id"] for log in logs["logs"]],
-                                      workspace_view)
+            # Raw Data's logs come from GET /dashboard/api/usage/logs, paged, as the page asks
             return self.templates.TemplateResponse(request, "dashboard/usage.html", {
                 "request": request,
                 "page_title": "Usage Analytics",
                 "username": ctx.user_id,
                 "stats": stats,
-                "logs": logs.get("logs", []) if isinstance(logs, dict) else [],
                 "days": days,
                 "view": view,
                 "origin": origin if origin in self.ORIGIN_FILTERS else "interactive",

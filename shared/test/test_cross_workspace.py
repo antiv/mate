@@ -502,7 +502,7 @@ class TestLogsAndOperations(_TwoWorkspaces):
         self.assertEqual([row["agent"] for row in stats["top_agents"]], [B_ROOT])
         self.assertEqual(self._get("/dashboard/api/stats", A).json()["top_agents"], [])
         # The pages that render the same figures
-        for page in ("/dashboard/usage?view=logs", "/dashboard/overview"):
+        for page in ("/dashboard/api/usage/logs", "/dashboard/overview"):
             self.assertIn(B_ROOT, self._get(page, B).text, page)
             self.assertNotIn(B_ROOT, self._get(page, A).text, page)
 
