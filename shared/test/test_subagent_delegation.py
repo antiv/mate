@@ -300,6 +300,51 @@ class TestSubagentDelegationTool(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res["results"]["math_worker"]["status"], "success")
             self.assertIn("12", res["results"]["math_worker"]["output"])
 
+    async def test_a_tool_needing_approval_stops_the_subtask_and_says_so(self):
+        """A subtask has nobody to ask: its tool doesn't run, and the parent learns which
+        tool, with what arguments, to call itself (#424, Approvals 4)."""
+        from shared.utils.tools.confirmation import apply_confirmation
+        ran = []
+
+        def issue_refund(order: str) -> dict:
+            """Refund an order."""
+            ran.append(order)
+            return {"refunded": order}
+
+        class RefundingLlm(BaseLlm):
+            model: str = "mock-refunder"
+
+            async def generate_content_async(self, llm_request, stream=False):
+                last = llm_request.contents[-1].parts[-1]
+                part = types.Part.from_text(text="Refunded.") if last.function_response else \
+                    types.Part.from_function_call(name="issue_refund", args={"order": "7"})
+                yield LlmResponse(content=types.Content(role="model", parts=[part]))
+
+        delegator = SubagentDelegator(self.parent_config, {"max_subagents": 2, "timeout_seconds": 10.0})
+        tools = apply_confirmation([issue_refund], ["issue_refund"], "orchestrator_agent")
+        with patch("shared.utils.tools.subagent_delegation_tool._resolve_subagent_model",
+                   return_value=(RefundingLlm(), "mock-refunder")), \
+                patch("shared.utils.tools.subagent_delegation_tool._build_subagent_tools",
+                      return_value=(tools, ["refunds"])):
+            res = await delegator.delegate_subtasks(tasks=[SubtaskSpec(name="refund", instruction="Refund order 7")])
+
+        self.assertEqual(ran, [])
+        result = res["results"]["refund"]
+        self.assertEqual(result["status"], "approval_needed")
+        self.assertEqual(result["needs_approval"], [{"tool": "issue_refund", "arguments": {"order": "7"}}])
+        self.assertIn("Call it yourself", result["error"])
+        self.assertEqual((res["completed_tasks"], res["failed_tasks"], res["approval_needed_tasks"]), (0, 1, 1))
+        self.assertIn("approval", res["note"])
+
+        # The same tool without the setting runs, and nothing is said about approvals
+        with patch("shared.utils.tools.subagent_delegation_tool._resolve_subagent_model",
+                   return_value=(RefundingLlm(), "mock-refunder")), \
+                patch("shared.utils.tools.subagent_delegation_tool._build_subagent_tools",
+                      return_value=([issue_refund], ["refunds"])):
+            res = await delegator.delegate_subtasks(tasks=[SubtaskSpec(name="refund", instruction="Refund order 7")])
+        self.assertEqual((res["results"]["refund"]["status"], ran), ("success", ["7"]))
+        self.assertNotIn("approval_needed_tasks", res)
+
     def test_context_values_extraction(self):
         """_get_context_values should extract app_name, user_id, and session_id properly."""
         mock_ctx = MagicMock()

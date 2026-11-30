@@ -10,6 +10,9 @@ Subagents:
 - Support any model in MATE (Gemini, LiteLLM, OpenRouter, Ollama, OpenAI, Anthropic).
 - Have strict depth limits (depth=1: subagents cannot spawn more subagents).
 - Have timeouts, error isolation, and token usage logging to token_usage_logs.
+- Stop at a tool their parent may run only with a person's approval: a subtask has
+  nobody to ask, so its result says "approval_needed" with the tool and arguments, for
+  the parent to call it itself and be asked as usual.
 """
 
 import asyncio
@@ -30,6 +33,7 @@ from shared.callbacks.token_usage_callback import (
     capture_model_name_callback,
     log_token_usage_callback,
 )
+from shared.utils.approval_service import CONFIRMATION_CALL_NAME, parse_confirmation_call
 from shared.utils.model_groups import group_of, leaves_own_servers
 from shared.utils.utils import create_model, model_context_of, resolve_agent_endpoint
 from ..context_values import context_values as _get_context_values
@@ -395,6 +399,8 @@ async def _run_single_subagent(
         parts=[types.Part.from_text(text=task.instruction)],
     )
 
+    asked: List[Dict[str, Any]] = []
+
     async def _execute_loop() -> str:
         final_text = ""
         fallback_text = ""
@@ -405,6 +411,13 @@ async def _run_single_subagent(
             new_message=new_message,
         ):
             if event.content and event.content.parts:
+                # A tool it holds only with a person's approval: the run stops there, and
+                # nobody can answer it (approval_needed below)
+                for call in event.get_function_calls() or []:
+                    if call.name == CONFIRMATION_CALL_NAME:
+                        found = parse_confirmation_call(call.id, call.args)
+                        if found:
+                            asked.append(found)
                 has_tool = bool(event.get_function_calls() or event.get_function_responses())
                 if has_tool:
                     continue
@@ -423,6 +436,8 @@ async def _run_single_subagent(
 
     try:
         response_text = await asyncio.wait_for(_execute_loop(), timeout=timeout_seconds)
+        if asked:
+            return _approval_needed(clean_task_name, task.role, effective_model_name, assigned_tool_names, asked)
         return {
             "status": "success",
             "task_name": clean_task_name,
@@ -456,6 +471,28 @@ async def _run_single_subagent(
             "output": None,
             "error": str(exc),
         }
+
+
+def _approval_needed(task_name: str, role: Optional[str], model: str, tools: List[str],
+                     asked: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The result of a subtask that stopped at a tool needing a person's approval. A
+    subtask has nobody to ask, and its run isn't in the approvals inbox; the parent holds
+    the same tool with the same setting (_build_subagent_tools), so it can call it itself,
+    and then the person, or the inbox, is asked as for any of its calls."""
+    names = ", ".join(dict.fromkeys(a["tool_name"] for a in asked))
+    return {
+        "status": "approval_needed",
+        "task_name": task_name,
+        "role": role,
+        "model": model,
+        "tools_assigned": tools,
+        "output": None,
+        "error": (f"The subtask stopped before running {names}: it needs a person's approval, "
+                  "which a subtask can't ask for, so nothing was run. Call it yourself with the "
+                  "arguments below if the task still needs it; you will be asked to approve it as "
+                  "usual. Or finish without it."),
+        "needs_approval": [{"tool": a["tool_name"], "arguments": a["tool_args"]} for a in asked],
+    }
 
 
 class SubagentDelegator:
@@ -572,18 +609,25 @@ class SubagentDelegator:
 
         completed_count = sum(1 for r in results if r.get("status") == "success")
         failed_count = sum(1 for r in results if r.get("status") != "success")
+        approval_count = sum(1 for r in results if r.get("status") == "approval_needed")
 
         print(f"✅ [SUBAGENT DELEGATION] Completed {len(validated_tasks)} subtasks: {completed_count} succeeded, {failed_count} failed.\n")
 
         subtask_results_map = {r["task_name"]: r for r in results}
 
-        return {
+        summary = {
             "status": "success",
             "total_tasks": len(validated_tasks),
             "completed_tasks": completed_count,
             "failed_tasks": failed_count,
             "results": subtask_results_map,
         }
+        if approval_count:
+            # Said at the top too, so the model doesn't take an empty output for an answer
+            summary["approval_needed_tasks"] = approval_count
+            summary["note"] = ("Some subtasks stopped at a tool that needs a person's approval; "
+                               "see their needs_approval. Call those tools yourself if still needed.")
+        return summary
 
 
 def create_subagent_delegation_tools_from_config(config: Dict[str, Any]) -> List[Any]:
