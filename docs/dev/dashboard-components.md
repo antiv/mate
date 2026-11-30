@@ -26,6 +26,8 @@ covers:
   - static/js/integrations-page.js
   - static/js/alerts-page.js
   - static/js/sessions.js
+  - static/js/settings-page.js
+  - static/js/models-page.js
   - static/js/traces.js
   - shared/utils/list_query.py
 ---
@@ -54,6 +56,8 @@ Two pages are built on them alone; copy from them:
 - **Users, Members, Workspaces, Integrations, Alerts:** lists loaded whole, with form
   dialogs; Members
   edits rows in place, and Users takes its rows from the page (`#usersData`, JSON).
+- **Settings, Models and keys:** forms in cards, and small tables written as `m-table`
+  markup, without `MateTable`, where a row holds its own fields (a price, a key).
 - **Sessions:** a list the API pages without sorting (it merges two runtimes'
   tables), and a wide dialog with tabs and a conversation's turns (`m-turn`).
   **Traces:** a list loaded whole, and a tree of spans (`m-span`).
@@ -94,6 +98,9 @@ Two pages are built on them alone; copy from them:
 | `m-code`, `m-mono`, `m-muted`, `m-tone-*` | Inline code, monospace text, quieter text, text in a token's colour |
 | `m-dialog-backdrop`, `m-dialog` (+ `-lg`, `-plain`) | A dialog; see below |
 | `m-table` and the `m-table-*` classes | The shared table; `data-table.js` writes them |
+| `m-cell-break` | A table cell whose long value has no spaces, such as a model name, broken anywhere |
+| `m-input-narrow` | A number field for a few digits beside others in a row, such as a price |
+| `m-page-narrow` | A card that reads better narrow, such as a form of one field (Settings) |
 | `m-cell-nowrap`, `m-cell-clip` | A table cell kept on one line (a time); long text cut with an ellipsis, with the whole of it in `title` |
 | `m-dialog-wide` | With `m-dialog-lg`: a dialog up to 1024px wide, such as the Session Inspector |
 | `m-turns`, `m-turn` (+ `-user`), `m-turn-head`, `m-turn-text`, `m-turn-tool` | A conversation's turns, as the Session Inspector draws them |
