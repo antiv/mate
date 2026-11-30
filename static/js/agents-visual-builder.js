@@ -830,31 +830,31 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
 
         return React.createElement(
             'div',
-            { className: 'flex-1 min-h-0 flex flex-col text-xs text-gray-900 dark:text-gray-100 gap-3' },
+            { className: 'vb-panel' },
             /* Header */
             React.createElement(
                 'div',
-                { className: 'flex items-center gap-2 pb-2 border-b border-gray-200 dark:border-gray-700' },
-                React.createElement('button', { onClick: onClose, className: 'text-[11px] text-gray-400 hover:text-gray-200' }, '← Back'),
-                React.createElement('span', { style: { fontSize: 13, fontWeight: 700, color: '#fde68a' } }, '⚙ ' + attachment.label),
+                { className: 'vb-panel-head' },
+                React.createElement('button', { type: 'button', onClick: onClose, className: 'm-btn m-btn-ghost m-btn-sm' }, '← Back'),
+                React.createElement('span', { className: 'vb-panel-title m-tone-warning' }, '⚙ ' + attachment.label),
             ),
-            React.createElement('div', { className: 'text-[11px] text-gray-400' },
-                'Agent: ', React.createElement('span', { className: 'text-gray-300 font-semibold' }, attachment.agentName),
+            React.createElement('div', { className: 'm-hint' },
+                'Agent: ', React.createElement('span', { className: 'm-list-title' }, attachment.agentName),
             ),
             /* Status */
-            React.createElement('div', { className: 'border border-gray-600 rounded p-2 space-y-1' },
-                React.createElement('div', { className: 'flex items-center gap-2' },
-                    React.createElement('span', { className: isEnabled ? 'text-green-400 font-semibold text-[11px]' : 'text-gray-500 text-[11px]' },
+            React.createElement('div', { className: 'vb-box' },
+                React.createElement('div', { className: 'm-row' },
+                    React.createElement('span', { className: isEnabled ? 'm-tone-success vb-strong' : 'm-muted' },
                         isEnabled ? '✓ Enabled' : '✗ Disabled'),
                 ),
                 isEnabled && typeof toolValue === 'object' && React.createElement('p', {
-                    className: 'text-[10px] font-mono text-gray-400 break-all',
+                    className: 'm-hint m-mono vb-break',
                 }, valuePreview),
             ),
             /* Open tool picker modal */
             React.createElement('button', {
                 type: 'button',
-                className: 'w-full px-3 py-2 text-[12px] font-semibold bg-yellow-600 hover:bg-yellow-500 text-white rounded flex items-center justify-center gap-2 disabled:opacity-50',
+                className: 'm-btn m-btn-primary vb-wide',
                 onClick: function () { if (onOpenToolPicker) onOpenToolPicker(attachment.agentName); },
                 disabled: agent.hardcoded,
                 title: agent.hardcoded ? 'Hardcoded agents cannot be modified' : '',
@@ -862,7 +862,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 React.createElement('i', { className: 'fas fa-sliders-h' }),
                 'Configure Tools',
             ),
-            agent.hardcoded && React.createElement('p', { className: 'text-[10px] text-yellow-500' }, 'Hardcoded agents cannot be modified.'),
+            agent.hardcoded && React.createElement('p', { className: 'm-hint m-tone-warning' }, 'Hardcoded agents cannot be modified.'),
         );
     }
 
@@ -902,30 +902,31 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
 
         return React.createElement(
             'div',
-            { className: 'flex-1 min-h-0 flex flex-col text-xs text-gray-900 dark:text-gray-100 gap-2' },
+            { className: 'vb-panel' },
             /* Header */
             React.createElement(
                 'div',
-                { className: 'flex items-center gap-2 pb-2 border-b border-gray-200 dark:border-gray-700' },
-                React.createElement('button', { onClick: onClose, className: 'text-[11px] text-gray-400 hover:text-gray-200' }, '← Back'),
-                React.createElement('span', { style: { fontSize: 13, fontWeight: 700, color: '#c4b5fd' } }, '⬡ ' + serverName),
+                { className: 'vb-panel-head' },
+                React.createElement('button', { type: 'button', onClick: onClose, className: 'm-btn m-btn-ghost m-btn-sm' }, '← Back'),
+                React.createElement('span', { className: 'vb-panel-title m-tone-violet' }, '⬡ ' + serverName),
             ),
-            React.createElement('div', { className: 'text-[11px] text-gray-400' },
-                'Agent: ', React.createElement('span', { className: 'text-gray-300 font-semibold' }, attachment.agentName),
+            React.createElement('div', { className: 'm-hint' },
+                'Agent: ', React.createElement('span', { className: 'm-list-title' }, attachment.agentName),
             ),
             /* Quick-edit JSON */
-            React.createElement('p', { className: 'text-[10px] text-gray-500 mt-1' }, 'Edit server JSON:'),
+            React.createElement('label', { className: 'vb-label', htmlFor: 'vbMcpServerJson' }, 'Edit server JSON:'),
             React.createElement('textarea', {
-                className: 'flex-1 w-full px-2 py-1 border border-gray-600 rounded bg-gray-900 text-[11px] font-mono text-gray-100 min-h-[100px] resize-none',
+                id: 'vbMcpServerJson',
+                className: 'm-input m-input-mono vb-json',
                 value: rawJson,
                 onChange: function (e) { setRawJson(e.target.value); setJsonError(''); },
                 spellCheck: false,
                 disabled: agent.hardcoded,
             }),
-            jsonError && React.createElement('p', { className: 'text-[10px] text-red-400' }, jsonError),
+            jsonError && React.createElement('p', { className: 'm-error' }, jsonError),
             React.createElement('button', {
                 type: 'button',
-                className: 'w-full px-3 py-1.5 text-[11px] bg-indigo-800 hover:bg-indigo-700 text-white rounded disabled:opacity-60',
+                className: 'm-btn m-btn-primary vb-wide',
                 onClick: handleSave,
                 disabled: saving || agent.hardcoded,
             }, saving ? 'Saving…' : 'Save JSON'),
@@ -1169,7 +1170,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         };
         const hint = groups === undefined ? { text: '' }
             : choice.hint(agent.model_name, groups, !!(agent.model_base_url || agent.model_api_key));
-        const className = 'vb-field w-full px-2 py-1 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-xs';
+        const className = 'm-input vb-field';
         const radio = function (label, toGroup) {
             return React.createElement('label', null,
                 React.createElement('input', { type: 'radio', name: 'vbModelKind', checked: group === toGroup,
@@ -1182,8 +1183,8 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
             null,
             React.createElement(
                 'div',
-                { className: 'space-y-1' },
-                React.createElement('span', { className: 'block text-[11px] font-semibold', id: 'vbModelLabel' }, 'Model'),
+                { className: 'vb-field-group' },
+                React.createElement('span', { className: 'vb-label', id: 'vbModelLabel' }, 'Model'),
                 React.createElement('div', { className: 'm-segments', role: 'radiogroup', 'aria-labelledby': 'vbModelLabel' },
                     radio('Model', false), radio('Group', true)),
                 group
@@ -1200,7 +1201,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
             !group && React.createElement(
                 'div',
                 null,
-                React.createElement('label', { className: 'block text-[11px] font-semibold mb-1', htmlFor: 'vbFallbackModel' }, 'Fallback model'),
+                React.createElement('label', { className: 'vb-label', htmlFor: 'vbFallbackModel' }, 'Fallback model'),
                 React.createElement('input', { id: 'vbFallbackModel', className: className, value: agent.fallback_model || '',
                                                placeholder: 'Used when the model fails', onChange: setField('fallback_model') }),
             ),
@@ -1244,10 +1245,10 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         if (!agent) {
             return React.createElement(
                 'div',
-                { className: 'h-full flex flex-col text-xs text-gray-500 dark:text-gray-400' },
+                { className: 'vb-panel m-hint' },
                 React.createElement(
                     'p',
-                    { className: 'mb-2' },
+                    null,
                     'Select an agent node on the canvas to edit its configuration.',
                 ),
                 React.createElement(
@@ -1281,20 +1282,21 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
 
         return React.createElement(
             'div',
-            { className: 'flex-1 min-h-0 flex flex-col text-xs text-gray-900 dark:text-gray-100' },
+            { className: 'vb-panel' },
             React.createElement(
                 'div',
-                { className: 'space-y-3 overflow-y-auto pr-1 flex-1' },
+                { className: 'vb-panel-scroll' },
                 React.createElement(
                     'div',
                     null,
                     React.createElement(
                         'label',
-                        { className: 'block text-[11px] font-semibold mb-1' },
+                        { className: 'vb-label', htmlFor: 'vbPanelName' },
                         'Name',
                     ),
                     React.createElement('input', {
-                        className: 'vb-field w-full px-2 py-1 border border-gray-300 dark:border-gray-600 rounded bg-gray-100 dark:bg-gray-700 text-xs',
+                        id: 'vbPanelName',
+                        className: 'm-input vb-field',
                         value: agent.name || '',
                         disabled: true,
                     }),
@@ -1304,13 +1306,14 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     null,
                     React.createElement(
                         'label',
-                        { className: 'block text-[11px] font-semibold mb-1' },
+                        { className: 'vb-label', htmlFor: 'vbPanelType' },
                         'Type',
                     ),
                     React.createElement(
                         'select',
                         {
-                            className: 'vb-field w-full px-2 py-1 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-xs',
+                            id: 'vbPanelType',
+                            className: 'm-input vb-field',
                             value: agent.type || 'llm',
                             onChange: handleInput('type'),
                         },
@@ -1325,12 +1328,14 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     null,
                     React.createElement(
                         'label',
-                        { className: 'block text-[11px] font-semibold mb-1 text-gray-700 dark:text-gray-300' },
+                        { className: 'vb-label', htmlFor: 'vbPanelDescription' },
                         'Description ',
-                        React.createElement('span', { className: 'text-red-500 font-bold' }, '*')
+                        React.createElement('span', { className: 'vb-req', 'aria-hidden': 'true' }, '*')
                     ),
                     React.createElement('textarea', {
-                        className: 'vb-field w-full px-2 py-1 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-xs min-h-[40px]',
+                        id: 'vbPanelDescription',
+                        required: true,
+                        className: 'm-input vb-field vb-desc',
                         value: agent.description || '',
                         placeholder: 'Description is required...',
                         onChange: handleInput('description'),
@@ -1341,12 +1346,14 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     null,
                     React.createElement(
                         'label',
-                        { className: 'block text-[11px] font-semibold mb-1 text-gray-700 dark:text-gray-300' },
+                        { className: 'vb-label', htmlFor: 'vbPanelInstruction' },
                         'Instruction ',
-                        React.createElement('span', { className: 'text-red-500 font-bold' }, '*')
+                        React.createElement('span', { className: 'vb-req', 'aria-hidden': 'true' }, '*')
                     ),
                     React.createElement('textarea', {
-                        className: 'vb-field w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-xs min-h-[60px] cursor-pointer hover:border-blue-400 dark:hover:border-blue-500',
+                        id: 'vbPanelInstruction',
+                        required: true,
+                        className: 'm-input vb-field vb-instruction',
                         value: agent.instruction || '',
                         readOnly: true,
                         placeholder: 'Click to edit instructions in Markdown editor...',
@@ -1363,11 +1370,11 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 /* ── Tools ── */
                 React.createElement(
                     'div',
-                    { className: 'border-t border-gray-200 dark:border-gray-700 pt-2' },
+                    { className: 'vb-section' },
                     React.createElement(
                         'div',
                         { className: 'vb-section-head' },
-                        React.createElement('span', { className: 'text-[11px] font-semibold text-gray-700 dark:text-gray-300' },
+                        React.createElement('span', { className: 'vb-section-title' },
                             'Tools' + (activeToolCount > 0 ? ' (' + activeToolCount + ')' : '')),
                         React.createElement('button', {
                             type: 'button',
@@ -1382,11 +1389,11 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     ),
                     activeToolCount > 0 && React.createElement(
                         'div',
-                        { className: 'flex flex-wrap gap-1 mt-1' },
+                        { className: 'vb-tags' },
                         TOOL_DEFS.filter(function (t) { return !!toolConfig[t.key]; }).map(function (t) {
                             return React.createElement('span', {
                                 key: t.key,
-                                className: 'px-1.5 py-0.5 rounded bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300 text-[10px] font-medium',
+                                className: 'm-badge m-badge-warning',
                             }, t.label);
                         }),
                     ),
@@ -1395,11 +1402,11 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 /* ── Approvals: require_confirmation (static/js/approval-settings.js) ── */
                 React.createElement(
                     'div',
-                    { className: 'border-t border-gray-200 dark:border-gray-700 pt-2' },
+                    { className: 'vb-section' },
                     React.createElement(
                         'div',
                         { className: 'vb-section-head' },
-                        React.createElement('span', { className: 'text-[11px] font-semibold text-gray-700 dark:text-gray-300' }, 'Approvals'),
+                        React.createElement('span', { className: 'vb-section-title' }, 'Approvals'),
                         React.createElement('button', {
                             type: 'button',
                             className: 'm-btn m-btn-secondary vb-btn',
@@ -1411,18 +1418,18 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                             ' Configure',
                         ),
                     ),
-                    React.createElement('p', { className: 'text-[10px] text-gray-500 dark:text-gray-400 mt-1' },
+                    React.createElement('p', { className: 'm-hint' },
                         window.mateApprovalSettings ? window.mateApprovalSettings.summary(toolConfig) : ''),
                 ),
 
                 /* ── MCP Servers ── */
                 React.createElement(
                     'div',
-                    { className: 'border-t border-gray-200 dark:border-gray-700 pt-2' },
+                    { className: 'vb-section' },
                     React.createElement(
                         'div',
                         { className: 'vb-section-head' },
-                        React.createElement('span', { className: 'text-[11px] font-semibold text-gray-700 dark:text-gray-300' },
+                        React.createElement('span', { className: 'vb-section-title' },
                             'MCP Servers' + (mcpServerNames.length > 0 ? ' (' + mcpServerNames.length + ')' : '')),
                         React.createElement('button', {
                             type: 'button',
@@ -1438,32 +1445,32 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     mcpServerNames.length > 0
                         ? React.createElement(
                             'div',
-                            { className: 'space-y-0.5 mt-1' },
+                            { className: 'vb-list' },
                             mcpServerNames.map(function (name) {
                                 return React.createElement(
                                     'button',
                                     {
                                         key: name,
                                         type: 'button',
-                                        className: 'w-full flex items-center justify-between px-2 py-1 rounded bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-[11px] text-indigo-700 dark:text-indigo-300 font-mono text-left',
+                                        className: 'vb-mcp-item',
                                         onClick: function () { if (props.onSelectMcpServer) props.onSelectMcpServer(name); },
                                     },
-                                    React.createElement('span', { className: 'truncate' }, '⬡ ' + name),
-                                    React.createElement('i', { className: 'fas fa-chevron-right text-[9px] shrink-0 ml-1 opacity-50' }),
+                                    React.createElement('span', { className: 'vb-truncate' }, '⬡ ' + name),
+                                    React.createElement('i', { className: 'fas fa-chevron-right vb-chevron', 'aria-hidden': 'true' }),
                                 );
                             }),
                         )
-                        : React.createElement('p', { className: 'text-[10px] text-gray-400 mt-1' }, 'No MCP servers configured.'),
+                        : React.createElement('p', { className: 'm-hint' }, 'No MCP servers configured.'),
                 ),
 
                 /* ── File Search ── */
                 React.createElement(
                     'div',
-                    { className: 'border-t border-gray-200 dark:border-gray-700 pt-2' },
+                    { className: 'vb-section' },
                     React.createElement(
                         'div',
                         { className: 'vb-section-head' },
-                        React.createElement('span', { className: 'text-[11px] font-semibold text-gray-700 dark:text-gray-300' },
+                        React.createElement('span', { className: 'vb-section-title' },
                             'File Search' + (fsStores.length > 0 ? ' (' + fsStores.length + ')' : '')),
                         React.createElement('button', {
                             type: 'button',
@@ -1476,20 +1483,20 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                         ),
                     ),
                     fsLoading
-                        ? React.createElement('span', { className: 'text-[10px] text-gray-400' }, 'Loading…')
+                        ? React.createElement('span', { className: 'm-hint' }, 'Loading…')
                         : fsStores.length === 0
-                            ? React.createElement('p', { className: 'text-[10px] text-gray-400 mt-1' }, 'No stores assigned.')
+                            ? React.createElement('p', { className: 'm-hint' }, 'No stores assigned.')
                             : React.createElement(
                                 'div',
-                                { className: 'space-y-0.5 mt-1' },
+                                { className: 'vb-list' },
                                 fsStores.map(function (s) {
                                     return React.createElement(
                                         'div',
-                                        { key: s.id || s.store_name, className: 'flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded bg-green-50 dark:bg-green-900/20' },
-                                        React.createElement('span', { className: 'text-green-500 shrink-0' }, '●'),
-                                        React.createElement('span', { className: 'truncate' }, s.display_name || s.store_name),
+                                        { key: s.id || s.store_name, className: 'vb-store' },
+                                        React.createElement('span', { className: 'm-tone-success', 'aria-hidden': 'true' }, '●'),
+                                        React.createElement('span', { className: 'vb-truncate' }, s.display_name || s.store_name),
                                         s.document_count != null && React.createElement(
-                                            'span', { className: 'ml-auto text-gray-400 shrink-0 text-[10px]' }, s.document_count + ' files',
+                                            'span', { className: 'm-hint vb-push' }, s.document_count + ' files',
                                         ),
                                     );
                                 }),
@@ -1499,11 +1506,11 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 /* ── Memory Blocks (only when memory_blocks tool is enabled) ── */
                 !!toolConfig.memory_blocks && React.createElement(
                     'div',
-                    { className: 'border-t border-gray-200 dark:border-gray-700 pt-2' },
+                    { className: 'vb-section' },
                     React.createElement(
                         'div',
                         { className: 'vb-section-head' },
-                        React.createElement('span', { className: 'text-[11px] font-semibold text-gray-700 dark:text-gray-300' }, 'Memory Blocks'),
+                        React.createElement('span', { className: 'vb-section-title' }, 'Memory Blocks'),
                         React.createElement('button', {
                             type: 'button',
                             className: 'm-btn m-btn-secondary vb-btn',
@@ -1522,34 +1529,32 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
 
                 React.createElement(
                     'div',
-                    { className: 'flex items-center justify-between' },
+                    { className: 'vb-row' },
                     React.createElement(
                         'label',
                         { className: 'vb-check' },
                         React.createElement('input', {
                             type: 'checkbox',
-                            className: 'rounded border-gray-300 dark:border-gray-600',
-                            checked: !!agent.disabled,
+                                                        checked: !!agent.disabled,
                             onChange: handleCheckbox('disabled'),
                         }),
                         React.createElement('span', null, 'Disabled'),
                     ),
                     React.createElement(
                         'span',
-                        { className: 'text-[10px] text-gray-500 dark:text-gray-400 truncate ml-3' },
+                        { className: 'm-hint vb-truncate' },
                         parents.length === 0 ? 'Root agent' : 'Parents: ' + parents.join(', '),
                     ),
                 ),
                 React.createElement(
                     'div',
-                    { className: 'flex items-center justify-between mt-1' },
+                    { className: 'vb-row' },
                     React.createElement(
                         'label',
                         { className: 'vb-check' },
                         React.createElement('input', {
                             type: 'checkbox',
-                            className: 'rounded border-gray-300 dark:border-gray-600',
-                            checked: !!agent.expose_as_model,
+                                                        checked: !!agent.expose_as_model,
                             onChange: handleCheckbox('expose_as_model'),
                         }),
                         React.createElement('span', null, 'Expose as Model'),
@@ -1558,20 +1563,20 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
             ),
             React.createElement(
                 'div',
-                { className: 'mt-3 pt-2 border-t border-gray-200 dark:border-gray-700 space-y-2' },
+                { className: 'vb-foot' },
                 React.createElement(
                     'button',
                     {
                         type: 'button',
                         onClick: props.onAdvancedSetup,
-                        className: 'm-btn m-btn-secondary w-full',
+                        className: 'm-btn m-btn-secondary vb-wide',
                     },
                     React.createElement('i', { className: 'fas fa-cog', 'aria-hidden': 'true' }),
                     'Advanced Setup',
                 ),
                 React.createElement(
                     'div',
-                    { className: 'flex items-center justify-between' },
+                    { className: 'vb-row' },
                     React.createElement(
                         'button',
                         {
@@ -2268,22 +2273,20 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
 
         return React.createElement(
             'div',
-            { className: 'w-full h-full flex flex-col lg:flex-row gap-4' },
+            { className: 'vb-layout' },
             React.createElement(
                 'div',
                 {
-                    className:
-                        'flex-1 min-w-0 min-h-[320px] bg-white dark:bg-gray-900 rounded-lg shadow border border-gray-200 dark:border-gray-700 overflow-hidden flex flex-col',
+                    className: 'vb-board',
                 },
                 React.createElement(
                     'div',
                     {
-                        className:
-                            'vb-bar flex items-center justify-between px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300',
+                        className: 'vb-bar',
                     },
                     React.createElement(
                         'div',
-                        { className: 'flex items-center gap-2' },
+                        { className: 'm-row' },
                         React.createElement(
                             'span',
                             null,
@@ -2292,7 +2295,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                         loading &&
                         React.createElement(
                             'span',
-                            { className: 'ml-2 text-[11px] text-blue-500' },
+                            { className: 'm-tone-accent' },
                             'Syncing…',
                         ),
                     ),
@@ -2472,7 +2475,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 }) : null,
                 React.createElement(
                     'div',
-                    { className: 'flex-1 relative cursor-tool-' + activeTool },
+                    { className: 'vb-stage cursor-tool-' + activeTool },
                     React.createElement(
                         ReactFlowComponent,
                         {
@@ -2544,23 +2547,22 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
             React.createElement(
                 'div',
                 {
-                    className:
-                        'w-full lg:w-80 xl:w-96 min-h-0 overflow-hidden bg-white dark:bg-gray-800 rounded-lg shadow border border-gray-200 dark:border-gray-700 flex flex-col p-4 text-xs',
+                    className: 'vb-side',
                 },
                 /* Panel header */
                 React.createElement(
                     'div',
-                    { className: 'flex items-center justify-between mb-2' },
+                    { className: 'vb-side-head' },
                     React.createElement(
                         'h3',
-                        { className: 'text-sm font-semibold text-gray-900 dark:text-white' },
+                        { className: 'm-section-title' },
                         selectedAttachment
                             ? (selectedAttachment.type === 'tool' ? 'Tool Settings' : 'MCP Settings')
                             : 'Agent Configuration',
                     ),
                     React.createElement(
                         'span',
-                        { className: 'text-[11px] text-gray-500 dark:text-gray-400 truncate max-w-[180px]' },
+                        { className: 'm-hint vb-truncate vb-side-sub' },
                         selectedAttachment
                             ? selectedAttachment.label
                             : (selectedAgent ? selectedAgent.name : 'No agent selected'),
