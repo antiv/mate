@@ -313,28 +313,6 @@
   }
 }
 
-/* Traces table: truncate Trace ID on desktop, full wrap on mobile */
-.traces-table td.trace-id-cell {
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Trace Detail modal: cap height so content scrolls */
-.trace-detail-modal-panel {
-  max-height: min(85vh, calc(100dvh - 2rem));
-  height: min(85vh, calc(100dvh - 2rem));
-}
-@media (max-width: 767px) {
-  .table-cards-mobile td.trace-id-cell {
-    max-width: none;
-    white-space: normal;
-    word-break: break-all;
-    overflow: visible;
-  }
-}
-
 /* Tablet */
 @media (min-width: 768px) and (max-width: 1023px) {
   .stats-grid-responsive {

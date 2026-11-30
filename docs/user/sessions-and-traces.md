@@ -36,10 +36,12 @@ same box.
 An agent's own conversations are also on its page, in the **Sessions** tab
 ([Agents](agents.md#the-agents-page)).
 
-Filter by agent, by user, or search for words that appeared in the conversation or
-for a session id. Open a session to see the **Session Inspector**: each turn in
-order, with the prompt the model received, its reasoning where the model exposes
-it, the tools it called with their arguments and results, and the final answer.
+The newest sessions come first, 50 to a page. The search box finds sessions whose id,
+agent or user holds what you type; the runtime menu keeps ADK's or LangGraph's.
+**Inspect** opens the **Session Inspector**: each turn in order, with the prompt the
+model received, its reasoning where the model exposes it, the tools it called with
+their arguments and results, and the final answer. Its **Session State** and **Raw
+JSON** tabs show the rest.
 
 What to look for:
 
@@ -67,8 +69,9 @@ slow" rather than "why was this wrong".
 The **Traces** tab of an agent's page lists the traces that ran that agent; **Open**
 shows one here (`/dashboard/traces?trace_id=<id>&hours=<n>`).
 
-**Studio → Traces** lists recent traces with their total duration and number of
-steps, those of the workspace only. A trace records the workspace of the agent whose
+**Studio → Traces** lists the latest 50 traces of the period you choose, with their
+total duration and number of steps, those of the workspace only. Search them by trace
+id or root step, or sort them by a click on a column's header. A trace records the workspace of the agent whose
 model calls it holds, and is shown in that workspace. A trace that records none, as
 one from before 2.0, of a hardcoded agent, or of a request that never reached a model,
 is shown in the Default workspace, unless it names an agent of another workspace.

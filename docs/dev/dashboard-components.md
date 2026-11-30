@@ -25,6 +25,8 @@ covers:
   - static/js/workspaces-page.js
   - static/js/integrations-page.js
   - static/js/alerts-page.js
+  - static/js/sessions.js
+  - static/js/traces.js
   - shared/utils/list_query.py
 ---
 
@@ -52,6 +54,9 @@ Two pages are built on them alone; copy from them:
 - **Users, Members, Workspaces, Integrations, Alerts:** lists loaded whole, with form
   dialogs; Members
   edits rows in place, and Users takes its rows from the page (`#usersData`, JSON).
+- **Sessions:** a list the API pages without sorting (it merges two runtimes'
+  tables), and a wide dialog with tabs and a conversation's turns (`m-turn`).
+  **Traces:** a list loaded whole, and a tree of spans (`m-span`).
 - **Audit Logs, Guardrail Logs:** a list the API searches, sorts and pages, with
   filters in the toolbar (`templates/dashboard/audit_logs.html`,
   `static/js/audit-logs-page.js`, and the guardrail ones).
@@ -90,6 +95,9 @@ Two pages are built on them alone; copy from them:
 | `m-dialog-backdrop`, `m-dialog` (+ `-lg`, `-plain`) | A dialog; see below |
 | `m-table` and the `m-table-*` classes | The shared table; `data-table.js` writes them |
 | `m-cell-nowrap`, `m-cell-clip` | A table cell kept on one line (a time); long text cut with an ellipsis, with the whole of it in `title` |
+| `m-dialog-wide` | With `m-dialog-lg`: a dialog up to 1024px wide, such as the Session Inspector |
+| `m-turns`, `m-turn` (+ `-user`), `m-turn-head`, `m-turn-text`, `m-turn-tool` | A conversation's turns, as the Session Inspector draws them |
+| `m-span`, `m-span-children`, `m-span-attrs` | A trace's steps as a tree; `is-error` on a failed one |
 | `m-all-workspaces` | The **All workspaces** switch under a log page's title (`_all_workspaces.html`) |
 
 Rules for new markup:
