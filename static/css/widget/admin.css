@@ -1,82 +1,46 @@
-/* Custom CSS Overrides for Widget Admin Panel (complements Tailwind CSS) */
+/* The widget's admin page (templates/widget/admin.html): what the components
+   (static/css/components.css) don't have, on the theme's tokens (redesign.css). */
 
-/* Active/Inactive Panel display logic */
-.admin-panel {
-  display: none !important;
-}
-.admin-panel.active {
-  display: block !important;
-}
+.widget-admin { min-height: 100vh; background: var(--bg-page); }
+.widget-admin-main { max-width: 1024px; margin: 0 auto; padding: 32px 16px 96px; }
 
-/* Sidebar Tab Custom styling overrides to support active class toggles */
-.admin-tab {
-  color: #6b7280; /* text-gray-500 */
+/* The upload area: a label for the file input, which a drop fills too */
+.widget-admin-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 16px;
+  border: 2px dashed var(--border-strong);
+  border-radius: 14px;
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  text-align: center;
+  cursor: pointer;
 }
-.dark .admin-tab {
-  color: #9ca3af; /* text-gray-400 */
-}
-.admin-tab:hover {
-  color: #111827; /* text-gray-900 */
-  background-color: #f3f4f6; /* bg-gray-100 */
-}
-.dark .admin-tab:hover {
-  color: #f9fafb; /* text-gray-50 */
-  background-color: #1f2937; /* bg-gray-800 */
-}
-.admin-tab.active {
-  color: #2563eb !important; /* text-blue-600 */
-  background-color: #eff6ff !important; /* bg-blue-50 */
-}
-.dark .admin-tab.active {
-  color: #60a5fa !important; /* text-blue-400 */
-  background-color: rgba(30, 58, 138, 0.4) !important; /* bg-blue-900/40 */
-}
+.widget-admin-drop > i { font-size: 28px; color: var(--text-tertiary); }
+.widget-admin-drop:hover, .widget-admin-drop.is-dragging { border-color: var(--accent); }
 
-/* Custom Toast messages created by admin.js */
+.widget-admin-color { width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: pointer; }
+
+/* Messages after an action, at the bottom right */
 .admin-toast {
   position: fixed;
-  bottom: 24px;
   right: 24px;
+  bottom: 24px;
+  z-index: 9999;
   padding: 12px 20px;
   border-radius: 10px;
+  color: #fff;
   font-size: 14px;
   font-weight: 500;
-  color: #ffffff;
-  z-index: 9999;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-card);
   animation: toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  pointer-events: auto;
 }
-.admin-toast.success {
-  background-color: #10b981; /* emerald-500 */
-}
-.admin-toast.error {
-  background-color: #ef4444; /* red-500 */
-}
+.admin-toast.success { background: var(--success); }
+.admin-toast.error { background: var(--danger); }
 
 @keyframes toastSlideIn {
-  from {
-    transform: translateY(20px) scale(0.95);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
-}
-
-/* Background dark overrides for form select elements option styling */
-select option {
-  background-color: #ffffff;
-  color: #111827;
-}
-.dark select option {
-  background-color: #1f2937;
-  color: #f9fafb;
-}
-
-/* Accent input background */
-.dark .bg-gray-750 {
-  background-color: #2a3547;
+  from { transform: translateY(20px) scale(0.95); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
 }

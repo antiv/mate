@@ -1,246 +1,175 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Widget Admin — {{ agent_name }}</title>
-  <!-- Tailwind CSS -->
-  <script src="/static/js/csp-actions.js?v=3"></script>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script nonce="{{ request.state.csp_nonce }}">
-      tailwind.config = {
-          darkMode: 'class',
-      }
-  </script>
-  <!-- FontAwesome -->
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" integrity="sha384-3B6NwesSXE7YJlcLI9RpRqGf2p/EgVH8BgoKTaUrmKNDkHPStTQ3EyoYjCGXaOTS" crossorigin="anonymous" rel="stylesheet">
-  <!-- Google Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/widget/admin.css">
-  <script nonce="{{ request.state.csp_nonce }}">
-    // Initialize theme based on localStorage, matching MATE dashboard behavior
-    (function() {
-      const theme = localStorage.getItem('theme') || 'dark';
-      if (theme === 'dark') {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+    // The theme before anything is drawn, as the dashboard's (base.html)
+    (function () {
+      let theme = null;
+      try { theme = localStorage.getItem('theme'); } catch (e) { /* storage blocked */ }
+      if ((theme || 'dark') === 'dark') document.documentElement.classList.add('dark');
     })();
   </script>
-  <style>
-    body {
-      font-family: 'Inter', sans-serif;
-    }
-  </style>
+  <script src="/static/js/csp-actions.js?v=3"></script>
+  <script src="/static/js/dialogs.js?v=1"></script>
+  <script src="/static/js/tabs.js?v=1"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" integrity="sha384-3B6NwesSXE7YJlcLI9RpRqGf2p/EgVH8BgoKTaUrmKNDkHPStTQ3EyoYjCGXaOTS" crossorigin="anonymous" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/redesign.css?v=3">
+  <link rel="stylesheet" href="/static/css/components.css?v=26">
+  <link rel="stylesheet" href="/static/css/widget/admin.css?v=2">
 </head>
-<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 min-h-screen transition-colors duration-200">
-  <div class="max-w-5xl mx-auto px-4 py-8 md:py-12">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-6 border-b border-gray-200 dark:border-gray-800">
+<body class="widget-admin">
+  <main class="widget-admin-main m-stack">
+    <div class="m-page-head">
       <div>
-        <h1 class="text-2xl font-bold tracking-tight text-gray-950 dark:text-white flex items-center gap-2">
-          <i class="fas fa-sliders text-blue-600 dark:text-blue-500"></i> Widget Admin
-        </h1>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Configure widget appearance, behaviors, memory, and files.</p>
+        <h1 class="m-page-title"><i class="fas fa-sliders m-tone-accent" aria-hidden="true"></i> Widget Admin</h1>
+        <p class="m-page-subtitle">Configure widget appearance, behaviors, memory, and files.</p>
       </div>
-      <div class="flex items-center gap-2 self-start sm:self-center">
-        <span class="px-3 py-1 text-xs font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 rounded-full border border-blue-200/50 dark:border-blue-800/50 flex items-center gap-1.5">
-          <i class="fas fa-robot text-[10px]"></i> {{ agent_name }}
-        </span>
-        <!-- Back to dashboard button -->
-        <a href="/dashboard/agents" class="px-3 py-1 text-xs font-medium border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors flex items-center gap-1">
-          <i class="fas fa-arrow-left"></i> Dashboard
-        </a>
+      <div class="m-row">
+        <span class="m-badge m-badge-accent"><i class="fas fa-robot" aria-hidden="true"></i>{{ agent_name }}</span>
+        <a href="/dashboard/agents" class="m-btn m-btn-secondary m-btn-sm"><i class="fas fa-arrow-left" aria-hidden="true"></i>Dashboard</a>
       </div>
     </div>
 
-    <!-- Tabs Layout -->
-    <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
-      <!-- Tab Buttons Sidebar -->
-      <div class="lg:col-span-1">
-        <div class="flex lg:flex-col overflow-x-auto lg:overflow-x-visible border-b lg:border-b-0 border-gray-200 dark:border-gray-800 gap-1 pb-2 lg:pb-0">
-          <button class="admin-tab active w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-all duration-150 flex items-center gap-2 whitespace-nowrap" data-tab="agent">
-            <i class="fas fa-cog text-gray-400 dark:text-gray-500"></i> Agent Settings
-          </button>
-          <button class="admin-tab w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-all duration-150 flex items-center gap-2 whitespace-nowrap" data-tab="memory">
-            <i class="fas fa-brain text-gray-400 dark:text-gray-500"></i> Memory Blocks
-          </button>
-          <button class="admin-tab w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-all duration-150 flex items-center gap-2 whitespace-nowrap" data-tab="files">
-            <i class="fas fa-folder-open text-gray-400 dark:text-gray-500"></i> Files
-          </button>
-          <button class="admin-tab w-full text-left px-4 py-3 rounded-lg text-sm font-medium transition-all duration-150 flex items-center gap-2 whitespace-nowrap" data-tab="appearance">
-            <i class="fas fa-palette text-gray-400 dark:text-gray-500"></i> Appearance
-          </button>
-        </div>
-      </div>
-
-      <!-- Tab Content Area -->
-      <div class="lg:col-span-3">
-        <!-- Agent Settings Panel -->
-        <div id="panel-agent" class="admin-panel active space-y-6">
-          <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
-            <h2 class="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2">
-              <i class="fas fa-sliders-h text-blue-500"></i> Agent Configuration
-            </h2>
-            <form id="agentForm" class="space-y-5">
-              <div class="flex flex-col gap-1.5">
-                <label for="agentDescription" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Description</label>
-                <input type="text" id="agentDescription" placeholder="Brief description of this agent" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm">
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="agentModel" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Model</label>
-                <input type="text" id="agentModel" placeholder="e.g. openrouter/google/gemini-2.5-flash" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm">
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="agentInstruction" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Instruction</label>
-                <textarea id="agentInstruction" rows="10" placeholder="Agent system instruction..." class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm resize-y font-mono text-xs"></textarea>
-              </div>
-              <div class="flex justify-end pt-2">
-                <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-sm transition-colors text-sm flex items-center gap-2">
-                  <i class="fas fa-save"></i> Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-
-        <!-- Memory Blocks Panel -->
-        <div id="panel-memory" class="admin-panel space-y-6">
-          <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
-            <div class="flex items-center justify-between mb-6">
-              <h2 class="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                <i class="fas fa-brain text-blue-500"></i> Memory Blocks
-              </h2>
-              <button data-click="widgetAdmin.showBlockModal" data-args="[false]" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium shadow-sm transition-colors flex items-center gap-1.5">
-                <i class="fas fa-plus"></i> Add Block
-              </button>
-            </div>
-            <div id="blocksList" class="space-y-3"></div>
-          </div>
-        </div>
-
-        <!-- Files Panel -->
-        <div id="panel-files" class="admin-panel space-y-6">
-          <div id="fileStoresList" class="space-y-6"></div>
-          <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
-            <h2 class="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2">
-              <i class="fas fa-cloud-arrow-up text-blue-500"></i> Upload File
-            </h2>
-            <div class="space-y-4">
-              <div class="flex flex-col gap-1.5">
-                <label for="uploadStore" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Target Store</label>
-                <select id="uploadStore" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm"></select>
-              </div>
-              <form id="uploadForm">
-                <div class="border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400 rounded-xl p-8 text-center cursor-pointer bg-gray-50/50 dark:bg-gray-850/50 transition-colors" id="uploadArea">
-                  <input type="file" id="uploadFile">
-                  <i class="fas fa-file-arrow-up text-3xl text-gray-400 dark:text-gray-500 mb-2"></i>
-                  <p class="text-sm font-medium text-gray-700 dark:text-gray-300">Click or drag a file here to upload</p>
-                  <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Supported formats: Text, PDFs, Images</p>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-
-        <!-- Appearance Panel -->
-        <div id="panel-appearance" class="admin-panel space-y-6">
-          <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">
-            <h2 class="text-lg font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2">
-              <i class="fas fa-palette text-blue-500"></i> Widget Appearance & Behaviour
-            </h2>
-            <form id="appearanceForm" class="space-y-5">
-              <div class="flex flex-col gap-1.5">
-                <label for="cfgTitle" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Widget Title</label>
-                <input type="text" id="cfgTitle" placeholder="e.g. Support Chat" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm">
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="cfgGreeting" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Greeting / Welcome Message</label>
-                <textarea id="cfgGreeting" rows="3" placeholder="How can I help you today?" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm resize-y"></textarea>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div class="flex flex-col gap-1.5">
-                  <label for="cfgTheme" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Theme</label>
-                  <select id="cfgTheme" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm">
-                    <option value="auto">Auto (follow system)</option>
-                    <option value="light">Light</option>
-                    <option value="dark">Dark</option>
-                  </select>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                  <label for="cfgButtonColor" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Button / Accent Color</label>
-                  <div class="flex items-center gap-2">
-                    <input type="color" id="cfgButtonColor" value="#2563eb" class="w-10 h-10 border border-gray-300 dark:border-gray-600 rounded cursor-pointer p-0 bg-transparent">
-                    <span class="text-xs text-gray-500 dark:text-gray-400 font-mono" id="buttonColorHex">#2563eb</span>
-                  </div>
-                </div>
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="cfgIconUrl" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 flex items-center justify-between">
-                  <span>Custom Icon URL</span>
-                  <span class="text-[10px] font-normal text-gray-400 dark:text-gray-500 lowercase">(optional)</span>
-                </label>
-                <input type="url" id="cfgIconUrl" placeholder="https://example.com/icon.png" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm">
-              </div>
-              <div class="space-y-3 pt-2">
-                <label class="flex items-start gap-3 cursor-pointer">
-                  <input type="checkbox" id="cfgShowAttachments" class="mt-1 w-4 h-4 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-900 focus:outline-none focus:border-blue-500">
-                  <div class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Show attachment button
-                    <p class="text-xs text-gray-400 dark:text-gray-500 font-normal mt-0.5">Allows users to upload text, PDF, and image files in chat conversations.</p>
-                  </div>
-                </label>
-                <label class="flex items-start gap-3 cursor-pointer">
-                  <input type="checkbox" id="cfgContextInjection" class="mt-1 w-4 h-4 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-900 focus:outline-none focus:border-blue-500">
-                  <div class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Inject page context into conversations (URL &amp; title)
-                    <p class="text-xs text-gray-400 dark:text-gray-500 font-normal mt-0.5">Automatically prefixes incoming user messages with their current page details and language.</p>
-                  </div>
-                </label>
-              </div>
-              <div class="flex justify-end pt-4">
-                <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg shadow-sm transition-colors text-sm flex items-center gap-2">
-                  <i class="fas fa-save"></i> Save Appearance
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
+    <div class="m-tabs" role="tablist" data-m-tabs aria-label="Widget settings">
+      <button type="button" class="m-tab" role="tab" id="tab-agent" aria-controls="panel-agent" aria-selected="true"><i class="fas fa-cog" aria-hidden="true"></i>Agent Settings</button>
+      <button type="button" class="m-tab" role="tab" id="tab-memory" aria-controls="panel-memory" aria-selected="false"><i class="fas fa-brain" aria-hidden="true"></i>Memory Blocks</button>
+      <button type="button" class="m-tab" role="tab" id="tab-files" aria-controls="panel-files" aria-selected="false"><i class="fas fa-folder-open" aria-hidden="true"></i>Files</button>
+      <button type="button" class="m-tab" role="tab" id="tab-appearance" aria-controls="panel-appearance" aria-selected="false"><i class="fas fa-palette" aria-hidden="true"></i>Appearance</button>
     </div>
-  </div>
 
-  <!-- Memory Block Form Modal -->
-  <div id="blockModal" class="fixed inset-0 bg-black/50 dark:bg-black/75 flex items-center justify-center hidden z-50 transition-opacity duration-200">
-    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-lg mx-4 border border-gray-200 dark:border-gray-700 overflow-hidden">
-      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-        <h3 class="text-base font-semibold text-gray-900 dark:text-white flex items-center gap-2" id="blockFormTitle">
-          <i class="fas fa-brain text-blue-500"></i> New Memory Block
-        </h3>
-        <button data-click="widgetAdmin.hideBlockModal" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors">
-          <i class="fas fa-times text-lg"></i>
-        </button>
-      </div>
-      <form id="blockForm" class="p-6 space-y-4">
-        <div class="flex flex-col gap-1.5">
-          <label for="blockLabel" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Label</label>
-          <input type="text" id="blockLabel" required placeholder="e.g. company_info" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm">
+    <!-- Agent Settings -->
+    <section id="panel-agent" role="tabpanel" aria-labelledby="tab-agent" class="m-card m-card-body m-stack">
+      <h2 class="m-section-title"><i class="fas fa-sliders-h m-tone-accent" aria-hidden="true"></i> Agent Configuration</h2>
+      <form id="agentForm" class="m-stack">
+        <div class="m-field">
+          <label for="agentDescription">Description</label>
+          <input type="text" id="agentDescription" placeholder="Brief description of this agent" class="m-input">
         </div>
-        <div class="flex flex-col gap-1.5">
-          <label for="blockValue" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Value</label>
-          <textarea id="blockValue" rows="6" placeholder="Content of the memory block..." class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm resize-y font-mono text-xs"></textarea>
+        <div class="m-field">
+          <label for="agentModel">Model</label>
+          <input type="text" id="agentModel" placeholder="e.g. openrouter/google/gemini-2.5-flash" class="m-input">
         </div>
-        <div class="flex flex-col gap-1.5">
-          <label for="blockDescription" class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Description</label>
-          <input type="text" id="blockDescription" placeholder="Optional description" class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-950 dark:text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm">
+        <div class="m-field">
+          <label for="agentInstruction">Instruction</label>
+          <textarea id="agentInstruction" rows="10" placeholder="Agent system instruction..." class="m-input m-input-mono"></textarea>
         </div>
-        <div class="flex justify-end gap-3 pt-4 border-t border-gray-100 dark:border-gray-700/60 mt-4">
-          <button type="button" id="blockFormCancel" class="px-4 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors font-medium">Cancel</button>
-          <button type="submit" class="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors shadow-sm">Save</button>
+        <div class="m-row"><span class="m-spacer"></span>
+          <button type="submit" class="m-btn m-btn-primary"><i class="fas fa-save" aria-hidden="true"></i>Save Changes</button>
         </div>
       </form>
-    </div>
+    </section>
+
+    <!-- Memory Blocks -->
+    <section id="panel-memory" role="tabpanel" aria-labelledby="tab-memory" class="m-card m-card-body m-stack" hidden>
+      <div class="m-row">
+        <h2 class="m-section-title"><i class="fas fa-brain m-tone-accent" aria-hidden="true"></i> Memory Blocks</h2>
+        <span class="m-spacer"></span>
+        <button type="button" data-click="widgetAdmin.showBlockModal" data-args="[false]" class="m-btn m-btn-primary m-btn-sm">
+          <i class="fas fa-plus" aria-hidden="true"></i>Add Block</button>
+      </div>
+      <ul id="blocksList" class="m-list"></ul>
+      <p id="blocksEmpty" class="m-hint" hidden></p>
+    </section>
+
+    <!-- Files -->
+    <section id="panel-files" role="tabpanel" aria-labelledby="tab-files" class="m-stack" hidden>
+      <div id="fileStoresList" class="m-stack"></div>
+      <div class="m-card m-card-body m-stack">
+        <h2 class="m-section-title"><i class="fas fa-cloud-arrow-up m-tone-accent" aria-hidden="true"></i> Upload File</h2>
+        <div class="m-field">
+          <label for="uploadStore">Target Store</label>
+          <select id="uploadStore" class="m-input"></select>
+        </div>
+        <form id="uploadForm">
+          <label for="uploadFile" class="widget-admin-drop" id="uploadArea">
+            <input type="file" id="uploadFile" class="m-sr-only">
+            <i class="fas fa-file-arrow-up" aria-hidden="true"></i>
+            <strong>Click or drag a file here to upload</strong>
+            <span class="m-hint">Supported formats: Text, PDFs, Images</span>
+          </label>
+        </form>
+      </div>
+    </section>
+
+    <!-- Appearance -->
+    <section id="panel-appearance" role="tabpanel" aria-labelledby="tab-appearance" class="m-card m-card-body m-stack" hidden>
+      <h2 class="m-section-title"><i class="fas fa-palette m-tone-accent" aria-hidden="true"></i> Widget Appearance &amp; Behaviour</h2>
+      <form id="appearanceForm" class="m-stack">
+        <div class="m-field">
+          <label for="cfgTitle">Widget Title</label>
+          <input type="text" id="cfgTitle" placeholder="e.g. Support Chat" class="m-input">
+        </div>
+        <div class="m-field">
+          <label for="cfgGreeting">Greeting / Welcome Message</label>
+          <textarea id="cfgGreeting" rows="3" placeholder="How can I help you today?" class="m-input"></textarea>
+        </div>
+        <div class="m-grid-2">
+          <div class="m-field">
+            <label for="cfgTheme">Theme</label>
+            <select id="cfgTheme" class="m-input">
+              <option value="auto">Auto (follow system)</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </div>
+          <div class="m-field">
+            <label for="cfgButtonColor">Button / Accent Color</label>
+            <div class="m-row">
+              <input type="color" id="cfgButtonColor" value="#2563eb" class="widget-admin-color">
+              <span class="m-mono m-hint" id="buttonColorHex">#2563eb</span>
+            </div>
+          </div>
+        </div>
+        <div class="m-field">
+          <label for="cfgIconUrl">Custom Icon URL <span class="m-muted">(optional)</span></label>
+          <input type="url" id="cfgIconUrl" placeholder="https://example.com/icon.png" class="m-input">
+        </div>
+        <label class="m-check">
+          <input type="checkbox" id="cfgShowAttachments">
+          <span>Show attachment button
+            <span class="m-hint">Allows users to upload text, PDF, and image files in chat conversations.</span></span>
+        </label>
+        <label class="m-check">
+          <input type="checkbox" id="cfgContextInjection">
+          <span>Inject page context into conversations (URL &amp; title)
+            <span class="m-hint">Automatically prefixes incoming user messages with their current page details and language.</span></span>
+        </label>
+        <div class="m-row"><span class="m-spacer"></span>
+          <button type="submit" class="m-btn m-btn-primary"><i class="fas fa-save" aria-hidden="true"></i>Save Appearance</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- A memory block -->
+  <div id="blockModal" class="m-dialog-backdrop" hidden>
+    <form id="blockForm" class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="blockFormTitle">
+      <div class="m-dialog-head">
+        <h3 class="m-dialog-title" id="blockFormTitle">New Memory Block</h3>
+        <button type="button" data-click="widgetAdmin.hideBlockModal" aria-label="Close" class="m-btn m-btn-ghost m-btn-icon"><i class="fas fa-times" aria-hidden="true"></i></button>
+      </div>
+      <div class="m-dialog-body m-stack">
+        <div class="m-field">
+          <label for="blockLabel">Label</label>
+          <input type="text" id="blockLabel" required placeholder="e.g. company_info" class="m-input">
+        </div>
+        <div class="m-field">
+          <label for="blockValue">Value</label>
+          <textarea id="blockValue" rows="6" placeholder="Content of the memory block..." class="m-input m-input-mono"></textarea>
+        </div>
+        <div class="m-field">
+          <label for="blockDescription">Description</label>
+          <input type="text" id="blockDescription" placeholder="Optional description" class="m-input">
+        </div>
+      </div>
+      <div class="m-dialog-foot">
+        <button type="button" id="blockFormCancel" class="m-btn m-btn-secondary">Cancel</button>
+        <button type="submit" class="m-btn m-btn-primary">Save</button>
+      </div>
+    </form>
   </div>
 
   <script nonce="{{ request.state.csp_nonce }}">
@@ -254,13 +183,6 @@
       document.getElementById("buttonColorHex").textContent = e.target.value;
     });
 
-    // Close modal on overlay click
-    document.getElementById("blockModal").addEventListener("click", function(e) {
-      if (e.target === this) {
-        widgetAdmin.hideBlockModal();
-      }
-    });
-
     // Inject the real embeddable widget so the admin sees an authentic preview
     (function () {
       var s = document.createElement("script");
@@ -270,6 +192,6 @@
       document.body.appendChild(s);
     })();
   </script>
-  <script src="/static/js/widget/admin.js?v=3"></script>
+  <script src="/static/js/widget/admin.js?v=4"></script>
 </body>
 </html>

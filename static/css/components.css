@@ -10,6 +10,12 @@
    set on two classes (.m-btn.m-btn-primary).
    ============================================================ */
 
+/* ── Reset: what the components take for granted. Tailwind's preflight did it on the
+   dashboard; the pages that don't load Tailwind (the widget's admin page) need it here ── */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select, textarea { font: inherit; }
+
 :root {
     --m-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --m-backdrop: rgba(20, 15, 10, 0.5);

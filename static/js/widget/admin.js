@@ -36,24 +36,13 @@ mateActions.allow('widgetAdmin.deleteBlock', 'widgetAdmin.deleteFile', 'widgetAd
     setTimeout(function () { el.remove(); }, 3000);
   }
 
+  // Text and attribute values: names, values and mime types are someone's input
   function escapeHtml(t) {
-    var d = document.createElement("div");
-    d.textContent = t;
-    return d.innerHTML;
+    return String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
-  // --- Tabs ------------------------------------------------------------
-  var tabs = document.querySelectorAll(".admin-tab");
-  var panels = document.querySelectorAll(".admin-panel");
-
-  tabs.forEach(function (tab) {
-    tab.addEventListener("click", function () {
-      tabs.forEach(function (t) { t.classList.remove("active"); });
-      panels.forEach(function (p) { p.classList.remove("active"); });
-      tab.classList.add("active");
-      document.getElementById("panel-" + tab.dataset.tab).classList.add("active");
-    });
-  });
+  // The tabs are tabs.js's (data-m-tabs)
 
   // --- Appearance refs -------------------------------------------------
   var appearanceForm = document.getElementById("appearanceForm");
@@ -102,48 +91,37 @@ mateActions.allow('widgetAdmin.deleteBlock', 'widgetAdmin.deleteFile', 'widgetAd
   var editingBlockId = null;
 
   function showBlockModal(isEdit) {
-    var modal = document.getElementById("blockModal");
-    if (!modal) return;
-    modal.classList.remove("hidden");
     if (!isEdit) {
       editingBlockId = null;
       blockLabel.value = "";
       blockValue.value = "";
       blockDesc.value = "";
-      blockFormTitle.innerHTML = '<i class="fas fa-brain text-blue-500"></i> New Memory Block';
+      blockFormTitle.textContent = "New Memory Block";
     }
+    mateDialog.open("blockModal", { focus: "blockLabel" });
   }
 
   function hideBlockModal() {
-    var modal = document.getElementById("blockModal");
-    if (modal) modal.classList.add("hidden");
+    mateDialog.close("blockModal");
   }
 
   function loadBlocks() {
     api("GET", "/memory-blocks").then(function (res) {
-      if (!res.success) {
-        blocksList.innerHTML = '<div class="text-center py-8 text-sm text-gray-400 dark:text-gray-500 flex flex-col items-center justify-center gap-2"><i class="fas fa-exclamation-triangle text-2xl text-yellow-500/80"></i><span>No memory blocks found or tool not configured.</span></div>';
-        return;
-      }
-      var blocks = res.blocks || [];
-      if (blocks.length === 0) {
-        blocksList.innerHTML = '<div class="text-center py-8 text-sm text-gray-400 dark:text-gray-500 flex flex-col items-center justify-center gap-2"><i class="fas fa-brain text-2xl text-gray-300 dark:text-gray-650"></i><span>No memory blocks yet. Click "Add Block" to create one.</span></div>';
-        return;
-      }
+      var empty = document.getElementById("blocksEmpty");
+      var blocks = res.success ? (res.blocks || []) : [];
+      empty.hidden = blocks.length > 0;
+      empty.textContent = !res.success ? "No memory blocks found or tool not configured."
+        : 'No memory blocks yet. Click "Add Block" to create one.';
       blocksList.innerHTML = blocks.map(function (b) {
         var valueText = (b.value || "");
         var truncated = valueText.length > 100 ? valueText.substring(0, 100) + "..." : valueText;
-        return '<div class="flex items-center justify-between p-4 border border-gray-200 dark:border-gray-700 rounded-xl bg-gray-50/50 dark:bg-gray-800/40 hover:bg-gray-100/30 dark:hover:bg-gray-800/80 transition-all">'
-          + '<div class="min-w-0 pr-4">'
-          + '<div class="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-1.5">'
-          + '<i class="fas fa-brain text-xs text-blue-500/80"></i> ' + escapeHtml(b.label)
+        return '<li><div class="m-list-main">'
+          + '<span class="m-list-title"><i class="fas fa-brain m-tone-accent" aria-hidden="true"></i> ' + escapeHtml(b.label) + '</span>'
+          + '<span class="m-hint m-mono">' + escapeHtml(truncated) + '</span>'
           + '</div>'
-          + '<div class="text-xs text-gray-500 dark:text-gray-400 mt-1 break-all font-mono font-normal">' + escapeHtml(truncated) + '</div>'
-          + '</div>'
-          + '<div class="flex items-center gap-2 flex-shrink-0">'
-          + '<button class="px-2.5 py-1.5 text-xs font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750 rounded-lg transition-colors" data-click="widgetAdmin.editBlock" data-args="' + mateActions.attr([b.block_id]) + '"><i class="fas fa-edit"></i> Edit</button>'
-          + '<button class="px-2.5 py-1.5 text-xs font-medium border border-red-200 dark:border-red-800/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors" data-click="widgetAdmin.deleteBlock" data-args="' + mateActions.attr([b.block_id]) + '"><i class="fas fa-trash"></i> Delete</button>'
-          + '</div></div>';
+          + '<button type="button" class="m-btn m-btn-ghost m-btn-sm" data-click="widgetAdmin.editBlock" data-args="' + mateActions.attr([b.block_id]) + '"><i class="fas fa-edit" aria-hidden="true"></i>Edit</button>'
+          + '<button type="button" class="m-btn m-btn-ghost m-btn-danger m-btn-sm" data-click="widgetAdmin.deleteBlock" data-args="' + mateActions.attr([b.block_id]) + '"><i class="fas fa-trash" aria-hidden="true"></i>Delete</button>'
+          + '</li>';
       }).join("");
     });
   }
@@ -156,7 +134,7 @@ mateActions.allow('widgetAdmin.deleteBlock', 'widgetAdmin.deleteFile', 'widgetAd
       blockLabel.value = block.label || "";
       blockValue.value = block.value || "";
       blockDesc.value = block.description || "";
-      blockFormTitle.innerHTML = '<i class="fas fa-brain text-blue-500"></i> Edit Memory Block';
+      blockFormTitle.textContent = "Edit Memory Block";
       showBlockModal(true);
     });
   }
@@ -204,7 +182,7 @@ mateActions.allow('widgetAdmin.deleteBlock', 'widgetAdmin.deleteFile', 'widgetAd
   function loadFiles() {
     api("GET", "/files").then(function (res) {
       if (!res.success || !res.stores || res.stores.length === 0) {
-        fileStoresList.innerHTML = '<div class="text-center py-8 text-sm text-gray-400 dark:text-gray-500 flex flex-col items-center justify-center gap-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm"><i class="fas fa-folder-open text-2xl text-gray-300 dark:text-gray-600"></i><span>No file search stores assigned to this agent.</span></div>';
+        fileStoresList.innerHTML = '<div class="m-card m-card-body m-hint"><i class="fas fa-folder-open" aria-hidden="true"></i> No file search stores assigned to this agent.</div>';
         uploadStoreSelect.innerHTML = '<option value="">No stores available</option>';
         return;
       }
@@ -216,25 +194,20 @@ mateActions.allow('widgetAdmin.deleteBlock', 'widgetAdmin.deleteFile', 'widgetAd
       fileStoresList.innerHTML = res.stores.map(function (s) {
         var files = s.files || [];
         var filesHtml = files.length === 0
-          ? '<div class="text-center py-6 text-sm text-gray-400 dark:text-gray-500 flex flex-col items-center justify-center gap-1.5"><i class="fas fa-folder-open text-xl text-gray-300 dark:text-gray-600"></i><span>No files in this store.</span></div>'
-          : files.map(function (f) {
-              return '<div class="flex items-center justify-between p-3 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50/30 dark:bg-gray-800/30">'
-                + '<div class="min-w-0 pr-4">'
-                + '<div class="text-sm font-medium text-gray-900 dark:text-white flex items-center gap-1.5">'
-                + '<i class="fas fa-file-alt text-gray-400 dark:text-gray-500"></i> ' + escapeHtml(f.display_name || f.document_name)
+          ? '<p class="m-hint">No files in this store.</p>'
+          : '<ul class="m-list">' + files.map(function (f) {
+              return '<li><div class="m-list-main">'
+                + '<span class="m-list-title"><i class="fas fa-file-alt m-muted" aria-hidden="true"></i> ' + escapeHtml(f.display_name || f.document_name) + '</span>'
+                + '<span class="m-hint">' + escapeHtml(f.mime_type || "") + ' — ' + escapeHtml(_fmtSize(f.file_size)) + '</span>'
                 + '</div>'
-                + '<div class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">' + (f.mime_type || "") + ' — ' + _fmtSize(f.file_size) + '</div>'
-                + '</div>'
-                + '<button class="px-2.5 py-1.5 text-xs font-medium border border-red-200 dark:border-red-800/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors flex-shrink-0" data-click="widgetAdmin.deleteFile" data-args="[' + f.id + ']"><i class="fas fa-trash"></i> Delete</button>'
-                + '</div>';
-            }).join("");
+                + '<button type="button" class="m-btn m-btn-ghost m-btn-danger m-btn-sm" data-click="widgetAdmin.deleteFile" data-args="' + mateActions.attr([f.id]) + '"><i class="fas fa-trash" aria-hidden="true"></i>Delete</button>'
+                + '</li>';
+            }).join("") + '</ul>';
 
-        return '<div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 shadow-sm">'
-          + '<h3 class="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">'
-          + '<i class="fas fa-folder text-blue-500"></i> ' + escapeHtml(s.display_name || s.store_name)
-          + '</h3>'
-          + '<div class="space-y-2">' + filesHtml + '</div>'
-          + '</div>';
+        return '<section class="m-card m-card-body m-stack">'
+          + '<h3 class="m-section-title"><i class="fas fa-folder m-tone-accent" aria-hidden="true"></i> ' + escapeHtml(s.display_name || s.store_name) + '</h3>'
+          + filesHtml
+          + '</section>';
       }).join("");
     });
   }
@@ -249,12 +222,12 @@ mateActions.allow('widgetAdmin.deleteBlock', 'widgetAdmin.deleteFile', 'widgetAd
 
   // Upload drag/drop + click
   if (uploadArea) {
-    uploadArea.addEventListener("click", function () { uploadFileInput.click(); });
-    uploadArea.addEventListener("dragover", function (e) { e.preventDefault(); uploadArea.style.borderColor = "#2563eb"; });
-    uploadArea.addEventListener("dragleave", function () { uploadArea.style.borderColor = ""; });
+    // The area is the file input's label: a click opens the picker
+    uploadArea.addEventListener("dragover", function (e) { e.preventDefault(); uploadArea.classList.add("is-dragging"); });
+    uploadArea.addEventListener("dragleave", function () { uploadArea.classList.remove("is-dragging"); });
     uploadArea.addEventListener("drop", function (e) {
       e.preventDefault();
-      uploadArea.style.borderColor = "";
+      uploadArea.classList.remove("is-dragging");
       if (e.dataTransfer.files.length) {
         uploadFileInput.files = e.dataTransfer.files;
         _doUpload(e.dataTransfer.files[0]);
