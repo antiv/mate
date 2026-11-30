@@ -3,9 +3,9 @@
 The dashboard pages moved to the components (#424, Dashboard 1-4) stay on them: no
 Tailwind colour class, no style attribute, in the templates and in the scripts that
 write their markup. A colour the components lack belongs in static/css/components.css,
-on the tokens (docs/dev/dashboard-components.md). The widget's admin page is here too
-(templates/widget/admin.html); its script is not, as it colours the preview's button
-with the colour being chosen.
+on the tokens (docs/dev/dashboard-components.md). The widget's admin page and the agent
+wizard are here too; their scripts are not, as they set a value being chosen (the
+preview's button colour, the test counter's bar).
 """
 
 import os
@@ -24,7 +24,7 @@ TEMPLATES = [
     "_all_workspaces", "alerts", "approvals", "audit_logs", "evals", "guardrail_logs", "index", "integrations",
     "members", "migrations", "models", "rate_limits", "sessions", "settings", "traces", "triggers", "usage",
     "users", "wizard_leads", "wizard_orders", "wizard_pricing", "workspaces",
-    "../widget/admin",
+    "../widget/admin", "../wizard/wizard",
 ]
 SCRIPTS = [
     "alerts-page", "approvals-page", "audit-logs-page", "data-table", "evals-page", "evals-playground",

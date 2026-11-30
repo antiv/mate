@@ -1,0 +1,83 @@
+/* The agent wizard (templates/wizard/wizard.html), an embeddable page partners show
+   in an iframe: what the components (static/css/components.css) lack, on the theme's
+   tokens (redesign.css). The wizard is always light: it never sets html.dark. */
+
+.hidden { display: none !important; }
+
+.wz { max-width: 768px; margin: 0 auto; padding: 20px; }
+.wz-step { display: none; }
+.wz-step.active { display: flex; flex-direction: column; gap: 16px; }
+.wz-step h1, .wz-step h2, .wz-step p { margin: 0; }
+.wz-title { font-size: 24px; font-weight: 800; color: var(--text-primary); }
+.wz-subtitle { color: var(--text-secondary); }
+
+/* Progress: the current step, and the visited ones a click goes back to */
+.wz-progress { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+               font-size: 12px; font-weight: 600; color: var(--text-tertiary); user-select: none; }
+.wz-progress > .is-current { color: var(--accent); }
+.wz-progress > .is-navigable { cursor: pointer; text-decoration: underline; }
+.wz-progress > .is-current.is-navigable { text-decoration: none; }
+
+/* Intro */
+.wz-hero { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px 0; text-align: center; }
+.wz-hero h1 { font-size: 30px; font-weight: 800; line-height: 1.2; color: var(--text-primary); }
+.wz-hero > p { max-width: 448px; color: var(--text-secondary); }
+.wz-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin: 8px 0 16px; font-size: 14px; color: var(--text-primary); }
+.wz-stats > div { display: flex; align-items: center; gap: 8px; }
+.wz-stats i { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+              border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
+.wz-cta.m-btn { padding: 12px 32px; font-size: 16px; }
+
+/* Choices: tier cards, industries, goals; the chosen ones are marked */
+.wz-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.wz-cards.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wz-card.wz-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 16px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--bg-surface);
+  color: var(--text-primary); font: inherit; text-align: left; cursor: pointer;
+}
+.wz-card:hover { border-color: var(--accent); }
+.wz-card.selected { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+.wz-card.is-centered { align-items: center; text-align: center; }
+.wz-card > i { font-size: 20px; color: var(--accent); }
+.wz-card .wz-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-weight: 700; }
+.wz-price { color: var(--accent); font-size: 14px; white-space: nowrap; }
+.wz-card .goal-icon { color: var(--text-tertiary); }
+.wz-card.selected .goal-icon { color: var(--accent); }
+.wz-checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.wz-checks i { margin-right: 6px; color: var(--success); }
+
+/* Test: the counter, the chat as it floats on a site, the appearance panel */
+.wz-counter { display: flex; justify-content: space-between; font-size: 14px; color: var(--text-secondary); }
+.wz-counter strong { color: var(--accent); }
+.wz-bar { height: 6px; overflow: hidden; border-radius: 999px; background: var(--bg-surface-2); }
+.wz-bar > div { height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
+.wz-test { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
+.wz-chat { flex-shrink: 0; width: 380px; max-width: 100%; overflow: hidden; border: 1px solid var(--border);
+           border-radius: 16px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18); }
+.wz-chat > iframe { display: block; width: 100%; height: 520px; border: 0; }
+.wz-appearance { flex: 1; min-width: 220px; }
+.wz-themes { display: flex; gap: 6px; }
+.wz-themes > .m-btn { flex: 1; }
+.wz-themes > .m-btn.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.wz-loading { padding: 40px 0; text-align: center; color: var(--text-tertiary); }
+.wz-loading > i { display: block; margin-bottom: 8px; font-size: 24px; }
+
+/* Done */
+.wz-done-mark { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px;
+                border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 24px; }
+.wz-summary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.wz-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-tertiary); }
+.wz-mail { display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-secondary); font-size: 14px; text-decoration: none; }
+.wz-mail:hover { color: var(--accent); }
+
+@media (max-width: 640px) {
+  .wz-cards { grid-template-columns: minmax(0, 1fr); }
+  .wz-cards.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.wz-color { width: 64px; height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: none; cursor: pointer; }
+/* Back and Continue keep their width in a step, which is a column */
+.wz-back, .wz-next { align-self: flex-start; }
+.wz-strong { font-weight: 700; color: var(--text-primary); }
+.wz-small { font-size: 14px; color: var(--text-secondary); }
