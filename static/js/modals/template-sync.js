@@ -12,24 +12,24 @@ function showTemplateSyncModal(projectId) {
     document.getElementById('templateSyncProjectId').value = projectId;
 
     // Reset UI state
-    document.getElementById('templateSyncLoading').classList.remove('hidden');
-    document.getElementById('templateSyncUpToDate').classList.add('hidden');
-    document.getElementById('templateSyncChanges').classList.add('hidden');
-    document.getElementById('templateSyncError').classList.add('hidden');
+    document.getElementById('templateSyncLoading').hidden = false;
+    document.getElementById('templateSyncUpToDate').hidden = true;
+    document.getElementById('templateSyncChanges').hidden = true;
+    document.getElementById('templateSyncError').hidden = true;
 
-    document.getElementById('templateSyncActions').style.display = 'none';
-    document.getElementById('templateSyncCloseActions').style.display = 'none';
+    document.getElementById('templateSyncActions').hidden = true;
+    document.getElementById('templateSyncCloseActions').hidden = true;
 
     // Clear lists
     document.getElementById('templateSyncAddedAgents').innerHTML = '';
     document.getElementById('templateSyncUpdatedAgents').innerHTML = '';
     document.getElementById('templateSyncMemoryBlocks').innerHTML = '';
 
-    document.getElementById('templateSyncAddedAgentsContainer').classList.add('hidden');
-    document.getElementById('templateSyncUpdatedAgentsContainer').classList.add('hidden');
-    document.getElementById('templateSyncMemoryBlocksContainer').classList.add('hidden');
+    document.getElementById('templateSyncAddedAgentsContainer').hidden = true;
+    document.getElementById('templateSyncUpdatedAgentsContainer').hidden = true;
+    document.getElementById('templateSyncMemoryBlocksContainer').hidden = true;
 
-    modal.classList.remove('hidden');
+    mateDialog.open(modal);
 
     // Fetch status
     fetch(`/dashboard/api/templates/sync-status/${projectId}`)
@@ -38,16 +38,16 @@ function showTemplateSyncModal(projectId) {
             return response.json();
         })
         .then(data => {
-            document.getElementById('templateSyncLoading').classList.add('hidden');
+            document.getElementById('templateSyncLoading').hidden = true;
 
             if (data.up_to_date) {
-                document.getElementById('templateSyncUpToDate').classList.remove('hidden');
-                document.getElementById('templateSyncCloseActions').style.display = 'flex';
+                document.getElementById('templateSyncUpToDate').hidden = false;
+                document.getElementById('templateSyncCloseActions').hidden = false;
                 const versionText = data.latest_version ? `You have the latest version (v${data.latest_version}).` : 'You have all the latest agents and configurations.';
                 document.getElementById('templateSyncLatestVersion').textContent = versionText;
             } else {
-                document.getElementById('templateSyncChanges').classList.remove('hidden');
-                document.getElementById('templateSyncActions').style.display = 'flex';
+                document.getElementById('templateSyncChanges').hidden = false;
+                document.getElementById('templateSyncActions').hidden = false;
 
                 let hasChanges = false;
 
@@ -56,7 +56,7 @@ function showTemplateSyncModal(projectId) {
                     hasChanges = true;
                     const container = document.getElementById('templateSyncAddedAgentsContainer');
                     const list = document.getElementById('templateSyncAddedAgents');
-                    container.classList.remove('hidden');
+                    container.hidden = false;
                     data.agents_to_add.forEach(agent => {
                         const li = document.createElement('li');
                         li.textContent = agent;
@@ -69,7 +69,7 @@ function showTemplateSyncModal(projectId) {
                     hasChanges = true;
                     const container = document.getElementById('templateSyncUpdatedAgentsContainer');
                     const list = document.getElementById('templateSyncUpdatedAgents');
-                    container.classList.remove('hidden');
+                    container.hidden = false;
                     data.agents_to_update.forEach(agent => {
                         const li = document.createElement('li');
                         li.textContent = agent;
@@ -83,19 +83,19 @@ function showTemplateSyncModal(projectId) {
                     hasChanges = true;
                     const container = document.getElementById('templateSyncMemoryBlocksContainer');
                     const list = document.getElementById('templateSyncMemoryBlocks');
-                    container.classList.remove('hidden');
+                    container.hidden = false;
 
                     if (data.memory_blocks_to_add && data.memory_blocks_to_add.length > 0) {
                         data.memory_blocks_to_add.forEach(block => {
                             const li = document.createElement('li');
-                            li.innerHTML = `New: <strong>${block}</strong>`;
+                            li.append('New: ', Object.assign(document.createElement('strong'), { textContent: block }));
                             list.appendChild(li);
                         });
                     }
                     if (data.memory_blocks_to_update && data.memory_blocks_to_update.length > 0) {
                         data.memory_blocks_to_update.forEach(block => {
                             const li = document.createElement('li');
-                            li.innerHTML = `Update: <strong>${block}</strong>`;
+                            li.append('Update: ', Object.assign(document.createElement('strong'), { textContent: block }));
                             list.appendChild(li);
                         });
                     }
@@ -109,7 +109,7 @@ function showTemplateSyncModal(projectId) {
                     // It's just a version bump with no structural changes
                     const noChangesMsg = document.createElement('div');
                     noChangesMsg.id = "templateSyncVersionOnlyMsg";
-                    noChangesMsg.className = "text-sm text-gray-600 dark:text-gray-400 italic mb-4";
+                    noChangesMsg.className = "m-hint";
                     noChangesMsg.textContent = "Version update only. No agent or template changes required.";
 
                     document.getElementById('templateSyncChanges').insertBefore(
@@ -121,18 +121,15 @@ function showTemplateSyncModal(projectId) {
         })
         .catch(error => {
             console.error('Error fetching template sync status:', error);
-            document.getElementById('templateSyncLoading').classList.add('hidden');
-            document.getElementById('templateSyncError').classList.remove('hidden');
+            document.getElementById('templateSyncLoading').hidden = true;
+            document.getElementById('templateSyncError').hidden = false;
             document.getElementById('templateSyncError').textContent = `Error checking template status: ${error.message || 'Unknown error'}`;
-            document.getElementById('templateSyncCloseActions').style.display = 'flex';
+            document.getElementById('templateSyncCloseActions').hidden = false;
         });
 }
 
 function hideTemplateSyncModal() {
-    const modal = document.getElementById('templateSyncModal');
-    if (modal) {
-        modal.classList.add('hidden');
-    }
+    mateDialog.close('templateSyncModal');
 }
 
 function performTemplateSync() {
@@ -143,7 +140,7 @@ function performTemplateSync() {
 
     // Set loading state
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i> Syncing...';
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Syncing...';
 
     fetch('/dashboard/api/templates/sync', {
         method: 'POST',
@@ -182,7 +179,7 @@ function performTemplateSync() {
             console.error('Error syncing template:', error);
             btn.disabled = false;
             btn.textContent = 'Apply Updates';
-            document.getElementById('templateSyncError').classList.remove('hidden');
+            document.getElementById('templateSyncError').hidden = false;
             document.getElementById('templateSyncError').textContent = `Error syncing template: ${error.message || 'Unknown error'}`;
         });
 }

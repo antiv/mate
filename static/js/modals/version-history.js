@@ -32,7 +32,7 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
     window.showVersionHistoryModal = function (configId, agentName, versionId) {
         document.getElementById('vhAgentName').textContent = '— ' + agentName;
         window.loadVersionHistory(configId, agentName, versionId);
-        document.getElementById('versionHistoryModal').classList.remove('hidden');
+        mateDialog.open('versionHistoryModal', { onClose: _disposeDiffEditor });
     };
 
     // Fills the panes (dashboard/partials/version_history_panes.html) wherever they
@@ -42,20 +42,23 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
         _agentName = agentName;
         _selectedVersionId = null;
         _openVersionId = versionId || null;
-        document.getElementById('vhVersionList').innerHTML = '<div class="p-3 text-xs text-gray-400 text-center"><i class="fas fa-spinner fa-spin mr-1"></i>Loading…</div>';
+        document.getElementById('vhVersionList').innerHTML = '<p class="m-hint vh-state"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading…</p>';
         document.getElementById('vhDiffTitle').textContent = 'Select a version to view changes';
-        document.getElementById('vhDiffActions').classList.add('hidden');
+        document.getElementById('vhDiffActions').hidden = true;
         _clearDiff();
         _fetchVersions();
     };
 
     window.hideVersionHistoryModal = function () {
-        document.getElementById('versionHistoryModal').classList.add('hidden');
+        mateDialog.close('versionHistoryModal');
+    };
+
+    function _disposeDiffEditor() {
         if (_diffEditor) {
             _diffEditor.dispose();
             _diffEditor = null;
         }
-    };
+    }
 
     window.rollbackToVersion = async function () {
         if (!_selectedVersionId || !_agentConfigId) return;
@@ -108,23 +111,23 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
             _openVersionId = null;
         } catch (err) {
             document.getElementById('vhVersionList').innerHTML =
-                '<div class="p-3 text-xs text-red-400 text-center">Failed to load versions</div>';
+                '<p class="m-error vh-state">Failed to load versions</p>';
         }
     }
 
     function _changeTypeIcon(type) {
         switch (type) {
-            case 'create':   return '<i class="fas fa-plus-circle text-green-500 mr-1" title="Created"></i>';
-            case 'update':   return '<i class="fas fa-pen text-blue-500 mr-1" title="Updated"></i>';
-            case 'rollback': return '<i class="fas fa-undo text-orange-500 mr-1" title="Rollback"></i>';
-            default:         return '<i class="fas fa-circle text-gray-400 mr-1"></i>';
+            case 'create':   return '<i class="fas fa-plus-circle m-tone-success" title="Created"></i> ';
+            case 'update':   return '<i class="fas fa-pen m-tone-accent" title="Updated"></i> ';
+            case 'rollback': return '<i class="fas fa-undo m-tone-warning" title="Rollback"></i> ';
+            default:         return '<i class="fas fa-circle m-muted" aria-hidden="true"></i> ';
         }
     }
 
     function _renderVersionList() {
         const list = document.getElementById('vhVersionList');
         if (_versions.length === 0) {
-            list.innerHTML = '<div class="p-3 text-xs text-gray-400 text-center">No versions yet</div>';
+            list.innerHTML = '<p class="m-hint vh-state">No versions yet</p>';
             return;
         }
         const html = _versions.map(v => {
@@ -132,21 +135,17 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
             const date = v.created_at ? new Date(v.created_at) : null;
             const timeStr = date ? date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
             return `
-            <div class="px-3 py-2 cursor-pointer border-b border-gray-100 dark:border-gray-700 hover:bg-blue-50 dark:hover:bg-gray-700/50 transition-colors ${isSelected ? 'bg-blue-50 dark:bg-gray-700 ring-1 ring-inset ring-blue-400 dark:ring-blue-600' : ''}"
+            <div class="vh-item${isSelected ? ' is-selected' : ''}"
                  data-click="_vhSelectVersion" data-args="${mateActions.attr([v.id])}">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-mono font-semibold text-gray-800 dark:text-gray-200">
-                        ${_changeTypeIcon(v.change_type)}v${v.version_number}
-                    </span>
-                    <span class="text-[10px] text-gray-400">${timeStr}</span>
+                <div class="vh-item-head">
+                    <span class="m-mono vh-strong">${_changeTypeIcon(v.change_type)}v${v.version_number}</span>
+                    <span class="m-hint">${_escHtml(timeStr)}</span>
                 </div>
-                ${v.tag ? `<span class="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] bg-yellow-100 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-300 rounded">${_escHtml(v.tag)}</span>` : ''}
-                ${v.changed_by ? `<div class="text-[10px] text-gray-400 mt-0.5"><i class="fas fa-user mr-0.5"></i>${_escHtml(v.changed_by)}</div>` : ''}
-                <div class="flex items-center mt-1 space-x-1">
-                    <button data-click="_vhTagVersion" data-args="${mateActions.attr([v.id, v.tag || ''])}" data-stop class="text-[10px] text-gray-400 hover:text-yellow-600 dark:hover:text-yellow-400" title="Tag this version">
-                        <i class="fas fa-tag"></i>
-                    </button>
-                </div>
+                ${v.tag ? `<span class="m-badge m-badge-warning">${_escHtml(v.tag)}</span>` : ''}
+                ${v.changed_by ? `<div class="m-hint"><i class="fas fa-user" aria-hidden="true"></i> ${_escHtml(v.changed_by)}</div>` : ''}
+                <button type="button" data-click="_vhTagVersion" data-args="${mateActions.attr([v.id, v.tag || ''])}" data-stop class="m-btn m-btn-ghost m-btn-icon vh-tag" title="Tag this version" aria-label="Tag this version">
+                    <i class="fas fa-tag" aria-hidden="true"></i>
+                </button>
             </div>`;
         }).join('');
         list.innerHTML = html;
@@ -187,8 +186,8 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
         if (!btn || !resultEl) return;
 
         btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Running…';
-        resultEl.classList.add('hidden');
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>Running…';
+        resultEl.hidden = true;
 
         try {
             const resp = await fetch(`/dashboard/api/evals/version/${_selectedVersionId}/run`, {
@@ -200,8 +199,8 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
             const data = await resp.json();
 
             if (!data.results && !data.passed && !data.failed) {
-                resultEl.innerHTML = '<span class="text-gray-500">No active test cases for this agent. Add test cases on the <a href="/dashboard/evals" class="text-blue-500 underline">Evals page</a>.</span>';
-                resultEl.classList.remove('hidden');
+                resultEl.innerHTML = '<span class="m-hint">No active test cases for this agent. Add test cases on the <a href="/dashboard/evals" class="m-link">Evals page</a>.</span>';
+                resultEl.hidden = false;
                 return;
             }
 
@@ -213,26 +212,26 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
             const avg = data.avg_score !== null && data.avg_score !== undefined ? (data.avg_score * 100).toFixed(1) + '%' : '—';
             const passRate = data.pass_rate !== null && data.pass_rate !== undefined ? (data.pass_rate * 100).toFixed(0) + '%' : '—';
             const regressionHtml = data.regression_alert
-                ? '<span class="ml-2 text-red-600 font-semibold"><i class="fas fa-exclamation-triangle mr-1"></i>Regression detected</span>'
+                ? '<span class="m-tone-danger vh-strong"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> Regression detected</span>'
                 : '';
 
             resultEl.innerHTML = `
-                <div class="flex flex-wrap items-center gap-3">
-                    <span class="text-gray-500">Evals:</span>
-                    <span class="text-green-600 dark:text-green-400 font-semibold">${data.passed || 0} passed</span>
-                    <span class="text-red-500">${data.failed || 0} failed</span>
-                    <span class="text-gray-500">avg <strong>${avg}</strong></span>
-                    <span class="text-gray-500">pass rate <strong>${passRate}</strong></span>
-                    ${(data.models || []).length ? `<span class="text-gray-500">on <span class="font-mono">${_escHtml(data.models.join('; '))}</span></span>` : ''}
+                <div class="m-row">
+                    <span class="m-muted">Evals:</span>
+                    <span class="m-tone-success vh-strong">${data.passed || 0} passed</span>
+                    <span class="m-tone-danger">${data.failed || 0} failed</span>
+                    <span class="m-muted">avg <strong>${_escHtml(avg)}</strong></span>
+                    <span class="m-muted">pass rate <strong>${_escHtml(passRate)}</strong></span>
+                    ${(data.models || []).length ? `<span class="m-muted">on <span class="m-mono">${_escHtml(data.models.join('; '))}</span></span>` : ''}
                     ${regressionHtml}
                 </div>`;
-            resultEl.classList.remove('hidden');
+            resultEl.hidden = false;
             showNotification('Evals complete', 'success');
         } catch (err) {
             showNotification('Eval run error: ' + err.message, 'error');
         } finally {
             btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-flask mr-1"></i>Run Evals';
+            btn.innerHTML = '<i class="fas fa-flask" aria-hidden="true"></i>Run Evals';
         }
     };
 
@@ -246,8 +245,7 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
         const leftLabel = prevVer ? `v${prevVer.version_number}` : '(empty)';
         const rightLabel = `v${ver.version_number}`;
         document.getElementById('vhDiffTitle').textContent = `${leftLabel}  →  ${rightLabel}`;
-        document.getElementById('vhDiffActions').classList.remove('hidden');
-        document.getElementById('vhDiffActions').style.display = 'flex';
+        document.getElementById('vhDiffActions').hidden = false;
 
         const leftJson = prevVer ? JSON.stringify(prevVer.config_snapshot, null, 2) : '{}';
         const rightJson = JSON.stringify(ver.config_snapshot, null, 2);
@@ -277,7 +275,7 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
             });
         } else {
             // Plain text fallback
-            container.innerHTML = `<pre class="p-3 text-xs overflow-auto h-full whitespace-pre-wrap font-mono text-gray-700 dark:text-gray-300">${_escHtml(rightText)}</pre>`;
+            container.innerHTML = `<pre class="m-pre vh-plain">${_escHtml(rightText)}</pre>`;
         }
     }
 
@@ -301,7 +299,7 @@ mateActions.allow('_vhRunEvals', '_vhSelectVersion', '_vhTagVersion',
 
     function _clearDiff() {
         const container = document.getElementById('vhDiffContainer');
-        if (container) container.innerHTML = '<div class="flex items-center justify-center h-full text-xs text-gray-400"><i class="fas fa-code-branch mr-2"></i>Select a version to compare</div>';
+        if (container) container.innerHTML = '<p class="m-hint vh-state"><i class="fas fa-code-branch" aria-hidden="true"></i> Select a version to compare</p>';
         if (_diffEditor) {
             _diffEditor.dispose();
             _diffEditor = null;

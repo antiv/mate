@@ -1,19 +1,14 @@
-<!-- Agent Config Version History Modal -->
-<div id="versionHistoryModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden z-[80]">
-    <div class="flex items-stretch justify-end min-h-screen">
-        <div class="bg-white dark:bg-gray-800 shadow-xl w-[900px] h-screen flex flex-col">
-            <!-- Header -->
-            <div class="px-4 py-2 border-b border-gray-200 dark:border-gray-700 flex-shrink-0 flex items-center justify-between">
-                <div class="flex items-center space-x-2">
-                    <i class="fas fa-history text-blue-500"></i>
-                    <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Version History</h3>
-                    <span id="vhAgentName" class="text-xs text-gray-500 dark:text-gray-400"></span>
-                </div>
-                <button type="button" aria-label="Close" data-click="hideVersionHistoryModal" class="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 p-1" title="Close">
-                    <i class="fas fa-times text-lg"></i>
-                </button>
-            </div>
-            {% include 'dashboard/partials/version_history_panes.html' %}
+{# An agent's versions in a dialog, for Trace Replay and the Visual Builder
+   (static/js/modals/version-history.js opens it with mateDialog) #}
+<div id="versionHistoryModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg m-dialog-wide vh-dialog" role="dialog" aria-modal="true" aria-labelledby="versionHistoryTitle">
+        <div class="m-dialog-head">
+            <i class="fas fa-history m-tone-accent" aria-hidden="true"></i>
+            <h3 id="versionHistoryTitle" class="m-dialog-title">Version History <span id="vhAgentName" class="m-hint"></span></h3>
+            <button type="button" aria-label="Close" title="Close" data-click="hideVersionHistoryModal" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
         </div>
+        {% include 'dashboard/partials/version_history_panes.html' %}
     </div>
 </div>

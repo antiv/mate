@@ -1,0 +1,63 @@
+/* Dialogs of the agent pages (templates/dashboard/modals/): widget keys, template sync
+   and version history, whose panes the agent page's Versions tab shows too */
+
+/* Widget keys (modals/widget-keys.js) */
+.wk-list:empty { display: none; }
+.wk-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.wk-card .m-row { gap: 4px 8px; }
+.wk-new { padding: 14px; border: 1px dashed var(--border-strong); border-radius: 12px; }
+.wk-state { padding: 8px 0; text-align: center; }
+.wk-code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.wk-break { overflow-wrap: anywhere; user-select: all; }
+
+/* Template sync (modals/template-sync.js) */
+.ts-state { margin: 0; padding: 16px 0; text-align: center; }
+.ts-big { font-size: 32px; }
+.ts-changes { gap: 10px; }
+.ts-head { margin: 0; font-size: 12px; font-weight: 700; }
+.ts-list { margin: 4px 0 0; padding-left: 18px; list-style: disc; font-size: 12.5px; color: var(--text-secondary); }
+
+/* Version history (modals/version-history.js): the list beside the diff */
+@media (min-width: 641px) {
+    .m-dialog-lg.vh-dialog { height: min(90vh, 820px); }
+}
+.vh-panes { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.vh-list-pane { display: flex; flex-direction: column; flex: none; width: 280px; border-right: 1px solid var(--border); overflow: hidden; }
+.vh-diff-pane { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow: hidden; }
+.vh-pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.vh-scroll { flex: 1; overflow-y: auto; }
+.vh-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 8px 40px 8px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+}
+.vh-item:hover { background: var(--bg-surface-2); }
+.vh-item.is-selected { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.vh-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.vh-strong { font-weight: 700; }
+.vh-tag { position: absolute; right: 6px; bottom: 6px; }
+.vh-diff { flex: 1; min-height: 0; overflow: hidden; }
+.vh-plain { height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; white-space: pre-wrap; }
+.vh-state { margin: 0; padding: 16px; text-align: center; }
+.vh-evals { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; }
+@media (max-width: 760px) {
+    .vh-panes { flex-direction: column; }
+    .vh-list-pane { width: 100%; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--border); }
+    .vh-diff-pane { min-height: 360px; }
+}

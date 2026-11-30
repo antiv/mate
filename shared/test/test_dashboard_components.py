@@ -24,14 +24,14 @@ TEMPLATES = [
     "_all_workspaces", "alerts", "approvals", "audit_logs", "evals", "guardrail_logs", "index", "integrations",
     "members", "migrations", "models", "rate_limits", "sessions", "settings", "traces", "triggers", "usage",
     "users", "wizard_leads", "wizard_orders", "wizard_pricing", "workspaces",
-    "../widget/admin", "../wizard/wizard", "../login", "modals/config_modals", "modals/memory_blocks_modal", "modals/file_search_modal", "agents_visual", "agents", "modals/project_modal", "modals/import_agents_modal", "modals/save_template_modal", "modals/edit_instruction_modal",
+    "../widget/admin", "../wizard/wizard", "../login", "modals/config_modals", "modals/memory_blocks_modal", "modals/file_search_modal", "agents_visual", "agents", "modals/project_modal", "modals/import_agents_modal", "modals/save_template_modal", "modals/edit_instruction_modal", "modals/widget_keys_modal", "modals/template_sync_modal", "modals/version_history_modal", "partials/version_history_panes",
 ]
 SCRIPTS = [
     "alerts-page", "approvals-page", "audit-logs-page", "data-table", "evals-page", "evals-playground",
     "guardrail-logs-page", "integrations-page", "members-page", "migrations-page", "models-page",
     "rate-limits-page", "sessions", "settings-page", "shop-orders-page", "traces", "triggers-page",
     "usage-page", "users-page", "wizard-leads-page", "wizard-pricing-page", "workspace-groups", "workspaces-page",
-    "agent-tools", "agent-config", "monaco-fields", "modals/memory-blocks", "modals/file-search", "agents-visual-builder", "agent-management", "table-sorting", "agent-utils", "modals/project-management",
+    "agent-tools", "agent-config", "monaco-fields", "modals/memory-blocks", "modals/file-search", "agents-visual-builder", "agent-management", "table-sorting", "agent-utils", "modals/project-management", "modals/widget-keys", "modals/template-sync", "modals/version-history",
 ]
 
 
