@@ -736,6 +736,7 @@ class TestConvertedTemplates(unittest.TestCase):
         "wizard/demo.js",
         "wizard/wizard.js",
         "evals-playground.js",
+        "evals-page.js",
     ]
     _TEMPLATES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                               "templates")

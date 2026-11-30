@@ -9,7 +9,7 @@
 
     const API = '/dashboard/api/evals/playground';
     const MAX_VARIANTS = 3;
-    const INPUT = 'w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1 text-xs';
+    const INPUT = 'm-input m-input-sm';
     let agent = null;      // {name, model_name, instruction, versions, active_cases}
     let loaded = false;
 
@@ -41,21 +41,10 @@
         return '$' + (value >= 1 ? value.toFixed(2) : value.toFixed(4));
     }
 
-    // ── Tabs ────────────────────────────────────────────────────────────────
+    // ── Tabs (static/js/tabs.js): the Playground loads its agents when first shown ──
 
-    function showTab(tab) {
-        document.querySelectorAll('.evals-tab').forEach(b => {
-            const active = b.dataset.tab === tab;
-            b.setAttribute('aria-selected', String(active));
-            b.classList.toggle('border-blue-600', active);
-            b.classList.toggle('text-blue-600', active);
-            b.classList.toggle('dark:text-blue-400', active);
-            b.classList.toggle('border-transparent', !active);
-            b.classList.toggle('text-gray-500', !active);
-        });
-        document.getElementById('suitesView').classList.toggle('hidden', tab !== 'suites');
-        document.getElementById('playgroundView').classList.toggle('hidden', tab !== 'playground');
-        if (tab === 'playground' && !loaded) {
+    function onTab(event) {
+        if (event.detail.id === 'tab-playground' && !loaded) {
             loaded = true;
             loadAgents();
         }
@@ -101,24 +90,24 @@
         })));
         const model = el('input', { type: 'text', className: INPUT, placeholder: agent.model_name || 'model',
                                     'aria-label': 'Model', autocomplete: 'off' });
-        const instruction = el('textarea', { rows: '5', className: INPUT + ' font-mono',
+        const instruction = el('textarea', { rows: '5', className: INPUT + ' m-input-mono',
                                              placeholder: 'Instructions unchanged', 'aria-label': 'Instructions' });
-        const copy = el('button', { type: 'button', className: 'text-xs text-blue-600 dark:text-blue-400 hover:underline',
+        const copy = el('button', { type: 'button', className: 'm-btn m-btn-ghost m-btn-sm',
                                     text: 'Edit the current instructions' });
         copy.addEventListener('click', () => { instruction.value = agent.instruction; instruction.focus(); });
-        const label = el('input', { type: 'text', className: INPUT + ' font-semibold', value: 'Variant ' + 'ABC'[index],
+        const label = el('input', { type: 'text', className: INPUT, value: 'Variant ' + 'ABC'[index],
                                     'aria-label': 'Label', maxlength: '60' });
 
-        const card = el('div', { className: 'pg-variant bg-white dark:bg-gray-800 rounded-lg shadow p-3 space-y-2' }, [
+        const card = el('div', { className: 'pg-variant m-card m-card-body m-stack' }, [
             label,
-            el('label', { className: 'block text-[11px] text-gray-500 dark:text-gray-400', text: 'Start from' }), version,
-            el('label', { className: 'block text-[11px] text-gray-500 dark:text-gray-400', text: 'Model (empty = the start\'s model)' }), model,
-            el('div', { className: 'flex justify-between items-center' }, [
-                el('span', { className: 'text-[11px] text-gray-500 dark:text-gray-400', text: 'Instructions (empty = unchanged)' }), copy]),
+            el('span', { className: 'm-label', text: 'Start from' }), version,
+            el('span', { className: 'm-label', text: 'Model (empty = the start\'s model)' }), model,
+            el('div', { className: 'm-row' }, [
+                el('span', { className: 'm-label', text: 'Instructions (empty = unchanged)' }), el('span', { className: 'm-spacer' }), copy]),
             instruction,
         ]);
         if (index >= 2) {
-            const remove = el('button', { type: 'button', className: 'text-xs text-red-600 hover:underline', text: 'Remove' });
+            const remove = el('button', { type: 'button', className: 'm-btn m-btn-ghost m-btn-danger m-btn-sm', text: 'Remove' });
             remove.addEventListener('click', () => { card.remove(); updateAddButton(); });
             card.appendChild(remove);
         }
@@ -134,9 +123,9 @@
 
     function updateMode() {
         const suite = document.getElementById('pgMode').value === 'suite';
-        document.getElementById('pgPromptFields').classList.toggle('hidden', suite);
+        document.getElementById('pgPromptFields').hidden = suite;
         const info = document.getElementById('pgSuiteInfo');
-        info.classList.toggle('hidden', !suite);
+        info.hidden = !suite;
         if (agent) info.textContent = agent.active_cases + ' active test case' + (agent.active_cases === 1 ? '' : 's')
             + ' × ' + document.getElementById('pgVariants').children.length + ' variants';
     }
@@ -184,7 +173,7 @@
     }
 
     function cellClass(extra) {
-        return 'px-2 py-1 align-top ' + (extra || '');
+        return 'is-top ' + (extra || '');
     }
 
     function renderResults(data) {
@@ -193,10 +182,10 @@
         const variants = data.variants;
 
         // Summary: one row per figure, one column per variant
-        const head = el('tr', { className: 'text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700' },
-            [el('th', { className: cellClass('font-medium'), text: '' })]
-                .concat(variants.map(v => el('th', { className: cellClass('font-semibold text-gray-900 dark:text-white') }, [
-                    v.label, el('div', { className: 'font-mono font-normal text-[11px] text-gray-500 dark:text-gray-400', text: v.model_name || '' }),
+        const head = el('tr', {},
+            [el('th', { scope: 'col' }, [el('span', { className: 'm-sr-only', text: 'Figure' })])]
+                .concat(variants.map(v => el('th', { scope: 'col' }, [
+                    v.label, el('span', { className: 'm-cell-sub m-mono', text: v.model_name || '' }),
                 ]))));
         const scored = variants.some(v => v.summary.scored);
         const rows = [
@@ -209,21 +198,21 @@
             ['Tokens', v => v.summary.tokens.toLocaleString()],
             ['Errors', v => v.error ? v.error : String(v.summary.errors)],
         ].filter(([name]) => (name !== 'Score' && name !== 'Cost per passed case') || scored);
-        const summary = el('table', { className: 'w-full text-xs' }, [el('thead', {}, [head]), el('tbody', {
-            className: 'divide-y divide-gray-100 dark:divide-gray-700' }, rows.map(([name, value]) => el('tr', {
-                className: 'text-gray-700 dark:text-gray-300' }, [el('td', { className: cellClass('text-gray-500 dark:text-gray-400'), text: name })]
-                .concat(variants.map(v => el('td', { className: cellClass(name === 'Errors' && (v.error || v.summary.errors) ? 'text-red-600 dark:text-red-400' : ''), text: value(v) }))))))]);
-        out.appendChild(el('div', { className: 'bg-white dark:bg-gray-800 rounded-lg shadow p-4 overflow-x-auto' }, [
-            el('h3', { className: 'text-sm font-semibold text-gray-900 dark:text-white mb-2', text: 'Comparison' }), summary]));
+        const summary = el('table', { className: 'm-table' }, [el('thead', {}, [head]), el('tbody', {},
+            rows.map(([name, value]) => el('tr', {}, [el('td', { className: cellClass('m-cell-strong'), text: name })]
+                .concat(variants.map(v => el('td', { className: cellClass(name === 'Errors' && (v.error || v.summary.errors) ? 'm-tone-danger' : ''), text: value(v) }))))))]);
+        out.appendChild(el('section', { className: 'm-card' }, [
+            el('div', { className: 'm-card-body' }, [el('h3', { className: 'm-section-title', text: 'Comparison' })]),
+            el('div', { className: 'm-table-wrap' }, [summary])]));
 
         // Each prompt, with every variant's reply
         data.cases.forEach(c => {
-            const header = el('div', { className: 'text-xs space-y-1' }, [
-                el('div', { className: 'font-medium text-gray-900 dark:text-white whitespace-pre-wrap', text: c.input }),
+            const header = el('div', { className: 'm-stack' }, [
+                el('div', { className: 'm-turn-text m-cell-strong', text: c.input }),
             ]);
-            if (c.expected_output) header.appendChild(el('div', { className: 'text-gray-500 dark:text-gray-400 whitespace-pre-wrap',
+            if (c.expected_output) header.appendChild(el('div', { className: 'm-turn-text m-hint',
                                                                   text: 'Expected: ' + c.expected_output }));
-            const replies = el('div', { className: 'grid grid-cols-1 lg:grid-cols-' + variants.length + ' gap-2' },
+            const replies = el('div', { className: variants.length === 3 ? 'm-grid-3' : 'm-grid-2' },
                 c.results.map((r, i) => {
                     const meta = [];
                     if (r) {
@@ -231,23 +220,23 @@
                         meta.push((r.latency_ms / 1000).toFixed(1) + 's');
                         meta.push(money(r.cost_usd));
                     }
-                    return el('div', { className: 'border border-gray-200 dark:border-gray-700 rounded p-2 text-xs space-y-1 min-w-0' }, [
-                        el('div', { className: 'flex justify-between gap-2 text-gray-500 dark:text-gray-400' }, [
-                            el('span', { className: 'font-semibold', text: variants[i].label }),
-                            el('span', { text: meta.join(' · ') })]),
+                    return el('div', { className: 'm-turn' }, [
+                        el('div', { className: 'm-turn-head' }, [
+                            el('span', { text: variants[i].label }),
+                            el('span', { className: 'm-muted', text: meta.join(' · ') })]),
                         el('div', {
-                            className: 'whitespace-pre-wrap break-words ' + (r && r.output != null ? 'text-gray-800 dark:text-gray-200' : 'text-red-600 dark:text-red-400'),
+                            className: 'm-turn-text' + (r && r.output != null ? '' : ' m-tone-danger'),
                             text: r ? (r.output != null ? r.output : r.error) : (variants[i].error || 'Not run'),
                         }),
-                        r && r.output != null && r.error ? el('div', { className: 'text-amber-600', text: r.error }) : el('span'),
+                        r && r.output != null && r.error ? el('div', { className: 'm-tone-warning', text: r.error }) : el('span'),
                     ]);
                 }));
-            out.appendChild(el('div', { className: 'bg-white dark:bg-gray-800 rounded-lg shadow p-4 space-y-2' }, [header, replies]));
+            out.appendChild(el('section', { className: 'm-card m-card-body m-stack' }, [header, replies]));
         });
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        document.querySelectorAll('.evals-tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+        document.getElementById('evalsTabs').addEventListener('m-tab-change', onTab);
         document.getElementById('pgAgent').addEventListener('change', e => selectAgent(e.target.value));
         document.getElementById('pgMode').addEventListener('change', updateMode);
         document.getElementById('pgAddVariant').addEventListener('click', () => { addVariant(); updateMode(); });

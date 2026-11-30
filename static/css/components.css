@@ -150,6 +150,7 @@ textarea.m-input { resize: vertical; }
 .m-stack { display: flex; flex-direction: column; gap: 14px; }
 .m-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .m-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.m-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .m-spacer { flex: 1; }
 /* A row of fields and their button, lined up at the bottom; a child that takes the free space */
 .m-row-end { align-items: flex-end; }
@@ -610,6 +611,8 @@ a.m-tab.m-tab { text-decoration: none; }
 .m-list-plain { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .m-row-fill { flex-wrap: nowrap; }
 .m-row-fill > .m-input { flex: 1; min-width: 0; }
+/* A menu at its own width in such a row */
+.m-row-fill > .m-input.m-input-auto { flex: 0 0 auto; width: auto; }
 
 /* ── Menu: <details class="m-menu"><summary>…</summary><div class="m-menu-list">… ── */
 .m-menu { position: relative; }
@@ -795,4 +798,15 @@ a.m-tab.m-tab { text-decoration: none; }
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+/* A table whose rows open something: the open one is marked; a row that got worse is tinted */
+.m-table tr[data-click] { cursor: pointer; }
+.m-table tbody tr.is-selected td { background: var(--accent-soft); }
+.m-table tbody tr.is-worse td { background: var(--danger-soft); }
+.m-table td.is-top { vertical-align: top; }
+
+/* Three columns that stack below a laptop's width */
+@media (max-width: 1024px) {
+    .m-grid-3 { grid-template-columns: minmax(0, 1fr); }
 }

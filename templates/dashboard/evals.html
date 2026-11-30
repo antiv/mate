@@ -3,1073 +3,292 @@
 {% block title %}Evals - MATE{% endblock %}
 
 {% block content %}
-<div class="space-y-4">
-
-    <!-- Header -->
-    <div class="flex flex-col gap-4 md:flex-row md:justify-between md:items-center">
+<div class="m-stack">
+    <div class="m-page-head">
         <div>
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Evals</h2>
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">Test suites and score history for agent quality measurement</p>
+            <h2 class="m-page-title">Evals</h2>
+            <p class="m-page-subtitle">Test suites and score history for agent quality measurement</p>
         </div>
-        <button data-click="showAddModal" class="px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg flex items-center space-x-1">
-            <i class="fas fa-plus mr-1"></i>Add Test Case
+        <button type="button" data-click="showAddModal" class="m-btn m-btn-primary">
+            <i class="fas fa-plus" aria-hidden="true"></i>Add Test Case
         </button>
     </div>
 
     <!-- Tabs: the suites, and the Playground (static/js/evals-playground.js) -->
-    <div class="flex gap-1 border-b border-gray-200 dark:border-gray-700" role="tablist">
-        <button type="button" class="evals-tab px-3 py-2 text-sm font-medium border-b-2 border-blue-600 text-blue-600 dark:text-blue-400" data-tab="suites" role="tab" aria-selected="true">Suites</button>
-        <button type="button" class="evals-tab px-3 py-2 text-sm font-medium border-b-2 border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200" data-tab="playground" role="tab" aria-selected="false"><i class="fas fa-flask mr-1"></i>Playground</button>
+    <div class="m-tabs" role="tablist" data-m-tabs aria-label="Evals" id="evalsTabs">
+        <button type="button" class="m-tab" role="tab" id="tab-suites" aria-controls="suitesView" aria-selected="true">Suites</button>
+        <button type="button" class="m-tab" role="tab" id="tab-playground" aria-controls="playgroundView" aria-selected="false">
+            <i class="fas fa-flask" aria-hidden="true"></i>Playground</button>
     </div>
 
-    <div id="suitesView" class="space-y-4">
-    <!-- Two-column layout: suites + test cases -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div id="suitesView" class="m-stack" role="tabpanel" aria-labelledby="tab-suites">
+        <div class="m-grid-2">
+            <section class="m-card" aria-labelledby="suitesTitle">
+                <div class="m-card-body"><h3 id="suitesTitle" class="m-section-title">Agent Test Suites</h3></div>
+                <div class="m-table-wrap">
+                    <table class="m-table">
+                        <thead><tr>
+                            <th scope="col">Agent</th>
+                            <th scope="col" class="is-center">Cases</th>
+                            <th scope="col" class="is-center">Avg Score</th>
+                            <th scope="col">Last Run</th>
+                        </tr></thead>
+                        <tbody id="suitesTableBody">
+                            <tr class="m-table-empty"><td colspan="4"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
-        <!-- Agent Suites -->
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Agent Test Suites</h3>
+            <section class="m-card" aria-labelledby="casesTitle">
+                <div class="m-card-body m-row">
+                    <h3 id="casesTitle" class="m-section-title">Test Cases <span id="tcAgentLabel" class="m-muted"></span></h3>
+                    <span class="m-spacer"></span>
+                    <button type="button" id="runSuiteBtn" data-click="runSuite" class="m-btn m-btn-primary m-btn-sm" hidden>
+                        <i class="fas fa-play" aria-hidden="true"></i>Run Suite</button>
+                </div>
+                <div class="m-table-wrap">
+                    <table class="m-table">
+                        <thead><tr>
+                            <th scope="col">Input</th>
+                            <th scope="col">Expected</th>
+                            <th scope="col" class="is-center">Method</th>
+                            <th scope="col" class="is-center">Score</th>
+                            <th scope="col" class="is-center">Actions</th>
+                        </tr></thead>
+                        <tbody id="tcTableBody">
+                            <tr class="m-table-empty"><td colspan="5">Select an agent suite to view test cases</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <section class="m-card m-card-body m-stack" aria-labelledby="historyTitle">
+            <h3 id="historyTitle" class="m-section-title">Score History <span id="chartAgentLabel" class="m-muted"></span></h3>
+            <div id="chartContainer" class="m-chart" hidden><canvas id="scoreHistoryChart" role="img" aria-label="Score history"></canvas></div>
+            <p id="chartPlaceholder" class="m-hint">Select an agent suite to view score history</p>
+        </section>
+
+        <section class="m-card" aria-labelledby="ratedTitle">
+            <div class="m-card-body m-row">
+                <div class="m-grow">
+                    <h3 id="ratedTitle" class="m-section-title"><i class="fas fa-thumbs-down m-tone-danger" aria-hidden="true"></i> Rated Down</h3>
+                    <p class="m-section-subtitle">Responses users gave a thumbs-down. Turn one into a test case so the same answer is caught next time.</p>
+                </div>
+                <select id="rdAgentFilter" aria-label="Agent" data-change="loadRatedDown" class="m-input m-input-sm">
+                    <option value="">All agents</option>
+                </select>
             </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-xs">
-                    <thead>
-                        <tr class="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                            <th class="px-4 py-2 font-medium">Agent</th>
-                            <th class="px-4 py-2 font-medium text-center">Cases</th>
-                            <th class="px-4 py-2 font-medium text-center">Avg Score</th>
-                            <th class="px-4 py-2 font-medium">Last Run</th>
-                        </tr>
-                    </thead>
-                    <tbody id="suitesTableBody">
-                        <tr>
-                            <td colspan="4" class="px-4 py-6 text-center text-gray-400 dark:text-gray-500">
-                                <i class="fas fa-spinner fa-spin mr-1"></i>Loading…
-                            </td>
-                        </tr>
+            <div class="m-table-wrap">
+                <table class="m-table">
+                    <thead><tr>
+                        <th scope="col">Date</th>
+                        <th scope="col">Agent</th>
+                        <th scope="col">Question</th>
+                        <th scope="col">Answer</th>
+                        <th scope="col">Comment</th>
+                        <th scope="col" class="is-center">Eval</th>
+                    </tr></thead>
+                    <tbody id="rdTableBody">
+                        <tr class="m-table-empty"><td colspan="6"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading…</td></tr>
                     </tbody>
                 </table>
             </div>
-        </div>
-
-        <!-- Test Cases for selected agent -->
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
-                    Test Cases <span id="tcAgentLabel" class="text-gray-400 dark:text-gray-500 font-normal"></span>
-                </h3>
-                <button id="runSuiteBtn" data-click="runSuite" class="hidden px-2 py-1 text-xs bg-green-600 hover:bg-green-700 text-white rounded flex items-center">
-                    <i class="fas fa-play mr-1"></i>Run Suite
-                </button>
-            </div>
-            <div class="overflow-x-auto">
-                <table class="w-full text-xs">
-                    <thead>
-                        <tr class="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                            <th class="px-3 py-2 font-medium">Input</th>
-                            <th class="px-3 py-2 font-medium">Expected</th>
-                            <th class="px-3 py-2 font-medium text-center">Method</th>
-                            <th class="px-3 py-2 font-medium text-center">Score</th>
-                            <th class="px-3 py-2 font-medium text-center">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tcTableBody">
-                        <tr>
-                            <td colspan="5" class="px-4 py-6 text-center text-gray-400 dark:text-gray-500">
-                                Select an agent suite to view test cases
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- Score History Chart -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-        <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
-                Score History <span id="chartAgentLabel" class="text-gray-400 dark:text-gray-500 font-normal"></span>
-            </h3>
-        </div>
-        <div class="p-4" id="chartContainer" style="display:none;">
-            <canvas id="scoreHistoryChart" height="80"></canvas>
-        </div>
-        <div id="chartPlaceholder" class="p-8 text-center text-gray-400 dark:text-gray-500 text-sm">
-            Select an agent suite to view score history
-        </div>
-    </div>
-
-    <!-- Rated-down responses -->
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-        <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
-                    <i class="fas fa-thumbs-down mr-1 text-red-500"></i>Rated Down
-                </h3>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Responses users gave a thumbs-down. Turn one into a test case so the same answer is caught next time.</p>
-            </div>
-            <select id="rdAgentFilter" aria-label="Agent" data-change="loadRatedDown"
-                class="px-3 py-1.5 text-xs border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-                <option value="">All agents</option>
-            </select>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-xs">
-                <thead>
-                    <tr class="text-left text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                        <th class="px-3 py-2 font-medium">Date</th>
-                        <th class="px-3 py-2 font-medium">Agent</th>
-                        <th class="px-3 py-2 font-medium">Question</th>
-                        <th class="px-3 py-2 font-medium">Answer</th>
-                        <th class="px-3 py-2 font-medium">Comment</th>
-                        <th class="px-3 py-2 font-medium text-center">Eval</th>
-                    </tr>
-                </thead>
-                <tbody id="rdTableBody">
-                    <tr>
-                        <td colspan="6" class="px-4 py-6 text-center text-gray-400 dark:text-gray-500">
-                            <i class="fas fa-spinner fa-spin mr-1"></i>Loading…
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
+        </section>
     </div>
 
     <!-- Playground: the same prompt or eval suite on 2-3 variants of an agent -->
-    <div id="playgroundView" class="hidden space-y-4">
-        <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4 space-y-3">
-            <p class="text-xs text-gray-500 dark:text-gray-400">
+    <div id="playgroundView" class="m-stack" role="tabpanel" aria-labelledby="tab-playground" hidden>
+        <section class="m-card m-card-body m-stack" aria-label="Playground">
+            <p class="m-hint">
                 Run one prompt, or the agent's active test cases, on two or three variants of an agent: another model,
                 other instructions, or a stored version. Replies, scores, latency and cost appear side by side.
                 Nothing is saved or deployed; the runs are real model calls and show on the Usage page.
             </p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                    <label for="pgAgent" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Agent</label>
-                    <select id="pgAgent" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm"></select>
+            <div class="m-grid-3">
+                <div class="m-field">
+                    <label for="pgAgent">Agent</label>
+                    <select id="pgAgent" class="m-input"></select>
                 </div>
-                <div>
-                    <label for="pgMode" class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Run</label>
-                    <select id="pgMode" class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
+                <div class="m-field">
+                    <label for="pgMode">Run</label>
+                    <select id="pgMode" class="m-input">
                         <option value="prompt">One prompt</option>
                         <option value="suite">The agent's eval suite</option>
                     </select>
                 </div>
-                <div id="pgSuiteInfo" class="hidden text-xs text-gray-500 dark:text-gray-400 self-end pb-2"></div>
+                <p id="pgSuiteInfo" class="m-hint" hidden></p>
             </div>
-            <div id="pgPromptFields" class="space-y-2">
-                <textarea id="pgPrompt" aria-label="Prompt" rows="3" placeholder="The prompt to send to every variant"
-                          class="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm"></textarea>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input id="pgExpected" aria-label="Expected answer" type="text" placeholder="Expected answer (optional, to score the replies)"
-                           class="sm:col-span-2 border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm">
-                    <select id="pgMethod" class="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded px-2 py-1.5 text-sm" aria-label="Scoring method">
+            <div id="pgPromptFields" class="m-stack">
+                <textarea id="pgPrompt" aria-label="Prompt" rows="3" placeholder="The prompt to send to every variant" class="m-input"></textarea>
+                <div class="m-row m-row-fill">
+                    <input id="pgExpected" aria-label="Expected answer" type="text" placeholder="Expected answer (optional, to score the replies)" class="m-input">
+                    <select id="pgMethod" class="m-input m-input-auto" aria-label="Scoring method">
                         <option value="semantic">Semantic similarity</option>
                         <option value="exact_match">Exact match</option>
                         <option value="llm_judge">LLM judge</option>
                     </select>
                 </div>
             </div>
+        </section>
+
+        <div id="pgVariants" class="m-grid-3"></div>
+        <div class="m-row">
+            <button type="button" id="pgAddVariant" class="m-btn m-btn-secondary"><i class="fas fa-plus" aria-hidden="true"></i>Add a variant</button>
+            <button type="button" id="pgRun" class="m-btn m-btn-primary"><i class="fas fa-play" aria-hidden="true"></i>Run</button>
+            <span id="pgStatus" class="m-hint" role="status"></span>
         </div>
 
-        <div id="pgVariants" class="grid grid-cols-1 lg:grid-cols-3 gap-3"></div>
-        <div class="flex items-center gap-2">
-            <button type="button" id="pgAddVariant" class="px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 dark:text-gray-200 rounded-lg"><i class="fas fa-plus mr-1"></i>Add a variant</button>
-            <button type="button" id="pgRun" class="px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg"><i class="fas fa-play mr-1"></i>Run</button>
-            <span id="pgStatus" class="text-xs text-gray-500 dark:text-gray-400"></span>
-        </div>
-
-        <div id="pgResults" class="space-y-3"></div>
+        <div id="pgResults" class="m-stack"></div>
     </div>
 </div>
 
-<!-- Add / Edit Test Case Modal -->
-<div id="testCaseModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg mx-4">
-        <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-            <h3 id="modalTitle" class="text-sm font-semibold text-gray-900 dark:text-white">Add Test Case</h3>
-            <button data-click="closeAddModal" aria-label="Close" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
-                <i class="fas fa-times"></i>
-            </button>
+<!-- Add / edit a test case -->
+<div id="testCaseModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="m-dialog-head">
+            <h3 id="modalTitle" class="m-dialog-title">Add Test Case</h3>
+            <button type="button" data-click="closeAddModal" aria-label="Close" class="m-btn m-btn-ghost m-btn-icon"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
-        <div class="p-4 space-y-3">
+        <div class="m-dialog-body m-stack">
             <input type="hidden" id="tcModalId" value="">
             <input type="hidden" id="tcModalSourceFeedback" value="">
-            <div>
-                <label for="tcModalAgent" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Agent Name</label>
-                <input id="tcModalAgent" type="text" placeholder="agent_name"
-                    class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <div class="m-field">
+                <label for="tcModalAgent">Agent Name</label>
+                <input id="tcModalAgent" type="text" placeholder="agent_name" class="m-input">
             </div>
-            <div>
-                <label for="tcModalInput" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Input</label>
-                <textarea id="tcModalInput" rows="3" placeholder="User input / prompt"
-                    class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none"></textarea>
+            <div class="m-field">
+                <label for="tcModalInput">Input</label>
+                <textarea id="tcModalInput" rows="3" placeholder="User input / prompt" class="m-input"></textarea>
             </div>
-            <div>
-                <label for="tcModalExpected" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Expected Output</label>
-                <textarea id="tcModalExpected" rows="3" placeholder="Expected agent response"
-                    class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500 resize-none"></textarea>
+            <div class="m-field">
+                <label for="tcModalExpected">Expected Output</label>
+                <textarea id="tcModalExpected" rows="3" placeholder="Expected agent response" class="m-input"></textarea>
             </div>
-            <div id="tcModalRatedAnswerRow" class="hidden">
-                <div class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Answer that was rated down <span class="text-gray-400">(for reference, not saved)</span></div>
-                <div id="tcModalRatedAnswer" class="max-h-32 overflow-y-auto px-3 py-2 text-xs rounded-lg bg-red-50 dark:bg-red-900/20 text-gray-700 dark:text-gray-300 whitespace-pre-wrap"></div>
+            <div id="tcModalRatedAnswerRow" class="m-field" hidden>
+                <span class="m-label" id="tcModalRatedAnswerLabel">Answer that was rated down <span class="m-muted">(for reference, not saved)</span></span>
+                <pre id="tcModalRatedAnswer" class="m-pre" aria-labelledby="tcModalRatedAnswerLabel"></pre>
             </div>
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label for="tcModalMethod" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Eval Method</label>
-                    <select id="tcModalMethod"
-                        class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <div class="m-grid-2">
+                <div class="m-field">
+                    <label for="tcModalMethod">Eval Method</label>
+                    <select id="tcModalMethod" class="m-input">
                         <option value="exact_match">Exact Match</option>
                         <option value="semantic">Semantic Similarity</option>
                         <option value="llm_judge">LLM Judge</option>
                     </select>
                 </div>
-                <div>
-                    <label for="tcModalThreshold" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Threshold</label>
-                    <input id="tcModalThreshold" type="number" min="0" max="1" step="0.05" value="0.7"
-                        class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                <div class="m-field">
+                    <label for="tcModalThreshold">Threshold</label>
+                    <input id="tcModalThreshold" type="number" min="0" max="1" step="0.05" value="0.7" class="m-input">
                 </div>
             </div>
-            <div id="judgeModelRow">
-                <label for="tcModalJudgeModel" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Judge Model <span class="text-gray-400">(llm_judge only)</span></label>
-                <input id="tcModalJudgeModel" type="text" placeholder="gemini/gemini-2.0-flash"
-                    class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <div id="judgeModelRow" class="m-field">
+                <label for="tcModalJudgeModel">Judge Model <span class="m-muted">(llm_judge only)</span></label>
+                <input id="tcModalJudgeModel" type="text" placeholder="gemini/gemini-2.0-flash" class="m-input">
             </div>
         </div>
-        <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-            <button data-click="closeAddModal" class="px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
-            <button data-click="saveTestCase" class="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded">Save</button>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="closeAddModal" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="button" data-click="saveTestCase" class="m-btn m-btn-primary">Save</button>
         </div>
     </div>
 </div>
 
-<!-- Suggest a Fix Modal -->
-<div id="improveModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-5xl mx-4 max-h-[90vh] flex flex-col">
-        <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
-                <i class="fas fa-wand-magic-sparkles mr-1 text-purple-500"></i>Suggest a fix <span id="imAgent" class="text-gray-400 font-normal"></span>
-            </h3>
-            <button data-click="closeImprove" aria-label="Close" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fas fa-times"></i></button>
+<!-- Suggest a fix -->
+<div id="improveModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg m-dialog-wide" role="dialog" aria-modal="true" aria-labelledby="improveTitle">
+        <div class="m-dialog-head">
+            <h3 id="improveTitle" class="m-dialog-title"><i class="fas fa-wand-magic-sparkles m-tone-accent" aria-hidden="true"></i> Suggest a fix <span id="imAgent" class="m-muted"></span></h3>
+            <button type="button" data-click="closeImprove" aria-label="Close" class="m-btn m-btn-ghost m-btn-icon"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
-        <div class="p-4 space-y-3 overflow-y-auto">
-            <div id="imLoading" class="text-sm text-gray-500 dark:text-gray-400"><i class="fas fa-spinner fa-spin mr-1"></i>Asking the model for a suggestion…</div>
-            <div id="imBody" class="hidden space-y-3">
-                <div class="text-xs text-gray-600 dark:text-gray-300"><span class="font-medium">Question:</span> <span id="imQuestion"></span> <span id="imReported" class="hidden text-gray-400 italic" title="This server cannot read the build's session">(sent by a standalone build)</span></div>
-                <div class="text-xs p-2 rounded bg-purple-50 dark:bg-purple-900/20 text-gray-700 dark:text-gray-200"><span class="font-medium">Why:</span> <span id="imReason"></span></div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Only the instruction and the memory blocks you tick below can change. Edit the suggestion if you like, check it against the suite, then apply. Each change becomes a new version you can roll back.</p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                        <label for="imCurrent" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Current instruction</label>
-                        <textarea id="imCurrent" rows="14" readonly class="w-full px-3 py-2 text-xs font-mono border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 resize-y"></textarea>
+        <div class="m-dialog-body m-stack">
+            <p id="imLoading" class="m-hint"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Asking the model for a suggestion…</p>
+            <div id="imBody" class="m-stack" hidden>
+                <p><strong>Question:</strong> <span id="imQuestion"></span> <span id="imReported" class="m-muted" title="This server cannot read the build's session" hidden>(sent by a standalone build)</span></p>
+                <div class="m-notice"><i class="fas fa-lightbulb" aria-hidden="true"></i><p><strong>Why:</strong> <span id="imReason"></span></p></div>
+                <p class="m-hint">Only the instruction and the memory blocks you tick below can change. Edit the suggestion if you like, check it against the suite, then apply. Each change becomes a new version you can roll back.</p>
+                <div class="m-grid-2">
+                    <div class="m-field">
+                        <label for="imCurrent">Current instruction</label>
+                        <textarea id="imCurrent" rows="14" readonly class="m-input m-input-mono"></textarea>
                     </div>
-                    <div>
-                        <label for="imProposed" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Suggested instruction</label>
-                        <textarea id="imProposed" rows="14" data-input="improveEdited" class="w-full px-3 py-2 text-xs font-mono border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white resize-y focus:outline-none focus:ring-1 focus:ring-purple-500"></textarea>
+                    <div class="m-field">
+                        <label for="imProposed">Suggested instruction</label>
+                        <textarea id="imProposed" rows="14" data-input="improveEdited" class="m-input m-input-mono"></textarea>
                     </div>
                 </div>
-                <div id="imBlocks" class="hidden space-y-2 border-t border-gray-200 dark:border-gray-700 pt-3">
-                    <div class="text-xs font-medium text-gray-700 dark:text-gray-300">Memory blocks the agent read</div>
-                    <div class="flex flex-wrap items-center gap-3 text-xs text-gray-700 dark:text-gray-300">
-                        <div id="imCandidates" class="flex flex-wrap gap-3"></div>
-                        <button data-click="resuggestImprove" class="px-2 py-1 text-xs text-purple-600 border border-purple-300 dark:border-purple-700 rounded hover:bg-purple-50 dark:hover:bg-purple-900/20"><i class="fas fa-rotate mr-1"></i>Suggest again with these</button>
+                <div id="imBlocks" class="m-stack" hidden>
+                    <hr class="m-divider">
+                    <span class="m-label">Memory blocks the agent read</span>
+                    <div class="m-row">
+                        <div id="imCandidates" class="m-row"></div>
+                        <button type="button" data-click="resuggestImprove" class="m-btn m-btn-secondary m-btn-sm"><i class="fas fa-rotate" aria-hidden="true"></i>Suggest again with these</button>
                     </div>
-                    <p id="imShared" class="hidden text-xs text-amber-700 dark:text-amber-400"><i class="fas fa-exclamation-triangle mr-1"></i><span></span></p>
-                    <div id="imBlockEditors" class="space-y-3"></div>
+                    <div id="imShared" class="m-notice m-notice-warning" hidden><i class="fas fa-exclamation-triangle" aria-hidden="true"></i><p><span></span></p></div>
+                    <div id="imBlockEditors" class="m-stack"></div>
                 </div>
-                <div id="imCheck" class="hidden text-xs space-y-2"></div>
+                <div id="imCheck" class="m-stack" hidden></div>
             </div>
         </div>
-        <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-            <button data-click="closeImprove" class="px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
-            <button id="imCheckBtn" data-click="checkImprove" disabled class="px-3 py-1.5 text-xs bg-gray-700 hover:bg-gray-800 text-white rounded disabled:opacity-50"><i class="fas fa-vial mr-1"></i>Check against suite</button>
-            <button id="imApplyBtn" data-click="applyImprove" disabled title="Check the suggestion against the suite first" class="px-3 py-1.5 text-xs bg-purple-600 hover:bg-purple-700 text-white rounded disabled:opacity-50"><i class="fas fa-check mr-1"></i>Apply</button>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="closeImprove" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="button" id="imCheckBtn" data-click="checkImprove" disabled class="m-btn m-btn-secondary"><i class="fas fa-vial" aria-hidden="true"></i>Check against suite</button>
+            <button type="button" id="imApplyBtn" data-click="applyImprove" disabled title="Check the suggestion against the suite first" class="m-btn m-btn-primary"><i class="fas fa-check" aria-hidden="true"></i>Apply</button>
         </div>
     </div>
 </div>
 
-<!-- Run Single Test Case Modal -->
-<div id="runSingleModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg mx-4">
-        <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Run Eval</h3>
-            <button data-click="closeRunModal" aria-label="Close" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fas fa-times"></i></button>
+<!-- Run one test case -->
+<div id="runSingleModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="runSingleTitle">
+        <div class="m-dialog-head">
+            <h3 id="runSingleTitle" class="m-dialog-title">Run Eval</h3>
+            <button type="button" data-click="closeRunModal" aria-label="Close" class="m-btn m-btn-ghost m-btn-icon"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
-        <div class="p-4 space-y-3">
+        <div class="m-dialog-body m-stack">
             <input type="hidden" id="runTcId" value="">
             <input type="hidden" id="runTcAgent" value="">
-            <p class="text-xs text-gray-500 dark:text-gray-400">The agent will be called automatically with the test input and its response will be scored.</p>
-            <div>
-                <label for="runVersionSelect" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Score against version</label>
-                <select id="runVersionSelect"
-                    class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    <option value="">Loading versions…</option>
-                </select>
+            <p class="m-hint">The agent will be called automatically with the test input and its response will be scored.</p>
+            <div class="m-field">
+                <label for="runVersionSelect">Score against version</label>
+                <select id="runVersionSelect" class="m-input"><option value="">Loading versions…</option></select>
             </div>
-            <div id="runResultArea" class="hidden p-3 rounded bg-gray-50 dark:bg-gray-700 text-xs space-y-1"></div>
+            <div id="runResultArea" class="m-notice" role="status" hidden></div>
         </div>
-        <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-            <button data-click="closeRunModal" class="px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
-            <button data-click="submitRunEval" id="runSingleSubmitBtn" class="px-3 py-1.5 text-xs bg-green-600 hover:bg-green-700 text-white rounded flex items-center gap-1">
-                <i class="fas fa-play"></i>Run
-            </button>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="closeRunModal" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="button" data-click="submitRunEval" id="runSingleSubmitBtn" class="m-btn m-btn-primary"><i class="fas fa-play" aria-hidden="true"></i>Run</button>
         </div>
     </div>
 </div>
 
-<!-- Run Suite Modal -->
-<div id="runSuiteModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-    <div class="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg mx-4">
-        <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Run Suite — <span id="rsSuiteAgent"></span></h3>
-            <button data-click="closeRunSuiteModal" aria-label="Close" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><i class="fas fa-times"></i></button>
+<!-- Run the suite -->
+<div id="runSuiteModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="runSuiteTitle">
+        <div class="m-dialog-head">
+            <h3 id="runSuiteTitle" class="m-dialog-title">Run Suite — <span id="rsSuiteAgent"></span></h3>
+            <button type="button" data-click="closeRunSuiteModal" aria-label="Close" class="m-btn m-btn-ghost m-btn-icon"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
-        <div class="p-4 space-y-3">
-            <p class="text-xs text-gray-500 dark:text-gray-400">Each test case will be sent to the agent automatically. Results are scored and saved.</p>
-            <div class="flex items-center gap-3">
-                <label for="rsSuiteVersion" class="text-xs font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">Score against version:</label>
-                <select id="rsSuiteVersion" class="flex-1 px-3 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    <option value="">Loading…</option>
-                </select>
+        <div class="m-dialog-body m-stack">
+            <p class="m-hint">Each test case will be sent to the agent automatically. Results are scored and saved.</p>
+            <div class="m-field">
+                <label for="rsSuiteVersion">Score against version</label>
+                <select id="rsSuiteVersion" class="m-input"><option value="">Loading…</option></select>
             </div>
-            <div id="rsCasesContainer" class="text-xs text-gray-500 dark:text-gray-400"></div>
-            <div id="rsSuiteResultBar" class="hidden p-2 rounded bg-gray-50 dark:bg-gray-700 text-xs"></div>
+            <p id="rsCasesContainer" class="m-hint"></p>
+            <div id="rsSuiteResultBar" class="m-notice" role="status" hidden></div>
         </div>
-        <div class="px-4 py-3 border-t border-gray-200 dark:border-gray-700 flex justify-end space-x-2">
-            <button data-click="closeRunSuiteModal" class="px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
-            <button data-click="submitRunSuite" id="rsSuiteSubmitBtn" class="px-3 py-1.5 text-xs bg-green-600 hover:bg-green-700 text-white rounded flex items-center gap-1">
-                <i class="fas fa-play"></i>Run All
-            </button>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="closeRunSuiteModal" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="button" data-click="submitRunSuite" id="rsSuiteSubmitBtn" class="m-btn m-btn-primary"><i class="fas fa-play" aria-hidden="true"></i>Run All</button>
         </div>
     </div>
 </div>
-
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/evals-playground.js?v=2"></script>
-<script nonce="{{ request.state.csp_nonce }}">
-// Handlers this page's markup calls through data-click and friends (csp-actions.js)
-mateActions.allow('addRatedToEvals', 'applyImprove', 'checkImprove', 'closeAddModal', 'closeImprove',
-                  'closeRunModal', 'closeRunSuiteModal', 'deleteTestCase', 'editTestCase',
-                  'improveEdited', 'loadRatedDown', 'openImprove', 'openRunModal',
-                  'resuggestImprove', 'runSuite', 'saveTestCase', 'selectAgent', 'showAddModal',
-                  'submitRunEval', 'submitRunSuite');
-
-let _selectedAgent = null;
-let _scoreChart = null;
-let _testCases = [];
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-function scoreBadge(score) {
-    if (score === null || score === undefined) return '<span class="text-gray-400">—</span>';
-    const pct = (score * 100).toFixed(0);
-    const colour = score >= 0.8 ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                 : score >= 0.5 ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200'
-                 :                'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200';
-    return `<span class="px-1.5 py-0.5 rounded text-xs font-medium ${colour}">${pct}%</span>`;
-}
-
-function methodBadge(method) {
-    const colours = {
-        exact_match: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
-        semantic:    'bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300',
-        llm_judge:   'bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300',
-    };
-    return `<span class="px-1.5 py-0.5 rounded text-xs ${colours[method] || ''}">${method}</span>`;
-}
-
-function truncate(str, n) {
-    if (!str) return '—';
-    return str.length > n ? str.slice(0, n) + '…' : str;
-}
-
-// ── Suites table ─────────────────────────────────────────────────────────────
-
-async function loadSuites() {
-    try {
-        const data = await apiCall('/dashboard/api/evals');
-        const suites = data.suites || [];
-        const tbody = document.getElementById('suitesTableBody');
-        if (!suites.length) {
-            tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6 text-center text-gray-400 dark:text-gray-500">No test suites yet. Add test cases to get started.</td></tr>';
-            return;
-        }
-        tbody.innerHTML = suites.map(s => `
-            <tr data-click="selectAgent" data-args="${mateActions.attr([s.agent_name || ''])}"
-                class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 border-b border-gray-100 dark:border-gray-700 transition-colors ${_selectedAgent === s.agent_name ? 'bg-blue-50 dark:bg-blue-900/20' : ''}">
-                <td class="px-4 py-2 font-medium text-gray-900 dark:text-white">${escHtml(s.agent_name)}</td>
-                <td class="px-4 py-2 text-center text-gray-600 dark:text-gray-400">${s.test_case_count}</td>
-                <td class="px-4 py-2 text-center">${scoreBadge(s.avg_score)}</td>
-                <td class="px-4 py-2 text-gray-500 dark:text-gray-400">${s.last_run ? new Date(s.last_run).toLocaleDateString() : '—'}</td>
-            </tr>
-        `).join('');
-    } catch (e) {
-        console.error('loadSuites error', e);
-    }
-}
-
-// ── Agent selection ───────────────────────────────────────────────────────────
-
-async function selectAgent(agentName) {
-    _selectedAgent = agentName;
-    document.getElementById('tcAgentLabel').textContent = `— ${agentName}`;
-    document.getElementById('chartAgentLabel').textContent = `— ${agentName}`;
-    document.getElementById('runSuiteBtn').classList.remove('hidden');
-    await Promise.all([loadTestCases(agentName), loadHistory(agentName)]);
-    // Re-render suites to highlight selected row
-    loadSuites();
-}
-
-// ── Test cases table ──────────────────────────────────────────────────────────
-
-async function loadTestCases(agentName) {
-    try {
-        const data = await apiCall(`/dashboard/api/evals/agent/${encodeURIComponent(agentName)}`);
-        _testCases = data.test_cases || [];
-        renderTestCases();
-    } catch (e) {
-        console.error('loadTestCases error', e);
-    }
-}
-
-// The model that answered a stored result, and its group: an agent on a group
-// changes model without a new version, so the score alone doesn't say which.
-function answeredBy(result) {
-    if (!result.model_name && !result.model_group) return '';
-    const group = result.model_group ? `group/${result.model_group}` : '';
-    // The model's own name, without its provider path; the whole of it on hover
-    const short = (result.model_name || '').split(', ').map(m => m.split('/').pop()).join(', ');
-    const text = short || group;
-    const title = result.model_name && group ? `${result.model_name} (${group})` : (result.model_name || group);
-    return `<div class="text-xs text-gray-400 font-mono truncate max-w-[8rem] mx-auto" title="${escAttr(title)}">${escHtml(text)}</div>`;
-}
-
-function renderTestCases() {
-    const tbody = document.getElementById('tcTableBody');
-    if (!_testCases.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-gray-400 dark:text-gray-500">No test cases for this agent yet.</td></tr>';
-        return;
-    }
-    tbody.innerHTML = _testCases.map(tc => {
-        const lr = tc.latest_result;
-        return `
-            <tr class="border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700">
-                <td class="px-3 py-2 text-gray-700 dark:text-gray-300" title="${tc.input}">${truncate(tc.input, 50)}</td>
-                <td class="px-3 py-2 text-gray-700 dark:text-gray-300" title="${tc.expected_output}">${truncate(tc.expected_output, 50)}</td>
-                <td class="px-3 py-2 text-center">${methodBadge(tc.eval_method)}</td>
-                <td class="px-3 py-2 text-center">${lr ? scoreBadge(lr.score) + answeredBy(lr) : '<span class="text-gray-400">—</span>'}</td>
-                <td class="px-3 py-2 text-center whitespace-nowrap">
-                    <button data-click="editTestCase" data-args="[${tc.id}]" class="px-1.5 py-0.5 text-xs text-blue-600 hover:underline" title="Edit"><i class="fas fa-edit"></i></button>
-                    <button data-click="openRunModal" data-args="[${tc.id}]" class="px-1.5 py-0.5 text-xs text-green-600 hover:underline" title="Run"><i class="fas fa-play"></i></button>
-                    <button data-click="openImprove" data-args="${mateActions.attr([{test_case_id: tc.id}])}" class="px-1.5 py-0.5 text-xs text-purple-600 hover:underline" title="Suggest a fix"><i class="fas fa-wand-magic-sparkles"></i></button>
-                    <button data-click="deleteTestCase" data-args="[${tc.id}]" class="px-1.5 py-0.5 text-xs text-red-500 hover:underline" title="Delete"><i class="fas fa-trash"></i></button>
-                </td>
-            </tr>
-        `;
-    }).join('');
-}
-
-// ── Score history chart ───────────────────────────────────────────────────────
-
-async function loadHistory(agentName) {
-    try {
-        const data = await apiCall(`/dashboard/api/evals/agent/${encodeURIComponent(agentName)}/history`);
-        const history = data.history || [];
-        renderChart(history);
-    } catch (e) {
-        console.error('loadHistory error', e);
-    }
-}
-
-function renderChart(history) {
-    const container = document.getElementById('chartContainer');
-    const placeholder = document.getElementById('chartPlaceholder');
-
-    if (!history.length) {
-        container.style.display = 'none';
-        placeholder.style.display = 'block';
-        placeholder.textContent = 'No eval results yet for this agent.';
-        return;
-    }
-
-    container.style.display = 'block';
-    placeholder.style.display = 'none';
-
-    const colors = typeof getChartColors === 'function' ? getChartColors() : { primary: '#3b82f6', text: '#6b7280' };
-    const labels = history.map(h => `v${h.version_number}`);
-    const scores = history.map(h => h.avg_score);
-    const passRates = history.map(h => h.pass_rate);
-
-    if (_scoreChart) {
-        _scoreChart.destroy();
-        _scoreChart = null;
-    }
-
-    const ctx = document.getElementById('scoreHistoryChart').getContext('2d');
-    _scoreChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels,
-            datasets: [
-                {
-                    label: 'Avg Score',
-                    data: scores,
-                    borderColor: colors.primary || '#3b82f6',
-                    backgroundColor: (colors.primary || '#3b82f6') + '33',
-                    tension: 0.3,
-                    fill: true,
-                    pointRadius: 4,
-                },
-                {
-                    label: 'Pass Rate',
-                    data: passRates,
-                    borderColor: '#10b981',
-                    backgroundColor: '#10b98133',
-                    tension: 0.3,
-                    fill: false,
-                    pointRadius: 4,
-                    borderDash: [4, 4],
-                },
-            ],
-        },
-        options: {
-            responsive: true,
-            scales: {
-                y: {
-                    min: 0,
-                    max: 1.0,
-                    ticks: {
-                        color: colors.text || '#6b7280',
-                        callback: v => (v * 100).toFixed(0) + '%',
-                    },
-                    grid: { color: colors.grid || '#e5e7eb' },
-                },
-                x: {
-                    ticks: { color: colors.text || '#6b7280' },
-                    grid: { color: colors.grid || '#e5e7eb' },
-                },
-            },
-            plugins: {
-                legend: { labels: { color: colors.text || '#6b7280', font: { size: 11 } } },
-                tooltip: {
-                    callbacks: {
-                        label: ctx => `${ctx.dataset.label}: ${(ctx.parsed.y * 100).toFixed(1)}%`,
-                    },
-                },
-            },
-        },
-    });
-}
-
-// ── Add / Edit modal ──────────────────────────────────────────────────────────
-
-function resetRatedSource() {
-    document.getElementById('tcModalSourceFeedback').value = '';
-    document.getElementById('tcModalRatedAnswer').textContent = '';
-    document.getElementById('tcModalRatedAnswerRow').classList.add('hidden');
-}
-
-function showAddModal() {
-    resetRatedSource();
-    document.getElementById('tcModalId').value = '';
-    document.getElementById('modalTitle').textContent = 'Add Test Case';
-    document.getElementById('tcModalAgent').value = _selectedAgent || '';
-    document.getElementById('tcModalInput').value = '';
-    document.getElementById('tcModalExpected').value = '';
-    document.getElementById('tcModalMethod').value = 'exact_match';
-    document.getElementById('tcModalThreshold').value = '0.7';
-    document.getElementById('tcModalJudgeModel').value = '';
-    document.getElementById('testCaseModal').classList.remove('hidden');
-}
-
-function editTestCase(id) {
-    const tc = _testCases.find(t => t.id === id);
-    if (!tc) return;
-    resetRatedSource();
-    document.getElementById('tcModalId').value = tc.id;
-    document.getElementById('modalTitle').textContent = 'Edit Test Case';
-    document.getElementById('tcModalAgent').value = tc.agent_name;
-    document.getElementById('tcModalInput').value = tc.input;
-    document.getElementById('tcModalExpected').value = tc.expected_output;
-    document.getElementById('tcModalMethod').value = tc.eval_method;
-    document.getElementById('tcModalThreshold').value = tc.threshold;
-    document.getElementById('tcModalJudgeModel').value = tc.judge_model || '';
-    document.getElementById('testCaseModal').classList.remove('hidden');
-}
-
-function closeAddModal() {
-    document.getElementById('testCaseModal').classList.add('hidden');
-}
-
-async function saveTestCase() {
-    const id = document.getElementById('tcModalId').value;
-    const payload = {
-        agent_name:       document.getElementById('tcModalAgent').value.trim(),
-        input:            document.getElementById('tcModalInput').value.trim(),
-        expected_output:  document.getElementById('tcModalExpected').value.trim(),
-        eval_method:      document.getElementById('tcModalMethod').value,
-        threshold:        parseFloat(document.getElementById('tcModalThreshold').value) || 0.7,
-        judge_model:      document.getElementById('tcModalJudgeModel').value.trim() || null,
-    };
-    const sourceFeedback = parseInt(document.getElementById('tcModalSourceFeedback').value, 10);
-    if (!id && sourceFeedback) payload.source_feedback_id = sourceFeedback;
-    if (!payload.agent_name || !payload.input || !payload.expected_output) {
-        showNotification('Agent name, input, and expected output are required', 'error');
-        return;
-    }
-    try {
-        let data;
-        if (id) {
-            data = await apiCall(`/dashboard/api/evals/${id}`, 'PUT', payload);
-        } else {
-            data = await apiCall('/dashboard/api/evals', 'POST', payload);
-        }
-        if (data.error || data.detail) { showNotification(data.error || data.detail, 'error'); return; }
-        showNotification(id ? 'Test case updated' : 'Test case created', 'success');
-        closeAddModal();
-        loadSuites();
-        if (payload.source_feedback_id) loadRatedDown();
-        if (_selectedAgent === payload.agent_name) loadTestCases(_selectedAgent);
-    } catch (e) {
-        showNotification('Save failed: ' + e.message, 'error');
-    }
-}
-
-// ── Delete ────────────────────────────────────────────────────────────────────
-
-async function deleteTestCase(id) {
-    if (!await showConfirm('Delete this test case?', 'Delete test case', 'Delete', 'Cancel', 'danger')) return;
-    try {
-        const data = await apiCall(`/dashboard/api/evals/${id}`, 'DELETE');
-        if (data.error) { showNotification(data.error, 'error'); return; }
-        showNotification('Test case deleted', 'success');
-        loadSuites();
-        if (_selectedAgent) loadTestCases(_selectedAgent);
-    } catch (e) {
-        showNotification('Delete failed: ' + e.message, 'error');
-    }
-}
-
-// ── Run single eval ───────────────────────────────────────────────────────────
-
-async function openRunModal(testCaseId) {
-    const tc = _testCases.find(t => t.id === testCaseId);
-    document.getElementById('runTcId').value = testCaseId;
-    document.getElementById('runTcAgent').value = tc ? tc.agent_name : (_selectedAgent || '');
-    document.getElementById('runResultArea').classList.add('hidden');
-    document.getElementById('runSingleSubmitBtn').disabled = false;
-    document.getElementById('runSingleSubmitBtn').innerHTML = '<i class="fas fa-play"></i>Run';
-
-    const sel = document.getElementById('runVersionSelect');
-    sel.innerHTML = '<option value="">Loading versions…</option>';
-    document.getElementById('runSingleModal').classList.remove('hidden');
-
-    const agentName = tc ? tc.agent_name : (_selectedAgent || '');
-    if (agentName) {
-        try {
-            const data = await apiCall(`/dashboard/api/evals/agent/${encodeURIComponent(agentName)}/versions-list`);
-            const versions = data.versions || [];
-            sel.innerHTML = versions.length
-                ? versions.map(v => `<option value="${v.id}">v${v.version_number}${v.tag ? ' — ' + escHtml(v.tag) : ''} (${new Date(v.created_at).toLocaleDateString()})</option>`).join('')
-                : '<option value="">No versions found</option>';
-        } catch (e) {
-            sel.innerHTML = '<option value="">Error loading versions</option>';
-        }
-    }
-}
-
-function closeRunModal() {
-    document.getElementById('runSingleModal').classList.add('hidden');
-}
-
-async function submitRunEval() {
-    const tcId = document.getElementById('runTcId').value;
-    const versionId = parseInt(document.getElementById('runVersionSelect').value, 10);
-    if (!versionId) { showNotification('Select a version', 'error'); return; }
-
-    const btn = document.getElementById('runSingleSubmitBtn');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Running…';
-
-    try {
-        const data = await apiCall(`/dashboard/api/evals/${tcId}/run`, 'POST', { version_id: versionId });
-        if (data.detail || data.error) { showNotification(data.detail || data.error, 'error'); return; }
-        const r = data.result;
-        const resultArea = document.getElementById('runResultArea');
-        const passLabel = r.passed ? '<span class="text-green-600 font-semibold">PASS</span>' : '<span class="text-red-500 font-semibold">FAIL</span>';
-        const score = r.score !== null ? (r.score * 100).toFixed(1) + '%' : '—';
-        resultArea.innerHTML = `
-            ${passLabel} &nbsp;Score: <strong>${score}</strong>${r.model_name ? ` &nbsp;on <span class="font-mono">${escHtml(r.model_name)}</span>` : ''}
-            ${r.actual_output ? `<div class="mt-1 text-gray-500">Agent said: <em>${escHtml(r.actual_output.slice(0, 200))}${r.actual_output.length > 200 ? '…' : ''}</em></div>` : ''}
-            ${r.details ? `<div class="text-gray-400">${escHtml(r.details)}</div>` : ''}`;
-        resultArea.classList.remove('hidden');
-        if (_selectedAgent) { loadTestCases(_selectedAgent); loadHistory(_selectedAgent); }
-    } catch (e) {
-        showNotification('Run failed: ' + e.message, 'error');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fas fa-play"></i>Run';
-    }
-}
-
-// ── Run Suite ─────────────────────────────────────────────────────────────────
-
-async function runSuite() {
-    if (!_selectedAgent) return;
-    document.getElementById('rsSuiteAgent').textContent = _selectedAgent;
-    document.getElementById('rsSuiteResultBar').classList.add('hidden');
-    document.getElementById('rsSuiteSubmitBtn').disabled = false;
-    document.getElementById('rsSuiteSubmitBtn').innerHTML = '<i class="fas fa-play"></i>Run All';
-    document.getElementById('runSuiteModal').classList.remove('hidden');
-
-    const [versionsData, casesData] = await Promise.all([
-        apiCall(`/dashboard/api/evals/agent/${encodeURIComponent(_selectedAgent)}/versions-list`),
-        apiCall(`/dashboard/api/evals/agent/${encodeURIComponent(_selectedAgent)}`),
-    ]);
-
-    const versions = versionsData.versions || [];
-    const versionSel = document.getElementById('rsSuiteVersion');
-    versionSel.innerHTML = versions.length
-        ? versions.map(v => `<option value="${v.id}">v${v.version_number}${v.tag ? ' — ' + escHtml(v.tag) : ''} (${new Date(v.created_at).toLocaleDateString()})</option>`).join('')
-        : '<option value="">No versions found</option>';
-
-    const cases = casesData.test_cases || [];
-    document.getElementById('rsCasesContainer').innerHTML = cases.length
-        ? `<span>${cases.length} test case${cases.length !== 1 ? 's' : ''} will be run against the selected version.</span>`
-        : '<span class="text-gray-400">No active test cases for this agent.</span>';
-}
-
-function closeRunSuiteModal() {
-    document.getElementById('runSuiteModal').classList.add('hidden');
-}
-
-function escHtml(str) {
-    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
-
-async function submitRunSuite() {
-    const versionId = parseInt(document.getElementById('rsSuiteVersion').value, 10);
-    if (!versionId) { showNotification('Select a version', 'error'); return; }
-
-    const btn = document.getElementById('rsSuiteSubmitBtn');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Running…';
-
-    try {
-        // Pass empty results — backend will invoke the agent automatically for each test case
-        const data = await apiCall(`/dashboard/api/evals/version/${versionId}/run`, 'POST', { results: [] });
-        if (data.detail || data.error) { showNotification(data.detail || data.error, 'error'); return; }
-
-        const avg = data.avg_score !== null && data.avg_score !== undefined ? (data.avg_score * 100).toFixed(1) + '%' : '—';
-        const passRate = data.pass_rate !== null && data.pass_rate !== undefined ? (data.pass_rate * 100).toFixed(0) + '%' : '—';
-        const regression = data.regression_alert ? ' &nbsp;<span class="text-red-600 font-semibold"><i class="fas fa-exclamation-triangle mr-1"></i>Regression detected</span>' : '';
-        const bar = document.getElementById('rsSuiteResultBar');
-        const models = (data.models || []).length ? ` &nbsp;on <span class="font-mono">${escHtml(data.models.join('; '))}</span>` : '';
-        bar.innerHTML = `<span class="text-gray-500">Done:</span> &nbsp;<span class="text-green-600 font-semibold">${data.passed || 0} passed</span> &nbsp;<span class="text-red-500">${data.failed || 0} failed</span> &nbsp;avg <strong>${avg}</strong> &nbsp;pass rate <strong>${passRate}</strong>${models}${regression}`;
-        bar.classList.remove('hidden');
-
-        showNotification('Suite complete', 'success');
-        if (_selectedAgent) { loadTestCases(_selectedAgent); loadHistory(_selectedAgent); loadSuites(); }
-    } catch (e) {
-        showNotification('Suite run failed: ' + e.message, 'error');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fas fa-play"></i>Run All';
-    }
-}
-
-// ── Rated-down responses ──────────────────────────────────────────────────────
-
-let _ratedDown = [];
-
-async function loadRatedDown() {
-    const filter = document.getElementById('rdAgentFilter');
-    const agent = filter.value;
-    const tbody = document.getElementById('rdTableBody');
-    try {
-        const data = await apiCall(`/dashboard/api/evals/feedback?agent_name=${encodeURIComponent(agent)}`);
-        if (data.detail) {
-            tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-gray-400 dark:text-gray-500">${escHtml(data.detail)}</td></tr>`;
-            return;
-        }
-        const agents = data.agents || [];
-        filter.innerHTML = '<option value="">All agents</option>' +
-            agents.map(a => `<option value="${escHtml(a)}">${escHtml(a)}</option>`).join('');
-        filter.value = agents.includes(agent) ? agent : '';
-        _ratedDown = data.responses || [];
-        renderRatedDown();
-    } catch (e) {
-        console.error('loadRatedDown error', e);
-    }
-}
-
-function renderRatedDown() {
-    const tbody = document.getElementById('rdTableBody');
-    if (!_ratedDown.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-6 text-center text-gray-400 dark:text-gray-500">No thumbs-down ratings yet.</td></tr>';
-        return;
-    }
-    const unavailable = '<span class="text-gray-400 italic">session no longer available</span>';
-    tbody.innerHTML = _ratedDown.map((r, i) => {
-        // From a standalone build: its session is not on this server, so the text is what the build sent
-        const reported = r.reported ? '<div class="text-gray-400 italic" title="This server cannot read the build\'s session">sent by a standalone build</div>' : '';
-        const question = (r.question ? escHtml(truncate(r.question, 80)) : (r.session_available ? '—' : unavailable)) + reported;
-        const answer = r.answer ? escHtml(truncate(r.answer, 80)) : (r.session_available ? '—' : unavailable);
-        let action;
-        if (r.test_case_id) {
-            action = `<button data-click="selectAgent" data-args="${mateActions.attr([r.agent_name || ''])}" class="text-green-600 hover:underline" title="Open the agent's suite"><i class="fas fa-check mr-1"></i>Test case #${r.test_case_id}</button>`;
-        } else if (r.question && r.agent_name) {
-            action = `<button data-click="addRatedToEvals" data-args="[${i}]" class="px-2 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded whitespace-nowrap"><i class="fas fa-plus mr-1"></i>Add to evals</button>`;
-        } else {
-            action = '<span class="text-gray-400">—</span>';
-        }
-        if (r.question && r.agent_name) {
-            action += ` <button data-click="openImprove" data-args="${mateActions.attr([{feedback_id: r.id}])}" class="px-2 py-1 mt-1 text-xs text-purple-600 hover:underline whitespace-nowrap" title="Suggest a fix"><i class="fas fa-wand-magic-sparkles mr-1"></i>Suggest a fix</button>`;
-        }
-        return `
-            <tr class="border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 align-top">
-                <td class="px-3 py-2 text-gray-500 dark:text-gray-400 whitespace-nowrap">${r.updated_at ? new Date(r.updated_at).toLocaleDateString() : '—'}</td>
-                <td class="px-3 py-2 text-gray-900 dark:text-white">${escHtml(r.agent_name || '—')}</td>
-                <td class="px-3 py-2 text-gray-700 dark:text-gray-300">${question}</td>
-                <td class="px-3 py-2 text-gray-700 dark:text-gray-300">${answer}</td>
-                <td class="px-3 py-2 text-gray-500 dark:text-gray-400">${r.comment ? escHtml(truncate(r.comment, 60)) : '—'}</td>
-                <td class="px-3 py-2 text-center">${action}</td>
-            </tr>`;
-    }).join('');
-}
-
-function addRatedToEvals(index) {
-    const r = _ratedDown[index];
-    if (!r) return;
-    showAddModal();
-    document.getElementById('tcModalAgent').value = r.agent_name || '';
-    document.getElementById('tcModalInput').value = r.question || '';
-    // A hand-written expected answer rarely matches word for word
-    document.getElementById('tcModalMethod').value = 'llm_judge';
-    document.getElementById('tcModalSourceFeedback').value = r.id;
-    document.getElementById('tcModalRatedAnswer').textContent = r.answer || '(no answer recorded)';
-    document.getElementById('tcModalRatedAnswerRow').classList.remove('hidden');
-    document.getElementById('tcModalExpected').focus();
-}
-
-// ── Suggest a fix ─────────────────────────────────────────────────────────────
-
-// {agent_name, source, current_instruction, candidates, current_blocks, checkedState}
-let _improve = null;
-
-async function openImprove(source, blockLabels) {
-    const candidates = blockLabels && _improve ? _improve.candidates : null;
-    _improve = null;
-    document.getElementById('imAgent').textContent = '';
-    document.getElementById('imLoading').classList.remove('hidden');
-    document.getElementById('imLoading').innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Asking the model for a suggestion…';
-    document.getElementById('imBody').classList.add('hidden');
-    document.getElementById('imCheck').classList.add('hidden');
-    document.getElementById('imCheckBtn').disabled = true;
-    document.getElementById('imApplyBtn').disabled = true;
-    document.getElementById('improveModal').classList.remove('hidden');
-    try {
-        const body = Object.assign({}, source, blockLabels ? {block_labels: blockLabels} : {});
-        const data = await apiCall('/dashboard/api/evals/improve/propose', 'POST', body);
-        if (data.detail) {
-            document.getElementById('imLoading').textContent = data.detail;
-            return;
-        }
-        // A second suggestion keeps the candidate list of the first
-        const all = candidates || (data.candidate_blocks || []);
-        const selected = new Set((data.candidate_blocks || []).filter(b => b.selected).map(b => b.label));
-        _improve = {agent_name: data.agent_name, source: source,
-                    current_instruction: data.current_instruction,
-                    candidates: all.map(b => ({label: b.label, value: b.value, selected: selected.has(b.label)})),
-                    current_blocks: {}, checkedState: null};
-        _renderImproveBlocks(data.blocks || {}, data.shared_with || []);
-        document.getElementById('imAgent').textContent = '— ' + data.agent_name;
-        document.getElementById('imQuestion').textContent = data.question || '';
-        document.getElementById('imReported').classList.toggle('hidden', !data.reported);
-        document.getElementById('imReason').textContent = data.reason || '—';
-        document.getElementById('imCurrent').value = data.current_instruction || '';
-        document.getElementById('imProposed').value = data.instruction || '';
-        document.getElementById('imLoading').classList.add('hidden');
-        document.getElementById('imBody').classList.remove('hidden');
-        document.getElementById('imCheckBtn').disabled = false;
-    } catch (e) {
-        document.getElementById('imLoading').textContent = 'Suggestion failed: ' + e.message;
-    }
-}
-
-function closeImprove() {
-    document.getElementById('improveModal').classList.add('hidden');
-}
-
-// Candidate checkboxes and, per ticked block, its current and suggested value.
-// Built with DOM nodes: labels and values are data, never markup.
-function _renderImproveBlocks(suggested, sharedWith) {
-    const wrap = document.getElementById('imBlocks');
-    const boxes = document.getElementById('imCandidates');
-    const editors = document.getElementById('imBlockEditors');
-    boxes.innerHTML = '';
-    editors.innerHTML = '';
-    wrap.classList.toggle('hidden', !_improve.candidates.length);
-    for (const b of _improve.candidates) {
-        const label = document.createElement('label');
-        label.className = 'inline-flex items-center gap-1';
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = b.selected;
-        box.dataset.label = b.label;
-        label.append(box, document.createTextNode(b.label));
-        boxes.appendChild(label);
-        if (!b.selected) continue;
-        _improve.current_blocks[b.label] = b.value;
-        const grid = document.createElement('div');
-        grid.className = 'grid grid-cols-1 md:grid-cols-2 gap-3';
-        const cls = 'w-full px-3 py-2 text-xs font-mono border border-gray-300 dark:border-gray-600 rounded-lg resize-y ';
-        const current = document.createElement('textarea');
-        current.rows = 6;
-        current.readOnly = true;
-        current.className = cls + 'bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300';
-        current.value = b.value;
-        const proposed = document.createElement('textarea');
-        proposed.rows = 6;
-        proposed.className = cls + 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white';
-        proposed.value = b.label in suggested ? suggested[b.label] : b.value;
-        proposed.dataset.label = b.label;
-        proposed.oninput = improveEdited;
-        for (const [area, text] of [[current, 'Current: '], [proposed, 'Suggested: ']]) {
-            const col = document.createElement('div');
-            const head = document.createElement('div');
-            head.className = 'text-xs font-medium text-gray-700 dark:text-gray-300 mb-1';
-            head.textContent = text + b.label;
-            col.append(head, area);
-            grid.appendChild(col);
-        }
-        editors.appendChild(grid);
-    }
-    const shared = document.getElementById('imShared');
-    const anySelected = _improve.candidates.some(b => b.selected);
-    shared.classList.toggle('hidden', !(anySelected && sharedWith.length));
-    shared.querySelector('span').textContent = 'Memory blocks are shared by the project. A change also affects '
-        + sharedWith.join(', ') + ', whose suites are not checked here.';
-}
-
-function resuggestImprove() {
-    if (!_improve) return;
-    const labels = Array.from(document.querySelectorAll('#imCandidates input:checked')).map(b => b.dataset.label);
-    openImprove(_improve.source, labels);
-}
-
-// The blocks whose suggested value differs from the current one
-function _changedBlocks() {
-    const out = {};
-    document.querySelectorAll('#imBlockEditors textarea[data-label]').forEach(t => {
-        if (t.value !== _improve.current_blocks[t.dataset.label]) out[t.dataset.label] = t.value;
-    });
-    return out;
-}
-
-function _improveState() {
-    return JSON.stringify({instruction: document.getElementById('imProposed').value, blocks: _changedBlocks()});
-}
-
-function improveEdited() {
-    // Apply only what was checked: an edit after the check needs a new one
-    if (!_improve) return;
-    document.getElementById('imApplyBtn').disabled = _improveState() !== _improve.checkedState;
-}
-
-function _checkCell(r) {
-    if (!r) return '—';
-    if (r.error) return '<span class="text-red-500" title="' + escAttr(r.error) + '">error</span>';
-    const mark = r.passed ? '<span class="text-green-600">pass</span>' : '<span class="text-red-500">fail</span>';
-    return mark + ' ' + scoreBadge(r.score);
-}
-
-async function checkImprove() {
-    if (!_improve) return;
-    const text = document.getElementById('imProposed').value;
-    const blocks = _changedBlocks();
-    const state = _improveState();
-    const btn = document.getElementById('imCheckBtn');
-    const area = document.getElementById('imCheck');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Running both versions…';
-    area.classList.remove('hidden');
-    area.textContent = 'Running the suite with the current and the suggested version. This calls the agent twice per test case.';
-    try {
-        const data = await apiCall('/dashboard/api/evals/improve/check', 'POST',
-                                   {agent_name: _improve.agent_name, instruction: text, blocks: blocks});
-        if (data.detail) { area.textContent = data.detail; return; }
-        const b = data.before, a = data.after;
-        const regressions = data.cases.filter(c => c.before.passed && !c.after.passed).length;
-        let html = `<div class="font-medium text-gray-800 dark:text-gray-200">Passed: ${b.passed}/${b.total} now → ${a.passed}/${a.total} with the suggestion`
-                 + ` &nbsp;·&nbsp; avg ${scoreBadge(b.avg_score)} → ${scoreBadge(a.avg_score)}`
-                 + (regressions ? ` &nbsp;<span class="text-red-600"><i class="fas fa-exclamation-triangle mr-1"></i>${regressions} case(s) that passed now fail</span>` : '')
-                 + '</div>';
-        html += '<table class="w-full"><thead><tr class="text-left text-gray-500 dark:text-gray-400"><th class="py-1 pr-2 font-medium">Input</th><th class="py-1 pr-2 font-medium">Now</th><th class="py-1 font-medium">Suggested</th></tr></thead><tbody>';
-        html += data.cases.map(c => {
-            const worse = c.before.passed && !c.after.passed;
-            return `<tr class="border-t border-gray-100 dark:border-gray-700 ${worse ? 'bg-red-50 dark:bg-red-900/20' : ''}">`
-                 + `<td class="py-1 pr-2 text-gray-700 dark:text-gray-300" title="${escAttr(c.input)}">${escHtml(truncate(c.input, 70))}</td>`
-                 + `<td class="py-1 pr-2 whitespace-nowrap">${_checkCell(c.before)}</td>`
-                 + `<td class="py-1 whitespace-nowrap">${_checkCell(c.after)}</td></tr>`;
-        }).join('');
-        html += '</tbody></table>';
-        area.innerHTML = html;
-        _improve.checkedState = state;
-        improveEdited();
-    } catch (e) {
-        area.textContent = 'Check failed: ' + e.message;
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fas fa-vial mr-1"></i>Check against suite';
-    }
-}
-
-async function applyImprove() {
-    if (!_improve || _improveState() !== _improve.checkedState) return;
-    const checked = JSON.parse(_improve.checkedState);
-    const labels = Object.keys(checked.blocks);
-    const what = labels.length ? 'the instruction of ' + _improve.agent_name + ' and the block(s) ' + labels.join(', ')
-                               : 'the instruction of ' + _improve.agent_name;
-    if (!await showConfirm('Update ' + what + '? Each change becomes a new version, so it can be rolled back.', 'Update instructions', 'Update', 'Cancel', 'warning')) return;
-    const baseBlocks = {};
-    labels.forEach(l => { baseBlocks[l] = _improve.current_blocks[l]; });
-    try {
-        const data = await apiCall('/dashboard/api/evals/improve/apply', 'POST', Object.assign({
-            agent_name: _improve.agent_name,
-            instruction: checked.instruction,
-            base_instruction: _improve.current_instruction,
-            blocks: checked.blocks,
-            base_blocks: baseBlocks,
-        }, _improve.source));
-        if (data.detail) { showNotification(data.detail, 'error'); return; }
-        showNotification(labels.length ? 'Agent and memory blocks updated; new versions created'
-                                       : 'Instruction updated; new version created', 'success');
-        closeImprove();
-        loadSuites();
-        if (_selectedAgent) { loadTestCases(_selectedAgent); loadHistory(_selectedAgent); }
-    } catch (e) {
-        showNotification('Apply failed: ' + e.message, 'error');
-    }
-}
-
-function escAttr(str) {
-    return escHtml(str).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-// ── Init ──────────────────────────────────────────────────────────────────────
-
-document.addEventListener('DOMContentLoaded', () => {
-    loadSuites();
-    loadRatedDown();
-    // ?agent=<name> opens that agent's suite (the agent page's Evals tab links here)
-    const linked = new URLSearchParams(window.location.search).get('agent');
-    if (linked) selectAgent(linked);
-});
-</script>
+<script src="/static/js/evals-playground.js?v=4"></script>
+<script src="/static/js/evals-page.js?v=1"></script>
 {% endblock %}
