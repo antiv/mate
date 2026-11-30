@@ -14,8 +14,8 @@ async function loadTemplates() {
     const search = document.getElementById('templateSearch')?.value || '';
     const category = document.getElementById('categoryFilter')?.value || '';
 
-    loading.classList.remove('hidden');
-    empty.classList.add('hidden');
+    loading.hidden = false;
+    empty.hidden = true;
     document.querySelectorAll('.template-card').forEach(el => el.remove());
 
     try {
@@ -31,7 +31,7 @@ async function loadTemplates() {
         showNotification('Failed to load templates: ' + (error.message || 'Unknown error'), 'error');
         allTemplates = [];
     } finally {
-        loading.classList.add('hidden');
+        loading.hidden = true;
     }
 }
 
@@ -40,43 +40,42 @@ function renderTemplates(templates) {
     const loading = document.getElementById('templateLoading');
     const empty = document.getElementById('templateEmpty');
 
-    loading.classList.add('hidden');
+    loading.hidden = true;
     document.querySelectorAll('.template-card').forEach(el => el.remove());
 
     if (!templates || templates.length === 0) {
-        empty.classList.remove('hidden');
+        empty.hidden = false;
         return;
     }
-    empty.classList.add('hidden');
+    empty.hidden = true;
 
-    const categoryColors = {
-        support: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-        research: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-        code: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-        content: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
-        demo: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200',
+    const categoryTones = {
+        support: 'm-badge-success',
+        research: 'm-badge-accent',
+        code: 'm-badge-violet',
+        content: 'm-badge-warning',
+        demo: '',
     };
 
     templates.forEach((t) => {
         const card = document.createElement('div');
-        card.className = 'template-card bg-white dark:bg-gray-800 rounded-lg shadow p-4 flex flex-col';
+        card.className = 'template-card tg-card m-card m-card-body';
         const cat = (t.category || 'demo').toLowerCase();
-        const badgeClass = categoryColors[cat] || categoryColors.demo;
+        const tone = categoryTones[cat] || '';
+        const name = t.name || t.id || 'Unnamed';
         card.innerHTML = `
-            <div class="flex-1">
-                <div class="flex items-start justify-between mb-2">
-                    <h3 class="font-semibold text-gray-900 dark:text-white">${escapeHtml(t.name || t.id || 'Unnamed')}</h3>
-                    <span class="px-2 py-0.5 text-xs rounded ${badgeClass}">${escapeHtml(cat)}</span>
-                </div>
-                <p class="text-sm text-gray-600 dark:text-gray-400 line-clamp-3">${escapeHtml(t.description || '')}</p>
-                ${t.version ? `<p class="text-xs text-gray-500 dark:text-gray-500 mt-2">v${escapeHtml(t.version)}</p>` : ''}
+            <div class="tg-card-head">
+                <h3 class="m-section-title">${escapeHtml(name)}</h3>
+                <span class="m-badge ${tone}">${escapeHtml(cat)}</span>
             </div>
-            <div class="mt-4 flex gap-2">
-                <button data-click="importTemplate" data-args="${mateActions.attr([t.id])}" class="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg flex items-center justify-center">
-                    <i class="fas fa-download mr-1"></i>Import
+            <p class="m-hint tg-description">${escapeHtml(t.description || '')}</p>
+            ${t.version ? `<p class="m-hint">v${escapeHtml(t.version)}</p>` : ''}
+            <div class="tg-actions">
+                <button type="button" data-click="importTemplate" data-args="${mateActions.attr([t.id])}" class="m-btn m-btn-primary">
+                    <i class="fas fa-download" aria-hidden="true"></i>Import
                 </button>
-                <button data-click="deleteTemplate" data-args="${mateActions.attr([t.id, t.name || t.id])}" class="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 text-sm rounded-lg flex items-center justify-center" title="Delete Template">
-                    <i class="fas fa-trash-alt"></i>
+                <button type="button" data-click="deleteTemplate" data-args="${mateActions.attr([t.id, name])}" class="m-btn m-btn-ghost m-btn-danger m-btn-icon" title="Delete Template" aria-label="Delete template ${escapeHtml(name)}">
+                    <i class="fas fa-trash-alt" aria-hidden="true"></i>
                 </button>
             </div>
         `;
@@ -85,11 +84,12 @@ function renderTemplates(templates) {
 }
 
 
+// Text for HTML, inside an attribute's quotes too
 function escapeHtml(text) {
     if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 async function importTemplate(templateId) {

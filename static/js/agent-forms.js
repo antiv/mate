@@ -69,13 +69,8 @@ function truncateText(text, maxLength = 160) {
 function updateSummaryElement(element, preview, fallback) {
     if (!element) return;
     const emptyText = fallback || element.dataset.emptyText || '';
-    if (!preview) {
-        element.textContent = emptyText;
-        element.classList.add('text-gray-400', 'dark:text-gray-500');
-    } else {
-        element.textContent = preview;
-        element.classList.remove('text-gray-400', 'dark:text-gray-500');
-    }
+    element.textContent = preview || emptyText;
+    element.classList.toggle('m-muted', !preview);
 }
 
 function updateToolConfigSummary(prefix) {
@@ -144,11 +139,7 @@ function updateMemoryBlocksSectionVisibility(prefix, toolConfig) {
                             (toolConfig.memory_blocks && typeof toolConfig.memory_blocks === 'object' && 
                              toolConfig.memory_blocks.enabled !== false);
     
-    if (hasMemoryBlocks) {
-        memorySection.classList.remove('hidden');
-    } else {
-        memorySection.classList.add('hidden');
-    }
+    memorySection.hidden = !hasMemoryBlocks;
 }
 
 /**

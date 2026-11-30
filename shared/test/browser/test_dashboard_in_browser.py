@@ -375,6 +375,17 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertFalse(phone.is_visible("#docsNav"))
         self.assertEqual(self.problems + phone.evaluate(LOOK), [])
 
+    def test_template_library(self) -> None:
+        page = self._open("phone", "dark")
+        page.goto(self.mate.url + "/dashboard/templates")
+        cards = page.locator(".template-card")
+        cards.first.wait_for()
+        every = cards.count()
+        page.select_option("#categoryFilter", "support")
+        page.wait_for_load_state("networkidle")
+        self.assertLessEqual(cards.count(), every)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+
     def test_agent_configuration_fields(self) -> None:
         page = self._open("phone", "dark")
         page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")
