@@ -67,7 +67,17 @@ def switcher_for(request: Request) -> Optional[Dict[str, Any]]:
 def decides_approvals(request: Request) -> bool:
     """For base.html: whether a signed-in member who is no admin decides some approval
     requests of the workspace by an agent role (approval_service.decides_by_role), so
-    the sidebar and the palette offer Approvals. Never raises."""
+    the sidebar and the palette offer Approvals. Never raises. Answered once a request:
+    the sidebar and the palette both ask, and an async route asks first off the event
+    loop (asyncio.to_thread), so the template reads it from request.state."""
+    cached = getattr(request.state, "decides_approvals", None)
+    if cached is not None:
+        return cached
+    request.state.decides_approvals = _decides_approvals(request)
+    return request.state.decides_approvals
+
+
+def _decides_approvals(request: Request) -> bool:
     from server.auth import get_dashboard_auth_user, is_admin_user
     from shared.utils.approval_service import decides_by_role
     from shared.utils.database_client import get_database_client

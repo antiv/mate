@@ -2,7 +2,7 @@
 
 Status: being built for 2.1.0, tracking #376 (first proposed in #178, feature 3).
 Open questions 1 and 2 are settled. Phases 1, 2 and 3 are built, and reviewed (phase 4); see
-[Phase 1, as built](#phase-1-as-built), [Phase 2, as built](#phase-2-as-built), [Phase 3, as built](#phase-3-as-built) and [Phase 4, as built](#phase-4-as-built-the-security-review).
+[Phase 1, as built](#phase-1-as-built), [Phase 2, as built](#phase-2-as-built), [Phase 3, as built](#phase-3-as-built), [Phase 4, as built](#phase-4-as-built-the-security-review) and [the 2.2 security review](#22-the-security-review-of-approvals-1-4).
 
 ## Problem
 
@@ -405,6 +405,25 @@ A code-review at `high` over `2dd6826..2c3e648` (phases 1 to 3b). Each finding w
 - **Missing type hints** in `approval_service` and `run_surface`.
 
 **Not taken:** "a dynamic sub-agent takes its root's settings". Such an agent runs in a `Runner` of its own, without the plugin, so its request never reaches a chat or the inbox, and the tool doesn't run.
+
+### 2.2: the security review of Approvals 1-4
+
+A code-review at `high` over `3ab323d..a1659f1` (#451, #452, #454, #458). Each finding was checked by hand, and each fix has a test that fails when the fix is reverted.
+
+**Fixed:**
+- **A member could decide their own Slack conversation's request.** The own-run check compared the member's MATE id with the run's, and a Slack run's id is `slack_<team>_<user>`. In the inbox a member no longer decides a Slack run's request; with Slack's buttons, not one of the clicker's own Slack runs.
+- **A member saw requests the chat answers,** with their arguments and the tool's output, though they could decide none of them. A member's rows pass `inbox_clause()`, and their list leaves out the session id and the output.
+- **A role taken out of an agent's settings kept deciding** the requests recorded with it, and kept the Approvals page. A row is now the role's only while the settings that recorded it still name the role.
+- **Slack's buttons on a hardcoded agent's request did nothing:** its row has no workspace, and the click compared it with the app's. It counts as the default workspace's, as `rows_of` reads it.
+- **A click was credited to the first of the MATE users matching the email**, one found by user id included. Two matches now decide nothing.
+- **The channel saw the MATE user id of whoever decided.** It sees Slack's mention of the clicker, or only where it was decided.
+- **A subtask that needs approval was counted as failed.**
+- **The member's Approvals check ran twice a page**, and on the event loop on the async invitation page. Once a request, in a thread there.
+
+**Not taken:**
+- "Clicks fail when one Slack team has two MATE integrations": `channel_integrations.team_id` is unique (V047), so a team has one.
+- "A subtask that asked and then timed out drops what it asked": ADK ends the run at the confirmation, so the model isn't called after it.
+- "A widget visitor's id is the client's" (`/widget/api/approvals` as `/api/chat`): how the widget names its visitors, not new here. A member who is the visitor isn't told apart; `docs/user/approvals.md` says so.
 
 ### Found by the check before 2.1.0
 

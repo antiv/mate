@@ -102,7 +102,8 @@ stops there and the tool doesn't run. Its result says so, for the parent to act 
 }
 ```
 
-The delegation's summary adds `approval_needed_tasks` and a `note`. The parent holds
+The delegation's summary adds `approval_needed_tasks` and a `note`, and doesn't count
+such a subtask in `failed_tasks`. The parent holds
 the same tool, so it can call it itself with those arguments, and then the person
 chatting, or the Approvals page, is asked as for any of its calls.
 

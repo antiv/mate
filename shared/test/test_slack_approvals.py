@@ -88,7 +88,9 @@ class TestDecide(_Slack):
         self.resumed.assert_called_once()
         self.assertTrue(self.resumed.call_args.kwargs["confirmed"])
         self.assertTrue(self.answers[-1]["replace_original"])
-        self.assertIn(f"Approved by {BOB} (slack)", self.answers[-1]["text"])
+        # The channel sees Slack's mention of the clicker, not the MATE user id
+        self.assertEqual(self.answers[-1]["text"], "Approved in Slack by <@U_BOB>")
+        self.assertNotIn(BOB, json.dumps(self.answers))
         self.assertNotIn("actions", [b["type"] for b in self.answers[-1]["blocks"]])
         session = self.Session()
         entry = session.query(AuditLog).filter_by(action="approval.approved", resource_id=str(self.b_request)).one()
@@ -112,6 +114,18 @@ class TestDecide(_Slack):
             self.assertEqual(self.answers[-1]["response_type"], "ephemeral")
             self.assertIn("Nothing was decided", self.answers[-1]["text"])
         self.resumed.assert_not_called()
+
+    def test_a_hardcoded_agent_s_request_is_the_default_workspace_s(self) -> None:
+        from shared.utils.models import User
+        session = self.Session()
+        session.add(User(user_id="root@a.example", email="root@a.example", roles='["admin"]'))
+        session.commit()
+        session.close()
+        hardcoded = self._request("hardcoded_agent", None, "sh")
+        self.integration = {"project_id": self.ids["project_a"], "bot_token": "xoxb-a", "team_id": "T_A"}
+        self._click(hardcoded, email="root@a.example")
+        self.assertEqual(self._row(hardcoded).status, "approved")
+        self.assertEqual(self.answers[-1]["text"], "Approved in Slack by <@U_BOB>")
 
     def test_who_decides(self) -> None:
         session = self.Session()

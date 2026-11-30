@@ -4289,8 +4289,10 @@ class DashboardServer:
             """An invitation to a workspace, to accept as the signed-in user
             (server/invitation_routes.py). Signing in first comes back here."""
             from server.invitation_routes import invitation_for_page
+            from server.workspace_routes import decides_approvals
             invitation = await asyncio.to_thread(invitation_for_page, token, ctx.user_id)
             is_admin = await asyncio.to_thread(lambda: ctx.is_admin)
+            await asyncio.to_thread(decides_approvals, request)  # base.html asks; not on the loop
             response = self.templates.TemplateResponse(request, "dashboard/invitation.html", {
                 "request": request,
                 "page_title": "Invitation",
@@ -7310,7 +7312,8 @@ class DashboardServer:
             inbox=true keeps the requests the inbox answers (approval_service.inbox_decides).
             q matches the agent, the tool and the user who started the run; id picks one.
             A member who is no admin sees those their agent roles decide, not of their own
-            run (approval_service.decider_filters); can_decide says whether there are any.
+            run (approval_service.decider_filters), without the run's session id and output;
+            can_decide says whether there are any.
             """
             from sqlalchemy import or_
             from shared.utils.approval_service import decider_filters, decides_by_role, inbox_clause
@@ -7346,8 +7349,13 @@ class DashboardServer:
                 total = query.count()
                 rows = (query.order_by(ApprovalRequest.requested_at.desc(), ApprovalRequest.id.desc())
                         .offset(max(offset, 0)).limit(min(max(limit, 1), 500)).all())
-                return {"requests": self._with_workspaces([r.to_dict() for r in rows],
-                                                          [r.workspace_id for r in rows], view),
+                listed = [r.to_dict() for r in rows]
+                if not ctx.is_admin:
+                    # A member decides the call; the run's session and its output are not theirs
+                    for entry in listed:
+                        entry.pop("session_id", None)
+                        entry.pop("resume_result", None)
+                return {"requests": self._with_workspaces(listed, [r.workspace_id for r in rows], view),
                         "total": total, "can_decide": True}
             except Exception as e:
                 logger.error(f"Error fetching approval requests: {e}")

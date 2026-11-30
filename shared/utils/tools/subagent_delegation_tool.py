@@ -608,10 +608,11 @@ class SubagentDelegator:
         results = await asyncio.gather(*subtask_futures, return_exceptions=False)
 
         completed_count = sum(1 for r in results if r.get("status") == "success")
-        failed_count = sum(1 for r in results if r.get("status") != "success")
         approval_count = sum(1 for r in results if r.get("status") == "approval_needed")
+        failed_count = len(results) - completed_count - approval_count
 
-        print(f"✅ [SUBAGENT DELEGATION] Completed {len(validated_tasks)} subtasks: {completed_count} succeeded, {failed_count} failed.\n")
+        print(f"✅ [SUBAGENT DELEGATION] Completed {len(validated_tasks)} subtasks: {completed_count} succeeded, "
+              f"{approval_count} need approval, {failed_count} failed.\n")
 
         subtask_results_map = {r["task_name"]: r for r in results}
 

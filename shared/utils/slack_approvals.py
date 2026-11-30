@@ -28,7 +28,7 @@ That reaches only their own workspace's requests, which they may decide anyway.
 
 import logging
 import os
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 import httpx
@@ -136,29 +136,42 @@ def post_request(request: Dict[str, Any], channel: str) -> Tuple[bool, str]:
 # The click
 # --------------------------------------------------------------------------- #
 
-def decider(session: Any, email: str, workspace_id: int, approver_role: Optional[str] = None,
-            requester: Optional[str] = None) -> Optional[str]:
+def decider(session: Any, email: str, workspace_id: int, request_id: Optional[int] = None,
+            own_runs: Iterable[str] = ()) -> Optional[str]:
     """The MATE user with this email who may decide the request: an owner or admin of its
-    workspace, a platform administrator for the default workspace, or a member holding
-    the request's approver_role there, for a run not their own. None for anyone else."""
+    workspace, a platform administrator for the default workspace, or a member whose
+    agent role decides it (approval_service.decider_filters), for a run that is neither
+    theirs nor one of own_runs, the clicker's Slack runs. None for anyone else, and when
+    more than one MATE user has the email: whose click it is would be a guess."""
     from sqlalchemy import func, or_
 
-    from .models import DEFAULT_WORKSPACE_ID, User
-    from .workspaces import ROLE_ADMIN, ROLE_OWNER, agent_roles_in, member_role
+    from .models import DEFAULT_WORKSPACE_ID, ApprovalRequest, User
+    from .workspaces import ROLE_ADMIN, ROLE_OWNER, member_role
     email = (email or "").strip().lower()
     if not email:
         return None
     users = session.query(User).filter(or_(func.lower(User.email) == email,
-                                           func.lower(User.user_id) == email)).order_by(User.id).all()
-    for user in users:
-        if workspace_id == DEFAULT_WORKSPACE_ID and "admin" in user.get_roles():
-            return user.user_id
-        if member_role(session, workspace_id, user.user_id) in (ROLE_OWNER, ROLE_ADMIN):
-            return user.user_id
-        if (approver_role and user.user_id != requester
-                and approver_role in agent_roles_in(session, workspace_id, user.user_id)):
-            return user.user_id
+                                           func.lower(User.user_id) == email)).limit(2).all()
+    if len(users) != 1:
+        return None
+    user = users[0]
+    if workspace_id == DEFAULT_WORKSPACE_ID and "admin" in user.get_roles():
+        return user.user_id
+    if member_role(session, workspace_id, user.user_id) in (ROLE_OWNER, ROLE_ADMIN):
+        return user.user_id
+    if request_id is None:
+        return None
+    filters = approval_service.decider_filters(session, workspace_id, user.user_id, False, own_runs=own_runs)
+    if filters and session.query(ApprovalRequest.id).filter(ApprovalRequest.id == request_id, *filters).first():
+        return user.user_id
     return None
+
+
+def slack_runs(team_id: Optional[str], slack_user: Optional[str], workspace_id: int) -> Set[str]:
+    """The user ids a Slack user's runs have (server.slack_routes._slack_user_id)."""
+    if not team_id or not slack_user:
+        return set()
+    return {f"slack_{team_id}_{slack_user}", f"slack_w{workspace_id}_{team_id}_{slack_user}"}
 
 
 async def slack_email(bot_token: str, slack_user: str) -> Tuple[Optional[str], Optional[str]]:
@@ -212,10 +225,14 @@ def _row(request_id: int) -> Optional[Dict[str, Any]]:
         session.close()
 
 
-def _outcome(row: Dict[str, Any]) -> str:
+def _outcome(row: Dict[str, Any], slack_user: Optional[str] = None) -> str:
+    """What the message says once decided: who decided only as Slack's mention of the
+    clicker who just did, never a MATE user id, which everyone in the channel would see."""
     status = row.get("status")
     if status in (approval_service.APPROVED, approval_service.REJECTED):
-        return f"{status.title()} by {row.get('decided_by') or 'someone'} ({row.get('decided_via') or 'inbox'})"
+        if slack_user and row.get("decided_via") == "slack":
+            return f"{status.title()} in Slack by <@{slack_user}>"
+        return f"{status.title()} {'in Slack' if row.get('decided_via') == 'slack' else 'in MATE'}"
     return status.title() if status else "Decided"
 
 
@@ -225,6 +242,7 @@ async def decide(integration: Dict[str, Any], payload: Dict[str, Any]) -> None:
     import asyncio
 
     from .database_client import get_database_client
+    from .models import DEFAULT_WORKSPACE_ID
     from .workspaces import workspace_of_project
     action = (payload.get("actions") or [{}])[0]
     response_url = payload.get("response_url")
@@ -247,8 +265,9 @@ async def decide(integration: Dict[str, Any], payload: Dict[str, Any]) -> None:
         return workspace_id, _row(request_id)
 
     workspace_id, row = await asyncio.to_thread(workspace_and_row)
-    # Another workspace's request is none of this integration's, and isn't described
-    if workspace_id is None or not row or row.get("workspace_id") != workspace_id:
+    # Another workspace's request is none of this integration's, and isn't described.
+    # A request with no workspace is a hardcoded agent's: the default workspace's (rows_of)
+    if workspace_id is None or not row or (row.get("workspace_id") or DEFAULT_WORKSPACE_ID) != workspace_id:
         await _tell(response_url, "This request isn't one this Slack app can decide.")
         return
     if row["status"] != approval_service.PENDING:
@@ -266,20 +285,22 @@ async def decide(integration: Dict[str, Any], payload: Dict[str, Any]) -> None:
         if session is None:
             return None
         try:
-            return decider(session, email, workspace_id, row.get("approver_role"), row.get("user_id"))
+            return decider(session, email, workspace_id, request_id,
+                           own_runs=slack_runs(integration.get("team_id"), slack_user, workspace_id))
         finally:
             session.close()
 
     member = await asyncio.to_thread(who)
     if not member:
-        await _tell(response_url, f"Nothing was decided: {email} isn't an owner or admin of the MATE "
-                                  "workspace this request is in, nor holds the role that decides it "
-                                  "(and a run's own user doesn't decide it).")
+        await _tell(response_url, f"Nothing was decided: {email} isn't one MATE user who is an owner or "
+                                  "admin of the workspace this request is in, nor holds the role that "
+                                  "decides it (and a run's own user doesn't decide it).")
         return
     from .models import ApprovalRequest
+    from .workspaces import rows_of
     status, outcome = await asyncio.to_thread(
         approval_service.claim_decision, request_id, decision=decision, decided_by=member, note=None,
-        row_filters=(ApprovalRequest.workspace_id == workspace_id,), via="slack",
+        row_filters=rows_of(ApprovalRequest, workspace_id), via="slack",
         audit={"slack_user": slack_user, "slack_team": integration.get("team_id")})
     if status == 409:
         row = await asyncio.to_thread(_row, request_id) or row
@@ -292,8 +313,8 @@ async def decide(integration: Dict[str, Any], payload: Dict[str, Any]) -> None:
     from . import approval_resume
     approval_resume.resume_in_background(outcome, confirmed=outcome["confirmed"])
     row = await asyncio.to_thread(_row, request_id) or row
-    await _respond(response_url, {"replace_original": True, "text": _outcome(row),
-                                  "blocks": blocks(row, _outcome(row))})
+    await _respond(response_url, {"replace_original": True, "text": _outcome(row, slack_user),
+                                  "blocks": blocks(row, _outcome(row, slack_user))})
 
 
 def default_channel() -> Optional[str]:
