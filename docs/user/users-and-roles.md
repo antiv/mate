@@ -31,7 +31,9 @@ confuse:
 People are managed on two pages. **Control Room → Platform → Users** holds every user
 record of the installation and their platform roles. **Control Room → Workspace →
 Members** holds the
-people of the current workspace, with their role and agent roles there.
+people of the current workspace, with their role and agent roles there. Both lists
+have a search box, sort by a click on a column's header, and show 25 to a page; the
+Users list also has a provider menu and a roles menu.
 
 ## Dashboard access
 
@@ -190,8 +192,9 @@ but cannot use any agent: the Work Room tells them that their account is waiting
 number beside **Users** counts who waits. With `NEW_USER_NOTIFY_TYPE` set, a message goes
 to Slack, Discord, email or a webhook, with a link to them.
 
-1. Open **Control Room → Platform → Users**. Type `pending` as the **Role**, or search for their email.
-2. Click edit on their row.
+1. Open **Control Room → Platform → Users** (the message's link opens it so). Choose `pending`
+   in the roles menu, or search for their email.
+2. Click their user ID, or **Edit** on their row.
 3. Remove `pending` from **Platform roles** and save. They join the Default workspace
    as a member with the `user` agent role.
 4. To give them other agent roles, open **Control Room → Members** in the Default
