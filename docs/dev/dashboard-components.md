@@ -54,9 +54,11 @@ covers:
 # Dashboard components
 
 The dashboard's colours are tokens in `static/css/redesign.css`, defined once for
-the light theme and once for the dark one. Older pages use Tailwind classes, and
-`redesign.css` maps those classes onto the tokens. A class the map misses keeps
-Tailwind's colour, so it looks wrong in one of the themes.
+the light theme and once for the dark one. The components below are built on them.
+Pages still use Tailwind classes for layout (`flex`, `hidden md:flex` and the like),
+but none for a colour: a Tailwind colour is the same in both themes, so it looks wrong
+in one of them. `shared/test/test_dashboard_components.py` fails on one anywhere in
+`templates/` and `static/js/`.
 
 The Tailwind classes come from `static/css/tailwind.css`, a file built from the
 templates and scripts and committed; the server needs no Node.js. `base.html` loads it
@@ -74,7 +76,7 @@ npm run build:css    # writes static/css/tailwind.css
 The `css` job in CI builds it again and fails when the committed file differs.
 
 New markup uses the `m-` classes of `static/css/components.css` instead. Every
-colour in them is a token, so both themes are right without a remap. The prefix
+colour in them is a token, so both themes are right. The prefix
 keeps them apart from Tailwind's classes. The plan they come from is
 `documents/design/dashboard-2.1.md`, "Components".
 
@@ -159,8 +161,9 @@ Two pages are built on them alone; copy from them:
 | `m-tone-violet`, `m-spin-once` | Text in the third accent; an icon that turns once (a Refresh button) |
 | `m-all-workspaces` | The **All workspaces** switch under a log page's title (`_all_workspaces.html`) |
 
-Rules for new markup (`shared/test/test_dashboard_components.py` checks the first rule
-on every page moved to the components; add a page there once it is):
+Rules for new markup (`shared/test/test_dashboard_components.py` checks the first rule:
+colours in every template and script, `style` on the pages and scripts it lists; add a
+page there once it has none):
 
 - **No Tailwind colour classes**, and no `style=` attributes. If something is
   missing, add a class to `components.css`, on the tokens.
