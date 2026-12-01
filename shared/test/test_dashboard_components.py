@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 The dashboard pages moved to the components (#424, Dashboard 1-4) stay on them: no
-Tailwind colour class, no style attribute, in the templates and in the scripts that
-write their markup. A colour the components lack belongs in static/css/components.css,
+Tailwind colour class in any template or script, and no style attribute in the
+templates and scripts listed here. A colour the components lack belongs in static/css/components.css,
 on the tokens (docs/dev/dashboard-components.md). The widget's admin page and the agent
 wizard are here too; their scripts are not, as they set a value being chosen (the
 preview's button colour, the test counter's bar). The Work Room's script is in its
@@ -60,6 +60,19 @@ class TestPagesStayOnTheComponents(unittest.TestCase):
         for name in SCRIPTS:
             with self.subTest(script=name):
                 self._check(os.path.join("static", "js", f"{name}.js"))
+
+    def test_no_tailwind_colour_anywhere(self) -> None:
+        # redesign.css no longer maps Tailwind's colours onto the theme's tokens
+        for top in ("templates", os.path.join("static", "js")):
+            for folder, _, files in os.walk(os.path.join(ROOT, top)):
+                for name in files:
+                    if not name.endswith((".html", ".js")):
+                        continue
+                    path = os.path.join(folder, name)
+                    with open(path, encoding="utf-8") as f:
+                        found = TAILWIND_COLOUR.findall(f.read())
+                    with self.subTest(path=os.path.relpath(path, ROOT)):
+                        self.assertEqual(found, [])
 
     def test_the_check_finds_them(self) -> None:
         for sample in ('class="bg-gray-100"', 'class="dark:text-white"', 'class="hover:bg-blue-700"', "text-red-600"):
