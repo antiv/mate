@@ -283,7 +283,9 @@ mateDialog.close('triggerModal');
 ```
 
 - **On open,** focus moves to `focus`, or else to the first field in the body.
-- **While open,** Tab stays inside the dialog.
+- **While open,** Tab stays inside the dialog, except in an element marked
+  `data-own-keys`, which takes the keys itself (the Work Room's live browser, while
+  connected).
 - **Escape, or a click on the backdrop,** closes it. A drag that starts in a field and
   ends on the backdrop does not.
 - **On close,** focus returns to what had it before.

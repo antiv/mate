@@ -8,7 +8,8 @@
  *   mateDialog.close('triggerModal')    hides it and gives focus back
  *
  * An open dialog closes on Escape and on a click on its backdrop, and keeps Tab
- * inside it. With dialogs over dialogs, those act on the one on top.
+ * inside it. With dialogs over dialogs, those act on the one on top. An element that
+ * takes the keys itself (data-own-keys, the Work Room's live browser) keeps Tab.
  *
  * showConfirm(message, title, confirmText, cancelText, type) asks in a dialog and
  * resolves to true or false; cancelText null shows one button, for a message to read.
@@ -66,7 +67,7 @@
             event.preventDefault();
             event.stopImmediatePropagation();
             close(current.el, false);
-        } else if (event.key === 'Tab') {
+        } else if (event.key === 'Tab' && !(document.activeElement && document.activeElement.closest('[data-own-keys]'))) {
             const items = focusable(current.el);
             if (!items.length) return;
             const first = items[0];

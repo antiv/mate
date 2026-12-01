@@ -71,7 +71,9 @@ runs on the server.
 
 Agents with the Browser tool drive a real browser on the server. Open the
 **Browser panel** to watch it. You can also take over: click in the view, type, and
-scroll, for example to sign in to a site before handing back to the agent.
+scroll, for example to sign in to a site before handing back to the agent. While the
+view is connected, Tab goes to the page in the browser. Escape, the close button or a
+click outside the panel closes it and disconnects the view; the browser keeps its page.
 
 - **Clear Site** removes cookies and stored data for the current website.
 - **Reset Profile** deletes all browser data and signs the browser out of every
