@@ -412,6 +412,44 @@ th.sortable {
 .vb-field.vb-field { min-height: 30px; padding: 5px 9px; border-radius: 8px; font-size: 12px; }
 .vb-check { display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; }
 
+/* Trace Replay's bar above the canvas (trace-replay.js) */
+.tr-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--accent-soft);
+    font-size: 12px;
+    color: var(--text-primary);
+}
+.tr-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tr-icon { color: var(--accent); }
+.tr-title { font-weight: 600; }
+.tr-select.m-input { width: auto; min-height: 28px; padding: 3px 8px; font-size: 12px; border-radius: 8px; }
+.tr-session.m-input { max-width: 18rem; }
+.tr-range { flex: 1; min-width: 6rem; accent-color: var(--accent); }
+.tr-nowrap { white-space: nowrap; }
+.tr-time { font-variant-numeric: tabular-nums; }
+.tr-error { color: var(--danger); }
+.tr-missing { color: var(--warning); }
+.tr-body { display: flex; flex-direction: column; gap: 4px; }
+.tr-list {
+    position: relative;
+    max-height: 8rem;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    line-height: 20px;
+}
+.tr-turn { margin-top: 4px; color: var(--text-secondary); }
+.tr-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: pre-wrap; }
+.tr-link:hover { text-decoration: underline; }
+.tr-step-pending { color: var(--text-tertiary); }
+.tr-step-active { color: var(--accent); font-weight: 600; }
+.tr-step-done { color: var(--text-secondary); }
+.tr-step-error { color: var(--danger); }
+
 /* ─── Floating Toolbar (Excalidraw style) ─── */
 .floating-toolbar {
     position: absolute;

@@ -31,7 +31,7 @@ SCRIPTS = [
     "guardrail-logs-page", "integrations-page", "members-page", "migrations-page", "models-page",
     "rate-limits-page", "sessions", "settings-page", "shop-orders-page", "traces", "triggers-page",
     "usage-page", "users-page", "wizard-leads-page", "wizard-pricing-page", "workspace-groups", "workspaces-page",
-    "agent-tools", "agent-config", "monaco-fields", "modals/memory-blocks", "modals/file-search", "agents-visual-builder", "agent-management", "table-sorting", "agent-utils", "modals/project-management", "modals/widget-keys", "modals/template-sync", "modals/version-history", "docs-page", "template-gallery", "agent-forms",
+    "agent-tools", "agent-config", "monaco-fields", "modals/memory-blocks", "modals/file-search", "agents-visual-builder", "agent-management", "table-sorting", "agent-utils", "modals/project-management", "modals/widget-keys", "modals/template-sync", "modals/version-history", "docs-page", "template-gallery", "agent-forms", "trace-replay",
 ]
 
 
