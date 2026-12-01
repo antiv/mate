@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The header's controls overlapped on a phone** - the menu button, the logo, Search and the workspace menu were drawn over each other. On a phone the header leaves out the name beside the logo and keeps the workspace menu narrower
 - **Rate Limits showed 0 tokens for an agent's last hour and 30 days** - and for a project's last hour and day: the usage panel counted only the period the scope's limit uses. It counts the last hour, day and 30 days of every scope. Only the panel changed; what is enforced is counted as before
 - **The dark theme flashed light on every page change** - the dashboard set the theme at the end of the page, after the browser had drawn it light. It is set in the page's `<head>`, before anything is drawn
 - **The first personal access token of a new installation failed** - a token belongs to a `users` row, which the built-in account gets only once it has chatted with an agent; creating the token now makes the row
@@ -51,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The dashboard's frame on the components** (#424) - the header, the user menu, the sidebar and its drawer on a phone, the notifications and the Personal Access Tokens dialog use the components, with no Tailwind colour classes or `style` attributes. The tokens dialog closes on Escape and a click outside like the others, and is wider, so its Action column shows. A notification is announced to a screen reader. Nothing else changed
 - **The Work Room on the dashboard's components** (#424) - the welcome page, the sidebar's Recent Sessions and the Live Browser use the components, with no Tailwind colour classes or `style` attributes. The Live Browser is a dialog like the others: Escape closes it as well as the close button and a click outside, and it disconnects the view as before. While connected, Tab goes to the page in the browser (an element marked `data-own-keys` keeps Tab in a dialog). Its address bar has a label for screen readers, and on a phone its buttons wrap. Nothing else changed
 - **Trace Replay on the dashboard's components** (#424) - the Visual Builder's replay bar, its controls and its list of steps use the components, with no Tailwind classes, in the dashboard's colours in both themes. A long step wraps on a phone instead of running off the bar. Nothing else changed
 - **The Template Library and the invitation page on the dashboard's components** (#424) - the templates' cards, search and category filter, and the page an invitation link opens, use the components, with no Tailwind classes or `style` attributes. A template's delete button has a name a screen reader reads. Nothing else changed

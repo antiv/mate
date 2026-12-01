@@ -22,7 +22,8 @@ const end = source.indexOf('// Earlier versions kept the dashboard password', st
 if (start < 0 || end < 0) throw new Error('notification function not found');
 const timers = [];
 const notification = {
-    style: {},
+    setAttribute() {},
+    classList: {add() {}},
     querySelector: () => ({addEventListener() {}, set textContent(value) {}}),
     remove() {},
 };

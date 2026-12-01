@@ -463,6 +463,45 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertEqual([a["model_name"] for a in agents if a["name"] == self.mate.agent], [MODEL])
         self.assertEqual(self.problems, [])
 
+    def test_header_menu_and_tokens(self) -> None:
+        # A second workspace brings the header's workspace switcher, the widest control
+        self.mate.call("POST", "/dashboard/api/platform/workspaces", {
+            "name": "A workspace with a rather long name", "slug": "long-named",
+            "owner_email": "owner@example.com"})
+        phone = self._open("phone", "light")
+        phone.goto(self.mate.url + "/dashboard/overview")
+        phone.locator("#workspaceSwitcher").wait_for()
+        boxes = phone.evaluate("""() => [...document.querySelectorAll(
+            'nav.dashboard-nav :is(#hamburgerBtn, .mate-brand-logo, .m-palette-open, #workspaceSwitcher, .theme-switcher, #userMenuButton)')]
+            .filter(e => e.offsetParent).map(e => [e.id || e.className, e.getBoundingClientRect().toJSON()])""")
+        self.assertEqual(len(boxes), 6)
+        for i, (a, p) in enumerate(boxes):
+            for b, q in boxes[i + 1:]:
+                self.assertFalse(p["left"] < q["right"] - 1 and q["left"] < p["right"] - 1, f"{a} overlaps {b}")
+        self.assertEqual(self.problems + phone.evaluate(LOOK), [])
+
+        page = self._open("desktop", "dark")
+        page.goto(self.mate.url + "/dashboard/overview")
+        page.click("#userMenuButton")
+        page.get_by_role("link", name="Personal Tokens").click()
+        dialog = page.get_by_role("dialog", name="Personal Access Tokens")
+        dialog.wait_for()
+        self.assertEqual(page.evaluate("document.activeElement.id"), "newTokenName")
+        self.assertFalse(page.is_visible("#userMenuDropdown"))
+        page.fill("#newTokenName", '<img src=x data-injected>"ci"')
+        dialog.get_by_role("button", name="Generate Token").click()
+        dialog.get_by_text("Token generated successfully").wait_for()
+        self.assertTrue(page.input_value("#generatedTokenVal"))
+        row = dialog.locator("#tokensTableBody tr", has_text='"ci"')
+        row.wait_for()
+        self.assertEqual(row.locator(".m-badge-success").inner_text(), "Active")
+        self.assertEqual(page.locator("[data-injected]").count(), 0)
+        self.assertEqual(page.get_by_role("status").first.inner_text(), "Token generated successfully.")
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.keyboard.press("Escape")
+        self.assertFalse(dialog.is_visible())
+        self.assertEqual(self.problems, [])
+
     def test_live_browser_dialog(self) -> None:
         # The server's browser is Playwright on the server: the test answers for its socket
         sent: List[str] = []
