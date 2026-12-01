@@ -640,6 +640,10 @@ video {
   position: sticky;
 }
 
+.isolate {
+  isolation: isolate;
+}
+
 .\!block {
   display: block !important;
 }

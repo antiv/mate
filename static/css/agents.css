@@ -412,6 +412,11 @@ th.sortable {
 .vb-field.vb-field { min-height: 30px; padding: 5px 9px; border-radius: 8px; font-size: 12px; }
 .vb-check { display: inline-flex; align-items: center; gap: 8px; font-size: 11.5px; }
 
+/* Routing of graph agents drawn and not saved yet (#375) */
+.vb-routing-bar { flex-wrap: wrap; align-items: center; margin: 0; border-radius: 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+.vb-routing-bar > p { flex: 1; min-width: 12rem; }
+.vb-routing-actions { flex-shrink: 0; }
+
 /* Trace Replay's bar above the canvas (trace-replay.js) */
 .tr-bar {
     display: flex;

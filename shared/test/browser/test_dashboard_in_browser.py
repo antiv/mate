@@ -463,6 +463,78 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertEqual([a["model_name"] for a in agents if a["name"] == self.mate.agent], [MODEL])
         self.assertEqual(self.problems, [])
 
+    def test_graph_routing_edges(self) -> None:
+        # A graph agent with two sub-agents; its planner_config has a key the builder must keep
+        project = self.mate.call("POST", "/dashboard/api/projects", data={"name": "Routing on the canvas"})
+        project_id = str(project["project"]["id"])
+
+        def create(name: str, kind: str, parents: List[str], planner: Dict[str, Any]) -> None:
+            self.mate.call("POST", "/dashboard/api/agents", data={
+                "name": name, "type": kind, "project_id": project_id, "model_name": MODEL,
+                "description": f"{name} of the routing test", "instruction": "Answer briefly.",
+                "parent_agents": json.dumps(parents), "planner_config": json.dumps(planner)})
+
+        create("route_graph", "graph", [], {"edges": [["START", "route_first"]], "node_retry": {}})
+        create("route_first", "llm", ["route_graph"], {})
+        create("route_second", "llm", ["route_graph"], {})
+
+        page = self._open("desktop", "light")
+        page.goto(self.mate.url + f"/dashboard/agents/visual?project_id={project_id}")
+        page.locator('.react-flow__node[data-id="route_second"]').wait_for(timeout=15000)
+        page.wait_for_timeout(800)
+        # Away from the toolbar at the canvas's foot
+        page.evaluate("window.visualBuilder.zoomOut(); window.visualBuilder.zoomOut()")
+        page.wait_for_timeout(400)
+        # Draw route_first -> route_second
+        page.locator('.react-flow__node[data-id="route_first"] .react-flow__handle.source').drag_to(
+            page.locator('.react-flow__node[data-id="route_second"] .react-flow__handle.target'))
+        bar = page.locator(".vb-routing-bar")
+        bar.get_by_text("Routing changed in route_graph, not saved yet.").wait_for()
+        page.locator('[data-testid="rf__edge-__wfedge__route_graph__1"]').wait_for()
+        self.assertEqual(page.locator('.react-flow__edge[data-testid^="rf__edge-__wfedge__route_graph__"]').count(), 2)
+        # Nothing saved yet: the parents and the edges are as they were
+        saved = {a["name"]: a for a in self.mate.call("GET", f"/dashboard/api/agents?project_id={project_id}")["configs"]}
+        self.assertEqual(json.loads(saved["route_graph"]["planner_config"])["edges"], [["START", "route_first"]])
+        self.assertNotIn("route_first", json.loads(saved["route_second"]["parent_agents"] or "[]")
+                         if isinstance(saved["route_second"]["parent_agents"], str) else saved["route_second"]["parent_agents"])
+
+        # Give it a route, then save
+        page.locator('[data-testid="rf__edge-__wfedge__route_graph__1"] .react-flow__edge-interaction').click(force=True)
+        panel = page.locator(".vb-side")
+        panel.get_by_text("route_first → route_second").wait_for()
+        panel.get_by_label("Route", exact=True).fill("billing, refund")
+        panel.get_by_role("button", name="Apply").click()
+        page.locator(".react-flow__edge-textwrapper", has_text="billing, refund").wait_for()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        bar.get_by_role("button", name="Save routing").click()
+        page.get_by_text("Routing saved", exact=True).wait_for()
+        self.assertEqual(bar.count(), 0)
+        saved = {a["name"]: a for a in self.mate.call("GET", f"/dashboard/api/agents?project_id={project_id}")["configs"]}
+        self.assertEqual(json.loads(saved["route_graph"]["planner_config"]), {
+            "edges": [["START", "route_first"], {"from": "route_first", "to": "route_second", "route": ["billing", "refund"]}],
+            "node_retry": {}})
+
+        # After a reload the builder draws what was saved; the default route and Delete
+        page.reload()
+        page.locator(".react-flow__edge-textwrapper", has_text="billing, refund").wait_for(timeout=15000)
+        page.wait_for_timeout(400)
+        page.evaluate("window.visualBuilder.zoomOut(); window.visualBuilder.zoomOut()")
+        page.wait_for_timeout(400)
+        page.locator(".react-flow__edge-textwrapper", has_text="billing, refund").click()
+        panel.get_by_label("Default route: followed when no other route of route_first matches").check()
+        panel.get_by_role("button", name="Apply").click()
+        page.locator(".react-flow__edge-textwrapper", has_text="default").click()
+        panel.get_by_role("button", name="Delete edge").click()
+        self.assertEqual(page.locator('.react-flow__edge[data-testid^="rf__edge-__wfedge__route_graph__"]').count(), 1)
+        bar.get_by_role("button", name="Discard").click()
+        page.locator(".react-flow__edge-textwrapper", has_text="billing, refund").wait_for()
+        # Backspace deletes the selected edge
+        page.locator(".react-flow__edge-textwrapper", has_text="billing, refund").click()
+        page.keyboard.press("Backspace")
+        bar.wait_for()
+        self.assertEqual(page.locator('.react-flow__edge[data-testid^="rf__edge-__wfedge__route_graph__"]').count(), 1)
+        self.assertEqual(self.problems, [])
+
     def test_header_menu_and_tokens(self) -> None:
         # A second workspace brings the header's workspace switcher, the widest control
         self.mate.call("POST", "/dashboard/api/platform/workspaces", {
