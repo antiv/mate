@@ -1,4 +1,4 @@
-google-adk==2.15.0
+google-adk==2.15.1
 # From 1.108.6: the first 1.108 release with the fixes of GHSA-2rwg-2wh4-7c4f and a
 # filelock without known vulnerabilities (4.2.1). It needs mcp 2. Below 1.109, and moved
 # by hand after reading LiteLLM's security notices: its 1.107.0 release on PyPI carried a
