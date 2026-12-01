@@ -55,6 +55,9 @@
         }
 
         /* ── Top bar ──────────────────────────────────────── */
+        .mate-nav-start { display: flex; align-items: center; gap: 12px; min-width: 0; }
+        .mate-nav-end { display: flex; flex-shrink: 0; align-items: center; gap: 10px; }
+        .mate-brand { display: flex; flex-shrink: 0; align-items: center; gap: 10px; }
         nav.dashboard-nav {
             display: flex;
             align-items: center;
@@ -132,6 +135,7 @@
             font-size: 11.5px !important;
             font-weight: 600 !important;
             white-space: nowrap;
+            color: var(--text-secondary);
         }
         .mate-adk-btn {
             height: 22px;
@@ -149,6 +153,17 @@
         #startAdkBtn { background: var(--success-soft) !important; color: var(--success) !important; }
         #stopAdkBtn { background: var(--danger-soft) !important; color: var(--danger) !important; }
         #restartAdkBtn { background: var(--accent-3-soft) !important; color: var(--accent-3) !important; }
+
+        .mate-workspace-select {
+            max-width: 180px;
+            padding: 6px 10px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: transparent;
+            color: var(--text-primary);
+            font-size: 12.5px;
+            font-weight: 600;
+        }
 
         /* Theme toggle pill */
         .theme-switcher {
@@ -228,6 +243,10 @@
             text-decoration: none;
         }
         .mate-menu-item:hover { background: var(--bg-surface-2); }
+        .mate-menu-item i { width: 14px; }
+        .mate-menu-head { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+        .mate-menu-name { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+        .mate-menu-sub { margin-top: 2px; font-size: 11px; color: var(--text-tertiary); }
         .mate-menu-item.danger { color: var(--danger); border-top: 1px solid var(--border); }
 
         /* ── Sidebar ──────────────────────────────────────── */
@@ -243,6 +262,16 @@
             flex-shrink: 0;
             transition: width 0.22s ease, transform 0.25s ease;
         }
+        .mate-sidebar-head {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px;
+            border-bottom: 1px solid var(--border);
+        }
+        .mate-sidebar-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+        .mate-sidebar-close { padding: 8px; border: none; background: none; color: var(--text-secondary); cursor: pointer; }
+        .mate-sidebar-nav { flex: 1; overflow-y: auto; padding: 14px 0; }
         .sidebar-section-header {
             font-size: 10.5px;
             font-weight: 700;
@@ -338,8 +367,41 @@
             flex-shrink: 0;
         }
 
-        /* Sidebar sessions list (Work Room) */
+        /* Sidebar sessions list (Work Room), drawn by workroom.html's script */
         #workroomSessionList a { margin: 0; }
+        .wr-session {
+            display: flex;
+            flex-direction: column;
+            padding: 6px 12px;
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 12px;
+            text-decoration: none;
+        }
+        .wr-session:hover { background: var(--bg-surface-2); }
+        .wr-session-title { overflow: hidden; font-weight: 500; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+        .wr-session-snippet { color: var(--text-secondary); }
+        .wr-session-time, .wr-session-note { color: var(--text-tertiary); }
+        .wr-session-note { padding: 6px 12px; font-size: 12px; }
+        .wr-session-more { padding: 6px 12px; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
+        .wr-session-more:hover { text-decoration: underline; }
+
+        /* The drawer's backdrop on a phone (dashboard-nav.js) */
+        .mate-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(20, 15, 10, 0.45); }
+        body.mate-drawer-open { overflow: hidden; }
+
+        main.dashboard-main { padding: 22px; background: var(--bg-page); }
+
+        /* Personal Access Tokens */
+        .pat-dialog.m-dialog-lg { max-width: 780px; }
+        .pat-dialog .m-table th, .pat-dialog .m-table td { padding: 8px 10px; }
+        .pat-dialog .m-table td { white-space: nowrap; }
+        .pat-label { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
+        .pat-new { padding: 16px; border-radius: 16px; background: var(--bg-surface-2); }
+        .pat-generated { gap: 8px; padding: 14px; border-radius: 14px; background: var(--success-soft); }
+        .pat-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+        .pat-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+        #tokensTableBody .m-table-empty td.m-tone-danger { color: var(--danger); }
 
         /* ── Toast notifications ──────────────────────────── */
         .mate-notification {
@@ -359,6 +421,14 @@
             max-width: 400px;
             animation: mate-slide-in 0.3s ease-out;
         }
+        .mate-notification.is-leaving { opacity: 0; transition: opacity 0.3s; }
+        .mate-notification-icon { flex-shrink: 0; font-size: 15px; color: var(--text-secondary); }
+        .mate-notification-success .mate-notification-icon { color: var(--success); }
+        .mate-notification-danger .mate-notification-icon { color: var(--danger); }
+        .mate-notification-warning .mate-notification-icon { color: var(--warning); }
+        .mate-notification-info .mate-notification-icon { color: var(--accent-3); }
+        .mate-notification-text { flex: 1; font-size: 13px; color: var(--text-primary); }
+        .mate-notification-close { flex-shrink: 0; border: none; background: transparent; color: var(--text-tertiary); cursor: pointer; }
 
         /* Mobile space tabs (Work Room / Studio / Control Room) */
         .mate-mobile-tabs { display: none; }
@@ -399,6 +469,12 @@
                 background: var(--accent-soft);
             }
             main.dashboard-main { padding: 14px !important; }
+            .mate-sidebar-head { display: flex; }
+            /* The header's controls fit beside the menu button and the logo */
+            nav.dashboard-nav { padding: 0 12px; }
+            .mate-nav-start, .mate-nav-end { gap: 8px; }
+            .mate-brand-name { display: none; }
+            .mate-workspace-select { max-width: 110px; }
             #sidebar {
                 position: fixed;
                 top: 0;
@@ -434,8 +510,8 @@
     </style>
     <link rel="stylesheet" href="/static/css/dashboard-responsive.css">
     {% block extra_head %}{% endblock %}
-    <script src="/static/js/server-control.js"></script>
-    <script src="/static/js/dashboard-nav.js?v=3"></script>
+    <script src="/static/js/server-control.js?v=2"></script>
+    <script src="/static/js/dashboard-nav.js?v=4"></script>
     {# Last, as the Tailwind CDN's styles were: its classes win over the page's own (npm run build:css) #}
     <link rel="stylesheet" href="/static/css/tailwind.css?v=1">
 </head>
@@ -444,7 +520,7 @@
 {% set ws_switcher = workspace_switcher(request) if workspace_switcher is defined else none %}
 <body data-platform-admin="{{ 'true' if platform_admin else 'false' }}"{% if request.query_params.get('embed') == '1' %} data-embed{% endif %}>
     <!-- Sidebar backdrop (mobile) -->
-    <div id="sidebarBackdrop" class="hidden fixed inset-0 z-40 md:hidden" style="background: rgba(20,15,10,0.45);" aria-hidden="true"></div>
+    <div id="sidebarBackdrop" class="mate-backdrop" hidden aria-hidden="true"></div>
 
     <!-- Navigation -->
     <nav class="dashboard-nav">
@@ -456,11 +532,11 @@
         {% else %}
           {% set active_space = 'control_room' %}
         {% endif %}
-        <div class="flex items-center gap-3 min-w-0">
+        <div class="mate-nav-start">
             <button id="hamburgerBtn" type="button" class="touch-target md:hidden" aria-label="Open menu">
                 <i class="fas fa-bars"></i>
             </button>
-            <div class="flex items-center gap-2.5 flex-shrink-0">
+            <div class="mate-brand">
                 <img src="/static/logo.png" alt="MATE" class="mate-brand-logo">
                 <span class="mate-brand-name">Mate</span>
             </div>
@@ -479,7 +555,7 @@
             </div>
             {% endif %}
         </div>
-        <div class="flex items-center gap-2.5 flex-shrink-0">
+        <div class="mate-nav-end">
             {% if username and request.query_params.get('embed') != '1' %}
             <button type="button" class="m-palette-open touch-target" data-click="mateCommandPalette.open"
                     aria-label="Search" aria-haspopup="dialog" title="Go to an agent, a conversation or a page">
@@ -490,17 +566,17 @@
             <!-- ADK Server Control - platform admin only -->
             {% if (is_admin is not defined or is_admin) and platform_admin %}
             <div class="mate-status-pill hidden sm:flex">
-                <div id="adkStatusIndicator" class="w-2 h-2 bg-gray-400 rounded-full"></div>
-                <span id="adkStatusText" class="text-sm text-gray-600 dark:text-gray-400">Checking...</span>
+                <span id="adkStatusIndicator" class="m-dot"></span>
+                <span id="adkStatusText">Checking...</span>
                 <div class="flex gap-1">
-                    <button aria-label="Start" id="startAdkBtn" data-click="controlAdkServer" data-args='["start"]' title="Start" class="mate-adk-btn hidden touch-target">
-                        <i class="fas fa-play"></i>
+                    <button aria-label="Start" id="startAdkBtn" data-click="controlAdkServer" data-args='["start"]' title="Start" class="mate-adk-btn touch-target" hidden>
+                        <i class="fas fa-play" aria-hidden="true"></i>
                     </button>
-                    <button aria-label="Stop" id="stopAdkBtn" data-click="controlAdkServer" data-args='["stop"]' title="Stop" class="mate-adk-btn hidden touch-target">
-                        <i class="fas fa-stop"></i>
+                    <button aria-label="Stop" id="stopAdkBtn" data-click="controlAdkServer" data-args='["stop"]' title="Stop" class="mate-adk-btn touch-target" hidden>
+                        <i class="fas fa-stop" aria-hidden="true"></i>
                     </button>
-                    <button aria-label="Restart" id="restartAdkBtn" data-click="controlAdkServer" data-args='["restart"]' title="Restart" class="mate-adk-btn hidden touch-target">
-                        <i class="fas fa-redo"></i>
+                    <button aria-label="Restart" id="restartAdkBtn" data-click="controlAdkServer" data-args='["restart"]' title="Restart" class="mate-adk-btn touch-target" hidden>
+                        <i class="fas fa-redo" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
@@ -508,8 +584,7 @@
             <!-- Workspace switcher, with more than one workspace -->
             {% if ws_switcher %}
             <select id="workspaceSwitcher" data-change="switchWorkspace" data-args='["$value"]'
-                    aria-label="Workspace" title="Workspace"
-                    style="max-width: 180px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-secondary, transparent); color: var(--text-primary); font-size: 12.5px; font-weight: 600;">
+                    aria-label="Workspace" title="Workspace" class="mate-workspace-select">
                 {% for w in ws_switcher.workspaces %}
                 <option value="{{ w.id }}" {% if w.id == ws_switcher.current %}selected{% endif %}>{{ w.name }}</option>
                 {% endfor %}
@@ -524,11 +599,11 @@
             </div>
             <div class="relative">
                 <button id="userMenuButton" data-click="toggleUserMenu" class="mate-avatar touch-target">{{ (username or 'U')[:2] | upper }}</button>
-                <div id="userMenuDropdown" class="hidden mate-menu">
-                    <div style="padding: 12px 14px; border-bottom: 1px solid var(--border);">
-                        <div style="font-weight: 700; font-size: 13px; color: var(--text-primary);">{{ username }}</div>
+                <div id="userMenuDropdown" class="mate-menu" hidden>
+                    <div class="mate-menu-head">
+                        <div class="mate-menu-name">{{ username }}</div>
                         {% set _provider = request.session.get('user', {}).get('provider', '') if request.session is defined else '' %}
-                        <div style="font-size: 11px; color: var(--text-tertiary); margin-top: 2px;">
+                        <div class="mate-menu-sub">
                             {% if _provider == 'google' %}via Google
                             {% elif _provider == 'github' %}via GitHub
                             {% else %}Dashboard User{% endif %}
@@ -536,16 +611,16 @@
                     </div>
                     {% if may_hold_api_token is defined and may_hold_api_token(request) %}
                     <a href="#" data-click="showTokensModal" data-args='["$event"]' class="mate-menu-item">
-                        <i class="fas fa-key" style="width: 14px;"></i>Personal Tokens
+                        <i class="fas fa-key" aria-hidden="true"></i>Personal Tokens
                     </a>
                     {% endif %}
                     {% if ws_switcher %}
                     <a href="#" data-click="leaveWorkspace" data-args='["$event"]' class="mate-menu-item">
-                        <i class="fas fa-door-open" style="width: 14px;"></i>Leave this workspace
+                        <i class="fas fa-door-open" aria-hidden="true"></i>Leave this workspace
                     </a>
                     {% endif %}
                     <a href="#" data-click="confirmLogout" data-args='["$event"]' class="mate-menu-item danger">
-                        <i class="fas fa-sign-out-alt" style="width: 14px;"></i>Logout
+                        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>Logout
                     </a>
                 </div>
             </div>
@@ -570,13 +645,13 @@
     <div class="flex">
         <!-- Sidebar -->
         <aside id="sidebar" class="sidebar-collapsible">
-            <div class="flex justify-between items-center p-3 md:hidden" style="border-bottom: 1px solid var(--border);">
-                <span class="text-sm font-semibold" style="color: var(--text-primary);">Menu</span>
-                <button type="button" data-click="closeMobileSidebar" class="touch-target p-2" style="color: var(--text-secondary); background: none; border: none; cursor: pointer;" aria-label="Close menu">
-                    <i class="fas fa-times"></i>
+            <div class="mate-sidebar-head">
+                <span class="mate-sidebar-title">Menu</span>
+                <button type="button" data-click="closeMobileSidebar" class="touch-target mate-sidebar-close" aria-label="Close menu">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
-            <nav class="flex-1 overflow-y-auto" style="padding: 14px 0;">
+            <nav class="mate-sidebar-nav">
                 {% if is_admin is not defined or is_admin %}
                 {% if active_space == 'studio' %}
                 <!-- ── Studio ────────────────────────── -->
@@ -640,7 +715,7 @@
                     <p id="workroomSessionSearchHint" class="m-hint">Enter searches the messages too.</p>
                 </div>
                 <div id="workroomSessionList" class="px-2 space-y-0.5 overflow-hidden">
-                    <div class="px-3 py-1.5 text-xs text-gray-400 dark:text-gray-500">Loading…</div>
+                    <div class="wr-session-note">Loading…</div>
                 </div>
                 {% endif %}
 
@@ -722,7 +797,7 @@
                     <p id="workroomSessionSearchHint" class="m-hint">Enter searches the messages too.</p>
                 </div>
                 <div id="workroomSessionList" class="px-2 space-y-0.5 overflow-hidden">
-                    <div class="px-3 py-1.5 text-xs text-gray-400 dark:text-gray-500">Loading…</div>
+                    <div class="wr-session-note">Loading…</div>
                 </div>
                 {% endif %}
                 <p class="sidebar-section-header">Analytics</p>
@@ -757,45 +832,39 @@
         </aside>
 
         <!-- Main Content -->
-        <main class="flex-1 min-w-0 dashboard-main" style="padding: 22px; background: var(--bg-page);">
+        <main class="flex-1 min-w-0 dashboard-main">
             {% block content %}{% endblock %}
         </main>
     </div>
 
-    <!-- Personal Access Tokens Modal -->
-    <div id="tokensModal" class="fixed inset-0 hidden z-[9999] dashboard-modal flex items-center justify-center p-4" style="background: rgba(20,15,10,0.5);">
-        <div class="w-full flex flex-col" style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-card); max-width: 640px; max-height: 88vh;">
-            <!-- Modal Header -->
-            <div class="flex justify-between items-center" style="padding: 18px 22px; border-bottom: 1px solid var(--border);">
-                <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
-                    <i class="fas fa-key" style="color: var(--accent); font-size: 13px;"></i>
-                    Personal Access Tokens
+    <!-- Personal Access Tokens: a dialog (mateDialog) -->
+    <div id="tokensModal" class="m-dialog-backdrop" hidden>
+        <div class="m-dialog m-dialog-lg pat-dialog" role="dialog" aria-modal="true" aria-labelledby="tokensModalTitle">
+            <div class="m-dialog-head">
+                <h3 id="tokensModalTitle" class="m-dialog-title">
+                    <i class="fas fa-key m-tone-accent" aria-hidden="true"></i> Personal Access Tokens
                 </h3>
-                <button aria-label="Close" type="button" data-click="closeTokensModal" class="touch-target" style="width: 30px; height: 30px; border-radius: 9px; border: none; background: var(--bg-surface-2); color: var(--text-secondary); cursor: pointer;">
-                    <i class="fas fa-times"></i>
+                <button aria-label="Close" type="button" data-click="closeTokensModal" class="m-btn m-btn-ghost m-btn-icon">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             </div>
 
-            <!-- Modal Body (scrollable) -->
-            <div class="overflow-y-auto flex-1" style="padding: 22px; display: flex; flex-direction: column; gap: 18px;">
-                <!-- Description -->
-                <div style="display: flex; gap: 10px; font-size: 12px; color: var(--text-secondary); background: var(--accent-3-soft); border-radius: 12px; padding: 12px 14px; line-height: 1.5;">
-                    <i class="fas fa-info-circle" style="color: var(--accent-3); margin-top: 1px;"></i>
-                    <span>Generate a token to authenticate against the MATE API from external tools (VS Code, CI, etc).</span>
+            <div class="m-dialog-body m-stack">
+                <div class="m-notice">
+                    <i class="fas fa-info-circle" aria-hidden="true"></i>
+                    <p>Generate a token to authenticate against the MATE API from external tools (VS Code, CI, etc).</p>
                 </div>
 
-                <!-- Create Token Form -->
-                <div style="background: var(--bg-surface-2); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px;">
-                    <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary);">Generate New Token</span>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label for="newTokenName" style="display: block; font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Name</label>
-                            <input type="text" id="newTokenName" placeholder="e.g. VS Code Continue"
-                                class="w-full focus:outline-none" style="padding: 9px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-primary); font-size: 12.5px;">
+                <section class="m-stack pat-new" aria-labelledby="patNewTitle">
+                    <h4 id="patNewTitle" class="pat-label">Generate New Token</h4>
+                    <div class="m-grid-2">
+                        <div class="m-field">
+                            <label for="newTokenName">Name</label>
+                            <input type="text" id="newTokenName" placeholder="e.g. VS Code Continue" class="m-input">
                         </div>
-                        <div>
-                            <label for="newTokenExpiry" style="display: block; font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px;">Expires</label>
-                            <select id="newTokenExpiry" class="w-full focus:outline-none" style="padding: 9px 11px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-primary); font-size: 12.5px;">
+                        <div class="m-field">
+                            <label for="newTokenExpiry">Expires</label>
+                            <select id="newTokenExpiry" class="m-input">
                                 <option value="7">7 days</option>
                                 <option value="30" selected>30 days</option>
                                 <option value="90">90 days</option>
@@ -804,57 +873,48 @@
                             </select>
                         </div>
                     </div>
-                    <div class="flex justify-end">
-                        <button type="button" data-click="generateToken" style="padding: 9px 16px; border-radius: 9px; border: none; background: var(--accent); color: white; font-size: 12.5px; font-weight: 700; cursor: pointer;">
-                            <i class="fas fa-plus" style="margin-right: 6px;"></i>Generate Token
+                    <div class="m-row">
+                        <span class="m-spacer"></span>
+                        <button type="button" data-click="generateToken" class="m-btn m-btn-primary m-btn-sm">
+                            <i class="fas fa-plus" aria-hidden="true"></i> Generate Token
+                        </button>
+                    </div>
+                </section>
+
+                <!-- The new token, shown once -->
+                <div id="generatedTokenWrapper" class="m-stack pat-generated" hidden>
+                    <strong class="m-tone-success"><i class="fas fa-check-circle" aria-hidden="true"></i> Token generated successfully</strong>
+                    <span class="m-hint">Save it now — it won't be shown again.</span>
+                    <div class="m-row">
+                        <input type="text" id="generatedTokenVal" aria-label="Generated token" readonly class="m-input m-input-mono m-grow">
+                        <button type="button" data-click="copyGeneratedToken" class="m-btn m-btn-secondary m-btn-sm">
+                            <i class="fas fa-copy" aria-hidden="true"></i> Copy
                         </button>
                     </div>
                 </div>
 
-                <!-- Display Newly Generated Token (hidden by default) -->
-                <div id="generatedTokenWrapper" class="hidden" style="background: var(--success-soft); border-radius: 14px; padding: 14px;">
-                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                        <span style="font-size: 12.5px; font-weight: 700; color: var(--success);"><i class="fas fa-check-circle" style="margin-right: 6px;"></i>Token generated successfully</span>
-                        <span style="font-size: 11px; color: var(--text-secondary);">Save it now — it won't be shown again.</span>
-                        <div class="flex items-center gap-2">
-                            <input type="text" id="generatedTokenVal" aria-label="Generated token" readonly class="flex-1 select-all" style="background: var(--bg-surface); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--text-primary); min-width: 0;">
-                            <button type="button" data-click="copyGeneratedToken" style="padding: 9px 12px; border-radius: 9px; border: none; background: var(--success); color: white; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0;">
-                                <i class="fas fa-copy" style="margin-right: 5px;"></i>Copy
-                            </button>
-                        </div>
+                <section class="m-stack" aria-labelledby="patListTitle">
+                    <h4 id="patListTitle" class="pat-label">Active Tokens</h4>
+                    <div class="m-card m-table-wrap">
+                        <table class="m-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Name</th>
+                                    <th scope="col">Prefix</th>
+                                    <th scope="col">Created</th>
+                                    <th scope="col">Expires</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="is-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tokensTableBody"></tbody>
+                        </table>
                     </div>
-                </div>
-
-                <!-- Active Tokens List -->
-                <div style="display: flex; flex-direction: column; gap: 10px;">
-                    <span style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-secondary);">Active Tokens</span>
-                    <div style="border: 1px solid var(--border); border-radius: 14px; overflow: hidden;">
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                                <thead>
-                                    <tr style="background: var(--bg-surface-2); border-bottom: 1px solid var(--border); font-size: 10px; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.05em;">
-                                        <th class="px-4 py-2.5">Name</th>
-                                        <th class="px-4 py-2.5">Prefix</th>
-                                        <th class="px-4 py-2.5">Created</th>
-                                        <th class="px-4 py-2.5">Expires</th>
-                                        <th class="px-4 py-2.5">Status</th>
-                                        <th class="px-4 py-2.5 text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="tokensTableBody" class="divide-y divide-gray-200 dark:divide-gray-700 text-xs">
-                                    <!-- Rendered dynamically -->
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
+                </section>
             </div>
 
-            <!-- Modal Footer -->
-            <div class="flex justify-end" style="padding: 12px 22px; border-top: 1px solid var(--border);">
-                <button type="button" data-click="closeTokensModal" style="padding: 9px 16px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); font-size: 12.5px; font-weight: 600; cursor: pointer;">
-                    Close
-                </button>
+            <div class="m-dialog-foot">
+                <button type="button" data-click="closeTokensModal" class="m-btn m-btn-secondary">Close</button>
             </div>
         </div>
     </div>
@@ -987,40 +1047,41 @@
         function showNotification(message, type = 'success', duration = 5000) {
             const notification = document.createElement('div');
 
-            // Icon + color by type (design token based)
-            let icon, iconColor;
+            // Icon and tone by type (the tone's colour: .mate-notification-<tone>)
+            let icon, tone;
             switch(type) {
                 case 'success':
                     icon = 'fa-check-circle';
-                    iconColor = 'var(--success)';
+                    tone = 'success';
                     break;
                 case 'error':
                 case 'danger':
                     icon = 'fa-exclamation-circle';
-                    iconColor = 'var(--danger)';
+                    tone = 'danger';
                     break;
                 case 'warning':
                     icon = 'fa-exclamation-triangle';
-                    iconColor = 'var(--warning)';
+                    tone = 'warning';
                     break;
                 case 'info':
                     icon = 'fa-info-circle';
-                    iconColor = 'var(--accent-3)';
+                    tone = 'info';
                     break;
                 default:
                     icon = 'fa-info-circle';
-                    iconColor = 'var(--text-secondary)';
+                    tone = 'plain';
             }
 
             notification.id = 'mate-notification-' + Date.now();
-            notification.className = 'mate-notification';
+            notification.className = 'mate-notification mate-notification-' + tone;
+            notification.setAttribute('role', tone === 'danger' ? 'alert' : 'status');
             // The message often echoes server or user text (an error detail, a name),
             // so it is set as text below, never parsed as HTML
             notification.innerHTML = `
-                <i class="fas ${icon}" style="font-size: 15px; color: ${iconColor}; flex-shrink: 0;"></i>
-                <span class="mate-notification-text" style="font-size: 13px; color: var(--text-primary); flex: 1;"></span>
-                <button class="mate-notification-close" aria-label="Close notification" style="border: none; background: transparent; color: var(--text-tertiary); cursor: pointer; flex-shrink: 0;">
-                    <i class="fas fa-times text-sm"></i>
+                <i class="fas ${icon} mate-notification-icon" aria-hidden="true"></i>
+                <span class="mate-notification-text"></span>
+                <button type="button" class="mate-notification-close" aria-label="Close notification">
+                    <i class="fas fa-times" aria-hidden="true"></i>
                 </button>
             `;
             notification.querySelector('.mate-notification-text').textContent = String(message ?? '');
@@ -1030,8 +1091,7 @@
             // Auto remove after the requested duration
             setTimeout(() => {
                 if (notification.parentNode) {
-                    notification.style.opacity = '0';
-                    notification.style.transition = 'opacity 0.3s';
+                    notification.classList.add('is-leaving');
                     setTimeout(() => notification.remove(), 300);
                 }
             }, duration);
@@ -1136,7 +1196,7 @@
         // User menu dropdown functionality
         function toggleUserMenu() {
             const dropdown = document.getElementById('userMenuDropdown');
-            dropdown.classList.toggle('hidden');
+            dropdown.hidden = !dropdown.hidden;
         }
 
         // Close dropdown when clicking outside
@@ -1145,7 +1205,7 @@
             const dropdown = document.getElementById('userMenuDropdown');
 
             if (!menuButton.contains(event.target) && !dropdown.contains(event.target)) {
-                dropdown.classList.add('hidden');
+                dropdown.hidden = true;
             }
         });
 
@@ -1153,7 +1213,7 @@
         async function confirmLogout(event) {
             event.preventDefault();
             const dropdown = document.getElementById('userMenuDropdown');
-            if (dropdown) dropdown.classList.add('hidden');
+            if (dropdown) dropdown.hidden = true;
             const confirmed = await showConfirm(
                 'Are you sure you want to log out of the Mate dashboard?',
                 'Logout', 'Log out', 'Cancel', 'warning'
@@ -1218,23 +1278,22 @@
 
             // Hide user menu dropdown
             const dropdown = document.getElementById('userMenuDropdown');
-            if (dropdown) dropdown.classList.add('hidden');
+            if (dropdown) dropdown.hidden = true;
 
             // Clear new token creation inputs & alerts
             document.getElementById('newTokenName').value = '';
             document.getElementById('newTokenExpiry').value = '30';
-            document.getElementById('generatedTokenWrapper').classList.add('hidden');
+            document.getElementById('generatedTokenWrapper').hidden = true;
             document.getElementById('generatedTokenVal').value = '';
 
-            // Show modal
-            document.getElementById('tokensModal').classList.remove('hidden');
+            mateDialog.open('tokensModal', { focus: 'newTokenName' });
 
             // Fetch existing tokens
             await loadActiveTokens();
         }
 
         function closeTokensModal() {
-            document.getElementById('tokensModal').classList.add('hidden');
+            mateDialog.close('tokensModal');
         }
 
         function formatTokenDate(isoStr) {
@@ -1255,45 +1314,46 @@
 
         async function loadActiveTokens() {
             const tbody = document.getElementById('tokensTableBody');
-            tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-gray-500 dark:text-gray-400"><i class="fas fa-spinner fa-spin mr-1.5"></i>Loading tokens...</td></tr>`;
+            const note = (text, tone) => `<tr class="m-table-empty"><td colspan="6"${tone ? ` class="${tone}"` : ''}>${text}</td></tr>`;
+            tbody.innerHTML = note('<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading tokens...');
 
             try {
                 const data = await apiCall('/dashboard/api/tokens');
                 if (data.success && data.tokens) {
                     if (data.tokens.length === 0) {
-                        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-gray-500 dark:text-gray-400">No active tokens found. Create one above to get started.</td></tr>`;
+                        tbody.innerHTML = note('No active tokens found. Create one above to get started.');
                         return;
                     }
 
                     tbody.innerHTML = data.tokens.map(t => {
                         const isExpired = t.expires_at && new Date(t.expires_at) < new Date();
                         const daysLeft = t.expires_at ? Math.ceil((new Date(t.expires_at) - new Date()) / 86400000) : null;
-                        const badge = (text, soft, color, title) =>
-                            `<span${title ? ` title="${esc(title)}"` : ''} style="display: inline-flex; align-items: center; font-size: 10px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(${soft}); color: var(${color});">${text}</span>`;
+                        const badge = (text, tone, title) =>
+                            `<span class="m-badge m-badge-${tone}"${title ? ` title="${esc(title)}"` : ''}>${text}</span>`;
                         // An expired token a client still sends, and one about to expire, stand out
                         const statusBadge = isExpired
                             ? (t.last_refused_at
-                                ? badge('Expired · still used', '--danger-soft', '--danger',
+                                ? badge('Expired · still used', 'danger',
                                         `Refused ${t.refused_count} time(s), last ${formatTokenDate(t.last_refused_at)}. Extend it to let the client in again.`)
-                                : badge('Expired', '--danger-soft', '--danger'))
+                                : badge('Expired', 'danger'))
                             : (daysLeft !== null && daysLeft <= 7
-                                ? badge(`Expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`, '--warning-soft', '--warning')
-                                : badge('Active', '--success-soft', '--success'));
+                                ? badge(`Expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`, 'warning')
+                                : badge('Active', 'success'));
 
                         const expiresVal = isExpired ? 'Expired' : formatTokenDate(t.expires_at);
 
                         return `
-                            <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/20 transition-colors">
-                                <td class="px-4 py-3 font-semibold text-gray-900 dark:text-white truncate max-w-[150px]" title="${esc(t.name)}">${esc(t.name)}</td>
-                                <td class="px-4 py-3 font-mono text-xs text-gray-500 dark:text-gray-400">${esc(t.token_prefix)}...</td>
-                                <td class="px-4 py-3 text-gray-500 dark:text-gray-400">${formatTokenDate(t.created_at)}</td>
-                                <td class="px-4 py-3 text-gray-500 dark:text-gray-400">${expiresVal}</td>
-                                <td class="px-4 py-3">${statusBadge}</td>
-                                <td class="px-4 py-3 text-right">
-                                    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
+                            <tr>
+                                <td class="m-cell-strong pat-name" title="${esc(t.name)}">${esc(t.name)}</td>
+                                <td class="m-mono">${esc(t.token_prefix)}...</td>
+                                <td>${formatTokenDate(t.created_at)}</td>
+                                <td>${expiresVal}</td>
+                                <td>${statusBadge}</td>
+                                <td class="is-right">
+                                    <div class="pat-actions">
                                         <select aria-label="Extend ${esc(t.name)}" title="A new expiry, counted from now. The token stays the same."
                                                 data-change="extendToken" data-args="${mateActions.attr([t.id, t.name, '$value', '$el'])}"
-                                                style="padding: 3px 6px; border-radius: 7px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-primary); font-size: 11.5px;">
+                                                class="m-input m-input-sm">
                                             <option value="" selected>Extend…</option>
                                             <option value="7">+7 days</option>
                                             <option value="30">+30 days</option>
@@ -1301,8 +1361,8 @@
                                             <option value="365">+365 days</option>
                                             <option value="never">Never</option>
                                         </select>
-                                        <button type="button" data-click="revokeToken" data-args="${mateActions.attr([t.id, t.name])}" class="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 font-medium inline-flex items-center gap-1 transition-colors">
-                                            <i class="fas fa-trash-alt text-[10px]"></i> Revoke
+                                        <button type="button" data-click="revokeToken" data-args="${mateActions.attr([t.id, t.name])}" class="m-btn m-btn-ghost m-btn-danger m-btn-sm">
+                                            <i class="fas fa-trash-alt" aria-hidden="true"></i> Revoke
                                         </button>
                                     </div>
                                 </td>
@@ -1310,10 +1370,10 @@
                         `;
                     }).join('');
                 } else {
-                    tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-red-500 dark:text-red-400">Failed to load tokens.</td></tr>`;
+                    tbody.innerHTML = note('Failed to load tokens.', 'm-tone-danger');
                 }
             } catch (err) {
-                tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-red-500 dark:text-red-400">Error fetching tokens.</td></tr>`;
+                tbody.innerHTML = note('Error fetching tokens.', 'm-tone-danger');
             }
         }
 
@@ -1334,7 +1394,7 @@
                     const wrapper = document.getElementById('generatedTokenWrapper');
                     const valInput = document.getElementById('generatedTokenVal');
                     valInput.value = res.token;
-                    wrapper.classList.remove('hidden');
+                    wrapper.hidden = false;
 
                     showNotification('Token generated successfully.');
 

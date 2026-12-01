@@ -12,8 +12,8 @@ function toggleMobileSidebar() {
     closeMobileSidebar();
   } else {
     sidebar.classList.add('mobile-sidebar-open');
-    backdrop.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+    backdrop.hidden = false;
+    document.body.classList.add('mate-drawer-open');
   }
 }
 
@@ -23,8 +23,8 @@ function closeMobileSidebar() {
   if (!sidebar || !backdrop) return;
 
   sidebar.classList.remove('mobile-sidebar-open');
-  backdrop.classList.add('hidden');
-  document.body.style.overflow = '';
+  backdrop.hidden = true;
+  document.body.classList.remove('mate-drawer-open');
 }
 
 function initMobileNav() {
