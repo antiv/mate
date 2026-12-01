@@ -2,28 +2,40 @@
 
 {% block title %}Template Library - MATE{% endblock %}
 
+{% block extra_head %}
+<style>
+    /* The templates as cards (static/js/template-gallery.js): one column, two from 768px, three from 1024px */
+    .tg-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 768px) { .tg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) { .tg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .tg-state { grid-column: 1 / -1; margin: 0; padding: 48px 0; text-align: center; color: var(--text-tertiary); }
+    .tg-state > i { display: block; margin-bottom: 8px; font-size: 24px; }
+    .tg-card { display: flex; flex-direction: column; gap: 10px; }
+    .tg-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .tg-description { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .tg-actions { display: flex; gap: 8px; margin-top: auto; }
+    .tg-actions .m-btn-primary { flex: 1; }
+    .tg-search { position: relative; flex: 1 1 200px; max-width: 20rem; }
+    .tg-search > i { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--text-tertiary); }
+    .tg-search .m-input { padding-left: 30px; }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="space-y-4">
-    <!-- Header -->
-    <div class="flex justify-between items-center">
+<div class="m-stack">
+    <div class="m-page-head">
         <div>
-            <h2 class="text-xl font-bold text-gray-900 dark:text-white">Template Library</h2>
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                Pre-built agent configurations. One-click import creates project, agents, and memory blocks.
-            </p>
+            <h2 class="m-page-title">Template Library</h2>
+            <p class="m-page-subtitle">Pre-built agent configurations. One-click import creates project, agents, and memory blocks.</p>
         </div>
     </div>
 
-    <!-- Filters -->
-    <div class="flex flex-wrap gap-3 items-center mate-toolbar">
-        <div class="relative flex-1 min-w-[200px] max-w-xs">
-            <input type="text" id="templateSearch" placeholder="Search templates..." 
-                class="pl-8 pr-3 py-2 text-sm border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 w-full">
-            <div class="absolute inset-y-0 left-0 pl-2 flex items-center pointer-events-none">
-                <i class="fas fa-search text-gray-400"></i>
-            </div>
+    <div class="m-row mate-toolbar">
+        <div class="tg-search">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <input type="search" id="templateSearch" placeholder="Search templates..." aria-label="Search templates" class="m-input">
         </div>
-        <select id="categoryFilter" class="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg px-3 py-2 text-sm">
+        <select id="categoryFilter" aria-label="Category" class="m-input m-input-sm">
             <option value="">All Categories</option>
             <option value="support">Support</option>
             <option value="research">Research</option>
@@ -31,24 +43,16 @@
             <option value="content">Content</option>
             <option value="demo">Demo</option>
         </select>
-        <button data-click="loadTemplates" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 text-sm rounded-lg flex items-center">
-            <i class="fas fa-sync-alt mr-1"></i>
-            Refresh
+        <button type="button" data-click="loadTemplates" class="m-btn m-btn-secondary m-btn-sm">
+            <i class="fas fa-sync-alt" aria-hidden="true"></i>Refresh
         </button>
     </div>
 
-    <!-- Template Grid -->
-    <div id="templateGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div id="templateLoading" class="col-span-full text-center py-12 text-gray-500 dark:text-gray-400">
-            <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
-            <p>Loading templates...</p>
-        </div>
-        <div id="templateEmpty" class="hidden col-span-full text-center py-12 text-gray-500 dark:text-gray-400">
-            <i class="fas fa-folder-open text-2xl mb-2"></i>
-            <p>No templates found. Try adjusting your search or filters.</p>
-        </div>
+    <div id="templateGrid" class="tg-grid">
+        <p id="templateLoading" class="tg-state"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i>Loading templates...</p>
+        <p id="templateEmpty" class="tg-state" hidden><i class="fas fa-folder-open" aria-hidden="true"></i>No templates found. Try adjusting your search or filters.</p>
     </div>
 </div>
 
-<script src="/static/js/template-gallery.js?v=2"></script>
+<script src="/static/js/template-gallery.js?v=3"></script>
 {% endblock %}
