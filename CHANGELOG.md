@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-01
+
+**Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image. The first start adds V053–V058: new tables and columns, and six model groups without models. No existing row changes.
+
+- **MCP clients of an agent:** the agent now runs as the caller, so its sub-agents' roles, tools, usage and budgets are the caller's. A conversation begun with a `session_id` starts anew, and `GET .../mcp/sse` is gone.
+- **An agent that lists an MCP tool in `require_confirmation`** starts to ask before it runs.
+- **`/images/mcp`** takes the callers `/gdrive/mcp` takes, and **the Live Browser** workspace members and platform administrators.
+- **A graph agent** whose `planner_config` names an agent of another workspace no longer loads.
+- **An Azure model on an `/openai/v1` endpoint** takes `AZURE_API_KEY` or its own key, no longer `OPENAI_API_KEY`.
+- **Approval requests** recorded with a role that the agent's settings no longer name wait for an owner or admin.
+
 ### Added
 
 - **A graph agent's routing, drawn in the Visual Builder** (#375) - drag from one sub-agent of a graph agent to another to add an edge, or from the graph agent itself for one from `START`; click an edge to give it a route (several separated by commas), make it the default route or delete it. The changes are drawn at once and saved with **Save routing** above the canvas, which writes `planner_config.edges` and keeps the rest of `planner_config`; **Discard** drops them. Chains and edges with several targets are kept, and split only where an edge of theirs changes. See `docs/user/workflow-agents.md`
@@ -49,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stopping the agent server stopped other programs too** - the Stop and Restart buttons, and shutting down, ended every process on the machine with `adk_main.py`, or `adk` and `web`, in its command line: another installation's agent server, or a program that only had them in a path. Only this installation's agent server, on its port, is stopped
 - **On a phone,** the agent page and Triggers were wider than the screen when an agent or a project has a long name
 - **Trace Replay didn't show that a fallback model answered** - recording the failed call ended the span the mark goes on, so the replay showed the agent's own model and not the fallback. The fallback's call has a span of its own now
+- **`python shared/migrate.py status` applied the pending migrations** - importing `shared.utils` made the agent manager, whose database client migrates when it connects, so a look at the status was an upgrade. Importing it connects to nothing now; `status` only reads, and `run` applies
 - **Tables and numbered lists in the chat** - in the Work Room, the widget and a standalone agent, a Markdown table was shown as its bars and dashes, and a numbered list as bullets. Lists within lists work too
 
 ### Changed
