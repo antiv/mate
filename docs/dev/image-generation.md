@@ -119,9 +119,10 @@ key, or a model the provider does not have, shows up on the first generation as 
 - `generate_image_nano_banana`
 
 All three use the same path as the agent tool. Every route but
-`/images/mcp/health` needs a signed-in caller (dashboard session, bearer token,
-personal access token or basic auth), since the tools spend the server's provider
-keys. Callers choose the prompt and a few image parameters, never the model or
+`/images/mcp/health` needs a caller (dashboard session, bearer token, personal
+access token or basic auth) in a workspace with the `server_credentials` platform
+feature, or a platform administrator, since the tools spend the server's provider
+keys (`mcp_auth.require_image_user`). Callers choose the prompt and a few image parameters, never the model or
 other request parameters: the `model_config` argument the Nano Banana tool used to
 take is ignored. The health check answers without login and says only whether the
 server is up, not which model or keys are set.

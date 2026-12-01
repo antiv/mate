@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """
 The image MCP endpoints spend the server's provider keys, so every route but the
-health check needs a signed-in caller, the health check does not say which model
-or keys are set, and callers cannot pick the model or its request parameters.
+health check needs a caller who may use them (require_image_user: a platform
+administrator, or a workspace with the server's credentials; test_cross_workspace.py),
+the health check does not say which model or keys are set, and callers cannot pick
+the model or its request parameters.
 """
 
 import os
@@ -10,12 +12,13 @@ import sys
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from shared.utils.mcp.image_mcp_server import ImageMCPServer
+from shared.utils.mcp.mcp_auth import require_image_user
 
 CALL = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": {"name": "generate_image_nano_banana",
@@ -28,11 +31,14 @@ class TestImageMcpAuth(unittest.TestCase):
     def setUp(self):
         app = FastAPI()
         ImageMCPServer(app, image_mcp_available=True)
-        self.client = TestClient(app)
         self.user = None
-        p = patch("server.auth.get_dashboard_auth_user", side_effect=lambda request: self.user)
-        p.start()
-        self.addCleanup(p.stop)
+
+        def caller() -> str:
+            if not self.user:
+                raise HTTPException(status_code=401, detail="Missing or invalid authentication credentials")
+            return self.user
+        app.dependency_overrides[require_image_user] = caller
+        self.client = TestClient(app)
 
     def test_routes_need_a_signed_in_caller(self):
         for method, path in (("post", "/images/mcp/tools/call"), ("post", "/images/mcp/tools/list"),

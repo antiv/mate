@@ -32,7 +32,7 @@ from shared.utils.mcp import agent_mcp_server, image_mcp_server
 from shared.utils.mcp.agent_mcp_server import AgentMCPServer, mcp_session_id
 from shared.utils.mcp.google_drive_mcp_server import GoogleDriveMCPServer
 from shared.utils.mcp.image_mcp_server import ImageMCPServer
-from shared.utils.mcp.mcp_auth import require_drive_user, require_mcp_user
+from shared.utils.mcp.mcp_auth import require_drive_user, require_image_user, require_mcp_user
 from shared.utils.response_metrics import resolve_origin
 
 PATHS = ("/agents/helper/mcp", "/images/mcp", "/gdrive/mcp")
@@ -61,7 +61,7 @@ class _Servers(unittest.TestCase):
 
         def caller(request: Request) -> str:
             return request.headers.get("x-caller", "alice")
-        for dependency in (require_mcp_user, image_mcp_server._require_user, require_drive_user):
+        for dependency in (require_mcp_user, require_image_user, require_drive_user):
             app.dependency_overrides[dependency] = caller
         self.app = app
         self.client = TestClient(app, raise_server_exceptions=False)

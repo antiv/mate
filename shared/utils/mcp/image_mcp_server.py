@@ -5,10 +5,11 @@ The Image Generation MCP server, at /images/mcp: generates images with the serve
 import base64
 from typing import Any, Dict, List
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI
 from mcp import types
 from mcp.server.lowlevel import Server
 
+from .mcp_auth import require_image_user
 from .served import checked_arguments, serve, text_result
 
 TOOLS = [
@@ -46,19 +47,6 @@ MODELS: Dict[str, Any] = {
 }
 
 
-def _require_user(request: Request) -> str:
-    """Every route but health and CORS preflight needs a signed-in caller.
-
-    The tools spend the server's provider keys; they were reachable by anyone.
-    """
-    from server.auth import get_dashboard_auth_user
-    user = get_dashboard_auth_user(request)
-    if not user:
-        raise HTTPException(status_code=401, detail="Authentication required",
-                            headers={"WWW-Authenticate": "Basic"})
-    return user
-
-
 class _Images:
     """A tool context that keeps the images for the answer instead of saving them: the
     image tool gives a path, never the data, and an MCP caller has no session to look in."""
@@ -80,7 +68,7 @@ class ImageMCPServer:
         self.image_mcp_available = image_mcp_available
         server = Server("image-generation-mcp-server", version="1.0.0",
                         on_list_tools=self._list_tools, on_call_tool=self._call_tool)
-        serve(app, "/images/mcp", "MCP - Images", server, _require_user, self._info, self._health,
+        serve(app, "/images/mcp", "MCP - Images", server, require_image_user, self._info, self._health,
               lambda: self.image_mcp_available)
 
     def _info(self) -> Dict[str, Any]:

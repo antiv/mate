@@ -113,12 +113,11 @@ change to the setting needs a restart.
 Two more MCP servers are built in, serving MATE's own image generation and Google
 Drive tools to any MCP client: `/images/mcp` and `/gdrive/mcp`. Endpoints, tools and
 client configuration are in [Exposed MCP servers](mcp-servers.md). Apart from their
-health checks, both need a caller: `/gdrive/mcp` the same callers as the agent
-servers, in a workspace with the `server_credentials` platform feature unless they
-are a platform administrator (it reads Drive with the server's service account,
-`mcp_auth.require_drive_user`), `/images/mcp` a
-signed-in dashboard user (it spends the server's provider keys; it does not take
-personal access tokens).
+health checks, both need the same callers as the agent servers, in a workspace with
+the `server_credentials` platform feature unless they are a platform administrator:
+`/gdrive/mcp` reads Drive with the server's service account
+(`mcp_auth.require_drive_user`) and `/images/mcp` spends the server's provider keys
+(`mcp_auth.require_image_user`).
 
 ## Agent-to-agent (A2A)
 

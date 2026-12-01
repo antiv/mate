@@ -3993,5 +3993,69 @@ class TestReviewOfPhase3(_TwoWorkspaces):
             self.assertEqual(pat_auth.api_roles(user, A), ["admin"])
 
 
+class TestWhatAnAgentNameReaches(_TwoWorkspaces):
+    """Agent names are the installation's. A graph agent names its nodes by them, and the
+    agent server keeps every workspace's agents loaded: a graph of B naming A's agent ran
+    it, on A's keys. The Image Generation MCP server spends the installation's keys."""
+
+    def _as(self, user_id: str) -> TestClient:
+        return TestClient(auth_server.app, cookies=_signed_in(user_id))
+
+    def _graph(self, name: str, planner: Dict[str, Any]) -> Dict[str, str]:
+        return {"name": name, "type": "graph", "project_id": str(self.ids["project_b"]),
+                "description": "d", "instruction": "i", "parent_agents": "[]",
+                "planner_config": json.dumps(planner)}
+
+    def test_a_graph_names_no_agent_of_another_workspace(self):
+        bob = self._as(BOB)
+        with patch("shared.utils.audit_service.log"):
+            for planner in ({"edges": [["START", A_ROOT]]},
+                            {"edges": [{"from": "START", "to": [B_ROOT, A_ROOT], "route": "x"}]},
+                            {"router_nodes": [{"name": A_ROOT, "state_key": "k"}]},
+                            {"node_retry": {A_ROOT: {"max_attempts": 2}}}):
+                response = bob.post("/dashboard/api/agents", data=self._graph("zz_ws_b_graph", planner))
+                self.assertEqual(response.status_code, 400, planner)
+                self.assertIn("Not an agent of this workspace", response.text)
+            # Its own agents, routers, joins and agents not made yet are fine
+            own = {"edges": [["START", B_ROOT], {"from": B_ROOT, "to": "b_join", "route": "x"}, ["b_join", "zz_later"]]}
+            response = bob.post("/dashboard/api/agents", data=self._graph("zz_ws_b_graph", own))
+            self.assertTrue(response.json()["success"], response.text)
+            session = self.Session()
+            config_id = session.query(AgentConfig.id).filter_by(name="zz_ws_b_graph").scalar()
+            session.close()
+            response = bob.put(f"/dashboard/api/agents/{config_id}",
+                               data=self._graph("zz_ws_b_graph", {"edges": [["START", A_ROOT]]}))
+            self.assertEqual(response.status_code, 400)
+
+    def test_the_agent_server_runs_no_other_workspace_s_agent_in_a_graph(self):
+        from shared.utils.agent_manager import AgentManager
+        manager = AgentManager.__new__(AgentManager)
+        manager.db_client = database_client.get_database_client()
+        self.assertTrue(manager._same_workspace(B_ROOT, "zz_ws_b_sub"))
+        self.assertFalse(manager._same_workspace(B_ROOT, A_ROOT))
+        self.assertFalse(manager._same_workspace(B_ROOT, "hardcoded_without_config"))
+        self.assertTrue(manager._same_workspace("hardcoded_one", "hardcoded_two"))
+
+    def test_image_generation_s_mcp_server_is_for_the_server_s_credentials(self):
+        from fastapi import FastAPI
+        from shared.utils.mcp.image_mcp_server import ImageMCPServer
+        app = FastAPI()
+        ImageMCPServer(app, image_mcp_available=True)
+        client = TestClient(app)
+        path = "/images/mcp/tools/list"
+        for headers, expected in (({"Authorization": f"Bearer {PATS[ALICE]}"}, 200),
+                                  ({"Authorization": f"Bearer {PATS[BOB]}"}, 403),
+                                  ({}, 401),
+                                  (_platform_admin(B), 200)):
+            self.assertEqual(client.post(path, headers=headers).status_code, expected, headers)
+        # A single sign-on still waiting to be let in has a session and no workspace
+        session = self.Session()
+        session.add(User(user_id="waiting@x.example", roles='["pending"]'))
+        session.commit()
+        session.close()
+        waiting = TestClient(app, cookies=_signed_in("waiting@x.example"))
+        self.assertIn(waiting.post(path).status_code, (401, 403))
+
+
 if __name__ == "__main__":
     unittest.main()

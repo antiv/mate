@@ -47,7 +47,7 @@ Browser contexts are cached per `(user_id, session_id)` inside the `BrowserSessi
 
 ### 3. VNC-Style Screencasting & Interaction
 For sites requiring multi-factor authentication (MFA), password entries, or CAPTCHAs, MATE features a **Live Browser View** in the dashboard.
-* **WebSocket Endpoint (`/api/browser/interactive`)**: Creates a real-time connection to the Playwright browser context.
+* **WebSocket Endpoint (`/api/browser/interactive`)**: Creates a real-time connection to the Playwright browser context. It takes a signed-in dashboard session of a workspace member or a platform administrator (`may_use_browser` in `server/browser_routes.py`); a user waiting to be let in, or a widget visitor, is refused.
 * **Canvas Projection**: Streams the browser viewport as base64 JPEG frames (quality 65) to a `<canvas>` element in the dashboard modal, every 0.35 s while the URL changes and every 0.7 s otherwise.
 * **Event Forwarding**: Translates user mouse clicks, scrolls, and key presses on the canvas into Playwright driver events (`page.mouse.click`, `page.keyboard.type`, etc.). The socket also takes `navigate`, `clear_site_data` (the current site's cookies and storage) and `reset_profile`.
 * **Security**: The user logs in directly on the original page. Passwords are never seen, processed, or saved by MATE.

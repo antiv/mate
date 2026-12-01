@@ -39,7 +39,7 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import delete, event, insert, or_, select, update
 from sqlalchemy.engine import Connection
@@ -450,6 +450,41 @@ def agents_outside(session: Session, workspace_id: int, names: List[str], *,
         AgentConfig.name.in_(names)).all()) if names else {}
     no_config = _no_config_workspace(is_platform_admin)
     return [name for name in names if found.get(name, no_config) != workspace_id]
+
+
+def graph_node_names(planner_config: Any) -> List[str]:
+    """The nodes a graph agent's planner_config names: in its edges (chains and the from
+    and to of a dict), its router_nodes and its node_retry."""
+    if isinstance(planner_config, str):
+        try:
+            planner_config = json.loads(planner_config or "{}")
+        except (TypeError, ValueError):
+            return []
+    if not isinstance(planner_config, dict):
+        return []
+    names: List[Any] = []
+    for edge in planner_config.get("edges") or []:
+        if isinstance(edge, (list, tuple)):
+            names += list(edge)
+        elif isinstance(edge, dict):
+            names.append(edge.get("from"))
+            to = edge.get("to")
+            names += to if isinstance(to, list) else [to]
+        else:
+            names.append(edge)
+    names += [r.get("name") for r in planner_config.get("router_nodes") or [] if isinstance(r, dict)]
+    retry = planner_config.get("node_retry")
+    names += list(retry) if isinstance(retry, dict) else []
+    return sorted({n for n in names if isinstance(n, str) and n})
+
+
+def agents_of_other_workspaces(session: Session, workspace_id: Optional[int], names: List[str]) -> List[str]:
+    """Those of the names that are agents of a workspace other than this one. A name that
+    is no agent's (a router, a join, START, an agent not made yet) is none of them."""
+    found = dict(session.query(AgentConfig.name, Project.workspace_id).join(
+        Project, AgentConfig.project_id == Project.id).filter(
+        AgentConfig.name.in_(names)).all()) if names else {}
+    return [name for name in names if name in found and found[name] != workspace_id]
 
 
 def missing_from(session: Session, workspace_id: int, *, is_platform_admin: bool,

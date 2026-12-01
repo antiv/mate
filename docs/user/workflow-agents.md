@@ -59,6 +59,10 @@ one fails with "has type 'graph' which is not supported by the langgraph runtime
 - **`join_nodes`** — names treated as fan-in JoinNodes (names containing
   "join" are auto-detected).
 
+A node that is an agent has to be an agent of the graph agent's own workspace.
+Saving a `planner_config` that names an agent of another workspace answers "Not an
+agent of this workspace", and a graph agent saved that way earlier doesn't load.
+
 ## Draw the routing in the Visual Builder
 
 **Studio → Visual Builder** draws a graph agent's `edges` as dashed teal lines with
