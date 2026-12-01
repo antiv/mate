@@ -463,6 +463,32 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertEqual([a["model_name"] for a in agents if a["name"] == self.mate.agent], [MODEL])
         self.assertEqual(self.problems, [])
 
+    def test_live_browser_dialog(self) -> None:
+        # The server's browser is Playwright on the server: the test answers for its socket
+        sent: List[str] = []
+
+        def socket(ws: Any) -> None:
+            ws.on_message(lambda message: sent.append(json.loads(message)["key"]))
+
+        for size, theme in (("desktop", "light"), ("phone", "dark")):
+            page = self._open(size, theme)
+            page.route_web_socket("**/api/browser/interactive*", socket)
+            page.goto(self.mate.url + f"/dashboard/workroom?agent={self.mate.agent}")
+            page.get_by_role("button", name="Browser panel").click()
+            dialog = page.get_by_role("dialog", name="MATE Live Browser")
+            dialog.wait_for()
+            dialog.get_by_text("Connected", exact=True).wait_for()
+            self.assertEqual(page.evaluate("document.activeElement.id"), "wrBrowserCanvas", size)
+            self.assertEqual(self.problems + page.evaluate(LOOK), [], f"{size}, {theme}")
+            # Tab goes to the page in the browser; Escape closes the dialog and disconnects
+            page.keyboard.press("Tab")
+            self.assertEqual(page.evaluate("document.activeElement.id"), "wrBrowserCanvas")
+            page.keyboard.press("Escape")
+            self.assertFalse(dialog.is_visible())
+            self.assertEqual(page.inner_text("#wrBrowserStatus"), "Disconnected")
+            self.assertEqual(self.problems, [])
+        self.assertEqual(sent, ["Tab", "Tab"])
+
     def test_conversation_is_answered_and_named(self) -> None:
         page = self._open("desktop", "light")
         page.goto(self.mate.url + f"/dashboard/workroom?agent={self.mate.agent}")

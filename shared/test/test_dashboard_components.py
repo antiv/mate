@@ -5,7 +5,9 @@ Tailwind colour class, no style attribute, in the templates and in the scripts t
 write their markup. A colour the components lack belongs in static/css/components.css,
 on the tokens (docs/dev/dashboard-components.md). The widget's admin page and the agent
 wizard are here too; their scripts are not, as they set a value being chosen (the
-preview's button colour, the test counter's bar).
+preview's button colour, the test counter's bar). The Work Room's script is in its
+template, so the one value it sets, the chat's width as its divider is dragged, is
+let through by name (STYLE_ALLOWED).
 """
 
 import os
@@ -19,12 +21,16 @@ TAILWIND_COLOUR = re.compile(
     r"(?:gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|"
     r"indigo|violet|purple|fuchsia|pink|rose|white|black)(?:-\d{2,3})?\b")
 STYLE = re.compile(r"\bstyle\s*=|\.style\.")
+# A value the person is choosing, set where it is chosen: path -> the code that sets it
+STYLE_ALLOWED = {
+    os.path.join("templates", "dashboard", "workroom.html"): "chatSide.style.flex",
+}
 
 TEMPLATES = [
     "_all_workspaces", "alerts", "approvals", "audit_logs", "evals", "guardrail_logs", "index", "integrations",
     "members", "migrations", "models", "rate_limits", "sessions", "settings", "traces", "triggers", "usage",
     "users", "wizard_leads", "wizard_orders", "wizard_pricing", "workspaces",
-    "../widget/admin", "../wizard/wizard", "../login", "modals/config_modals", "modals/memory_blocks_modal", "modals/file_search_modal", "agents_visual", "agents", "modals/project_modal", "modals/import_agents_modal", "modals/save_template_modal", "modals/edit_instruction_modal", "modals/widget_keys_modal", "modals/template_sync_modal", "modals/version_history_modal", "partials/version_history_panes", "docs", "templates", "invitation",
+    "../widget/admin", "../wizard/wizard", "../login", "modals/config_modals", "modals/memory_blocks_modal", "modals/file_search_modal", "agents_visual", "agents", "modals/project_modal", "modals/import_agents_modal", "modals/save_template_modal", "modals/edit_instruction_modal", "modals/widget_keys_modal", "modals/template_sync_modal", "modals/version_history_modal", "partials/version_history_panes", "docs", "templates", "invitation", "workroom",
 ]
 SCRIPTS = [
     "alerts-page", "approvals-page", "audit-logs-page", "data-table", "evals-page", "evals-playground",
@@ -41,6 +47,8 @@ class TestPagesStayOnTheComponents(unittest.TestCase):
         with open(os.path.join(ROOT, path), encoding="utf-8") as f:
             source = f.read()
         self.assertEqual(TAILWIND_COLOUR.findall(source), [], f"{path}: Tailwind colour classes")
+        if path in STYLE_ALLOWED:
+            source = source.replace(STYLE_ALLOWED[path], "")
         self.assertEqual(STYLE.findall(source), [], f"{path}: style attributes")
 
     def test_templates(self) -> None:
