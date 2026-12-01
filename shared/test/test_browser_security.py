@@ -90,6 +90,9 @@ class TestInteractiveSocket(unittest.TestCase):
                         new_callable=AsyncMock, side_effect=RuntimeError("stop here"))
         self.get_session = patcher.start()
         self.addCleanup(patcher.stop)
+        member = patch("server.browser_routes.may_use_browser", side_effect=lambda user_id: user_id != "waiting@corp.com")
+        member.start()
+        self.addCleanup(member.stop)
 
     def test_an_anonymous_connection_is_refused(self):
         with self.assertRaises(WebSocketDisconnect):
@@ -103,6 +106,37 @@ class TestInteractiveSocket(unittest.TestCase):
             message = ws.receive_json()
         self.assertEqual(message["type"], "error")
         self.assertEqual(self.get_session.call_args.args[0], "bob@corp.com")
+
+    def test_a_user_of_no_workspace_is_refused(self):
+        self.client.cookies.set("session", _session_cookie({"user_id": "waiting@corp.com", "provider": "google"}))
+        with self.assertRaises(WebSocketDisconnect):
+            with self.client.websocket_connect("/api/browser/interactive") as ws:
+                ws.receive_json()
+        self.get_session.assert_not_called()
+
+
+class TestWhoMayUseTheBrowser(unittest.TestCase):
+    """The server's browser is for workspace members and platform administrators: a
+    single sign-on waiting to be let in has a session, but no workspace."""
+
+    def setUp(self):
+        from shared.utils.database_client import get_database_client
+        from shared.utils.models import User
+        session = get_database_client().get_session()
+        for user_id, roles in (("browser_waiting", '["pending"]'), ("browser_member", '["user"]'),
+                               ("browser_platform", '["admin"]'), ("browser_visitor", '["widget"]')):
+            if not session.query(User).filter_by(user_id=user_id).first():
+                session.add(User(user_id=user_id, roles=roles))
+        session.commit()
+        session.close()
+
+    def test_members_and_platform_administrators_only(self):
+        from server.browser_routes import may_use_browser
+        self.assertTrue(may_use_browser("browser_member"))
+        self.assertTrue(may_use_browser("browser_platform"))
+        self.assertFalse(may_use_browser("browser_waiting"))
+        self.assertFalse(may_use_browser("browser_visitor"))
+        self.assertFalse(may_use_browser("nobody_at_all"))
 
 
 if __name__ == "__main__":

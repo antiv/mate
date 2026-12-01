@@ -38,6 +38,12 @@ MATE exposes:
   - `asset_name` is accepted and ignored; `model_config` is no longer taken from callers
   - All three go through the agents' image tool path; see [Image generation](image-generation.md). The image is in the answer, as image content; a generation that failed has `isError: true`
 
+Every route except the health check needs a caller, the same callers as the agent
+MCP servers (see [Who may call](#who-may-call)): the tools generate with the
+installation's provider keys, so outside a workspace with the server's credentials
+(`platform_only.py`, the default workspace's) the caller has to be a platform
+administrator, or it answers 403.
+
 Every route except the health check needs a signed-in caller.
 
 **Requirements:** Image generation API keys configured (OpenAI, Google, etc.)
@@ -69,7 +75,8 @@ platform feature (the default workspace always); another workspace's token gets 
 
 Every route except the health check needs a caller, the same callers as the agent
 MCP servers (see [Who may call](#who-may-call)): the tools read Drive with the
-server's service account.
+server's service account, so outside a workspace with the server's credentials the
+caller has to be a platform administrator, or it answers 403.
 
 **Requirements:** `GOOGLE_SERVICE_ACCOUNT_INFO` environment variable must be set
 
@@ -306,7 +313,7 @@ External MCP servers are created via `create_mcp_tools_from_config()`, which dis
 - **A request body** may have 4 MB
 - **Checked with** the SDK's client (2.3.0), by `shared/test/test_mcp_served.py`, with `initialize` and with the newest protocol
 - **CORS:** Enabled for web-based MCP clients
-- **Authentication:** Every endpoint except health and CORS preflight requires a caller. Agent servers, `GET /mcp` and `/gdrive/mcp` take a personal access token, Basic auth, the dashboard's login token or a session ([Who may call](#who-may-call)); `/images/mcp` takes a signed-in dashboard user and no personal access tokens
+- **Authentication:** Every endpoint except health and CORS preflight requires a caller. Agent servers, `GET /mcp`, `/gdrive/mcp` and `/images/mcp` take a personal access token, Basic auth, the dashboard's login token or a session ([Who may call](#who-may-call)); `/gdrive/mcp` and `/images/mcp` only in a workspace with the server's credentials, or for a platform administrator
 - **Availability:** both built-in servers answer 503 while their dependencies aren't configured; the image server's health check reports `degraded` with the reason
 
 ---

@@ -16,6 +16,27 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/browser", tags=["Browser"])
 
 
+def may_use_browser(user_id: str) -> bool:
+    """A platform administrator, or a member of an open workspace. Not a user waiting to
+    be let in, nor a widget visitor: they have a session, but no workspace."""
+    from server import auth
+    from shared.utils.database_client import get_database_client
+    from shared.utils.models import User
+    from shared.utils.workspaces import first_workspace_of
+    if user_id == auth.AUTH_USERNAME:
+        return True
+    session = get_database_client().get_session()
+    if not session:
+        return False
+    try:
+        user = session.query(User).filter_by(user_id=user_id).first()
+        if not user:
+            return False
+        return "admin" in user.get_roles() or first_workspace_of(session, user_id) is not None
+    finally:
+        session.close()
+
+
 @router.websocket("/interactive")
 async def websocket_browser_interactive(
     websocket: WebSocket,
@@ -26,8 +47,9 @@ async def websocket_browser_interactive(
     WebSocket endpoint for real-time interactive browser session.
     Streams page screenshot frames to the client and accepts input events (click, keyboard, scroll).
 
-    Only for a signed-in dashboard session, and only ever the signed-in user's own
-    browser: the user_id query parameter is ignored. The browser runs on the
+    Only for a signed-in dashboard session of a workspace member or a platform
+    administrator (may_use_browser), and only ever the signed-in user's own browser:
+    the user_id query parameter is ignored. The browser runs on the
     server, so an open socket was a remote-controlled browser inside the network.
     """
     authenticated_user = None
@@ -41,6 +63,10 @@ async def websocket_browser_interactive(
 
     if not authenticated_user:
         logger.warning("Browser websocket refused: no signed-in session")
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+    if not await asyncio.to_thread(may_use_browser, authenticated_user):
+        logger.warning("Browser websocket refused: %s is a member of no workspace", authenticated_user)
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
     user_id = authenticated_user

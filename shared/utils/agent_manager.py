@@ -207,6 +207,17 @@ class AgentManager:
             session.close()
     
     
+    def _same_workspace(self, agent_name: str, other_name: str) -> bool:
+        """Whether the two agents are of one workspace. An agent with no config (hardcoded)
+        is the installation's: of one with another such agent only. False without a database."""
+        session = self.get_session()
+        if not session:
+            return False
+        try:
+            return agent_workspace(session, agent_name) == agent_workspace(session, other_name)
+        finally:
+            session.close()
+
     def initialize_agent_from_config(self, config: AgentConfig, sub_agents: List[Any] = None) -> Any:
         """Initialize an agent from its configuration."""
         print(f"[AGENT_MANAGER] initialize_agent_from_config called for agent: {config.name}")
@@ -512,6 +523,10 @@ class AgentManager:
                     if node_name in subagent_map:
                         return subagent_map[node_name]
                     if node_name in self.initialized_agents:
+                        # Loaded agents are every workspace's: only one of the graph's own may be a node
+                        if not self._same_workspace(agent_name, node_name):
+                            raise ValueError(f"Node '{node_name}' of graph agent {agent_name} is an agent "
+                                             f"of another workspace")
                         return self.initialized_agents[node_name]
 
                     is_join = False

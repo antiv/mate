@@ -30,7 +30,8 @@ from shared.utils.platform_only import features_added, has_code_folder, is_agent
 from shared.utils.models import DEFAULT_WORKSPACE_ID
 from shared.utils.utils import ModelContext
 from shared.utils.workspaces import (
-    agent_names_of, agent_workspace_for, agents_outside, caller_access, config_workspace,
+    agent_names_of, agent_workspace_for, agents_of_other_workspaces, agents_outside, caller_access,
+    config_workspace, graph_node_names,
     in_projects_of, is_reserved_user_id, project_in_workspace, roles_allow, rows_of, store_workspace,
     test_case_workspace, version_workspace, workspace_of_project,
 )
@@ -1287,6 +1288,27 @@ class DashboardServer:
             config_secrets.require_config(config, stored)
         except config_secrets.HiddenValue as e:
             raise HTTPException(status_code=400, detail=str(e))
+
+    def _refuse_graph_nodes_outside(self, ctx: RequestContext, config: Dict[str, Any],
+                                    stored: Optional[Dict[str, Any]] = None) -> None:
+        """400 when a graph agent's planner_config names an agent of another workspace as a
+        node: the graph would run it (agent_manager's resolve_node refuses it too)."""
+        agent_type = (config.get("type") or (stored or {}).get("type") or "").lower()
+        if agent_type != "graph":
+            return
+        names = graph_node_names(config.get("planner_config"))
+        if not names:
+            return
+        session = self.db_client.get_session() if self.db_client else None
+        if not session:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+        try:
+            outside = agents_of_other_workspaces(session, ctx.workspace_id, names)
+        finally:
+            session.close()
+        if outside:
+            raise HTTPException(status_code=400,
+                                detail=f"Not an agent of this workspace: {', '.join(outside)}")
 
     @staticmethod
     def _refuse_bad_approval_config(config: Dict[str, Any]) -> None:
@@ -6272,6 +6294,7 @@ class DashboardServer:
             }
             self._require_in_workspace(ctx, project_id=config_data["project_id"] or 1)
             self._check_agent_names(ctx, name, parent_agents_list)
+            self._refuse_graph_nodes_outside(ctx, config_data)
             self._keep_hidden_values(config_data, None)
             self._refuse_platform_only(ctx, config_data)
             self._refuse_bad_approval_config(config_data)
@@ -6368,6 +6391,7 @@ class DashboardServer:
             await run_in_threadpool(self._keep_hidden_values, config_data, stored)
             await run_in_threadpool(self._refuse_platform_only, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_approval_config, config_data)
+            await run_in_threadpool(self._refuse_graph_nodes_outside, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_group, config_data, stored)
             # Read before writing: switching the Art. 50 notice off, or back on, is
             # a compliance decision and gets its own entry rather than hiding
@@ -6526,6 +6550,7 @@ class DashboardServer:
                 self._check_agent_names(ctx, snapshot.get("name") or current.get("name"),
                                         parents if isinstance(parents, list) else [], config_id)
                 self._refuse_platform_only(ctx, snapshot, current)
+                self._refuse_graph_nodes_outside(ctx, snapshot, current)
                 self._refuse_bad_group(snapshot, current)
             result = self._rollback_agent_config(config_id, version_id, changed_by=ctx.user_id)
             if result:

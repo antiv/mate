@@ -1,15 +1,15 @@
 """
-Who may use the MCP servers MATE serves at /agents/<name>/mcp and /gdrive/mcp.
+Who may use the MCP servers MATE serves at /agents/<name>/mcp, /gdrive/mcp and /images/mcp.
 
 The same callers as the OpenAI-compatible API: a Personal Access Token, the
 dashboard's login token, Basic auth or a dashboard session, held by an admin or
 by a role in ALLOWED_API_ROLES. An agent's MCP server also checks that the agent
 is in the request's workspace (a token's own, server/pat_auth.py) and the agent's
 own allowed_for_roles; the run is then the caller's, so its sub-agents' roles are
-checked against them too. The Google Drive server
-works with the installation's service account, which is the default workspace's
-(shared/utils/platform_only.py): a request of another workspace needs a platform
-administrator.
+checked against them too. The Google Drive and Image Generation servers work with
+the installation's service account and provider keys, which only a workspace with
+the server's credentials may use (shared/utils/platform_only.py): a request of
+another workspace needs a platform administrator.
 """
 
 import json
@@ -27,10 +27,10 @@ def require_mcp_user(request: Request) -> str:
     return user.user_id
 
 
-def require_drive_user(request: Request) -> str:
-    """FastAPI dependency for /gdrive/mcp: require_mcp_user, in a workspace that may use
-    the server's credentials (FEATURE_SERVER_CREDENTIALS) unless the caller is a
-    platform administrator; 403 otherwise."""
+def _server_credentials_user(request: Request, refusal: str) -> str:
+    """require_mcp_user, in a workspace that may use the installation's credentials
+    (FEATURE_SERVER_CREDENTIALS) unless the caller is a platform administrator; 403 with
+    refusal otherwise."""
     from server.pat_auth import get_pat_user, is_platform_admin
     from ..database_client import get_database_client
     from ..platform_only import FEATURE_SERVER_CREDENTIALS
@@ -46,10 +46,20 @@ def require_drive_user(request: Request) -> str:
         if session:
             session.close()
     if not allowed:
-        raise HTTPException(status_code=403,
-                            detail="Google Drive uses the installation's account, which this "
-                                   "workspace may not use")
+        raise HTTPException(status_code=403, detail=refusal)
     return user.user_id
+
+
+def require_drive_user(request: Request) -> str:
+    """FastAPI dependency for /gdrive/mcp: it reads Drive with the installation's account."""
+    return _server_credentials_user(
+        request, "Google Drive uses the installation's account, which this workspace may not use")
+
+
+def require_image_user(request: Request) -> str:
+    """FastAPI dependency for /images/mcp: it generates with the installation's provider keys."""
+    return _server_credentials_user(
+        request, "Image Generation uses the installation's provider keys, which this workspace may not use")
 
 
 def mcp_workspace(request: Request) -> int:
