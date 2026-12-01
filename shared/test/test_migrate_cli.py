@@ -58,5 +58,33 @@ class TestMigrateCLIIsRunnable(unittest.TestCase):
         self.assertIn("new one that reverses it", result.stdout)
 
 
+class TestStatusOnlyReads(unittest.TestCase):
+    """`status` applied every pending migration: importing shared.utils made the agent
+    manager, whose database client migrates on connect."""
+
+    def _run(self, command: str, db_path: str) -> subprocess.CompletedProcess:
+        env = {**os.environ, "DB_TYPE": "sqlite", "DB_PATH": db_path}
+        return subprocess.run([sys.executable, "shared/migrate.py", command], cwd=REPO_ROOT,
+                              env=env, capture_output=True, text=True, timeout=120)
+
+    def test_status_lists_pending_migrations_and_leaves_them(self) -> None:
+        import sqlite3
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = os.path.join(tmp, "status.db")
+            before = self._run("status", db_path)
+            self.assertEqual(before.returncode, 0, before.stderr[-2000:])
+            self.assertIn("Applied migrations: 0", before.stdout)
+            self.assertNotIn("Pending migrations: 0", before.stdout)
+            if os.path.exists(db_path):
+                with sqlite3.connect(db_path) as conn:
+                    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                self.assertNotIn("agents_config", tables)
+
+            self.assertEqual(self._run("run", db_path).returncode, 0)
+            after = self._run("status", db_path)
+            self.assertIn("Pending migrations: 0", after.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
