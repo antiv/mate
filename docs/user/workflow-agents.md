@@ -8,6 +8,7 @@ covers:
   - shared/utils/agent_manager.py::_initialize_agent
   - shared/utils/tools/tool_factory.py::_apply_confirmation_wrapping
   - static/js/agents-visual-builder.js
+  - static/js/workflow-edges.js
 ---
 
 # Workflow Agents (ADK 2.x Graph Runtime)
@@ -58,8 +59,30 @@ one fails with "has type 'graph' which is not supported by the langgraph runtime
 - **`join_nodes`** — names treated as fan-in JoinNodes (names containing
   "join" are auto-detected).
 
-The visual builder renders routing edges (dashed teal, route labels) and
-router/join pills for graph agents with `planner_config.edges`.
+## Draw the routing in the Visual Builder
+
+**Studio → Visual Builder** draws a graph agent's `edges` as dashed teal lines with
+their route labels, and its routers and joins as pills. You can also edit them there,
+without writing the JSON:
+
+- **Add an edge:** drag from the bottom of one sub-agent to the top of another sub-agent
+  of the same graph agent. A router or join pill can be either end. To set where the
+  graph starts, drag from the graph agent itself to a sub-agent: that is an edge from
+  `START`. A drag to an agent outside the graph agent doesn't make a routing edge.
+- **Give it a route:** click the edge. In the side panel, type the route, or several
+  separated by commas, and click **Apply**. Leave it empty for an edge that is always
+  followed. Tick **Default route** for `__DEFAULT__`.
+- **Delete it:** **Delete edge** in the side panel, the **Delete** tool on the canvas,
+  or select the edge and press Backspace.
+
+The changes are drawn at once but not saved yet. A bar above the canvas says which
+graph agents changed. **Save routing** writes their `edges` and keeps the rest of
+`planner_config` as it is. **Discard** draws the saved routing again. The bar also
+warns when a graph agent has no edge from `START`, as it would not start.
+
+An edge in a chain (`["a", "b", "c"]`) that you give a route, or delete, is taken out
+of the chain: the rest of the chain stays a chain. An edge with several targets is
+split the same way. A hardcoded graph agent can't be changed.
 
 ## Retry (framework-level resilience)
 

@@ -66,7 +66,8 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         return byName;
     }
 
-    function buildGraph(agentsByName) {
+    /* routingDrafts: {graphAgentName: edges} not saved yet, drawn in place of planner_config.edges */
+    function buildGraph(agentsByName, routingDrafts) {
         const nodes = [];
         const edges = [];
 
@@ -214,7 +215,8 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     ? JSON.parse(agent.planner_config || '{}')
                     : (agent.planner_config || {});
             } catch (e) { plannerCfg = {}; }
-            var wfEdges = Array.isArray(plannerCfg.edges) ? plannerCfg.edges : [];
+            var draft = routingDrafts && routingDrafts[agentName];
+            var wfEdges = draft || (Array.isArray(plannerCfg.edges) ? plannerCfg.edges : []);
             if (!wfEdges.length) return;
 
             var agentPos = positionByName.get(agentName) || { x: 0, y: 0 };
@@ -223,20 +225,8 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 .filter(Boolean);
             var joinNames = Array.isArray(plannerCfg.join_nodes) ? plannerCfg.join_nodes : [];
 
-            /* Normalize edges to {from, to, route} pairs (list chains and dict form) */
-            var pairs = [];
-            wfEdges.forEach(function (edge) {
-                if (Array.isArray(edge)) {
-                    for (var i = 0; i < edge.length - 1; i++) {
-                        pairs.push({ from: edge[i], to: edge[i + 1], route: null });
-                    }
-                } else if (edge && typeof edge === 'object' && edge.from && edge.to) {
-                    var targets = Array.isArray(edge.to) ? edge.to : [edge.to];
-                    targets.forEach(function (t) {
-                        pairs.push({ from: edge.from, to: t, route: edge.route != null ? String(edge.route) : null });
-                    });
-                }
-            });
+            /* One {from, to, route, ref} per edge, list chains and dict form (workflow-edges.js) */
+            var pairs = window.MateWorkflowEdges.pairs(wfEdges);
 
             /* Router/join pill nodes (auto-detect join names used in edges, matching backend) */
             var specialNames = routerNames.concat(joinNames.filter(function (n) { return routerNames.indexOf(n) === -1; }));
@@ -284,13 +274,17 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 var sourceId = workflowNodeId(p.from);
                 var targetId = workflowNodeId(p.to);
                 if (!sourceId || !targetId) return;
+                var routeText = window.MateWorkflowEdges.routeLabel(p.route);
                 edges.push({
                     id: '__wfedge__' + agentName + '__' + i,
                     source: sourceId,
                     target: targetId,
                     type: 'smoothstep',
-                    animated: !!p.route,
-                    label: p.route || undefined,
+                    animated: !!routeText,
+                    label: routeText || undefined,
+                    interactionWidth: 16,
+                    /* Which edge of planner_config.edges it is: the route panel and Delete edit it */
+                    data: { routing: { agent: agentName, from: p.from, to: p.to, route: p.route, ref: p.ref } },
                     labelStyle: { fill: ROUTE_COLOR, fontWeight: 700, fontSize: 10 },
                     labelBgStyle: { fill: '#042f2e', fillOpacity: 0.9 },
                     style: { stroke: ROUTE_COLOR, strokeWidth: 1.8, strokeDasharray: '6 4' },
@@ -1125,6 +1119,15 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         try { return JSON.parse(str || '{}'); } catch (e) { return {}; }
     }
 
+    /* An agent's planner_config as an object, whether it came as a string or parsed */
+    function parsePlannerConfig(agent) {
+        if (!agent) return {};
+        const cfg = agent.planner_config;
+        if (cfg && typeof cfg === 'object') return JSON.parse(JSON.stringify(cfg));
+        const parsed = parseJson(cfg);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    }
+
     var TOOL_DEFS = [
         { key: 'google_search', label: 'Google Search' },
         { key: 'google_drive', label: 'Google Drive' },
@@ -1603,6 +1606,75 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         );
     }
 
+    /* ── RouteEdgePanel ── a graph agent's routing edge, picked on the canvas (#375).
+       Apply and Delete change the routing draft; Save routing above the canvas saves it. */
+    function RouteEdgePanel(props) {
+        var edge = props.edge; // { agent, from, to, route, ref }
+        var E = window.MateWorkflowEdges;
+        var isDefault = edge.route === E.DEFAULT;
+        var [text, setText] = useState(isDefault ? '' : E.routeLabel(edge.route));
+        var [asDefault, setAsDefault] = useState(isDefault);
+
+        useEffect(function () {
+            var d = edge.route === E.DEFAULT;
+            setText(d ? '' : E.routeLabel(edge.route));
+            setAsDefault(d);
+        }, [edge]);
+
+        return React.createElement(
+            'div',
+            { className: 'vb-panel' },
+            React.createElement(
+                'div',
+                { className: 'vb-panel-head' },
+                React.createElement('button', { type: 'button', onClick: props.onClose, className: 'm-btn m-btn-ghost m-btn-sm' }, '← Back'),
+                React.createElement('span', { className: 'vb-panel-title vb-break' }, edge.from + ' → ' + edge.to),
+            ),
+            React.createElement('div', { className: 'm-hint' },
+                'Graph agent: ', React.createElement('span', { className: 'm-list-title' }, edge.agent)),
+            React.createElement('div', { className: 'vb-field-group' },
+                React.createElement('label', { htmlFor: 'vbRouteName', className: 'vb-label' }, 'Route'),
+                React.createElement('input', {
+                    id: 'vbRouteName',
+                    type: 'text',
+                    className: 'm-input vb-field',
+                    value: text,
+                    disabled: asDefault || props.readOnly,
+                    placeholder: 'Always followed',
+                    'aria-describedby': 'vbRouteHint',
+                    onChange: function (e) { setText(e.target.value); },
+                }),
+                React.createElement('p', { id: 'vbRouteHint', className: 'm-hint' },
+                    'Followed when ' + edge.from + ' emits this route; several are separated by commas. Without one, the edge is always followed.'),
+            ),
+            React.createElement('label', { className: 'vb-check' },
+                React.createElement('input', {
+                    type: 'checkbox',
+                    checked: asDefault,
+                    disabled: props.readOnly,
+                    onChange: function (e) { setAsDefault(e.target.checked); },
+                }),
+                'Default route: followed when no other route of ' + edge.from + ' matches',
+            ),
+            props.readOnly
+                ? React.createElement('p', { className: 'm-hint m-tone-warning' }, 'Hardcoded agents cannot be modified.')
+                : React.createElement('div', { className: 'm-row' },
+                    React.createElement('button', {
+                        type: 'button',
+                        className: 'm-btn m-btn-primary m-btn-sm',
+                        onClick: function () { props.onApply(asDefault ? E.DEFAULT : E.parseRoute(text)); },
+                    }, 'Apply'),
+                    React.createElement('span', { className: 'm-spacer' }),
+                    React.createElement('button', {
+                        type: 'button',
+                        className: 'm-btn m-btn-ghost m-btn-danger m-btn-sm',
+                        onClick: props.onDelete,
+                    }, React.createElement('i', { className: 'fas fa-trash', 'aria-hidden': 'true' }), 'Delete edge'),
+                ),
+            React.createElement('p', { className: 'm-hint' }, 'Changes are kept on the canvas until you click Save routing.'),
+        );
+    }
+
     const nodeTypes = {
         default: DefaultAgentNode,
         tool: ToolNode,
@@ -1618,6 +1690,11 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         const [nodes, setNodes] = useState(initialGraph.nodes);
         const [edges, setEdges] = useState(initialGraph.edges);
         const [selectedAgentName, setSelectedAgentName] = useState(null);
+        /* Routing edges of graph agents (#375): {graphAgentName: edges} drawn but not saved,
+           and the routing edge picked on the canvas ({agent, from, to, route, ref}) */
+        const [routingDrafts, setRoutingDrafts] = useState({});
+        const routingDraftsRef = useRef({});
+        const [selectedRoute, setSelectedRoute] = useState(null);
         const [saving, setSaving] = useState(false);
         const [loading, setLoading] = useState(false);
         const [activeTool, setActiveTool] = useState('select');
@@ -1644,9 +1721,16 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         }, [nodes, replayFrame, Replay]);
         /* During a replay, the edge from a running agent into the sub-agent it is running carries the hand-off; the others fade */
         const displayEdges = React.useMemo(function () {
-            if (!Replay || !replayFrame) return edges;
+            /* The routing edge open in the side panel stands out */
+            const shown = !selectedRoute ? edges : edges.map(function (e) {
+                const r = e.data && e.data.routing;
+                if (!r || r.agent !== selectedRoute.agent || r.from !== selectedRoute.from || r.to !== selectedRoute.to
+                    || JSON.stringify(r.route) !== JSON.stringify(selectedRoute.route)) return e;
+                return Object.assign({}, e, { style: Object.assign({}, e.style, { strokeWidth: 4, strokeDasharray: 'none' }) });
+            });
+            if (!Replay || !replayFrame) return shown;
             const agents = replayFrame.turn.agents || {};
-            return edges.map(function (e) {
+            return shown.map(function (e) {
                 if (!agents[e.target] && !agents[e.source]) {
                     return Object.assign({}, e, { animated: false, style: Object.assign({}, e.style, { opacity: 0.25 }) });
                 }
@@ -1661,7 +1745,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 }
                 return Object.assign({}, e, { animated: false, style: Object.assign({}, e.style, { opacity: 0.45 }) });
             });
-        }, [edges, replayFrame, Replay]);
+        }, [edges, replayFrame, Replay, selectedRoute]);
         const activeToolRef = useRef(activeTool);
         useEffect(() => {
             activeToolRef.current = activeTool;
@@ -1714,12 +1798,101 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
 
         const regenerateGraph = useCallback(
             (map) => {
-                const g = buildGraph(map);
+                const g = buildGraph(map, routingDraftsRef.current);
                 setNodes(g.nodes);
                 setEdges(g.edges);
             },
             [setNodes, setEdges],
         );
+
+        /* A new routing draft: the edges are drawn again, the nodes stay where they were put */
+        const applyRoutingDrafts = useCallback(function (drafts) {
+            routingDraftsRef.current = drafts;
+            setRoutingDrafts(drafts);
+            setSelectedRoute(null);
+            const g = buildGraph(agentsByName, drafts);
+            setNodes(function (current) {
+                /* Where each node was put, and its measured size, so its edges are drawn at once */
+                const placed = {};
+                current.forEach(function (n) { placed[n.id] = n; });
+                return g.nodes.map(function (n) {
+                    const was = placed[n.id];
+                    return was ? Object.assign({}, n, {
+                        position: was.position, positionAbsolute: was.positionAbsolute,
+                        width: was.width, height: was.height, selected: was.selected,
+                    }) : n;
+                });
+            });
+            setEdges(g.edges);
+        }, [agentsByName]);
+
+        /* A graph agent's edges as they stand: its draft, else its saved planner_config.edges */
+        const routingEdgesOf = useCallback(function (graphName) {
+            if (routingDraftsRef.current[graphName]) return routingDraftsRef.current[graphName];
+            const cfg = parsePlannerConfig(agentsByName.get(graphName));
+            return Array.isArray(cfg.edges) ? cfg.edges : [];
+        }, [agentsByName]);
+
+        /* Changes one graph agent's edges with change(edges, E), unless it is hardcoded */
+        const editRouting = useCallback(function (graphName, change) {
+            const agent = agentsByName.get(graphName);
+            if (!agent || agent.hardcoded) {
+                if (typeof window.showNotification === 'function') window.showNotification('Cannot modify hardcoded agent', 'warning');
+                return false;
+            }
+            const next = change(routingEdgesOf(graphName), window.MateWorkflowEdges);
+            if (!next) return false;
+            applyRoutingDrafts(Object.assign({}, routingDraftsRef.current, { [graphName]: next }));
+            return true;
+        }, [agentsByName, routingEdgesOf, applyRoutingDrafts]);
+
+        /* The edge {from, to, route} as it is now in edges (an earlier change may have moved it) */
+        function currentRef(edges, edge) {
+            const match = window.MateWorkflowEdges.pairs(edges).filter(function (p) {
+                return p.from === edge.from && p.to === edge.to
+                    && JSON.stringify(p.route) === JSON.stringify(edge.route);
+            })[0];
+            return match ? match.ref : null;
+        }
+
+        const removeRoutingEdge = useCallback(function (edge) {
+            editRouting(edge.agent, function (edges, E) {
+                const ref = currentRef(edges, edge);
+                return ref ? E.remove(edges, ref) : null;
+            });
+        }, [editRouting]);
+
+        /* A drag between two nodes of one graph agent: its sub-agents, its routers and joins,
+           or from the graph agent itself (START) to one of them. Null when it is not one. */
+        const routingConnection = useCallback(function (sourceId, targetId) {
+            const isGraph = function (name) {
+                const a = agentsByName.get(name);
+                return !!a && (a.type || '').toLowerCase() === 'graph';
+            };
+            const endpoint = function (id) {
+                const node = nodes.filter(function (n) { return n.id === id; })[0];
+                if (node && node.type === 'workflow') return { name: node.data.label, graphs: [node.data.agentName] };
+                const agent = agentsByName.get(id);
+                if (!agent) return null;
+                return { name: id, graphs: (agent.parent_agents || []).filter(isGraph) };
+            };
+            const target = endpoint(targetId);
+            if (!target) return null;
+            if (isGraph(sourceId) && target.graphs.indexOf(sourceId) !== -1) {
+                return { graph: sourceId, from: 'START', to: target.name };
+            }
+            const source = endpoint(sourceId);
+            if (!source) return null;
+            const graph = source.graphs.filter(function (g) { return target.graphs.indexOf(g) !== -1; })[0];
+            return graph ? { graph: graph, from: source.name, to: target.name } : null;
+        }, [agentsByName, nodes]);
+
+        const discardRouting = useCallback(function () {
+            routingDraftsRef.current = {};
+            setRoutingDrafts({});
+            setSelectedRoute(null);
+            regenerateGraph(agentsByName);
+        }, [agentsByName, regenerateGraph]);
 
         const syncFromDb = useCallback(async () => {
             if (!props.projectId) {
@@ -1922,6 +2095,23 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     return;
                 }
 
+                /* Inside a graph agent a drag is a routing edge, kept as a draft (#375) */
+                const routing = routingConnection(sourceName, targetName);
+                if (routing) {
+                    const added = editRouting(routing.graph, function (edges, E) {
+                        return E.add(edges, routing.from, routing.to);
+                    });
+                    if (!added && agentsByName.get(routing.graph) && !agentsByName.get(routing.graph).hardcoded
+                        && typeof window.showNotification === 'function') {
+                        window.showNotification('That edge is there already', 'warning');
+                    }
+                    return;
+                }
+                /* A router or join belongs to its graph agent: it has no parents or sub-agents */
+                if (sourceName.indexOf('__wf__') === 0 || targetName.indexOf('__wf__') === 0) {
+                    return;
+                }
+
                 const targetAgent = agentsByName.get(targetName);
                 if (!targetAgent) {
                     return;
@@ -1954,12 +2144,20 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     }
                 }
             },
-            [agentsByName, regenerateGraph],
+            [agentsByName, regenerateGraph, routingConnection, editRouting],
         );
 
         const onEdgesDelete = useCallback(
             async (deletedEdges) => {
                 if (!Array.isArray(deletedEdges) || deletedEdges.length === 0) {
+                    return;
+                }
+                /* Routing edges leave the draft; the others are parents */
+                deletedEdges.forEach(function (edge) {
+                    if (edge.data && edge.data.routing) removeRoutingEdge(edge.data.routing);
+                });
+                deletedEdges = deletedEdges.filter(function (edge) { return !(edge.data && edge.data.routing); });
+                if (deletedEdges.length === 0) {
                     return;
                 }
 
@@ -2002,7 +2200,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     window.showNotification('Connection(s) updated');
                 }
             },
-            [agentsByName, regenerateGraph],
+            [agentsByName, regenerateGraph, removeRoutingEdge],
         );
 
         const handleDeleteSpecific = useCallback(async (nodeId) => {
@@ -2104,8 +2302,39 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         useEffect(() => {
             if (selectedAgentName) {
                 setSelectedAttachment(null);
+                setSelectedRoute(null);
             }
         }, [selectedAgentName]);
+        useEffect(() => {
+            if (selectedAttachment) setSelectedRoute(null);
+        }, [selectedAttachment]);
+
+        /* Save routing: each changed graph agent's planner_config with its new edges, its other keys as saved */
+        const saveRouting = useCallback(async function () {
+            const drafts = routingDraftsRef.current;
+            const names = Object.keys(drafts);
+            if (!names.length) return;
+            setSaving(true);
+            const left = Object.assign({}, drafts);
+            try {
+                for (const name of names) {
+                    const agent = agentsByName.get(name);
+                    if (!agent) { delete left[name]; continue; }
+                    const cfg = parsePlannerConfig(agent);
+                    cfg.edges = drafts[name];
+                    await apiUpdateAgent(Object.assign({}, agent, { planner_config: JSON.stringify(cfg) }));
+                    delete left[name];
+                }
+                if (typeof window.showNotification === 'function') window.showNotification('Routing saved');
+            } catch (error) {
+                if (typeof window.showNotification === 'function') window.showNotification('Routing not saved: ' + error.message, 'error');
+            } finally {
+                routingDraftsRef.current = left;
+                setRoutingDrafts(left);
+                setSaving(false);
+                await syncFromDb();
+            }
+        }, [agentsByName, syncFromDb]);
 
         const onNodeClick = useCallback((_event, node) => {
             if (!node || !node.id) return;
@@ -2141,6 +2370,19 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
 
         const onEdgeClick = useCallback((event, edge) => {
             const currentTool = activeToolRef.current;
+            const routing = edge.data && edge.data.routing;
+            if (routing) {
+                event.stopPropagation();
+                if (currentTool === 'delete') {
+                    removeRoutingEdge(routing);
+                    setActiveTool('select');
+                } else if (currentTool === 'select') {
+                    setSelectedRoute(routing);
+                    setSelectedAgentName(null);
+                    setSelectedAttachment(null);
+                }
+                return;
+            }
             if (currentTool === 'delete') {
                 event.stopPropagation();
                 const sourceName = edge.source;
@@ -2167,7 +2409,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 });
                 setActiveTool('select');
             }
-        }, [agentsByName, syncFromDb]);
+        }, [agentsByName, syncFromDb, removeRoutingEdge]);
 
         const onPaneClick = useCallback((event) => {
             const currentTool = activeToolRef.current;
@@ -2181,6 +2423,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 setCreateModal({ flowPos: pos });
             } else if (currentTool === 'select') {
                 setSelectedAgentName(null);
+                setSelectedRoute(null);
             }
         }, [props.projectId, agentsByName, syncFromDb]);
 
@@ -2466,6 +2709,24 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                         ) : null,
                     ),
                 ),
+                /* Routing drawn on the canvas and not saved yet (#375) */
+                Object.keys(routingDrafts).length ? React.createElement(
+                    'div',
+                    { className: 'm-notice m-notice-warning vb-routing-bar', role: 'status' },
+                    React.createElement('i', { className: 'fas fa-route', 'aria-hidden': 'true' }),
+                    React.createElement('p', null,
+                        'Routing changed in ' + Object.keys(routingDrafts).join(', ') + ', not saved yet.',
+                        Object.keys(routingDrafts).filter(function (name) {
+                            return !window.MateWorkflowEdges.pairs(routingDrafts[name]).some(function (p) { return p.from === 'START'; });
+                        }).map(function (name) {
+                            return ' ' + name + ' has no edge from START, so it would not start: draw one from ' + name + ' to the sub-agent that goes first.';
+                        }).join(''),
+                    ),
+                    React.createElement('div', { className: 'm-row vb-routing-actions' },
+                        React.createElement('button', { type: 'button', className: 'm-btn m-btn-secondary m-btn-sm', onClick: discardRouting, disabled: saving }, 'Discard'),
+                        React.createElement('button', { type: 'button', className: 'm-btn m-btn-primary m-btn-sm', onClick: saveRouting, disabled: saving }, 'Save routing'),
+                    ),
+                ) : null,
                 replayOpen && Replay ? React.createElement(Replay.ReplayBar, {
                     canvasAgents: canvasAgents,
                     initialSessionId: replaySessionId,
@@ -2558,14 +2819,14 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                         { className: 'm-section-title' },
                         selectedAttachment
                             ? (selectedAttachment.type === 'tool' ? 'Tool Settings' : 'MCP Settings')
-                            : 'Agent Configuration',
+                            : (selectedRoute ? 'Routing Edge' : 'Agent Configuration'),
                     ),
                     React.createElement(
                         'span',
                         { className: 'm-hint vb-truncate vb-side-sub' },
                         selectedAttachment
                             ? selectedAttachment.label
-                            : (selectedAgent ? selectedAgent.name : 'No agent selected'),
+                            : (selectedRoute ? selectedRoute.agent : (selectedAgent ? selectedAgent.name : 'No agent selected')),
                     ),
                 ),
                 /* Tool settings panel */
@@ -2586,8 +2847,23 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                     onSaveAgent: handleSaveAgent,
                     saving: saving,
                 }),
+                /* A routing edge of a graph agent */
+                !selectedAttachment && selectedRoute &&
+                React.createElement(RouteEdgePanel, {
+                    edge: selectedRoute,
+                    readOnly: !!(agentsByName.get(selectedRoute.agent) || {}).hardcoded,
+                    onClose: function () { setSelectedRoute(null); },
+                    onApply: function (route) {
+                        const edge = selectedRoute;
+                        editRouting(edge.agent, function (edges, E) {
+                            const ref = currentRef(edges, edge);
+                            return ref ? E.setRoute(edges, ref, route) : null;
+                        });
+                    },
+                    onDelete: function () { removeRoutingEdge(selectedRoute); },
+                }),
                 /* Basic config panel */
-                !selectedAttachment &&
+                !selectedAttachment && !selectedRoute &&
                 React.createElement(ConfigPanel, {
                     agent: draftAgent,
                     onChange: handleDraftChange,
