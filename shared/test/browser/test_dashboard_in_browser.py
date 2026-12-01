@@ -375,6 +375,42 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertFalse(phone.is_visible("#docsNav"))
         self.assertEqual(self.problems + phone.evaluate(LOOK), [])
 
+    def test_trace_replay(self) -> None:
+        # Traces need the ADK runtime's OTel export: the test answers for the API with one session
+        agent = self.mate.agent
+        events = [
+            {"turn": 0, "agent": agent, "kind": "agent", "start_ms": 0, "end_ms": 900, "status": "OK"},
+            {"turn": 0, "agent": agent, "kind": "llm", "start_ms": 50, "end_ms": 600, "status": "OK",
+             "model": "gemini-2.5-flash", "fallback": True, "primary_model": "gpt-5"},
+            {"turn": 1, "agent": agent, "kind": "agent", "start_ms": 1000, "end_ms": 1800, "status": "OK"},
+            {"turn": 1, "agent": agent, "kind": "tool", "start_ms": 1100, "end_ms": 1500, "status": "ERROR",
+             "tool": "google_search"},
+        ]
+        turns = [{"index": 0, "start_ms": 0, "started_at": "2026-12-01T09:00:00Z"},
+                 {"index": 1, "start_ms": 1000, "started_at": "2026-12-01T09:01:00Z"}]
+        sessions = {"sessions": [{"session_id": "session-1234567", "agents": [agent, "elsewhere"], "turns": 2}]}
+        replay = {"timeline": {"events": events, "turns": turns, "duration_ms": 1800,
+                               "agents": {agent: {}, "elsewhere": {}}}, "agent_configs": {}}
+        page = self._open("desktop", "dark")
+        page.route("**/dashboard/api/traces/sessions?*", lambda route: route.fulfill(json=sessions))
+        page.route("**/dashboard/api/traces/replay?*", lambda route: route.fulfill(json=replay))
+        page.goto(self.mate.url + f"/dashboard/agents/visual?project_id={self.mate.project_id}")
+        page.wait_for_selector(".react-flow__node", timeout=15000)
+        page.get_by_role("button", name="Replay").click()
+        bar = page.locator(".tr-bar")
+        bar.get_by_label("Session", exact=True).select_option("session-1234567")
+        bar.get_by_text("Not on this canvas: elsewhere.").wait_for()
+        self.assertEqual(bar.locator(".tr-turn").count(), 2)
+        bar.get_by_role("button", name="tool google_search").click()
+        self.assertEqual(bar.get_by_label("Position in the session").input_value(), "1100")
+        self.assertIn("Turn 2 / 2", bar.inner_text())
+        self.assertEqual(bar.locator(".tr-step-active").count(), 2)
+        self.assertEqual(bar.locator(".tr-step-error").count(), 1)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        bar.get_by_role("button", name="Close replay").click()
+        self.assertEqual(bar.count(), 0)
+        self.assertEqual(self.problems, [])
+
     def test_template_library(self) -> None:
         page = self._open("phone", "dark")
         page.goto(self.mate.url + "/dashboard/templates")

@@ -77,8 +77,9 @@
         return e.agent + ' → tool ' + e.tool;
     }
 
-    const btn = 'px-2 py-1 rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 disabled:opacity-50';
-    const field = 'border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 rounded px-1 py-0.5';
+    // Styles: static/css/agents.css (tr-), on the dashboard's components
+    const btn = 'm-btn m-btn-secondary vb-btn vb-btn-icon';
+    const field = 'm-input m-input-sm tr-select';
 
     function currentTurn(timeline, t) {
         let index = 0;
@@ -188,11 +189,11 @@
             ? Object.keys(timeline.agents).filter(function (a) { return (props.canvasAgents || []).indexOf(a) === -1; })
             : [];
 
-        const controls = h('div', { className: 'flex flex-wrap items-center gap-2' },
-            h('i', { className: 'fas fa-film text-indigo-500' }),
-            h('span', { className: 'font-semibold' }, 'Trace Replay'),
+        const controls = h('div', { className: 'tr-controls' },
+            h('i', { className: 'fas fa-film tr-icon', 'aria-hidden': 'true' }),
+            h('span', { className: 'tr-title' }, 'Trace Replay'),
             h('select', {
-                className: field + ' max-w-[18rem]',
+                className: field + ' tr-session',
                 value: sessionId,
                 'aria-label': 'Session',
                 onChange: function (e) { setSessionId(e.target.value); },
@@ -207,9 +208,9 @@
                     ? h('option', { value: sessionId }, sessionId) : null,
             ),
             h('button', { type: 'button', className: btn, disabled: !timeline, onClick: togglePlay, 'aria-label': playing ? 'Pause' : 'Play' },
-                h('i', { className: 'fas ' + (playing ? 'fa-pause' : 'fa-play') })),
+                h('i', { className: 'fas ' + (playing ? 'fa-pause' : 'fa-play'), 'aria-hidden': 'true' })),
             h('button', { type: 'button', className: btn, disabled: !timeline, onClick: function () { setPlaying(false); setT(0); }, 'aria-label': 'Restart' },
-                h('i', { className: 'fas fa-undo' })),
+                h('i', { className: 'fas fa-undo', 'aria-hidden': 'true' })),
             h('select', {
                 className: field,
                 value: speed,
@@ -218,7 +219,7 @@
             }, SPEEDS.map(function (s) { return h('option', { key: s, value: s }, s + '×'); })),
             h('input', {
                 type: 'range',
-                className: 'flex-1 min-w-[6rem]',
+                className: 'tr-range',
                 min: 0,
                 max: duration || 0,
                 value: Math.min(t, duration || 0),
@@ -226,50 +227,49 @@
                 'aria-label': 'Position in the session',
                 onChange: function (e) { setPlaying(false); setT(Number(e.target.value)); },
             }),
-            turnCount > 1 ? h('span', { className: 'whitespace-nowrap' },
+            turnCount > 1 ? h('span', { className: 'tr-nowrap' },
                 'Turn ' + (currentTurn(timeline, t) + 1) + ' / ' + turnCount) : null,
-            h('span', { className: 'tabular-nums whitespace-nowrap' }, formatMs(t) + ' / ' + formatMs(duration)),
+            h('span', { className: 'tr-nowrap tr-time' }, formatMs(t) + ' / ' + formatMs(duration)),
             h('button', { type: 'button', className: btn, onClick: props.onClose, 'aria-label': 'Close replay' },
-                h('i', { className: 'fas fa-times' })),
+                h('i', { className: 'fas fa-times', 'aria-hidden': 'true' })),
         );
 
         let body = null;
         if (error) {
-            body = h('div', { className: 'text-red-600 dark:text-red-400' }, error);
+            body = h('div', { className: 'tr-error', role: 'alert' }, error);
         } else if (sessions && !sessions.length && !sessionId) {
-            body = h('div', { className: 'text-gray-500 dark:text-gray-400' },
+            body = h('div', { className: 'm-muted' },
                 'No traced sessions with this project\'s agents. Replay needs OTEL_TRACING_ENABLED=true (with OTEL_TRACES_DB_EXPORT left on) on the ADK runtime, and a conversation held after it was turned on.');
         } else if (replay && !timeline) {
-            body = h('div', { className: 'text-gray-500 dark:text-gray-400' }, 'No traced turns for this session.');
+            body = h('div', { className: 'm-muted' }, 'No traced turns for this session.');
         } else if (timeline) {
             const items = [];
             timeline.events.forEach(function (e, i) {
                 if (turnCount > 1 && (i === 0 || timeline.events[i - 1].turn !== e.turn)) {
                     const marker = timeline.turns[e.turn];
-                    items.push(h('li', { key: 'turn-' + e.turn, className: 'mt-1 text-gray-500 dark:text-gray-400' },
+                    items.push(h('li', { key: 'turn-' + e.turn, className: 'tr-turn' },
                         h('button', {
                             type: 'button',
-                            className: 'hover:underline',
+                            className: 'tr-link',
                             onClick: function () { setPlaying(false); setT(marker.start_ms); },
                         }, '— Turn ' + (e.turn + 1) + ' (' + new Date(marker.started_at).toLocaleTimeString() + ') —')));
                 }
-                const state = e.start_ms > t ? 'text-gray-400 dark:text-gray-500'
-                    : (e.end_ms > t ? 'text-indigo-600 dark:text-indigo-300 font-semibold' : 'text-gray-700 dark:text-gray-300');
+                const state = e.start_ms > t ? 'tr-step-pending' : (e.end_ms > t ? 'tr-step-active' : 'tr-step-done');
                 items.push(h('li', { key: i, 'data-started': e.start_ms <= t ? 'true' : 'false' },
                     h('button', {
                         type: 'button',
-                        className: 'text-left hover:underline ' + state + (e.status === 'ERROR' ? ' text-red-600 dark:text-red-400' : ''),
+                        className: 'tr-link tr-step ' + state + (e.status === 'ERROR' ? ' tr-step-error' : ''),
                         onClick: function () { setPlaying(false); setT(e.start_ms); },
                     }, formatMs(e.start_ms).padStart(9) + '  ' + eventLabel(e) + '  (' + formatMs(e.end_ms - e.start_ms) + ')')));
             });
-            body = h('div', { className: 'flex flex-col gap-1' },
-                missing.length ? h('div', { className: 'text-amber-600 dark:text-amber-400' },
+            body = h('div', { className: 'tr-body' },
+                missing.length ? h('div', { className: 'tr-missing' },
                     'Not on this canvas: ' + missing.join(', ') + '.') : null,
-                h('ol', { ref: listRef, className: 'relative max-h-32 overflow-y-auto font-mono text-[11px] leading-5' }, items),
+                h('ol', { ref: listRef, className: 'tr-list' }, items),
             );
         }
 
-        return h('div', { className: 'px-3 py-2 border-b border-gray-200 dark:border-gray-700 bg-indigo-50/60 dark:bg-gray-800 text-xs text-gray-700 dark:text-gray-200 flex flex-col gap-2' },
+        return h('div', { className: 'tr-bar' },
             controls, body);
     }
 
