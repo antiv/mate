@@ -38,6 +38,7 @@ The links below are the documentation in the repository, as Markdown. Each page 
 - [Agent Builder Wizard and shop orders](https://raw.githubusercontent.com/antiv/mate/main/docs/user/wizard.md): Let prospects build and try an agent on your website, then follow up on the leads and orders that come in.
 - [Settings](https://raw.githubusercontent.com/antiv/mate/main/docs/user/settings.md): Server-wide defaults an admin sets in the dashboard, the default image model and model prices.
 - [Model groups](https://raw.githubusercontent.com/antiv/mate/main/docs/user/model-groups.md): An agent names a group, such as group/coding, and a platform administrator says which models are in it.
+- [What leaves your server](https://raw.githubusercontent.com/antiv/mate/main/docs/user/what-leaves-your-server.md): Every connection MATE makes to another server, what it sends, and how to turn it off.
 - [EU AI Act](https://raw.githubusercontent.com/antiv/mate/main/docs/user/eu-ai-act.md): What the AI Act asks of someone running an agent, and what MATE does and does not do about it.
 - [Demo: Murder at the Villa](https://raw.githubusercontent.com/antiv/mate/main/docs/user/demo-murder-mystery.md): A murder-mystery game built from MATE agents, as a worked example.
 
