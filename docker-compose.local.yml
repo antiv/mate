@@ -1,0 +1,60 @@
+# Fully local: MATE with its models on Ollama, beside it.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+#
+# The first start downloads the two models from Ollama's registry. After that,
+# the server connects only to Ollama. What is left, and why:
+# docs/user/what-leaves-your-server.md. Set up: docs/dev/deployment.md.
+services:
+  mate:
+    environment:
+      # Agents without a model of their own, mate_help included
+      - GEMINI_MODEL=ollama_chat/${LOCAL_CHAT_MODEL:-qwen3:8b}
+      - EMBEDDING_MODEL=ollama/${LOCAL_EMBEDDING_MODEL:-nomic-embed-text}
+      - OLLAMA_API_BASE=${LOCAL_OLLAMA_URL:-http://ollama:11434}
+      - OLLAMA_HOST=${LOCAL_OLLAMA_URL:-http://ollama:11434}
+      # LiteLLM's bundled price table and headers, not GitHub's
+      - LITELLM_LOCAL_MODEL_COST_MAP=True
+      - LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS=True
+      # Provider keys from .env are cleared
+      - GOOGLE_API_KEY=
+      - GEMINI_API_KEY=
+      - OPENAI_API_KEY=
+      - ANTHROPIC_API_KEY=
+      - DEEPSEEK_API_KEY=
+      - OPENROUTER_API_KEY=
+      - TAVILY_API_KEY=
+    depends_on:
+      ollama-models:
+        condition: service_completed_successfully
+
+  ollama:
+    image: ollama/ollama
+    container_name: mate-ollama
+    volumes:
+      - ollama:/root/.ollama
+    # On Linux with an NVIDIA GPU and the NVIDIA Container Toolkit:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Pulls the models once, then exits
+  ollama-models:
+    image: ollama/ollama
+    environment:
+      - OLLAMA_HOST=${LOCAL_OLLAMA_URL:-http://ollama:11434}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        until ollama list >/dev/null 2>&1; do sleep 1; done;
+        ollama pull ${LOCAL_CHAT_MODEL:-qwen3:8b} &&
+        ollama pull ${LOCAL_EMBEDDING_MODEL:-nomic-embed-text}
+    depends_on:
+      - ollama
+
+volumes:
+  ollama:

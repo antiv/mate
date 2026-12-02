@@ -6,6 +6,7 @@ order: 70
 covers:
   - Dockerfile
   - docker-compose.yml
+  - docker-compose.local.yml
   - .github/workflows/docker.yml
   - build_standalone_agent.py
   - standalone_server.py
@@ -99,6 +100,46 @@ Things to adjust in `docker-compose.yml` before relying on it:
 - It requires `AUTH_PASSWORD` to be set and refuses to start otherwise. `DB_PASSWORD`
   is optional and only matters for PostgreSQL or MySQL.
 - The build argument `AGENTS_LIST` names the hardcoded agents to include.
+
+### Fully local, with Ollama
+
+`docker-compose.local.yml` adds Ollama beside MATE and points MATE's own defaults at it,
+so the server sends nothing to a model provider:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+```
+
+- **Two more containers:** `ollama`, with its models on the `ollama` volume, and
+  `ollama-models`, which pulls the models once and exits. MATE starts after it. The first
+  start downloads the models from Ollama's registry; Ollama's port isn't published.
+- **Models:** `qwen3:8b` answers and `nomic-embed-text` embeds memory blocks. Set
+  `LOCAL_CHAT_MODEL` and `LOCAL_EMBEDDING_MODEL` in `.env` for others. `qwen3:8b`
+  needs about 6 GB of memory free for Docker; take `qwen3:4b` on a smaller machine. The chat model has to call tools.
+- **What it sets:** `GEMINI_MODEL`, the model of every agent without one (`mate_help`
+  too), and `EMBEDDING_MODEL` go to Ollama. LiteLLM uses its bundled price table instead
+  of downloading one (`LITELLM_LOCAL_MODEL_COST_MAP`, `LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS`).
+  The provider keys `.env` usually holds (Google, OpenAI, Anthropic, DeepSeek, OpenRouter,
+  Tavily) are cleared.
+- **Ollama outside Docker:** Docker on macOS gets no GPU. Run Ollama on the machine
+  itself, pull the models there, and set `LOCAL_OLLAMA_URL=http://host.docker.internal:11434`
+  in `.env`. On Linux with an NVIDIA GPU, uncomment the `deploy` block of `ollama`.
+
+After the first sign-in, as a platform administrator:
+
+1. On **Control Room → Platform → Model groups**, edit `local`: add
+   `ollama_chat/qwen3:8b`, tick **Call tools** (confirm it on the model's row if asked) and
+   **Own servers only**, and save.
+2. Put agents on `group/local`. The group refuses a model that isn't on your network, on
+   every call. The seeded chess agents are on OpenRouter and don't answer until you move
+   them.
+
+What the profile doesn't stop: tools that work elsewhere (`google_search` falls back to
+DuckDuckGo without a Tavily key), a provider key a workspace saves on **Models and
+keys**, and the CDNs the dashboard loads in the viewer's browser. [What leaves your
+server](../user/what-leaves-your-server.md) lists each. Workspaces other than Default
+reach Ollama only with `OUTBOUND_ALLOW_PRIVATE_NETWORK=true`, which also lets their
+webhooks and MCP servers reach your network.
 
 ## Production checklist
 
