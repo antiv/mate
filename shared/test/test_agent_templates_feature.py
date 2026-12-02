@@ -100,6 +100,24 @@ class TestAgentTemplatesFeature(unittest.TestCase):
         self.assertIn("case_solution", labels)
         self.assertTrue(any(l.startswith("evidence_") for l in labels))
 
+    def test_desktop_assistant_template(self):
+        from shared.utils.platform_only import features_added
+
+        project_root = Path(__file__).parent.parent.parent
+        template = TemplateService(project_root=project_root).get_template("desktop-assistant")
+        self.assertIsNotNone(template)
+        self.assertEqual(template["template_meta"]["root_agent"], "desktop_root")
+
+        (root,) = template["agents"]
+        self.assertEqual(root["name"], "desktop_root")
+        # A model, not a group: the default groups start empty, and an empty group isn't imported
+        self.assertFalse(root["model_name"].startswith("group/"))
+        # Client tools reach only an agent exposed on the OpenAI API
+        self.assertTrue(root["expose_as_model"])
+        self.assertEqual(json.loads(root["tool_config"]), {"google_search": True})
+        # A workspace owner who is no platform administrator can import it
+        self.assertEqual(features_added(root), set())
+
     @patch('shared.utils.database_client.get_database_client')
     def test_import_template_expose_as_model(self, mock_get_db):
         from shared.utils.dashboard.dashboard_server import DashboardServer
