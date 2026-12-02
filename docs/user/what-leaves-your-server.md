@@ -143,7 +143,8 @@ There is no setting yet to serve these libraries from your own server. The
 ## Installing and upgrading
 
 Installing downloads MATE and its dependencies: the image from `ghcr.io`, or packages
-from PyPI, and Chromium for the browser tool. That happens once per version. A running
+from PyPI, Chromium for the browser tool, and the models you pull into Ollama. That
+happens once per version, or per model. A running
 server doesn't download any code, except an MCP server started with `npx` or `uvx`.
 
 ## Keep everything on your servers
@@ -161,3 +162,7 @@ server doesn't download any code, except an MCP server started with `npx` or `uv
 
 With these, the server connects only to your own machines. The dashboard's CDNs remain,
 in the viewer's browser.
+
+`docker-compose.local.yml` runs MATE with Ollama and sets the models, LiteLLM and keys
+of this table for you. See [Fully local, with
+Ollama](../dev/deployment.md#fully-local-with-ollama).
