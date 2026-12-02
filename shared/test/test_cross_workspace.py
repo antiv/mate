@@ -1272,8 +1272,13 @@ class TestWorkspaceAdmins(_TwoWorkspaces):
         self.assertEqual(len(response.json()["agents_skipped"]), 1)
 
     def test_an_owner_imports_the_desktop_assistant(self):
-        response = self._as(BOB).post("/dashboard/api/templates/import", json={
-            "template_id": "desktop-assistant", "project_name": "zz-ws-b-desktop"})
+        # The import writes the root agent's folder under agents/: into a folder of its own,
+        # or the next run finds the name taken
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        with patch.object(auth_server.dashboard_server, "project_root", root):
+            response = self._as(BOB).post("/dashboard/api/templates/import", json={
+                "template_id": "desktop-assistant", "project_name": "zz-ws-b-desktop"})
         self.assertEqual(response.status_code, 200, response.text)
         session = self.Session()
         try:
