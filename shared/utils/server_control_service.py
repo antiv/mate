@@ -69,7 +69,7 @@ class ServerControlService:
     
     def _initialize_agent_folders(self):
         """Create agent folders for all top-level agents (without parent agents) from template."""
-        import shutil
+        from shared.utils.agent_folder import copy_template_agent
         
         try:
             from shared.utils.database_client import get_database_client
@@ -131,7 +131,7 @@ class ServerControlService:
                     
                     # Copy template folder
                     try:
-                        shutil.copytree(template_path, dest_path)
+                        copy_template_agent(template_path, dest_path)
                         print(f"   ✅ Created agent folder '{agent_name}' from template")
                         created_count += 1
                     except Exception as e:

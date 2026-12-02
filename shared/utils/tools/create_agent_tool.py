@@ -37,11 +37,11 @@ def _create_root_agent_folder(agent_name: str) -> Dict[str, Any]:
     agent is loadable immediately (same template the dashboard and server
     startup use).
     """
-    import shutil
     from pathlib import Path
 
     try:
         from shared.utils.path_safety import resolve_within_base
+        from shared.utils.agent_folder import copy_template_agent
 
         project_root = Path(__file__).resolve().parents[3]
         template_path = project_root / "shared" / "template_agent"
@@ -53,7 +53,7 @@ def _create_root_agent_folder(agent_name: str) -> Dict[str, Any]:
             return {"success": True, "message": f"Agent folder '{agent_name}' already exists"}
 
         dest_path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(template_path, dest_path)
+        copy_template_agent(template_path, dest_path)
         logger.info(f"Created agent folder for root agent '{agent_name}' at {dest_path}")
         return {"success": True, "message": f"Agent folder '{agent_name}' created"}
     except Exception as e:
