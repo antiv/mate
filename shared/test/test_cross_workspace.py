@@ -1271,6 +1271,20 @@ class TestWorkspaceAdmins(_TwoWorkspaces):
         self.assertEqual(response.json()["agents_added"], 0)
         self.assertEqual(len(response.json()["agents_skipped"]), 1)
 
+    def test_an_owner_imports_the_desktop_assistant(self):
+        response = self._as(BOB).post("/dashboard/api/templates/import", json={
+            "template_id": "desktop-assistant", "project_name": "zz-ws-b-desktop"})
+        self.assertEqual(response.status_code, 200, response.text)
+        session = self.Session()
+        try:
+            agent = session.query(AgentConfig).filter_by(name="zz_ws_b_desktop_root").one()
+            project = session.query(Project).filter_by(id=agent.project_id).one()
+            self.assertEqual(project.workspace_id, B)
+            self.assertEqual(agent.model_name, "openrouter/google/gemini-2.5-flash")
+            self.assertTrue(agent.expose_as_model)
+        finally:
+            session.close()
+
     def test_a_clone_by_an_owner_brings_no_code_and_no_secret(self):
         bob = self._as(BOB)
         project = self.ids["project_b"]
