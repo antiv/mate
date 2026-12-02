@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An app's users no longer share a session on the OpenAI API** - an app that calls `/v1/chat/completions` with one token for all its users can name the user in OpenAI's `user` field or the `X-MATE-End-User` header. Two of its users who open with the same message then get their own sessions, where before the second continued the first one's conversation. The value is only hashed into the session id. A request without it keeps the session id it had. See `docs/dev/openai-compatibility.md`
+
 ## [2.2.0] - 2026-12-01
 
 **Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image. The first start adds V053–V058: new tables and columns, and six model groups without models. No existing row changes.
