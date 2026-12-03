@@ -65,6 +65,10 @@ it too. **Leave this workspace** in the account menu takes them out of the curre
 one, unless they are its last owner. A platform administrator's menu lists every open
 workspace.
 
+Someone who is an owner or admin of two workspaces can copy an agent from one to the
+other: **Copy to workspace** on the agent's row on **Agents**. No key goes along (see
+[Agents](agents.md#history-copies-and-moving-agents)).
+
 ## The Workspaces page
 
 The **Workspaces** page is for platform administrators. Open it from the Control

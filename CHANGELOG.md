@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Copy an agent to another workspace** - a root agent's row on the Agents page has **Copy to workspace** for an owner or admin of another workspace, and for a platform administrator. It copies the agent and its sub-agent tree into a project there (`POST /dashboard/api/agents/{name}/copy-to-workspace`), with its eval test cases and its triggers, disabled. No key goes along: the copies have no model key, and the secrets in their MCP servers, tools and triggers are removed. The dialog lists what to enter in the target workspace, the file-search stores left out, and what the target lacks for an agent to run, such as a key for its model. The copy is in the audit log of both workspaces (`agent.copy_to_workspace`). See `docs/user/agents.md`
 - **A release check on a copy of production** - `python -m scripts.release_check <dump>` restores a PostgreSQL dump into a container on `127.0.0.1`, migrates it with the release's code and times it, turns off its triggers, channel integrations and alert rules, and starts MATE on it with a throwaway `MATE_SECRET_KEY` and none of the shell's environment. It then checks the clients' paths with a token it makes (completions, `/run_sse` and the widget only when given a model key), signs in through the form and opens every dashboard page. A page fails when it lands on `/login`, has a console error or gets an answer of 400 or more. The container and its files are removed at the end. See `docs/dev/releases.md`
 
 ## [2.2.2] - 2026-12-03

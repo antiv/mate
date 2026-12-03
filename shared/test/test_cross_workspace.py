@@ -4076,5 +4076,154 @@ class TestWhatAnAgentNameReaches(_TwoWorkspaces):
         self.assertIn(waiting.post(path).status_code, (401, 403))
 
 
+class TestCopyToWorkspace(_TwoWorkspaces):
+    """Copy to workspace (#495, step 1): an owner or admin of both workspaces copies a
+    root agent's tree into the other one, and no key goes along."""
+
+    SECRET = "sk-zz-source-secret-0123456789"
+    # A token in an address's path, as some MCP servers take their key
+    PATH_TOKEN = "a1b2c3d4e5f6a7b8c9d0e1f2"
+
+    def setUp(self):
+        super().setUp()
+        from shared.utils.models import AgentFileSearchStore
+        # The copied root's folder goes to a folder of the test's own
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        patcher = patch.object(auth_server.dashboard_server, "project_root", root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        session = self.Session()
+        # bob, owner of B, is a member of A, and works in B
+        self.membership = WorkspaceMember(workspace_id=A, user_id=BOB, role="member", agent_roles='["user"]')
+        session.add(self.membership)
+        session.query(AgentConfig).filter_by(name=B_ROOT).update({
+            "model_api_key": self.SECRET,
+            "mcp_servers_config": json.dumps({"mcpServers": {
+                "docs": {"url": "https://mcp.example.com/mcp",
+                         "headers": {"Authorization": f"Bearer {self.SECRET}"}},
+                "zap": {"url": f"https://mcp.example.com/s/{self.PATH_TOKEN}/sse"}}}),
+            "instruction": f"Hand billing to {B_ROOT.replace('root', 'sub')}.",
+        })
+        session.query(AgentTrigger).filter_by(agent_name=B_ROOT).update({
+            "trigger_type": "webhook", "webhook_path": f"{B_MARKER}-hook", "fire_key_hash": "h",
+            "is_enabled": True, "output_type": "webhook",
+            "output_config": json.dumps({"url": f"https://hooks.slack.com/services/T0/B0/{self.SECRET}"}),
+        })
+        store_id = session.query(FileSearchStore.id).scalar()
+        session.add(AgentFileSearchStore(agent_name=B_ROOT, store_id=store_id))
+        session.commit()
+        session.close()
+
+    def _admin_of_a(self) -> None:
+        session = self.Session()
+        session.query(WorkspaceMember).filter_by(workspace_id=A, user_id=BOB).update({"role": "admin"})
+        session.commit()
+        session.close()
+
+    def _copy(self, client: TestClient, project_id: int, **headers) -> httpx.Response:
+        return client.post(f"/dashboard/api/agents/{B_ROOT}/copy-to-workspace", headers=headers,
+                           json={"target_project_id": project_id, "suffix": "_a"})
+
+    def test_an_admin_of_both_copies_the_tree_without_its_keys(self):
+        self._admin_of_a()
+        response = self._copy(TestClient(auth_server.app, cookies=_signed_in(BOB, B)), self.ids["project_a"])
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        root, sub = f"{B_ROOT}_a", "zz_ws_b_sub_a"
+        self.assertEqual({c["new"] for c in result["cloned"]}, {root, sub})
+
+        session = self.Session()
+        try:
+            copies = {a.name: a for a in session.query(AgentConfig).filter(AgentConfig.name.in_([root, sub]))}
+            self.assertEqual({a.project_id for a in copies.values()}, {self.ids["project_a"]})
+            self.assertIsNone(copies[root].model_api_key)
+            servers = json.loads(copies[root].mcp_servers_config)["mcpServers"]
+            self.assertNotIn(self.SECRET, json.dumps(servers))
+            self.assertNotIn(self.PATH_TOKEN, json.dumps(servers))
+            self.assertEqual(servers["docs"]["url"], "https://mcp.example.com/mcp")
+            # A server whose address held the secret is dropped, not kept without one
+            self.assertNotIn("zap", servers)
+            self.assertIn("zz_ws_b_sub_a", copies[root].instruction)
+            # The source keeps its key
+            self.assertEqual(session.query(AgentConfig.model_api_key).filter_by(name=B_ROOT).scalar(),
+                             self.SECRET)
+
+            case = session.query(TestCase).filter_by(agent_name=root).one()
+            self.assertEqual((case.workspace_id, case.input), (A, B_MARKER))
+            trigger = session.query(AgentTrigger).filter_by(agent_name=root).one()
+            self.assertEqual(trigger.project_id, self.ids["project_a"])
+            self.assertFalse(trigger.is_enabled)
+            self.assertIsNone(trigger.webhook_path)
+            self.assertIsNone(trigger.fire_key_hash)
+            self.assertNotIn(self.SECRET, trigger.output_config or "")
+
+            from shared.utils.models import AgentFileSearchStore
+            self.assertEqual(session.query(AgentFileSearchStore).filter_by(agent_name=root).count(), 0)
+            entries = session.query(AuditLog).filter_by(action="agent.copy_to_workspace").all()
+            self.assertEqual({e.workspace_id for e in entries}, {A, B})
+        finally:
+            session.close()
+
+        to_enter = result["to_enter"][root]
+        self.assertIn("model_api_key", to_enter)
+        self.assertTrue(any("docs.headers.Authorization" in path for path in to_enter), to_enter)
+        self.assertTrue(any("mcpServers.zap" in path for path in to_enter), to_enter)
+        self.assertEqual(list(result["triggers_to_enter"]), [f"{B_MARKER}-trigger"])
+        self.assertEqual(result["file_search_left_out"], [{"agent": B_ROOT, "store": B_MARKER}])
+        self.assertEqual((result["test_cases_copied"], result["triggers_copied"]), (1, 1))
+        self.assertNotIn(self.SECRET, response.text)
+
+    def test_only_an_owner_or_admin_of_both_may(self):
+        bob = TestClient(auth_server.app, cookies=_signed_in(BOB, B))
+        # A member of A, not its admin
+        self.assertEqual(self._copy(bob, self.ids["project_a"]).status_code, 404)
+        # A project of the workspace the agent is in: Clone to project does that
+        self._admin_of_a()
+        self.assertEqual(self._copy(bob, self.ids["project_b"]).status_code, 404)
+        self.assertEqual(self._copy(bob, 999).status_code, 404)
+        # An admin of A who isn't one of B doesn't reach B's agent
+        session = self.Session()
+        session.query(WorkspaceMember).filter_by(workspace_id=B, user_id=BOB).update({"role": "member"})
+        session.commit()
+        session.close()
+        self.assertIn(self._copy(bob, self.ids["project_a"]).status_code, (403, 404))
+        self.assertEqual(self.Session().query(AgentConfig).filter(
+            AgentConfig.name.like(f"{B_ROOT}_a%")).count(), 0)
+
+    def test_a_workspace_admin_takes_no_platform_feature_along(self):
+        self._admin_of_a()
+        session = self.Session()
+        session.query(AgentConfig).filter_by(name=B_ROOT).update({"mcp_servers_config": json.dumps(
+            {"mcpServers": {"local": {"command": "npx", "args": ["server"]}}})})
+        session.commit()
+        session.close()
+        response = self._copy(TestClient(auth_server.app, cookies=_signed_in(BOB, B)), self.ids["project_a"])
+        self.assertEqual(response.status_code, 403, response.text)
+
+    def test_a_platform_administrator_is_told_what_the_target_lacks(self):
+        session = self.Session()
+        session.query(Workspace).filter_by(id=B).update({"allow_platform_keys": False})
+        session.query(AgentConfig).filter_by(name=A_ROOT).update({
+            "model_name": "anthropic/claude-sonnet-4-5", "tool_config": json.dumps({"code_executor": {}})})
+        session.commit()
+        session.close()
+        response = self.client.post(f"/dashboard/api/agents/{A_ROOT}/copy-to-workspace",
+                                    headers=_platform_admin(A),
+                                    json={"target_project_id": self.ids["project_b"], "suffix": "_b"})
+        self.assertEqual(response.status_code, 200, response.text)
+        notes = " ".join(response.json()["notes"])
+        self.assertIn("the code executor", notes)
+        self.assertIn("anthropic", notes)
+
+    def test_the_agents_page_offers_the_workspaces_the_caller_administers(self):
+        bob = TestClient(auth_server.app, cookies=_signed_in(BOB, B))
+        page = bob.get("/dashboard/agents").text
+        self.assertNotIn("ws-a-project", page)
+        self._admin_of_a()
+        page = bob.get("/dashboard/agents").text
+        self.assertIn("ws-a-project", page)
+
+
 if __name__ == "__main__":
     unittest.main()

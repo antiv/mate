@@ -61,3 +61,7 @@
     .vh-list-pane { width: 100%; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--border); }
     .vh-diff-pane { min-height: 360px; }
 }
+
+/* Copy to workspace: agent names and config paths are long words */
+#copyWorkspaceModal .m-hint,
+#copyWorkspaceResult { overflow-wrap: anywhere; }
