@@ -240,7 +240,7 @@ def setup_services():
     eval_sets_manager = LocalEvalSetsManager(agents_dir=agents_dir)
     eval_set_results_manager = LocalEvalSetResultsManager(agents_dir=agents_dir)
 
-    print(f"✅ Services initialized (sessions: {session_db_url}, artifacts/memory: in-memory)")
+    print(f"✅ Services initialized (sessions: {_settings.url_for_log(session_db_url)}, artifacts/memory: in-memory)")
 
     # Create ADK web server
     adk_web_server = AdkWebServer(
