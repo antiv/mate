@@ -2,6 +2,11 @@
 .git
 .gitignore
 
+# Secrets: a local .env, and the copies of shared/template_agent/.env in agents/
+**/.env
+**/.env.*
+!**/.env.example
+
 # Python
 __pycache__
 *.pyc

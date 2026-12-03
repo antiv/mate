@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **An app's users no longer share a session on the OpenAI API** - an app that calls `/v1/chat/completions` with one token for all its users can name the user in OpenAI's `user` field or the `X-MATE-End-User` header. Two of its users who open with the same message then get their own sessions, where before the second continued the first one's conversation. The value is only hashed into the session id. A request without it keeps the session id it had. See `docs/dev/openai-compatibility.md`
+- **An image built from a working copy holds no `.env`** - `.dockerignore` now leaves out every `.env` and `.env.*` but `.env.example`. Before, `docker build` and `docker compose up --build` copied the ones in `agents/` and `shared/template_agent/` into the image. Images published to ghcr.io are built from a clean checkout and never held them
 
 ## [2.2.0] - 2026-12-01
 
