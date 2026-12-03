@@ -49,7 +49,9 @@ not an LLM.
 
 - **Sessions.** Each conversation maps to a persistent agent session, keyed on the
   agent and the first user message, so separate conversations stay separate even
-  when they share a system prompt.
+  when they share a system prompt. An app that calls with one token for all its users
+  names the user in OpenAI's `user` field or the `X-MATE-End-User` header, and each
+  of them gets their own sessions. See [OpenAI compatibility](openai-compatibility.md#conversation-identity).
 - **The client's system prompt** is passed along as context with the opening
   message. It does not replace the agent's configured instruction.
 - **The user** is the owner of the token. Role checks, usage logs and rate limits

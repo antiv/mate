@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-03
+
+### Changed
+
+- **An agent's folder gets no `.env`** - the folder `agents/<name>/` that MATE makes for a root agent from `shared/template_agent/` (at startup, in the dashboard, on a template import and with the Create Agent tool) no longer copies `.env` or `.env.*`. The agent server read a folder's `.env` into its environment, so a local `shared/template_agent/.env` spread its keys to every agent folder. Folders made before keep theirs. See `docs/dev/architecture.md`
+
+### Fixed
+
+- **An app's users no longer share a session on the OpenAI API** - an app that calls `/v1/chat/completions` with one token for all its users can name the user in OpenAI's `user` field or the `X-MATE-End-User` header. Two of its users who open with the same message then get their own sessions, where before the second continued the first one's conversation. The value is only hashed into the session id. A request without it keeps the session id it had. See `docs/dev/openai-compatibility.md`
+- **An image built from a working copy holds no `.env`** - `.dockerignore` now leaves out every `.env` and `.env.*` but `.env.example`. Before, `docker build` and `docker compose up --build` copied the ones in `agents/` and `shared/template_agent/` into the image. Images published to ghcr.io are built from a clean checkout and never held them
+
 ## [2.2.0] - 2026-12-01
 
 **Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image. The first start adds V053–V058: new tables and columns, and six model groups without models. No existing row changes.

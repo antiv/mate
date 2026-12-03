@@ -10,6 +10,7 @@ covers:
   - server/proxy_routes.py
   - shared/utils/pdf_text.py
   - shared/utils/server_control_service.py
+  - shared/utils/agent_folder.py
   - shared/template_agent/**
 ---
 
@@ -80,7 +81,11 @@ on the machine is left alone.
 
 ADK discovers apps as folders under `agents/`. Before the agent server starts,
 `_initialize_agent_folders()` creates a folder for every database agent that has no
-parents and is not marked hardcoded, by copying `shared/template_agent/`.
+parents and is not marked hardcoded, by copying `shared/template_agent/`. The
+dashboard, a template import and the Create Agent tool make the folder of a new root
+agent the same way (`shared/utils/agent_folder.py`). The copy leaves out `.env` and
+`.env.*`: the agent server reads a folder's `.env` into its environment, and a
+working copy's `shared/template_agent/.env` holds keys.
 
 The copied `agent.py` takes its own folder name as the root agent's name, asks
 `AgentManager.initialize_agent_hierarchy()` to build that agent and its sub-agents

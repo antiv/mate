@@ -6,6 +6,7 @@ order: 70
 covers:
   - Dockerfile
   - docker-compose.yml
+  - .dockerignore
   - .github/workflows/docker.yml
   - build_standalone_agent.py
   - standalone_server.py
@@ -87,7 +88,9 @@ What the image and the compose file set up:
 - `.env` is passed to the container with `env_file`, so LLM keys and other settings
   in it reach the app. The image does not contain `.env`. Values in the compose file's
   `environment:` list take precedence over `.env`. A missing `.env` is not an error;
-  this needs Docker Compose 2.24 or newer.
+  this needs Docker Compose 2.24 or newer. `.dockerignore` keeps every `.env` out of
+  the build, the ones in `agents/` and `shared/template_agent/` too, so an image built
+  from a working copy holds no keys.
 
 Things to adjust in `docker-compose.yml` before relying on it:
 

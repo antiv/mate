@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from server.openai_translate import (MAX_IMAGE_BYTES, TextDeltaTracker,
                                      build_runtime_turns, consumed_index,
-                                     conversation_key, extract_content_text,
+                                     conversation_key, end_user_of, extract_content_text,
                                      has_image_parts, image_parts,
                                      iter_sse_payloads,
                                      normalize_client_tools, system_text,
@@ -106,6 +106,34 @@ class TestConversationIdentity(unittest.TestCase):
                             conversation_key("b", "u1", messages))
         self.assertNotEqual(conversation_key("a", "u1", messages),
                             conversation_key("a", "u2", messages))
+
+    def test_an_end_user_keeps_the_same_opening_apart(self):
+        messages = [{"role": "user", "content": "suggest settings"}]
+        self.assertNotEqual(conversation_key("agent", "app", messages, end_user="a"),
+                            conversation_key("agent", "app", messages, end_user="b"))
+        self.assertNotEqual(conversation_key("agent", "app", messages, "thread-7", "a"),
+                            conversation_key("agent", "app", messages, "thread-7", "b"))
+        self.assertEqual(conversation_key("agent", "app", messages, end_user="a"),
+                         conversation_key("agent", "app", messages + [
+                             {"role": "assistant", "content": "done"},
+                             {"role": "user", "content": "and now"}], end_user="a"))
+
+    def test_without_an_end_user_the_id_is_unchanged(self):
+        # Sessions of clients that send none must survive the upgrade.
+        import hashlib
+        messages = [SYSTEM, {"role": "user", "content": "hi"}]
+        old = hashlib.sha256("agent\x00hi".encode()).hexdigest()[:16]
+        self.assertEqual(conversation_key("agent", "u1", messages), f"openai_sess_u1_{old}")
+        self.assertEqual(conversation_key("agent", "u1", messages, end_user=""), f"openai_sess_u1_{old}")
+        pinned = hashlib.sha256("thread-7".encode()).hexdigest()[:16]
+        self.assertEqual(conversation_key("agent", "u1", messages, "thread-7"), f"openai_sess_u1_{pinned}")
+
+    def test_the_user_field_wins_over_the_header(self):
+        self.assertEqual(end_user_of("a", "b"), "a")
+        self.assertEqual(end_user_of(None, " b "), "b")
+        self.assertEqual(end_user_of("  ", "b"), "b")
+        self.assertIsNone(end_user_of(None, None))
+        self.assertIsNone(end_user_of("", " "))
 
     def test_the_origin_prefix_survives(self):
         # response_metrics classifies an invocation's origin from this prefix.

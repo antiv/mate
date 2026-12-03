@@ -29,7 +29,8 @@ from server.openai_translate import (build_runtime_turns, consumed_index,
                                      part_function_call, system_text, text_chunk,
                                      tool_call_chunk, transcript_text,
                                      TextDeltaTracker, CLIENT_TOOL_METADATA_KEY,
-                                     CONVERSATION_ID_HEADER, has_image_parts)
+                                     CONVERSATION_ID_HEADER, END_USER_HEADER,
+                                     end_user_of, has_image_parts)
 from server.pat_auth import get_pat_user, pat_workspace
 from server.widget_routes import model_supports_vision
 from shared.utils.database_client import get_database_client
@@ -71,6 +72,8 @@ class ChatCompletionRequest(BaseModel):
     max_tokens: Optional[int] = None
     tools: Optional[List[Any]] = None
     tool_choice: Optional[Union[str, Dict[str, Any]]] = None
+    # OpenAI's id for the caller's own end user
+    user: Optional[str] = None
 
 
 @router.get("/models")
@@ -377,7 +380,8 @@ async def chat_completions(
     # A client that tracks its own conversations can say so and keep the agent
     # session across anything it does to the transcript.
     conversation_id = request.headers.get(CONVERSATION_ID_HEADER)
-    session_id = conversation_key(agent_name, user.user_id, messages, conversation_id)
+    end_user = end_user_of(body.user, request.headers.get(END_USER_HEADER))
+    session_id = conversation_key(agent_name, user.user_id, messages, conversation_id, end_user)
     consumed = consumed_index(messages)
     async with httpx.AsyncClient(timeout=10.0) as client:
         session = await _session_state(client, f"http://{ADK_HOST}:{ADK_PORT}",
