@@ -11,10 +11,15 @@ over EVENT_LOOP_LAG_WARN_MS is logged with the requests in flight at the time, t
 longest-running first: the one that blocked is among them, unless it was background
 work. Every lag also goes to the Prometheus histogram mate_event_loop_lag_seconds.
 
+A full garbage collection holds the loop too, from whichever thread starts it, such as
+a scheduled job's. The warning names one that ran during the lag.
+
 EVENT_LOOP_LAG_WARN_MS=0 turns the warning off; the histogram stays.
 """
 
 import asyncio
+import collections
+import gc
 import itertools
 import logging
 import os
@@ -32,6 +37,11 @@ LAG = Histogram("mate_event_loop_lag_seconds", "How late the auth server's event
 _in_flight: Dict[int, Tuple[str, str, float]] = {}
 _ids = itertools.count()
 _task: Optional[asyncio.Task] = None
+
+GC_NOTE_SECONDS = 0.05  # shorter collections aren't named
+_gc_started = 0.0
+# (ended, seconds, generation) of the recent collections that took GC_NOTE_SECONDS or more
+_collections: collections.deque = collections.deque(maxlen=20)
 
 
 def warn_ms() -> int:
@@ -61,8 +71,26 @@ class LoopMonitorMiddleware:
             _in_flight.pop(key, None)
 
 
+def _on_gc(phase: str, info: dict) -> None:
+    """gc.callbacks: times each collection. It runs while the collector holds the GIL."""
+    global _gc_started
+    now = time.monotonic()
+    if phase == "start":
+        _gc_started = now
+    elif _gc_started and now - _gc_started >= GC_NOTE_SECONDS:
+        _collections.append((now, now - _gc_started, info.get("generation")))
+
+
+def collections_between(start: float, end: float) -> str:
+    """The long collections that ended between start and end, as the warning names them."""
+    return ", ".join(f"generation {generation} for {seconds * 1000:.0f} ms"
+                     for ended, seconds, generation in _collections if start <= ended <= end)
+
+
 def _start() -> None:
     global _task
+    if _on_gc not in gc.callbacks:
+        gc.callbacks.append(_on_gc)
     if _task is None or _task.done():
         _task = asyncio.get_running_loop().create_task(_watch())
 
@@ -82,4 +110,6 @@ async def _watch() -> None:
         LAG.observe(lag)
         limit = warn_ms()
         if limit and lag * 1000 >= limit:
-            logger.warning("Event loop blocked for %d ms; requests in flight: %s", lag * 1000, describe(now))
+            collected = collections_between(before, now)
+            logger.warning("Event loop blocked for %d ms; requests in flight: %s%s", lag * 1000, describe(now),
+                           f"; garbage collection: {collected}" if collected else "")

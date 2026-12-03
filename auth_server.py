@@ -5,6 +5,7 @@ Wraps the ADK web interface with basic HTTP authentication
 """
 
 import asyncio
+import gc
 import os
 import logging
 import secrets
@@ -509,4 +510,8 @@ if __name__ == "__main__":
     if log_level not in ["critical", "error", "warning", "info", "debug", "trace"]:
         log_level = "info"
     access_log = os.getenv("ACCESS_LOG", "true").lower() != "false"
+    # What is loaded by now lives as long as the process. Frozen, it is out of the collector's
+    # full passes, which otherwise scan it all and hold the event loop for hundreds of ms
+    gc.collect()
+    gc.freeze()
     uvicorn.run(app, host="0.0.0.0", port=8000, log_level=log_level, access_log=access_log)

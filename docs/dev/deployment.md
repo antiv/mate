@@ -16,6 +16,7 @@ covers:
   - server/widget_routes.py::widget_chat
   - shared/migrate.py
   - shared/utils/secret_box.py
+  - server/loop_monitor.py
 ---
 
 # Deployment
@@ -186,7 +187,13 @@ nothing). To see whether the loop is held in a running instance:
 
 - The log warns `Event loop blocked for N ms; requests in flight: ...` when it is held
   longer than `EVENT_LOOP_LAG_WARN_MS` (250 by default, `0` turns it off). The request
-  that held it is among those listed, the longest-running first.
+  that held it is among those listed, the longest-running first. With `none`, it was
+  work outside a request.
+- `; garbage collection: generation 2 for N ms` at the end of the warning means Python's
+  collector held it, from whichever thread started the collection, such as a scheduled
+  job's. Before it serves, the auth server freezes what it has loaded (`gc.freeze()`), so
+  a full collection scans only the objects made since. Without that, a collection scanned
+  some 600,000 objects: about 100 ms on a fast laptop and several hundred on a small VPS.
 - `/metrics` has the histogram `mate_event_loop_lag_seconds`: how late a 100 ms timer
   woke. Its high buckets filling is the loop being held, whatever held it.
 
