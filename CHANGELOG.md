@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A release check on a copy of production** - `python -m scripts.release_check <dump>` restores a PostgreSQL dump into a container on `127.0.0.1`, migrates it with the release's code and times it, turns off its triggers, channel integrations and alert rules, and starts MATE on it with a throwaway `MATE_SECRET_KEY` and none of the shell's environment. It then checks the clients' paths with a token it makes (completions, `/run_sse` and the widget only when given a model key), signs in through the form and opens every dashboard page. A page fails when it lands on `/login`, has a console error or gets an answer of 400 or more. The container and its files are removed at the end. See `docs/dev/releases.md`
 
+## [2.2.2] - 2026-12-03
+
 ### Fixed
 
 - **The server's log no longer shows the database password** - on start, the agent server (both runtimes) and the auth server that starts it printed the session database's URL with its password, as did a standalone build with `SESSION_DB_URL`. They now print `***` in its place. Rotate the database password if your logs are kept or shared
