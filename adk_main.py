@@ -623,7 +623,7 @@ if __name__ == "__main__":
         port = int(os.getenv("PORT", 8000))
         print(f"🚀 Starting ADK server on {HOST}:{port}")
         print(f"🚀 Agents directory: {AGENT_DIR}")
-        print(f"🚀 Session DB URL: {SESSION_DB_URL}")
+        print(f"🚀 Session DB URL: {settings.url_for_log(SESSION_DB_URL)}")
         print(f"🚀 Artifact service: {ARTIFACT_SERVICE_TYPE}")
         print(f"🚀 Memory service: {MEMORY_SERVICE_TYPE}")
         print(f"🚀 Credential service: {CREDENTIAL_SERVICE_TYPE}")

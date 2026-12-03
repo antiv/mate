@@ -16,6 +16,7 @@ import uvicorn
 load_dotenv()
 
 from shared.utils.logging_config import configure_logging
+from shared.utils.settings import url_for_log
 configure_logging()
 
 parser = argparse.ArgumentParser()
@@ -57,7 +58,7 @@ if __name__ == "__main__":
 
     port = int(os.getenv("PORT", 8000))
     print(f"🚀 Starting LangGraph server on {HOST}:{port}")
-    print(f"🚀 Session DB URL: {SESSION_DB_URL}")
+    print(f"🚀 Session DB URL: {url_for_log(SESSION_DB_URL)}")
 
     log_level = os.getenv("LOG_LEVEL", "info").lower()
     if log_level not in ["critical", "error", "warning", "info", "debug", "trace"]:
