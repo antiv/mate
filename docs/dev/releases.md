@@ -8,6 +8,7 @@ covers:
   - .github/workflows/docker.yml
   - .github/workflows/ci.yml
   - CHANGELOG.md
+  - scripts/release_check/*.py
 ---
 
 # Releases and maintenance branches
@@ -41,6 +42,55 @@ Both mark the release as the newest one (the GitHub release as *Latest*, the ima
 `latest`) only if its tag is the highest final `vX.Y.Z` tag in the repository, by version
 order. A patch for an older minor, or a pre-release such as `v2.0.0-rc1`, doesn't move
 them.
+
+## Check a release on a copy of production
+
+Before tagging, run the release commit on a copy of a production database. The tests
+start from an empty database, and an installation that has run for months has rows they
+don't: old agents, encrypted keys, a few thousand sessions.
+
+```bash
+python -m scripts.release_check ~/prod.dump --model-key OPENROUTER_API_KEY
+```
+
+The dump is a custom-format dump (`pg_dump -Fc`) of the PostgreSQL database. It stays
+on the machine that runs the check. Nothing from it goes into the repository or CI. The
+script needs Docker and Chromium (`playwright install chromium`), and runs from a
+virtualenv with the release's `requirements.lock`. It:
+
+1. **Takes the files of the commit**, `--ref` (`HEAD` unless given), with `git archive`
+   into a temporary folder. Uncommitted changes and `.env` files aren't there.
+2. **Restores the dump** into a PostgreSQL container on a free port of `127.0.0.1`. The
+   server image has the version the dump was taken from (`postgres:15.8`), and
+   `pg_restore` comes from the version of the `pg_dump` that wrote it, since an older
+   `pg_restore` can't read a newer archive. `--postgres-image` and `--restore-image`
+   change them, for example to an image that is already pulled. What `pg_restore` skips,
+   such as another platform's roles, is counted and printed.
+3. **Migrates the copy** with `shared/migrate.py run`, and prints the migrations it
+   applied and how long they took.
+4. **Turns off triggers, channel integrations and alert rules** in the copy, so it doesn't
+   run a schedule, answer Slack or send an alert.
+5. **Starts MATE** as `python auth_server.py` does, on `127.0.0.1` and free ports. Its
+   environment has the copy's database, a throwaway `MATE_SECRET_KEY`, a sign-in of its
+   own and the variables `--model-key` names, and nothing else of the shell. Keys stored
+   with production's `MATE_SECRET_KEY` read as empty.
+6. **Checks the clients' paths** with a personal access token it makes: `/v1/models`,
+   `/list-apps` and `/auth/token`. With a model key it also calls each agent exposed as a
+   model (or each `--agent`) through `/v1/chat/completions`, streams one, runs it through
+   `/run_sse` with Basic auth and with a bearer token. It also chats through the widget,
+   on a key it makes, with the first agent that has a widget key in the copy (another agent
+   may refuse the widget's visitors), or with `--widget-agent`. Without a model key, it
+   sends nothing to a model and says what it skipped. A provider's error, such as a 503
+   from an overloaded model, fails the check it happened in.
+7. **Signs in through the form** and opens every dashboard page. A page fails when it
+   lands on `/login`, logs a console or script error, or MATE answers one of its requests
+   with 400 or more. The form matters: Playwright's `http_credentials` sends Basic auth
+   only after a 401, and the dashboard redirects to `/login` instead, so a check that uses
+   them looks at the sign-in page thirty times.
+8. **Removes the container** and the temporary folder, also when a step fails. `--keep`
+   keeps the folder, with the server's log, but never the database.
+
+It exits with 1 if a check failed.
 
 ## Patch releases
 
