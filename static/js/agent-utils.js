@@ -5,9 +5,10 @@
  */
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
-mateActions.allow('filterAgents', 'hideCloneAgentModal', 'hideImportModal',
+mateActions.allow('filterAgents', 'hideCloneAgentModal', 'hideCopyWorkspaceModal', 'hideImportModal',
                   'openInstructionModal', 'showImportModal',
-                  'submitCloneAgent', 'updateClonePreview', 'updateCloneSuffix');
+                  'submitCloneAgent', 'submitCopyWorkspace', 'updateClonePreview', 'updateCloneSuffix',
+                  'updateCopyPreview', 'updateCopyProjects', 'updateCopySuffix');
 
 // --- Clone agent tree to another project (#19) -------------------------
 
@@ -77,6 +78,129 @@ async function submitCloneAgent() {
         if (typeof refreshAgentsPage === 'function') refreshAgentsPage();
     } catch (e) {
         showNotification('Clone failed', 'error');
+    }
+}
+
+// --- Copy agent tree to another workspace (#495) -----------------------
+
+let copyAgentRootName = null;
+
+// The other workspaces the caller is an owner or admin of, with their projects
+function copyTargets() {
+    const el = document.getElementById('copy-targets-json');
+    try {
+        return el ? JSON.parse(el.textContent || '[]') : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function showCopyWorkspaceModal(rootName) {
+    copyAgentRootName = rootName;
+    const select = document.getElementById('copyTargetWorkspace');
+    select.replaceChildren(...copyTargets().map(w => new Option(w.name, w.id)));
+    document.getElementById('copyWorkspaceRootLabel').textContent = rootName;
+    document.getElementById('copyWorkspaceForm').hidden = false;
+    document.getElementById('copyWorkspaceResult').hidden = true;
+    document.getElementById('copyWorkspaceSubmit').hidden = false;
+    document.getElementById('copyWorkspaceCancel').textContent = 'Cancel';
+    updateCopyProjects();
+    mateDialog.open('copyWorkspaceModal', { onClose: () => { copyAgentRootName = null; } });
+}
+
+function hideCopyWorkspaceModal() {
+    mateDialog.close('copyWorkspaceModal');
+}
+
+function updateCopyProjects() {
+    const workspaceId = document.getElementById('copyTargetWorkspace').value;
+    const workspace = copyTargets().find(w => String(w.id) === workspaceId);
+    document.getElementById('copyTargetProject').replaceChildren(
+        ...(workspace ? workspace.projects : []).map(p => new Option(p.name, p.id)));
+    updateCopySuffix();
+}
+
+function updateCopySuffix() {
+    const select = document.getElementById('copyTargetProject');
+    const option = select.options[select.selectedIndex];
+    document.getElementById('copySuffix').value = '_' + slugifyProjectName(option ? option.text : '');
+    updateCopyPreview();
+}
+
+function updateCopyPreview() {
+    const suffix = document.getElementById('copySuffix').value;
+    document.getElementById('copyPreview').textContent =
+        copyAgentRootName ? `${copyAgentRootName}${suffix}` : '';
+}
+
+// One titled list of the result, left out when it has no items
+function copyResultSection(title, items) {
+    if (!items.length) return null;
+    const section = document.createElement('div');
+    const heading = document.createElement('p');
+    heading.className = 'm-label';
+    heading.textContent = title;
+    const list = document.createElement('ul');
+    list.className = 'm-list';
+    items.forEach(text => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        list.appendChild(li);
+    });
+    section.append(heading, list);
+    return section;
+}
+
+function showCopyResult(data) {
+    const toEnter = Object.entries(data.to_enter || {}).flatMap(
+        ([agent, fields]) => fields.map(f => `${agent}: ${f}`));
+    const triggers = Object.entries(data.triggers_to_enter || {}).flatMap(
+        ([trigger, fields]) => fields.map(f => `Trigger ${trigger}: ${f}`));
+    const summary = document.createElement('p');
+    summary.textContent = `Copied ${data.cloned.length} agent(s), new root ${data.new_root}: `
+        + `${data.test_cases_copied} test case(s), ${data.triggers_copied} trigger(s) (disabled), `
+        + `${data.memory_blocks_copied} memory block(s).`;
+    const result = document.getElementById('copyWorkspaceResult');
+    result.replaceChildren(...[
+        summary,
+        copyResultSection('Enter in the target workspace', toEnter.concat(triggers)),
+        copyResultSection('File-search stores left out',
+            (data.file_search_left_out || []).map(s => `${s.agent}: ${s.store}`)),
+        copyResultSection('Before it runs there', data.notes || []),
+    ].filter(Boolean));
+    document.getElementById('copyWorkspaceForm').hidden = true;
+    result.hidden = false;
+    document.getElementById('copyWorkspaceSubmit').hidden = true;
+    document.getElementById('copyWorkspaceCancel').textContent = 'Close';
+}
+
+async function submitCopyWorkspace() {
+    const targetId = document.getElementById('copyTargetProject').value;
+    const suffix = document.getElementById('copySuffix').value.trim();
+    if (!copyAgentRootName || !targetId || !suffix) {
+        showNotification('Workspace, project and suffix are required', 'error');
+        return;
+    }
+    try {
+        const resp = await fetch(
+            `/dashboard/api/agents/${encodeURIComponent(copyAgentRootName)}/copy-to-workspace`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                target_project_id: parseInt(targetId, 10),
+                suffix: suffix,
+                include_memory_blocks: document.getElementById('copyMemoryBlocks').checked,
+            }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+            showNotification(data.detail || 'Copy failed', 'error');
+            return;
+        }
+        showCopyResult(data);
+    } catch (e) {
+        showNotification('Copy failed', 'error');
     }
 }
 
@@ -589,6 +713,17 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
                 showCloneAgentModal(config.name);
             }
         }));
+        if (copyTargets().length) {
+            actionsWrap.appendChild(createActionButton({
+                title: 'Copy to workspace',
+                icon: 'fas fa-share-square',
+                className: '',
+                onClick: (event) => {
+                    event.stopPropagation();
+                    showCopyWorkspaceModal(config.name);
+                }
+            }));
+        }
     }
 
     actionsWrap.appendChild(createActionButton({

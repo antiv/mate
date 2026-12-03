@@ -433,6 +433,29 @@ Every path that makes agent names keeps to the same rules:
   holds a platform-only feature is refused with 403 before any agent is written,
   whether it copied the feature from its source or the rename changed it (a stdio
   server whose arguments name the agent).
+- **A copy to another workspace** (`POST /dashboard/api/agents/{name}/copy-to-workspace`,
+  #495) is that clone, with a project of another workspace. The route checks the agent
+  with `_require_in_workspace` (404). The target project must belong to a workspace
+  `copy_targets()` (`server/workspace_routes.py`) returns: an open workspace other than
+  the current one, where the caller is an owner or admin, or any of them for a
+  platform administrator. Any other project answers 404, the current workspace's
+  too. `_clone_agent_tree` notices the two workspaces differ, and then:
+  - `agent_without_secrets()` clears `model_api_key`. It also removes what
+    `config_secrets.mask()` hides in `mcp_servers_config` and `tool_config`, via
+    `restore()` against nothing, which leaves each hidden text empty and returns its
+    path. An MCP server whose `url` held the secret is dropped, since an entry
+    without a `url` reads as a stdio server.
+  - This runs before `features_added()`, so a workspace admin is refused (403) only
+    for what the copy still holds.
+  - `_copy_across_workspaces()` copies the tree's test cases under the target
+    workspace, without version or results. It copies its triggers the way an
+    import does: disabled, with no webhook path, fire key or signing secret, and
+    `output_config` stripped the same way.
+  - It assigns no file-search store. Instead it lists them, and notes what the
+    target lacks: a platform feature (`workspace_has_feature`, for a platform
+    administrator's copy), or a key for an agent's model or group
+    (`model_credentials`, `usable_models`).
+  - The audit entry `agent.copy_to_workspace` is written once per workspace.
 - **A rollback** brings back the version's name, `parent_agents` and `project_id`, so
   it checks them as a save does: the project with `_require_in_workspace` (404), the
   name and parents with `_check_agent_names` (409, 400). A version from before a

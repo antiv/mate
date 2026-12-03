@@ -4,7 +4,7 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="/static/css/agents.css?v=27">
-<link rel="stylesheet" href="/static/css/agent-dialogs.css?v=1">
+<link rel="stylesheet" href="/static/css/agent-dialogs.css?v=2">
 <link rel="stylesheet" href="/static/css/memory-blocks.css?v=1">
 {% endblock %}
 
@@ -156,6 +156,47 @@
     </div>
 </div>
 
+<!-- Copy to Workspace Modal (#495) -->
+<div id="copyWorkspaceModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="copyWorkspaceTitle">
+        <div class="m-dialog-head">
+            <div class="m-grow">
+                <h3 id="copyWorkspaceTitle" class="m-dialog-title">Copy to workspace</h3>
+                <p class="m-hint">Copies <span id="copyWorkspaceRootLabel" class="m-mono"></span> and its whole sub-agent tree into another workspace. The source is not modified.</p>
+            </div>
+            <button type="button" aria-label="Close" data-click="hideCopyWorkspaceModal" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div id="copyWorkspaceForm" class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="copyTargetWorkspace">Workspace</label>
+                <select id="copyTargetWorkspace" data-change="updateCopyProjects" class="m-input"></select>
+            </div>
+            <div class="m-field">
+                <label for="copyTargetProject">Project</label>
+                <select id="copyTargetProject" data-change="updateCopySuffix" class="m-input"></select>
+            </div>
+            <div class="m-field">
+                <label for="copySuffix">Name suffix (applied to every copied agent)</label>
+                <input type="text" id="copySuffix" data-input="updateCopyPreview" class="m-input m-input-mono">
+                <p class="m-hint">New root: <span id="copyPreview" class="m-mono"></span></p>
+            </div>
+            <label class="m-check"><input type="checkbox" id="copyMemoryBlocks">
+                <span>Copy the source project's memory blocks (existing labels kept)</span></label>
+            <div class="m-notice m-notice-warning">
+                <i class="fas fa-key" aria-hidden="true"></i>
+                <p>No key goes along. Model keys and the secrets in MCP servers, tools and triggers are removed, and listed for you to enter in the target workspace. Test cases are copied, and triggers too, disabled. File-search stores, widget keys, channel integrations, versions, sessions and logs stay with the source.</p>
+            </div>
+        </div>
+        <div id="copyWorkspaceResult" class="m-dialog-body m-stack" hidden></div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="hideCopyWorkspaceModal" class="m-btn m-btn-secondary" id="copyWorkspaceCancel">Cancel</button>
+            <button type="button" data-click="submitCopyWorkspace" class="m-btn m-btn-primary" id="copyWorkspaceSubmit">Copy</button>
+        </div>
+    </div>
+</div>
+
         <!-- Project Management Modal -->
         {% include 'dashboard/modals/project_modal.html' %}
 
@@ -180,10 +221,11 @@
         {% block scripts %}
         <script id="configs-json" type="application/json">{{ configs | tojson | safe }}</script>
         <script id="projects-json" type="application/json">{{ projects | tojson | safe }}</script>
+        <script id="copy-targets-json" type="application/json">{{ copy_targets | tojson | safe }}</script>
 
 
         <!-- Agent Management Scripts -->
-        <script src="/static/js/agent-utils.js?v=25"></script>
+        <script src="/static/js/agent-utils.js?v=26"></script>
         <script src="/static/js/agent-forms.js?v=25"></script>
         <script src="/static/js/modals/project-management.js?v=3"></script>
         <script src="/static/js/agents-page.js?v=2"></script>

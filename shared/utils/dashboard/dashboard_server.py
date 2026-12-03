@@ -74,6 +74,44 @@ from server.request_body import raw_body
 _CLONE_SUFFIX = re.compile(r"^[A-Za-z0-9_]+$")
 
 
+def without_secrets(field: str, value: Any) -> Tuple[Any, List[str]]:
+    """The value with what config_secrets.mask() hides removed (its text left empty), and
+    where: what a copy in another workspace has to be given again."""
+    if not value:
+        return value, []
+    return config_secrets.restore(field, config_secrets.mask(field, value), None)
+
+
+def agent_without_secrets(config: Dict[str, Any]) -> List[str]:
+    """Removes the agent config's model key and the secrets in its MCP servers and tools,
+    in place. Returns what was removed, as "field: path"."""
+    removed = ["model_api_key"] if config.get("model_api_key") else []
+    config["model_api_key"] = None
+    for field in ("mcp_servers_config", "tool_config"):
+        config[field], paths = without_secrets(field, config.get(field))
+        if field == "mcp_servers_config":
+            config[field], paths = _without_emptied_servers(config[field], paths)
+        removed.extend(f"{field}: {path}" for path in paths)
+    return removed
+
+
+def _without_emptied_servers(value: Any, paths: List[str]) -> Tuple[Any, List[str]]:
+    """An MCP server whose address held a secret has none left: it is dropped, rather than
+    kept without a url, where it would read as a server started as a command."""
+    servers = json.loads(value) if isinstance(value, str) else value
+    entries = servers.get("mcpServers") if isinstance(servers, dict) else None
+    if not isinstance(entries, dict):
+        return value, paths
+    emptied = [name for name in entries if f"mcpServers.{name}.url" in paths]
+    if not emptied:
+        return value, paths
+    for name in emptied:
+        del entries[name]
+        paths = [p for p in paths if not p.startswith(f"mcpServers.{name}.")]
+        paths.append(f"mcpServers.{name} (its address held a secret: add the server again)")
+    return (json.dumps(servers) if isinstance(value, str) else servers), paths
+
+
 def make_name_substituter(name_map: Dict[str, str]):
     """Build a substituter that rewrites agent names in strings, lists and dicts.
 
@@ -2893,6 +2931,13 @@ class DashboardServer:
         clone whose rename changes a platform-only feature of its source (a stdio
         server's arguments, a config holding a ${VAR}) is refused before anything is
         written (platform_only.py).
+
+        Into a project of another workspace (Copy to workspace, #495), no key goes along:
+        the agents' model keys and the secrets in their MCP servers and tools are removed,
+        and the result lists them under "to_enter". The tree's test cases and triggers
+        are copied too, the triggers without their secrets and disabled. File-search
+        stores belong to the source workspace's key and are left out; the result lists
+        them, and what the target workspace lacks for the copy to run ("notes").
         """
         suffix = (suffix or "").strip()
         if not suffix:
@@ -2942,6 +2987,8 @@ class DashboardServer:
             # New names: suffix everyone, bump on collision against the DB and
             # against names assigned earlier in this very clone.
             target_workspace = workspace_of_project(session, target_project_id)
+            source_workspace = workspace_of_project(session, root.project_id)
+            across = target_workspace != source_workspace
 
             def _name_taken(candidate: str) -> bool:
                 if self._name_unavailable(session, candidate, target_workspace, platform_admin):
@@ -2962,6 +3009,7 @@ class DashboardServer:
             _substitute = make_name_substituter(name_map)
 
             configs = []
+            to_enter: Dict[str, List[str]] = {}
             for old_name in tree_order:
                 source = by_name[old_name]
                 # Parents outside the cloned tree are dropped: the clone must form
@@ -2998,6 +3046,10 @@ class DashboardServer:
                     "debug_mode": source.debug_mode,
                     "project_id": target_project_id,
                 }
+                if across:
+                    removed = agent_without_secrets(config_data)
+                    if removed:
+                        to_enter[name_map[old_name]] = removed
                 if not platform_admin:
                     # A clone is a new agent: what it copies counts as given, as on create
                     added = features_added(config_data)
@@ -3038,7 +3090,13 @@ class DashboardServer:
                         memory_blocks_copied += 1
 
             file_search_assigned = 0
-            if include_file_search:
+            across_result: Dict[str, Any] = {}
+            if across:
+                across_result = self._copy_across_workspaces(
+                    session, name_map, configs, target_project_id, source_workspace,
+                    target_workspace, changed_by, platform_admin)
+                across_result["to_enter"] = to_enter
+            elif include_file_search:
                 from shared.utils.models import AgentFileSearchStore
                 assignments = session.query(AgentFileSearchStore).filter(
                     AgentFileSearchStore.agent_name.in_(list(name_map.keys()))).all()
@@ -3052,18 +3110,24 @@ class DashboardServer:
                     file_search_assigned += 1
                 session.commit()
 
-            try:
-                from shared.utils import audit_service
-                audit_service.log(
-                    actor=changed_by or "unknown",
-                    action=audit_service.ACTION_AGENT_CLONE,
-                    resource_type="agent",
-                    resource_id=root_name,
-                    details={"target_project_id": target_project_id,
-                             "new_root": name_map[root.name],
-                             "agents_cloned": len(cloned)})
-            except Exception as e:
-                logger.warning(f"Audit entry for clone failed: {e}")
+            details = {"target_project_id": target_project_id,
+                       "new_root": name_map[root.name],
+                       "agents_cloned": len(cloned)}
+            if across:
+                # An entry in each workspace, so each one's admins see it
+                details.update(source_workspace_id=source_workspace, target_workspace_id=target_workspace,
+                               keys_removed=sorted(to_enter))
+                audit_service.log(actor=changed_by or "unknown",
+                                  action=audit_service.ACTION_AGENT_COPY_TO_WORKSPACE,
+                                  resource_type="agent", resource_id=root_name, details=details,
+                                  project_id=root.project_id)
+                audit_service.log(actor=changed_by or "unknown",
+                                  action=audit_service.ACTION_AGENT_COPY_TO_WORKSPACE,
+                                  resource_type="agent", resource_id=name_map[root.name],
+                                  details=details, project_id=target_project_id)
+            else:
+                audit_service.log(actor=changed_by or "unknown", action=audit_service.ACTION_AGENT_CLONE,
+                                  resource_type="agent", resource_id=root_name, details=details)
 
             # Same hot reload as a template import — this is what makes the
             # clones immediately loadable.
@@ -3081,13 +3145,96 @@ class DashboardServer:
                     "cloned": cloned,
                     "new_root": name_map[root.name],
                     "memory_blocks_copied": memory_blocks_copied,
-                    "file_search_assigned": file_search_assigned}
+                    "file_search_assigned": file_search_assigned,
+                    **across_result}
         except Exception as e:
             session.rollback()
             logger.error(f"Agent clone failed: {e}")
             return {"error": str(e), "status_code": 500}
         finally:
             session.close()
+
+    def _copy_across_workspaces(self, session: Session, name_map: Dict[str, str],
+                                configs: List[Tuple[str, Dict[str, Any]]], target_project_id: int,
+                                source_workspace: int, target_workspace: int,
+                                changed_by: Optional[str], platform_admin: bool) -> Dict[str, Any]:
+        """What a copy into another workspace takes beside its agents, which are made by
+        now: their test cases, and their triggers without secrets and disabled. Returns
+        those counted, the file-search stores left out, and notes on what the target
+        workspace lacks for the copies to run."""
+        from shared.utils.model_groups import group_of, usable_models
+        from shared.utils.models import AgentFileSearchStore, FileSearchStore, TestCase
+        from shared.utils.platform_only import (
+            CODE_EXECUTOR, FEATURE_CODE, FEATURE_SERVER_CREDENTIALS, SERVER_CREDENTIALS, STDIO_MCP,
+        )
+        from shared.utils.provider_keys import model_credentials
+        from shared.utils.workspaces import workspace_has_feature
+
+        sources = list(name_map)
+
+        test_cases = session.query(TestCase).filter(
+            TestCase.agent_name.in_(sources), TestCase.workspace_id == source_workspace).all()
+        for case in test_cases:
+            # Without its version and results: those stay with the source agent
+            session.add(TestCase(agent_name=name_map[case.agent_name], input=case.input,
+                                 expected_output=case.expected_output, eval_method=case.eval_method,
+                                 judge_model=case.judge_model, threshold=case.threshold,
+                                 is_active=case.is_active, created_by=changed_by,
+                                 workspace_id=target_workspace))
+
+        triggers_to_enter: Dict[str, List[str]] = {}
+        triggers = session.query(self.AgentTrigger).filter(
+            self.AgentTrigger.agent_name.in_(sources)).all()
+        for trigger in triggers:
+            # As an import makes one: disabled, with no webhook address, fire key or
+            # signing secret, and no secret where it sends
+            output, removed = without_secrets("output_config", trigger.get_output_config())
+            copy = self.AgentTrigger(
+                name=trigger.name, description=trigger.description,
+                trigger_type=trigger.trigger_type, agent_name=name_map[trigger.agent_name],
+                project_id=target_project_id, prompt=trigger.prompt,
+                cron_expression=trigger.cron_expression, webhook_path=None, fire_key_hash=None,
+                output_type=trigger.output_type, is_enabled=False, created_by=changed_by)
+            copy.set_output_config(output)
+            session.add(copy)
+            if removed:
+                triggers_to_enter[trigger.name] = removed
+
+        # A remote store answers to the source workspace's key: it doesn't go along
+        left_out = [{"agent": agent, "store": store} for agent, store in session.query(
+            AgentFileSearchStore.agent_name, FileSearchStore.display_name).join(
+            FileSearchStore, FileSearchStore.id == AgentFileSearchStore.store_id).filter(
+            AgentFileSearchStore.agent_name.in_(sources))]
+        session.commit()
+
+        notes: List[str] = []
+        workspace_feature = {CODE_EXECUTOR: FEATURE_CODE, STDIO_MCP: FEATURE_CODE,
+                             SERVER_CREDENTIALS: FEATURE_SERVER_CREDENTIALS}
+        for _, config in configs:
+            name = config["name"]
+            if platform_admin:
+                # A workspace admin can't take these along at all (features_added refuses)
+                for feature in sorted(features_added(config)):
+                    needed = workspace_feature.get(feature)
+                    if needed and not workspace_has_feature(session, target_workspace, needed):
+                        notes.append(f"{name} runs without {feature}: the target workspace "
+                                     f"doesn't have it enabled")
+            model = (config.get("model_name") or "").strip()
+            if not model or config.get("model_base_url"):
+                continue  # an endpoint of its own: its key is listed to enter
+            context = ModelContext(agent_name=name, project_id=target_project_id)
+            try:
+                group = group_of(model)
+                if group is not None:
+                    usable_models(group, context)
+                else:
+                    model_credentials(context, model)
+            except Exception as e:
+                notes.append(f"{name} ({model}): {e}")
+
+        return {"test_cases_copied": len(test_cases), "triggers_copied": len(triggers),
+                "triggers_to_enter": triggers_to_enter, "file_search_left_out": left_out,
+                "notes": notes}
 
     def _import_template(self, template_id: Optional[str] = None, project_name: Optional[str] = None,
                          changed_by: str = None, template_dict: Optional[Dict[str, Any]] = None,
@@ -4364,6 +4511,7 @@ class DashboardServer:
             except (TypeError, ValueError):
                 selected_project_id = None
 
+            from server.workspace_routes import copy_targets
             projects = self._get_all_projects(ctx.workspace_id)
             configs = self._get_all_agent_configs(selected_project_id, ctx.workspace_id) if selected_project_id else []
             return self.templates.TemplateResponse(request, "dashboard/agents.html", {
@@ -4372,6 +4520,7 @@ class DashboardServer:
                 "username": ctx.user_id,
                 "configs": configs,
                 "projects": projects,
+                "copy_targets": copy_targets(ctx.user_id, ctx.is_platform_admin, ctx.workspace_id),
                 "selected_project_id": selected_project_id,
                 "is_admin": True,
             })
@@ -5895,6 +6044,41 @@ class DashboardServer:
                 suffix=body.get("suffix") or "",
                 include_memory_blocks=bool(body.get("include_memory_blocks")),
                 include_file_search=bool(body.get("include_file_search")),
+                changed_by=ctx.user_id,
+                platform_admin=ctx.is_platform_admin,
+            )
+            if "error" in result:
+                raise HTTPException(status_code=result.get("status_code", 500),
+                                    detail=result["error"])
+            return result
+
+        @self.app.post("/dashboard/api/agents/{agent_name}/copy-to-workspace", tags=["Dashboard - Agents"])
+        def copy_agent_to_workspace(
+            agent_name: str,
+            ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
+        ):
+            """Copy a root agent and its sub-agent tree into a project of another workspace
+            the caller is an owner or admin of, without its keys (#495)."""
+            from server.workspace_routes import copy_targets
+            if not ctx.is_admin:
+                raise HTTPException(status_code=403, detail="Forbidden")
+            self._require_in_workspace(ctx, agent_name=agent_name)
+            body = json.loads(request_raw)
+            try:
+                target_project_id = int(body.get("target_project_id"))
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail="target_project_id is required")
+            # A project of the current workspace, or of one the caller doesn't administer,
+            # is not found: Clone to project copies within the workspace
+            targets = copy_targets(ctx.user_id, ctx.is_platform_admin, ctx.workspace_id)
+            if target_project_id not in {p["id"] for t in targets for p in t["projects"]}:
+                raise HTTPException(status_code=404, detail="Project not found")
+            result = self._clone_agent_tree(
+                root_name=agent_name,
+                target_project_id=target_project_id,
+                suffix=body.get("suffix") or "",
+                include_memory_blocks=bool(body.get("include_memory_blocks")),
                 changed_by=ctx.user_id,
                 platform_admin=ctx.is_platform_admin,
             )

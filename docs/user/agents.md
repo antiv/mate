@@ -14,6 +14,7 @@ covers:
   - shared/utils/rbac_middleware.py
   - shared/utils/utils.py::create_model
   - shared/utils/dashboard/dashboard_server.py::*agent*
+  - server/workspace_routes.py::copy_targets
   - shared/utils/agent_cleanup.py
 ---
 
@@ -262,6 +263,26 @@ EU AI Act requires the notice unless it is already obvious to the person.
 - **Clone to Project** copies an agent and its whole sub-agent tree into another
   project, optionally with the project's memory blocks and file-search stores. The
   source is not changed.
+- **Copy to workspace** copies a root agent and its whole sub-agent tree into a
+  project of another workspace. The row shows it to an owner or admin of another
+  workspace, and to a platform administrator. Pick the workspace, the project and the
+  name suffix. The source is not changed. No key goes along:
+  - The copies have no **Model API Key**. The secrets in their MCP servers and tools
+    are removed too: header and env values, and a token in an address. A server
+    whose address held a token is left out. Triggers lose theirs as well.
+  - After the copy, the dialog lists what to enter in the target workspace. It also
+    lists the file-search stores left out, since a store answers to the source
+    workspace's key.
+  - The dialog also says what the target workspace lacks for an agent to run: a key
+    for its model, or a feature only a platform administrator enables there, such as
+    the code executor. A workspace owner or admin can't copy an agent that has one
+    of those features. As for a clone, only a platform administrator can.
+
+  The tree's eval test cases are copied, without their results. Its triggers are
+  copied disabled, without their webhook address. Memory blocks go along if you
+  tick the box. Widget keys, Slack integrations, versions, conversations, logs,
+  budgets and alert rules stay with the source. The copy is recorded in the audit
+  log of both workspaces.
 - **Export** and **Import** move a project's agents between installations as a file.
   The file holds `__stored__` in place of keys: importing it over the same agents keeps
   theirs, and the result lists what to enter for a new one.

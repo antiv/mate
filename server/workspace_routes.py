@@ -45,6 +45,33 @@ def workspaces_for(user_id: str, is_platform_admin: bool) -> List[Dict[str, Any]
         session.close()
 
 
+def copy_targets(user_id: str, is_platform_admin: bool, current: int) -> List[Dict[str, Any]]:
+    """The workspaces other than the current one that the user may copy an agent into,
+    each with its projects: those where they are an owner or admin, and every one for a
+    platform administrator (#495)."""
+    from shared.utils.database_client import get_database_client
+    from shared.utils.models import Project
+    from shared.utils.workspaces import ROLE_ADMIN, ROLE_OWNER
+
+    targets = [{"id": w["id"], "name": w["name"], "projects": []}
+               for w in workspaces_for(user_id, is_platform_admin)
+               if w["id"] != current and (is_platform_admin or w["role"] in (ROLE_OWNER, ROLE_ADMIN))]
+    if not targets:
+        return []
+    session = get_database_client().get_session()
+    if not session:
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    try:
+        by_id = {t["id"]: t for t in targets}
+        for project_id, name, workspace_id in session.query(
+                Project.id, Project.name, Project.workspace_id).filter(
+                Project.workspace_id.in_(list(by_id))).order_by(Project.name):
+            by_id[workspace_id]["projects"].append({"id": project_id, "name": name})
+    finally:
+        session.close()
+    return [t for t in targets if t["projects"]]
+
+
 def switcher_for(request: Request) -> Optional[Dict[str, Any]]:
     """For base.html: {"current", "workspaces"} when the signed-in user may open more
     than one workspace, else None. Never raises: the page renders without it."""
