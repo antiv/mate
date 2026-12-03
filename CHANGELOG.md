@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-03
+
 ### Changed
 
 - **An agent's folder gets no `.env`** - the folder `agents/<name>/` that MATE makes for a root agent from `shared/template_agent/` (at startup, in the dashboard, on a template import and with the Create Agent tool) no longer copies `.env` or `.env.*`. The agent server read a folder's `.env` into its environment, so a local `shared/template_agent/.env` spread its keys to every agent folder. Folders made before keep theirs. See `docs/dev/architecture.md`
