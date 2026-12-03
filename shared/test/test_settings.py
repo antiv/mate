@@ -101,5 +101,29 @@ class TestConsumersAgree(unittest.TestCase):
         self.assertEqual(client.get_connection_info(), settings.database_info())
 
 
+class TestUrlForLog(unittest.TestCase):
+    def test_the_password_is_hidden(self):
+        self.assertEqual(settings.url_for_log("postgresql://postgres.tenant:s3cret@db.example.com:5432/postgres"),
+                         "postgresql://postgres.tenant:***@db.example.com:5432/postgres")
+        self.assertEqual(settings.url_for_log("mysql+pymysql://mate:p@ss:w0rd@db:3306/mate"),
+                         "mysql+pymysql://mate:***@db:3306/mate")
+
+    def test_a_url_without_a_password_is_kept(self):
+        for url in ("sqlite:////app/my_agent_data.db", "sqlite+aiosqlite:///standalone_session.db",
+                    "postgresql://db.example.com/mate", ""):
+            self.assertEqual(settings.url_for_log(url), url)
+
+    def test_the_servers_print_it_hidden(self):
+        """Every line that prints the session database's URL goes through url_for_log."""
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        for name in ("adk_main.py", "langgraph_main.py", "standalone_server.py",
+                     "shared/utils/server_control_service.py"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                lines = [line for line in f if "print(" in line and ("DB URL" in line or "sessions: {" in line)]
+            self.assertTrue(lines, name)
+            for line in lines:
+                self.assertIn("url_for_log(", line, f"{name}: {line.strip()}")
+
+
 if __name__ == "__main__":
     unittest.main()

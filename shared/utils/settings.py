@@ -10,6 +10,7 @@ os.getenv with a default of your own.
 """
 
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -69,6 +70,11 @@ def database_url() -> str:
         raise ValueError(f"{label} requires DB_USER and DB_PASSWORD")
     driver = "postgresql+psycopg2" if kind == "postgresql" else "mysql+pymysql"
     return f"{driver}://{user}:{password}@{db_host()}:{db_port(kind)}/{db_name()}"
+
+
+def url_for_log(url: str) -> str:
+    """A database URL as it may be printed: its password replaced by ***."""
+    return re.sub(r"^([^:/]+://[^:@/]*:).*@", r"\1***@", url or "")
 
 
 def database_info() -> dict:

@@ -10,6 +10,8 @@ import time
 import httpx
 from typing import Dict, Any, Optional
 
+from .settings import url_for_log
+
 
 class ServerControlService:
     """Service for controlling ADK server."""
@@ -175,7 +177,7 @@ class ServerControlService:
             print(f"🚀 Starting agent server ({framework}) from project root: {self.project_root}")
             print(f"🚀 Script path: {adk_script_path}")
             print(f"🚀 ADK host: {self.adk_host}, port: {self.adk_port}")
-            print(f"🚀 Session DB URL: {self.session_service_uri}")
+            print(f"🚀 Session DB URL: {url_for_log(self.session_service_uri)}")
             
             # Start from project root so load_dotenv() in adk_main.py finds .env.
             # sys.executable, not "python": the child must run under the interpreter (and virtualenv)

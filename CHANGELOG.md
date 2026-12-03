@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-03
+
+### Fixed
+
+- **The server's log no longer shows the database password** - on start, the agent server (both runtimes) and the auth server that starts it printed the session database's URL with its password, as did a standalone build with `SESSION_DB_URL`. They now print `***` in its place. Rotate the database password if your logs are kept or shared
+
 ## [2.2.1] - 2026-12-03
 
 ### Changed
