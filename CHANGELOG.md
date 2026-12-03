@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The server's log no longer shows the database password** - on start, the agent server (both runtimes) and the auth server that starts it printed the session database's URL with its password, as did a standalone build with `SESSION_DB_URL`. They now print `***` in its place. Rotate the database password if your logs are kept or shared
+- **A full garbage collection held the auth server's event loop** - Python's collector scanned the 600,000 or so objects loaded at startup on each full collection, about 100 ms on a fast laptop and more on a small server, and a collection holds every thread, the event loop included, whichever thread starts it, such as a scheduled job's. The auth server now freezes what it has loaded before it serves (`gc.freeze()`), and a full collection scans only what was made since. The loop monitor's warning names a long collection that ran during the lag, as `garbage collection: generation 2 for N ms`. See `docs/dev/deployment.md`
 
 ## [2.2.1] - 2026-12-03
 

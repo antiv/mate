@@ -45,6 +45,7 @@ class TestLoopMonitor(unittest.TestCase):
     def setUp(self):
         loop_monitor._task = None
         loop_monitor._in_flight.clear()
+        loop_monitor._collections.clear()
 
     def _warnings(self, path: str) -> list:
         with patch.dict(os.environ, {"EVENT_LOOP_LAG_WARN_MS": "200"}), \
@@ -65,6 +66,22 @@ class TestLoopMonitor(unittest.TestCase):
 
     def test_a_plain_route_leaves_the_loop_free(self):
         self.assertEqual(self._warnings("/threaded"), [])
+
+    def test_a_long_garbage_collection_is_named(self):
+        """A collection holds the loop from any thread, with no request in flight."""
+        with patch.object(loop_monitor.time, "monotonic", side_effect=[10.0, 10.38, 20.0, 20.01]):
+            loop_monitor._on_gc("start", {"generation": 2})
+            loop_monitor._on_gc("stop", {"generation": 2})
+            loop_monitor._on_gc("start", {"generation": 0})
+            loop_monitor._on_gc("stop", {"generation": 0})  # 10 ms: not worth naming
+        self.assertEqual(loop_monitor.collections_between(10.0, 10.5), "generation 2 for 380 ms")
+        self.assertEqual(loop_monitor.collections_between(11.0, 30.0), "")
+
+    def test_the_server_freezes_what_it_loaded_before_it_serves(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                               "auth_server.py"), encoding="utf-8") as f:
+            source = f.read()
+        self.assertLess(source.index("gc.freeze()"), source.index("uvicorn.run(app"))
 
     def test_the_warning_can_be_turned_off(self):
         with patch.dict(os.environ, {"EVENT_LOOP_LAG_WARN_MS": "0"}):
