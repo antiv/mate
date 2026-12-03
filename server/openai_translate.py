@@ -22,6 +22,18 @@ SESSION_PREFIX = "openai_sess_"
 # the agent session to one, instead of it being inferred from the transcript.
 CONVERSATION_ID_HEADER = "X-MATE-Conversation-Id"
 
+# Optional request header naming the caller's own user, for a client that can't
+# set the request's `user` field. One token often serves a whole app.
+END_USER_HEADER = "X-MATE-End-User"
+
+
+def end_user_of(body_user: Optional[str], header: Optional[str]) -> Optional[str]:
+    """The app's own user the request is for: the `user` field, else the header."""
+    for value in (body_user, header):
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
 
 def extract_content_text(content: Any) -> str:
     """Text of an OpenAI message content, which may be a string or a part list."""
@@ -169,13 +181,19 @@ def system_text(messages: Iterable[Any]) -> str:
 
 
 def conversation_key(agent_name: str, user_id: str, messages: List[Any],
-                     conversation_id: Optional[str] = None) -> str:
+                     conversation_id: Optional[str] = None,
+                     end_user: Optional[str] = None) -> str:
     """
     Stable id for the conversation this request belongs to.
 
     A client that can name its own conversation should: `conversation_id` (the
     X-MATE-Conversation-Id header) is then the only thing that decides, and the
     session survives anything the client does to the transcript.
+
+    `end_user` (the request's `user`, or X-MATE-End-User) keeps the conversations
+    of an app's users apart when the app calls with one token: two of them who
+    open with the same message would otherwise share a session, and each would
+    continue the other's. Without it, the id is what it always was.
 
     Otherwise the id comes from the agent and the FIRST USER message. Two things
     it deliberately does NOT hash:
@@ -188,8 +206,9 @@ def conversation_key(agent_name: str, user_id: str, messages: List[Any],
       it on upgrade, so hashing it drops the agent's memory of the conversation
       mid-task.
     """
+    scope = [end_user] if end_user else []
     if conversation_id:
-        digest = hashlib.sha256(conversation_id.encode("utf-8")).hexdigest()[:16]
+        digest = hashlib.sha256("\x00".join([conversation_id, *scope]).encode("utf-8")).hexdigest()[:16]
         return f"{SESSION_PREFIX}{user_id}_{digest}"
 
     first_user = ""
@@ -197,7 +216,7 @@ def conversation_key(agent_name: str, user_id: str, messages: List[Any],
         if _message_field(message, "role") == "user":
             first_user = extract_content_text(_message_field(message, "content"))
             break
-    seed = "\x00".join([agent_name, first_user])
+    seed = "\x00".join([agent_name, first_user, *scope])
     digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()[:16]
     return f"{SESSION_PREFIX}{user_id}_{digest}"
 

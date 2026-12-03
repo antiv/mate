@@ -52,11 +52,13 @@ MATE maps each conversation onto a persistent agent session, keyed by default on
 
 A client that tracks its own conversations can pin the session explicitly with the `X-MATE-Conversation-Id` header; when present, it alone decides the session. Each request sends only what the runtime has not seen yet; the client's history is not replayed.
 
+An app that calls with one token for all its users should name the user each request is for: in OpenAI's `user` field, or in the `X-MATE-End-User` header when it can't change the request body (the field wins when both are sent). Each of its users then has their own sessions, with or without `X-MATE-Conversation-Id`. The value is only hashed into the session id, not stored, and the token's owner is still the user that roles, usage and rate limits apply to. A request without it keeps the session id it always had.
+
 The client's system prompt is passed as context with the opening message without replacing the agent's configured instruction.
 
 Three consequences worth knowing:
 
-* Two conversations with the same agent that open with an identical first message share a session. Send `X-MATE-Conversation-Id` if that matters.
+* Two conversations with the same agent that open with an identical first message share a session, unless they name different users. Send `X-MATE-Conversation-Id` or `user` if that matters.
 * If a client compacts history by replacing the opening message, MATE sees a new conversation. The agent keeps its old session while you start a fresh one, keeping behavior predictable rather than silently interleaving.
 * When the runtime holds nothing for a conversation that already has history (e.g. switching models to MATE mid-conversation, or an expired session), the history is replayed once as text with the first turn so the agent joins with context. A tool result for a call never made in the agent's session is likewise passed as text rather than as a function response.
 
