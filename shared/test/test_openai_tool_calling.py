@@ -380,6 +380,29 @@ class TestClientToolRoundTrip(StubRuntimeCase):
         self.assertEqual(len(sessions), 1)
         self.assertTrue(next(iter(sessions)).startswith("openai_sess_"))
 
+    def test_an_apps_users_with_the_same_opening_get_their_own_sessions(self):
+        # One token serves a whole app; its users must not continue each other's
+        # conversation because they opened with the same words.
+        SCRIPT["turns"] = [[{
+            "author": "coder", "invocationId": "e-1",
+            "content": {"role": "model", "parts": [{"text": "ok"}]},
+        }]]
+        opening = [{"role": "user", "content": "suggest settings"}]
+        self.client.post("/v1/chat/completions",
+                         json={"model": "coder", "messages": opening, "user": "phone-a"})
+        self.client.post("/v1/chat/completions",
+                         json={"model": "coder", "messages": opening, "user": "phone-b"})
+        self.client.post("/v1/chat/completions", json={"model": "coder", "messages": opening},
+                         headers={"X-MATE-End-User": "phone-c"})
+        self.client.post("/v1/chat/completions",
+                         json={"model": "coder", "messages": opening, "user": "phone-a"})
+
+        sessions = [body["session_id"] for body in RECEIVED["run_sse"]]
+        self.assertEqual(len(sessions), 4)
+        self.assertEqual(len(set(sessions)), 3)
+        self.assertEqual(sessions[0], sessions[3])
+        self.assertTrue(all(s.startswith("openai_sess_") for s in sessions))
+
     def test_toggling_the_system_prompt_stays_in_one_session(self):
         # Cline and Roo rewrite the system prompt between Plan and Act; that must
         # not hand the agent a blank session mid-task.
