@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from shared.utils import audit_service, config_secrets
 from ..ai_disclosure import resolve_disclosure, validate_waiver
+from shared.utils.agent_folder import copy_template_agent
 from shared.utils.path_safety import resolve_within_base
 from shared.utils.platform_only import features_added, has_code_folder, is_agent_name
 from shared.utils.models import DEFAULT_WORKSPACE_ID
@@ -2018,7 +2019,7 @@ class DashboardServer:
             agents_dir.mkdir(parents=True, exist_ok=True)
             
             # Copy template folder
-            shutil.copytree(template_path, dest_path)
+            copy_template_agent(template_path, dest_path)
             
             return {
                 "success": True,

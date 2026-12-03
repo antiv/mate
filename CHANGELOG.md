@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **An agent's folder gets no `.env`** - the folder `agents/<name>/` that MATE makes for a root agent from `shared/template_agent/` (at startup, in the dashboard, on a template import and with the Create Agent tool) no longer copies `.env` or `.env.*`. The agent server read a folder's `.env` into its environment, so a local `shared/template_agent/.env` spread its keys to every agent folder. Folders made before keep theirs. See `docs/dev/architecture.md`
+
 ### Fixed
 
 - **An app's users no longer share a session on the OpenAI API** - an app that calls `/v1/chat/completions` with one token for all its users can name the user in OpenAI's `user` field or the `X-MATE-End-User` header. Two of its users who open with the same message then get their own sessions, where before the second continued the first one's conversation. The value is only hashed into the session id. A request without it keeps the session id it had. See `docs/dev/openai-compatibility.md`
