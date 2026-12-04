@@ -100,6 +100,12 @@ def provider_of(model_name: Optional[str]) -> str:
     return prefix
 
 
+def is_installation(context: ModelContext) -> bool:
+    """A context for no agent, project or workspace: the installation's own (its keys
+    are the environment's)."""
+    return not context.agent_name and context.project_id is None and context.workspace_id is None
+
+
 def _workspace_of(session: Any, context: ModelContext) -> Optional[int]:
     """As outbound.workspace_of_run, on the caller's session."""
     from .workspaces import agent_workspace, workspace_of_project
@@ -128,7 +134,7 @@ def litellm_provider_of(model_name: Optional[str]) -> str:
 def workspace_of_context(context: ModelContext) -> Optional[int]:
     """The workspace of an agent or project; None for the installation, or when the
     database can't say."""
-    if not context.agent_name and context.project_id is None:
+    if is_installation(context):
         return None
     from .database_client import get_database_client
     db = get_database_client()
@@ -149,7 +155,7 @@ def model_credentials(context: ModelContext, model_name: Optional[str],
 
     A model built for no agent (ModelContext()) is the installation's: None.
     """
-    if not context.agent_name and context.project_id is None:
+    if is_installation(context):
         return None
     provider = provider if provider is not None else provider_of(model_name)
     from .database_client import get_database_client
@@ -357,7 +363,7 @@ def completion(context: ModelContext, **kwargs: Any) -> Any:
 def with_provider_keys(model: Any, attribute: str, context: ModelContext, model_name: str) -> Any:
     """The model, its completion client (`attribute`) taking the workspace's key on
     each call. Left as it is for a model built for no agent."""
-    if not context.agent_name and context.project_id is None:
+    if is_installation(context):
         return model
     object.__setattr__(model, attribute,
                        ProviderKeyCompletions(getattr(model, attribute), context, model_name))
@@ -479,7 +485,7 @@ class WorkspaceGemini(Gemini):
 def workspace_gemini(model_name: str, context: ModelContext) -> Any:
     """ADK's native Gemini for this context: a WorkspaceGemini for an agent, a plain
     Gemini for no agent (the installation's)."""
-    if not context.agent_name and context.project_id is None:
+    if is_installation(context):
         return Gemini(model=model_name)
     model = WorkspaceGemini(model=model_name)
     model._context = context

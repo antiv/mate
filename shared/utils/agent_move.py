@@ -388,11 +388,12 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
 
     A project of the same name, description and template is made in the target
     workspace. Every agent of the project goes to it by the rules of a moved tree
-    (_move_agents), and so do the memory blocks. The project itself stays in the source
-    workspace, with what can't leave it: its file-search stores (a remote store answers
-    to the source's key), widget keys and integrations, and its budgets and alert
-    rules, which count the agents of the project and now count none. Logs keep pointing
-    at it. {"error", "status_code"} for a project that can't be moved at all."""
+    (_move_agents), and so do the memory blocks with their history. The project itself,
+    no longer linked to its template, stays in the source workspace with what can't
+    leave it: its file-search stores (a remote store answers to the source's key),
+    widget keys and integrations, its budgets and alert rules, which count the agents
+    of the project and now count none, and the history of the memory blocks deleted
+    there. Logs keep pointing at it. {"error", "status_code"} for a project that can't be moved at all."""
     project = session.get(Project, project_id)
     if project is None:
         return {"error": "Project not found", "status_code": 404}
@@ -438,9 +439,14 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
         RateLimitConfig.scope == "project", RateLimitConfig.scope_id == str(project_id)).scalar() or 0
     project_rules = session.query(AlertRule.name).filter(
         AlertRule.scope == "project", AlertRule.scope_id == str(project_id)).order_by(AlertRule.name).all()
+    deleted_blocks = session.query(func.count(func.distinct(MemoryBlockVersion.block_id))).filter(
+        MemoryBlockVersion.project_id == project_id,
+        MemoryBlockVersion.block_id.notin_([block.id for block in blocks])).scalar() or 0
     result.update(
         project={"id": project_id, "name": project.name},
         memory_blocks_moved=len(blocks),
+        deleted_memory_blocks_left=deleted_blocks,
+        template_unlinked=project.template_id,
         file_search_stores_left=[name for (name,) in stores],
         project_budget_left=bool(project_budgets),
         project_alert_rules_left=[name for (name,) in project_rules],
@@ -449,6 +455,14 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
         return result
     for block in blocks:
         block.project_id = result["target_project_id"]
-    session.query(MemoryBlockVersion).filter(MemoryBlockVersion.project_id == project_id).update(
-        {MemoryBlockVersion.project_id: result["target_project_id"]}, synchronize_session=False)
+    # The history of the blocks that go; a block deleted here stays here with its
+    # history, where it can still be restored
+    if blocks:
+        session.query(MemoryBlockVersion).filter(
+            MemoryBlockVersion.project_id == project_id,
+            MemoryBlockVersion.block_id.in_([block.id for block in blocks])).update(
+            {MemoryBlockVersion.project_id: result["target_project_id"]}, synchronize_session=False)
+    # The template's agents are in the target now: a sync of the emptied project would
+    # try to make them again
+    project.template_id = project.template_version = project.template_prefix = None
     return result

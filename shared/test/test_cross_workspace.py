@@ -62,7 +62,7 @@ from shared.utils import (
 from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
     AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, ApprovalRequest, AuditLog, Base,
-    ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, LangGraphSession, MemoryBlock,
+    ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, LangGraphSession, MemoryBlock, MemoryBlockVersion,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
 )
@@ -4557,7 +4557,15 @@ class TestMoveProjectToWorkspace(_MoveFixture):
         project_b = self.ids["project_b"]
         session = self.Session()
         project_name = session.get(Project, project_b).name
+        session.get(Project, project_b).template_id = "tpl-support"
+        live_block = session.query(MemoryBlock.id).filter_by(label=f"{B_MARKER}-block").scalar()
         session.add_all([
+            # The history of the block that goes, and of one B deleted
+            MemoryBlockVersion(project_id=project_b, block_id=live_block, version_number=1,
+                               label=f"{B_MARKER}-block", value="earlier", change_type="update"),
+            MemoryBlockVersion(project_id=project_b, block_id=live_block + 1000, version_number=1,
+                               label=f"{B_MARKER}-deleted", value=f"{B_MARKER}-deleted-value",
+                               changed_by=BOB, change_type="delete"),
             RateLimitConfig(scope="project", scope_id=str(project_b), tokens_per_day=1, workspace_id=B),
             AlertRule(name=f"{B_MARKER}-project-rule", scope="project", scope_id=str(project_b),
                       condition_type="budget_threshold", destination_type="http", workspace_id=B),
@@ -4574,6 +4582,7 @@ class TestMoveProjectToWorkspace(_MoveFixture):
         self.assertEqual((data["memory_blocks_moved"], data["file_search_stores_left"]), (1, [B_MARKER]))
         self.assertTrue(data["project_budget_left"])
         self.assertEqual(data["project_alert_rules_left"], [f"{B_MARKER}-project-rule"])
+        self.assertEqual((data["deleted_memory_blocks_left"], data["template_unlinked"]), (1, "tpl-support"))
         self.assertNotIn(self.SECRET, preview.text)
         # The preview changes nothing
         self.assertEqual(self._projects_in(A), in_a_before)
@@ -4604,6 +4613,14 @@ class TestMoveProjectToWorkspace(_MoveFixture):
             self.assertEqual(snapshot["project_id"], new_project)
             self.assertEqual(session.query(MemoryBlock.project_id).filter_by(label=f"{B_MARKER}-block").scalar(),
                              new_project)
+            # The moved block's history goes with it; a block B deleted stays in B, and
+            # the emptied project no longer points at the template
+            self.assertEqual(session.query(MemoryBlockVersion.project_id).filter_by(
+                label=f"{B_MARKER}-block").scalar(), new_project)
+            self.assertEqual(session.query(MemoryBlockVersion.project_id).filter_by(
+                label=f"{B_MARKER}-deleted").scalar(), project_b)
+            self.assertEqual((session.get(Project, project_b).template_id,
+                              session.get(Project, new_project).template_id), (None, "tpl-support"))
             trigger = session.query(AgentTrigger).filter_by(agent_name=B_ROOT).one()
             self.assertEqual((trigger.project_id, trigger.is_enabled, trigger.webhook_path),
                              (new_project, False, None))
@@ -4617,7 +4634,9 @@ class TestMoveProjectToWorkspace(_MoveFixture):
                 scope="project", scope_id=str(project_b)).scalar(), B)
             self.assertEqual(session.execute(text("SELECT app_name FROM sessions")).scalar(), archive)
             entries = session.query(AuditLog).filter_by(action="project.move_to_workspace").all()
-            self.assertEqual({e.workspace_id for e in entries}, {A, B})
+            # Each workspace's entry is about its own project
+            self.assertEqual({(e.workspace_id, e.resource_id) for e in entries},
+                             {(A, str(new_project)), (B, str(project_b))})
         finally:
             session.close()
 
@@ -4639,6 +4658,10 @@ class TestMoveProjectToWorkspace(_MoveFixture):
             self.assertEqual(_workspace_of(session, ModelContext(agent_name=B_ROOT, workspace_id=A)), A)
         finally:
             session.close()
+        # A workspace alone is that workspace's, not the installation's
+        from shared.utils.provider_keys import is_installation
+        self.assertFalse(is_installation(ModelContext(workspace_id=A)))
+        self.assertTrue(is_installation(ModelContext()))
 
     def test_what_is_in_the_way_is_listed_and_nothing_moves(self):
         session = self.Session()
@@ -4666,10 +4689,23 @@ class TestMoveProjectToWorkspace(_MoveFixture):
         session.commit()
         empty_id = empty.id
         session.close()
+        # It has no files to keep: the agent server isn't asked, and may be down
+        self.rename_artifacts.return_value = "the agent server could not be reached (ConnectError)"
         response = self.bob.post(self._url(empty_id), json={"target_workspace_id": A})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["agents"], [])
+        self.rename_artifacts.assert_not_called()
         self.assertIn(f"{B_MARKER}-empty", self._projects_in(A))
+
+    def test_a_failure_says_nothing_of_the_database(self):
+        import shared.utils.agent_move as agent_move
+        from sqlalchemy.exc import IntegrityError
+        failure = IntegrityError("INSERT INTO projects (name) VALUES (?)", (B_MARKER,), Exception("UNIQUE"))
+        with patch.object(agent_move, "move_project", side_effect=failure):
+            response = self.bob.post(self._url(), json={"target_workspace_id": A})
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn("INSERT", response.text)
+        self.assertNotIn(B_MARKER, response.text)
 
     def test_only_an_owner_or_admin_of_both_may(self):
         # Its own workspace, none, or one that doesn't exist

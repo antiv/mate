@@ -3076,10 +3076,10 @@ class DashboardServer:
                     "memory_blocks_copied": memory_blocks_copied,
                     "file_search_assigned": file_search_assigned,
                     **across_result}
-        except Exception as e:
+        except Exception:
             session.rollback()
-            logger.error(f"Agent clone failed: {e}")
-            return {"error": str(e), "status_code": 500}
+            logger.exception(f"Cloning {root_name} failed")
+            return {"error": "The copy failed, and nothing was copied", "status_code": 500}
         finally:
             session.close()
 
@@ -3205,7 +3205,8 @@ class DashboardServer:
         if "error" in result or not apply or result["blocked"]:
             session.rollback()
             return result
-        refusal = self._rename_artifacts(result["archive_names"])
+        # A project without agents has no files to keep
+        refusal = self._rename_artifacts(result["archive_names"]) if result["archive_names"] else None
         if refusal:
             session.rollback()
             logger.error(f"Move of {what} refused: renaming its artifacts failed, {refusal}")
@@ -3216,7 +3217,8 @@ class DashboardServer:
         return None
 
     def _move_project(self, project_id: int, target_workspace: int, *, apply: bool,
-                      changed_by: Optional[str] = None, platform_admin: bool = False) -> Dict[str, Any]:
+                      changed_by: Optional[str] = None, platform_admin: bool = False,
+                      request: Any = None) -> Dict[str, Any]:
         """Move to workspace for a project (#498): what moving it to another workspace does
         (agent_move.move_project), and with apply, does it. Refused, with the same answer
         and "blocked" filled in, when something is in the way. An audit entry goes in each
@@ -3232,10 +3234,10 @@ class DashboardServer:
             refusal = self._commit_move(session, result, apply, f"project {project_id}")
             if refusal:
                 return refusal
-        except Exception as e:
+        except Exception:
             session.rollback()
-            logger.error(f"Project move failed: {e}")
-            return {"error": str(e), "status_code": 500}
+            logger.exception(f"Moving project {project_id} failed")
+            return {"error": "The move failed, and nothing was moved", "status_code": 500}
         finally:
             session.close()
 
@@ -3245,16 +3247,18 @@ class DashboardServer:
                    "target_project_id": result["target_project_id"],
                    "keys_removed": sorted(result["to_enter"]),
                    "conversations_archived_as": result["conversations_archived_as"]}
+        # An entry in each workspace, about its own project
         for project in (project_id, result["target_project_id"]):
             audit_service.log(actor=changed_by or "unknown",
                               action=audit_service.ACTION_PROJECT_MOVE_TO_WORKSPACE,
-                              resource_type=audit_service.RESOURCE_PROJECT, resource_id=project_id,
-                              details=details, project_id=project)
+                              resource_type=audit_service.RESOURCE_PROJECT, resource_id=project,
+                              details={**details, "source_project_id": project_id},
+                              project_id=project, request=request)
         return {"success": True, **result}
 
     def _move_agent_tree(self, root_name: str, target_project_id: int, *, apply: bool,
                          include_memory_blocks: bool = False, changed_by: Optional[str] = None,
-                         platform_admin: bool = False) -> Dict[str, Any]:
+                         platform_admin: bool = False, request: Any = None) -> Dict[str, Any]:
         """Move to workspace (#495): what moving a root agent's tree to a project of another
         workspace does (agent_move.move_tree), and with apply, does it. Refused, with the
         same answer and "blocked" filled in, when something is in the way. After a move
@@ -3274,10 +3278,10 @@ class DashboardServer:
             refusal = self._commit_move(session, result, apply, root_name)
             if refusal:
                 return refusal
-        except Exception as e:
+        except Exception:
             session.rollback()
-            logger.error(f"Agent move failed: {e}")
-            return {"error": str(e), "status_code": 500}
+            logger.exception(f"Moving {root_name} failed")
+            return {"error": "The move failed, and nothing was moved", "status_code": 500}
         finally:
             session.close()
 
@@ -3302,7 +3306,7 @@ class DashboardServer:
             audit_service.log(actor=changed_by or "unknown",
                               action=audit_service.ACTION_AGENT_MOVE_TO_WORKSPACE,
                               resource_type="agent", resource_id=root_name, details=details,
-                              project_id=project_id)
+                              project_id=project_id, request=request)
         return {"success": True, **result}
 
     def _import_template(self, template_id: Optional[str] = None, project_name: Optional[str] = None,
@@ -5491,6 +5495,7 @@ class DashboardServer:
         @self.app.post("/dashboard/api/projects/{project_id}/move-to-workspace", tags=["Dashboard - Projects"])
         def move_project_to_workspace(
             project_id: int,
+            request: Request,
             ctx: RequestContext = Depends(get_request_context),
             request_raw: bytes = Depends(raw_body)
         ):
@@ -5501,7 +5506,7 @@ class DashboardServer:
             body = json.loads(request_raw)
             target = other_workspace(ctx, project_id, body.get("target_workspace_id"))
             result = self._move_project(project_id, target, apply=True, changed_by=ctx.user_id,
-                                        platform_admin=ctx.is_platform_admin)
+                                        platform_admin=ctx.is_platform_admin, request=request)
             if "error" in result:
                 raise HTTPException(status_code=result.get("status_code", 500), detail=result["error"])
             if result["blocked"]:
@@ -6231,6 +6236,7 @@ class DashboardServer:
         @self.app.post("/dashboard/api/agents/{agent_name}/move-to-workspace", tags=["Dashboard - Agents"])
         def move_agent_to_workspace(
             agent_name: str,
+            request: Request,
             ctx: RequestContext = Depends(get_request_context),
             request_raw: bytes = Depends(raw_body)
         ):
@@ -6241,7 +6247,8 @@ class DashboardServer:
             target_project_id = other_workspace_project(ctx, agent_name, body.get("target_project_id"))
             result = self._move_agent_tree(agent_name, target_project_id, apply=True,
                                            include_memory_blocks=bool(body.get("include_memory_blocks")),
-                                           changed_by=ctx.user_id, platform_admin=ctx.is_platform_admin)
+                                           changed_by=ctx.user_id, platform_admin=ctx.is_platform_admin,
+                                           request=request)
             if "error" in result:
                 raise HTTPException(status_code=result.get("status_code", 500), detail=result["error"])
             if result["blocked"]:

@@ -531,7 +531,13 @@ Every path that makes agent names keeps to the same rules:
   with the same name, description and template fields is made in the target, made
   by `_move_agents`'s `new_project` once the plan is counted and nothing is in the
   way. Every agent of the project goes to it by the rules above (`scope="project"`
-  in the blocked lines), and `memory_blocks` and `memory_block_versions` get its id.
+  in the blocked lines). `memory_blocks` get its id, and so do the
+  `memory_block_versions` of those blocks; a deleted block's versions stay with the
+  old project, so the target can't restore what the source deleted. The old project
+  loses its template fields, so a template sync there doesn't try to make the moved
+  agents again. A project without agents skips the artifact rename, so a stopped
+  agent server doesn't hold it up. Each workspace's audit entry has its own
+  project as `resource_id` and the caller's address.
   Also in the way: a project of that name in the target (names are unique per
   workspace) and a `wizard_sessions.trial_project_id` naming the project. The audit
   entry is `project.move_to_workspace`, in both workspaces.
