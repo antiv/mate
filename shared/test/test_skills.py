@@ -28,7 +28,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from shared.test.request_context_helpers import as_caller
 from shared.utils import skills
 from shared.utils.dashboard.dashboard_server import DashboardServer
-from shared.utils.models import Base, Skill, SkillVersion
+from shared.utils.models import AgentConfig, Base, Project, Skill, SkillVersion, Workspace
 
 
 def skill_md(name: str = "pdf-tools", description: str = "Work with PDF files.", extra: str = "",
@@ -177,7 +177,9 @@ class _Database:
 
     def setUp(self):
         engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-        Base.metadata.create_all(engine, tables=[Skill.__table__, SkillVersion.__table__])
+        # Agents too: a skill an agent uses is not renamed or deleted (test_skill_tools.py)
+        Base.metadata.create_all(engine, tables=[Workspace.__table__, Project.__table__, AgentConfig.__table__,
+                                                 Skill.__table__, SkillVersion.__table__])
         self.Session = sessionmaker(bind=engine)
         db = MagicMock()
         db.get_session.side_effect = self.Session

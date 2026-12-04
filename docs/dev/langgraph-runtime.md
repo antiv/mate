@@ -105,6 +105,10 @@ Unlike ADK, an agent that appears under multiple parents is a single node (no
 - File Search: the stores assigned to an agent in the dashboard are added to its
   `tool_config` before ToolFactory runs, as on ADK (`add_assigned_stores`,
   `shared/test/test_file_search_assigned_stores.py`)
+- Skills: `AgentBuilder._build_tools` takes `skills` out of the `tool_config` and adds
+  `list_skills`, `load_skill` and `load_skill_resource` of its own, since ADK's
+  `SkillToolset` is skipped here ([Skills](skills.md#skills-on-an-agent),
+  `shared/test/test_skill_tools.py`)
 - MCP servers, remote (`url`, streamable HTTP or SSE) and stdio. `timeout` applies
   to remote servers; stdio servers on this runtime use the adapter's default.
 - Sessions (DB-persisted, multi-turn memory), artifacts, streaming SSE

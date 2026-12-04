@@ -102,6 +102,17 @@ function syncToolConfigToJson(prefix = '') {
         config.subagent_delegation = existingSubagentDelegation || true;
     }
 
+    // Skills: only once their checkboxes are there, so names are not dropped before they load
+    const skillsBox = document.getElementById(prefix + 'Skills');
+    if (skillsBox && skillsBox.dataset.loaded === '1') {
+        const names = Array.from(skillsBox.querySelectorAll('input[data-skill]:checked')).map((el) => el.dataset.skill);
+        if (names.length) {
+            config.skills = names;
+        } else {
+            delete config.skills;
+        }
+    }
+
     const textarea = document.getElementById(prefix + 'ToolConfig');
     if (textarea) {
         textarea.value = JSON.stringify(config, null, 2);
@@ -264,6 +275,7 @@ function syncJsonToToolConfig(prefix = '') {
             const saHint = document.getElementById(prefix + 'SubagentDelegationHint');
             if (saHint) saHint.hidden = !config.subagent_delegation;
         }
+        applySkillChoices(prefix, config);
         if (memoryBlocks) {
             memoryBlocks.checked = config.memory_blocks === true ||
                 (config.memory_blocks && typeof config.memory_blocks === 'object' && config.memory_blocks.enabled !== false);
@@ -313,10 +325,66 @@ function syncJsonToToolConfig(prefix = '') {
     }
 }
 
+// ── Skills (#498): the workspace's skills, one checkbox each ──
+
+let skillChoices = null;   // the promise of the workspace's skills, fetched once a page
+
+function _skillNames(config) {
+    const raw = config && Array.isArray(config.skills) ? config.skills : [];
+    return raw.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim());
+}
+
+/** Checks the boxes of the skills the config names; a name the workspace lacks gets a box too, so it is kept. */
+function applySkillChoices(prefix, config) {
+    const box = document.getElementById(prefix + 'Skills');
+    if (!box || box.dataset.loaded !== '1') return;
+    const names = _skillNames(config);
+    box.querySelectorAll('[data-missing]').forEach((el) => el.remove());
+    names.forEach((name) => {
+        if (!box.querySelector(`input[data-skill="${CSS.escape(name)}"]`)) {
+            box.insertAdjacentHTML('beforeend', _skillCheck(name, 'Not a skill of this workspace: uncheck it to save', true));
+        }
+    });
+    box.querySelectorAll('input[data-skill]').forEach((el) => { el.checked = names.includes(el.dataset.skill); });
+    const empty = box.querySelector('[data-empty]');
+    if (empty) empty.hidden = box.querySelectorAll('input[data-skill]').length > 0;
+}
+
+function _skillCheck(name, description, missing) {
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    return `<label class="m-check"${missing ? ' data-missing' : ''} title="${esc(description)}">`
+        + `<input type="checkbox" data-skill="${esc(name)}"><span class="m-mono">${esc(name)}</span>`
+        + `${missing ? ' <span class="m-tone-danger">(missing)</span>' : ''}</label>`;
+}
+
+/** Fills the Skills box with the workspace's skills, then checks the config's. */
+function loadSkillChoices(prefix) {
+    const box = document.getElementById(prefix + 'Skills');
+    if (!box) return Promise.resolve();
+    if (!skillChoices) {
+        skillChoices = fetch('/dashboard/api/skills', { credentials: 'same-origin' })
+            .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`Server returned ${resp.status}`))))
+            .then((data) => data.skills || []);
+    }
+    return skillChoices.then((list) => {
+        box.innerHTML = list.map((s) => _skillCheck(s.name, s.description, false)).join('')
+            + '<p class="m-hint" data-empty>No skills in this workspace yet.</p>';
+        box.dataset.loaded = '1';
+        let config = {};
+        try { config = JSON.parse(document.getElementById(prefix + 'ToolConfig').value || '{}'); } catch (e) { /* kept as is */ }
+        applySkillChoices(prefix, config);
+    }).catch((err) => {
+        // Not loaded: the JSON keeps its skills untouched
+        box.innerHTML = `<p class="m-hint">The skills could not be loaded: ${String(err.message).replace(/</g, '&lt;')}</p>`;
+    });
+}
+
 /**
  * Setup event listeners for tool configuration
  */
 function setupToolListeners(prefix) {
+    loadSkillChoices(prefix);
     
     // Find the parent container that holds all tool checkboxes
     // Look for the first tool checkbox to find its parent container
@@ -340,6 +408,10 @@ function setupToolListeners(prefix) {
         // Use event delegation - listen for change events on the parent
         parentContainer.addEventListener('change', function(e) {
             const target = e.target;
+            if (target.type === 'checkbox' && target.dataset.skill) {
+                syncToolConfigToJson(prefix);
+                return;
+            }
             if (target.type === 'checkbox') {
                 const checkboxId = target.id;
                 // Check if it's one of our tool checkboxes

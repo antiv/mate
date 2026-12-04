@@ -44,6 +44,7 @@ only be adjusted there. In the Visual Builder they are in a dialog.
 | **Shop (E-commerce)** | Show a catalog, keep a cart, take orders. Edit the catalog, currency and shop name in the JSON. | `vendor_email` to email orders; `partner_key` to list them under **Shop Orders**. These two are set by a platform administrator, and work only in a workspace allowed the server's credentials (Default always); elsewhere the shop takes orders without them. |
 | **Subagent Delegation** | Split a task and hand the parts to temporary helper agents that run in parallel. | Nothing. Limits and the helpers' model are set in the JSON. |
 | **CV Tools** | Work with CVs stored in Google Drive. | The Google service account. Set by a platform administrator, and only in a workspace allowed the server's credentials (Default always). |
+| **Skills** | Load the instructions of the workspace's [skills](skills.md) ticked here when a request fits one, and read their reference files. | Skills on the **Skills** page. |
 | Documentation (`docs`) | Search and read MATE's own documentation. Admins get every section, anyone else the user guides. See [Help in the dashboard](help.md). | Nothing. There is no checkbox; add `"docs": true` in the JSON. |
 
 The [tool reference](../reference/tools.md) lists every key the JSON accepts.

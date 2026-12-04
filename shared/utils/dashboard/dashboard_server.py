@@ -1320,6 +1320,24 @@ class DashboardServer:
         if errors:
             raise HTTPException(status_code=400, detail="; ".join(errors))
 
+    def _refuse_unknown_skills(self, ctx: RequestContext, config: Dict[str, Any]) -> None:
+        """400 when the tool_config's skills is not a list of names of the workspace's skills."""
+        from shared.utils import skills
+        from shared.utils.tools import skill_tools
+        errors = skill_tools.validate(config.get("tool_config"))
+        if errors:
+            raise HTTPException(status_code=400, detail="; ".join(errors))
+        names = skill_tools.skill_names(config.get("tool_config"))
+        session = self.db_client.get_session() if names and self.db_client else None
+        if not session:
+            return
+        try:
+            unknown = skills.missing(session, ctx.workspace_id, names)
+        finally:
+            session.close()
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"skills: the workspace has no skill named {', '.join(unknown)}")
+
     def _decides_by_role(self, ctx: RequestContext) -> bool:
         """Whether a member who is no admin decides some of the workspace's approval
         requests by an agent role (approval_service.decides_by_role)."""
@@ -3159,6 +3177,22 @@ class DashboardServer:
             if result.get("status") == "success":
                 copied += 1
         return copied
+
+    @staticmethod
+    def _reload_agents(names: List[str]) -> None:
+        """Asks the agent server to build these agents again; one it doesn't reach is
+        built anew when it starts. Never raises."""
+        if not names:
+            return
+        try:
+            import httpx
+            from shared.utils.utils import get_adk_config
+            adk_config = get_adk_config()
+            with httpx.Client(timeout=5.0) as client:
+                for name in names:
+                    client.post(f"http://{adk_config['adk_host']}:{adk_config['adk_port']}/api/reload-agent/{name}")
+        except Exception as e:
+            logger.info(f"Agents {names} not reloaded: {e}")
 
     @staticmethod
     def _reload_all_agents() -> bool:
@@ -6651,6 +6685,7 @@ class DashboardServer:
             self._keep_hidden_values(config_data, None)
             self._refuse_platform_only(ctx, config_data)
             self._refuse_bad_approval_config(config_data)
+            self._refuse_unknown_skills(ctx, config_data)
             self._refuse_bad_group(config_data)
             success = self._create_agent_config(config_data, changed_by=ctx.user_id)
             if success:
@@ -6744,6 +6779,7 @@ class DashboardServer:
             await run_in_threadpool(self._keep_hidden_values, config_data, stored)
             await run_in_threadpool(self._refuse_platform_only, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_approval_config, config_data)
+            await run_in_threadpool(self._refuse_unknown_skills, ctx, config_data)
             await run_in_threadpool(self._refuse_graph_nodes_outside, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_group, config_data, stored)
             # Read before writing: switching the Art. 50 notice off, or back on, is
@@ -10163,6 +10199,7 @@ class DashboardServer:
                 before = row.name
                 row = skills.update_skill(session, row, body.get("skill_md"), body.get("files"), ctx.user_id)
                 result = skills.whole(row)
+                using = skills.agents_using(session, ctx.workspace_id, result["name"])
             except skills.SkillError as e:
                 session.rollback()
                 raise HTTPException(status_code=400, detail=str(e))
@@ -10174,7 +10211,9 @@ class DashboardServer:
             audit_service.log(ctx.user_id, audit_service.ACTION_SKILL_UPDATE, audit_service.RESOURCE_SKILL,
                               resource_id=skill_id, request=request, workspace_id=ctx.workspace_id,
                               details=details)
-            return {"skill": result}
+            # The agents read their skills when they are built
+            self._reload_agents(using)
+            return {"skill": result, "agents": using}
 
         @self.app.delete("/dashboard/api/skills/{skill_id}", tags=["Dashboard - Skills"])
         def delete_skill(skill_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
@@ -10185,6 +10224,9 @@ class DashboardServer:
             try:
                 row = _own_skill(session, ctx, skill_id)
                 name, version = row.name, row.version
+                using = skills.agents_using(session, ctx.workspace_id, name)
+                if using:
+                    raise HTTPException(status_code=409, detail=str(skills.in_use_refusal(name, using, "deleted")))
                 skills.delete_skill(session, row)
             finally:
                 session.close()

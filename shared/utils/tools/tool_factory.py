@@ -40,6 +40,7 @@ class ToolFactory:
             'mystery_character': self._create_mystery_character_tools,
             'subagent_delegation': self._create_subagent_delegation_tools,
             'docs': self._create_docs_tools,
+            'skills': self._create_skills_tools,
         }
     
     def create_tools(self, config: Dict[str, Any]) -> List[Any]:
@@ -219,6 +220,11 @@ class ToolFactory:
         from .memory_blocks_tools import create_memory_blocks_tools_from_config
         return create_memory_blocks_tools_from_config(config)
     
+    def _create_skills_tools(self, config: Dict[str, Any]) -> List[Any]:
+        """The workspace's skills the agent's tool_config names, as ADK's SkillToolset."""
+        from .skill_tools import create_skill_tools_from_config
+        return create_skill_tools_from_config(config)
+
     def _create_docs_tools(self, config: Dict[str, Any]) -> List[Any]:
         """Search and read MATE's own documentation; non-admins see only the user guides."""
         from .docs_tools import create_docs_tools_from_config

@@ -33,7 +33,7 @@ from google.adk.skills._utils import (_FRONTMATTER_PATTERN, _parse_skill_md_cont
                                       _validate_relative_resource_path)
 from google.adk.skills.models import Frontmatter
 
-from .models import Skill, SkillVersion
+from .models import AgentConfig, Project, Skill, SkillVersion
 
 logger = logging.getLogger(__name__)
 
@@ -337,6 +337,11 @@ def update_skill(session: Any, row: Skill, skill_md: Any, files: Any, user_id: s
     checked = _checked(skill_md, files)
     if _name_taken(session, row.workspace_id, checked.name, row.id):
         raise SkillError([f"the workspace has a skill named {checked.name}"])
+    if checked.name != row.name:
+        # Agents name their skills: a rename would take it from them
+        agents = agents_using(session, row.workspace_id, row.name)
+        if agents:
+            raise in_use_refusal(row.name, agents, "renamed")
     row.name, row.description = checked.name, checked.description
     row.skill_md, row.files = checked.skill_md, json.dumps(checked.files)
     row.version = (row.version or 1) + 1
@@ -350,6 +355,29 @@ def update_skill(session: Any, row: Skill, skill_md: Any, files: Any, user_id: s
         raise SkillError([f"{checked.name} was saved by someone else meanwhile, or the name is taken; "
                           "open it again"]) from None
     return row
+
+
+def agents_using(session: Any, workspace_id: int, name: str) -> List[str]:
+    """The names of the workspace's agents whose tool_config gives them this skill."""
+    from .tools.skill_tools import skill_names
+    rows = (session.query(AgentConfig.name, AgentConfig.tool_config)
+            .join(Project, Project.id == AgentConfig.project_id)
+            .filter(Project.workspace_id == workspace_id).all())
+    return sorted(agent for agent, tool_config in rows if name in skill_names(tool_config))
+
+
+def missing(session: Any, workspace_id: int, names: List[str]) -> List[str]:
+    """The names, of these, that the workspace has no skill of."""
+    if not names:
+        return []
+    found = {name for (name,) in session.query(Skill.name).filter(
+        Skill.workspace_id == workspace_id, Skill.name.in_(names))}
+    return [name for name in names if name not in found]
+
+
+def in_use_refusal(name: str, agents: List[str], doing: str) -> SkillError:
+    shown = ", ".join(agents[:10]) + (f" and {len(agents) - 10} more" if len(agents) > 10 else "")
+    return SkillError([f"{name} can't be {doing}: agents use it ({shown}). Remove it from them first"])
 
 
 def delete_skill(session: Any, row: Skill) -> None:
