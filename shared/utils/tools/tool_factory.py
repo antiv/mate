@@ -175,7 +175,7 @@ class ToolFactory:
 
         from ..approval_config import parse
         from .confirmation import apply_confirmation
-        return apply_confirmation(tools, parse(tool_config_dict).tools, config.get('name', 'unknown'))
+        return apply_confirmation(tools, parse(tool_config_dict).asking(), config.get('name', 'unknown'))
 
     def _create_mcp_tools(self, config: Dict[str, Any]) -> List[Any]:
         """Create MCP tools using the specialized MCP tools module."""

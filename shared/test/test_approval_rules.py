@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""
+Rules on a tool call's arguments (#498, Approvals with conditions 8.1): the condition
+language, parsed into a tree and never run; the outcome of a call, the strictest of its
+tool's rules and asking whenever a rule can't be decided; and the rules in an agent's
+require_confirmation, checked on save, with every tool they name asking meanwhile.
+"""
+
+import json
+import os
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from shared.utils import approval_config
+from shared.utils.approval_rules import (ASK, REFUSE, RUN, ConditionError, decide, evaluate,
+                                         parse_condition, read_rule)
+
+REFUND_RULES = [read_rule({"when": "amount > 100", "then": "ask"}),
+                read_rule({"when": "currency not in ['EUR', 'RSD']", "then": "refuse",
+                           "reason": "Only EUR and RSD refunds"})]
+
+
+def holds(condition: str, args: dict) -> bool:
+    return evaluate(parse_condition(condition), args)
+
+
+class TestLanguage(unittest.TestCase):
+
+    def test_what_it_reads(self):
+        args = {"amount": 150, "currency": "EUR", "urgent": True, "note": "refund for order 7",
+                "customer": {"country": "RS", "vip": False}, "tags": ["a", "b"], "code": None}
+        for condition, expected in (
+                ("amount > 100", True), ("amount <= 100", False), ("amount == 150.0", True),
+                ("currency in ['EUR', 'RSD']", True), ('currency not in ["EUR"]', False),
+                ("customer.country == 'RS' and not customer.vip", True),
+                ("urgent or amount < 0", True), ("(amount > 1000 or urgent) and currency != 'USD'", True),
+                ("'order' in note", True), ("'b' in tags", True), ("code == null", True),
+                ("code == None", True), ("urgent == true", True), ("amount > -5", True),
+                ("100 < amount < 200", True), ("100 < amount < 120", False)):
+            self.assertEqual(holds(condition, args), expected, condition)
+
+    def test_it_is_never_code(self):
+        for condition in ("__import__('os').system('true')", "open('/etc/passwd')",
+                          "amount * 2 > 100", "amount + 1 == 2", "[x for x in tags]", "lambda: 1",
+                          "f'{amount}' == '1'", "tags[0] == 'a'", "(x := 1) == 1", "amount if urgent else 0",
+                          "amount is None", "{'a': 1} == amount", "amount", "amount.keys() == 1"):
+            # amount alone is a field and reads; the rest are refused
+            if condition == "amount":
+                continue
+            with self.assertRaises(ConditionError, msg=condition):
+                parse_condition(condition)
+        # a.b reads a key of an object, never an attribute of a value
+        self.assertEqual(decide([read_rule({"when": "amount.__class__ == 'int'", "then": "refuse"})],
+                                {"amount": 5}).outcome, ASK)
+
+    def test_what_is_refused_says_why(self):
+        for condition, says in (("", "empty"), ("amount >", "can't be read"), ("x" * 501, "longer than"),
+                                ("[1, 2] == amount", "a list can only be on the right"),
+                                ("amount in 5", "a list, a string or a field"),
+                                ("amount in [len(x)]", "only numbers, strings")):
+            with self.assertRaises(ConditionError) as caught:
+                parse_condition(condition)
+            self.assertIn(says, str(caught.exception), condition)
+        with self.assertRaises(ConditionError):
+            parse_condition("not " * 40 + "urgent")
+        with self.assertRaises(ConditionError):
+            parse_condition(None)
+
+
+class TestDecide(unittest.TestCase):
+
+    def test_the_strictest_rule_wins(self):
+        self.assertEqual(decide(REFUND_RULES, {"amount": 5, "currency": "EUR"}).outcome, RUN)
+        asked = decide(REFUND_RULES, {"amount": 500, "currency": "EUR"})
+        self.assertEqual((asked.outcome, asked.rule.when), (ASK, "amount > 100"))
+        refused = decide(REFUND_RULES, {"amount": 500, "currency": "USD"})
+        self.assertEqual((refused.outcome, refused.rule.reason), (REFUSE, "Only EUR and RSD refunds"))
+        # The order of the rules doesn't matter
+        self.assertEqual(decide(list(reversed(REFUND_RULES)), {"amount": 500, "currency": "USD"}).outcome, REFUSE)
+
+    def test_what_cant_be_decided_asks(self):
+        for args, why in (({"currency": "EUR"}, "amount is missing"),
+                          ({"amount": "5000", "currency": "EUR"}, "different types"),
+                          ({"amount": True, "currency": "EUR"}, "different types"),
+                          ({"amount": 5, "currency": None}, "list's type"),
+                          ({"amount": 5, "currency": ["EUR"]}, "list's type"),
+                          ({"amount": {"value": 5000}, "currency": "EUR"}, "different types")):
+            decision = decide(REFUND_RULES, args)
+            self.assertEqual(decision.outcome, ASK, args)
+            self.assertIn(why, decision.why, args)
+        # Even a refuse rule asks when it can't be decided, and arguments that aren't an object ask
+        self.assertEqual(decide([REFUND_RULES[1]], {"amount": 5}).outcome, ASK)
+        self.assertEqual(decide(REFUND_RULES, "amount=5").outcome, ASK)
+
+    def test_every_part_is_evaluated(self):
+        # A missing field asks, even where the rest would decide it
+        rules = [read_rule({"when": "amount > 100 or currency == 'USD'", "then": "ask"}),
+                 read_rule({"when": "amount < 100 and currency == 'USD'", "then": "refuse"})]
+        self.assertEqual(decide(rules[:1], {"amount": 500}).outcome, ASK)
+        self.assertEqual(decide(rules[1:], {"amount": 500}).outcome, ASK)
+
+    def test_a_listed_tool_asks_when_no_rule_matches(self):
+        self.assertEqual(decide(REFUND_RULES, {"amount": 5, "currency": "EUR"}, listed=True).outcome, ASK)
+        self.assertEqual(decide(REFUND_RULES, {"amount": 5, "currency": "USD"}, listed=True).outcome, REFUSE)
+        self.assertEqual(decide([], {}, listed=False).outcome, RUN)
+
+    def test_a_saved_rule_that_does_not_validate_asks(self):
+        for raw in ({"when": "amount *", "then": "refuse"}, {"when": "amount > 1", "then": "allow"},
+                    "amount > 1", {"then": "refuse"}):
+            rule = read_rule(raw)
+            self.assertEqual(rule.then, ASK, raw)
+            self.assertEqual(decide([rule], {"amount": 0}).outcome, ASK, raw)
+
+
+class TestInRequireConfirmation(unittest.TestCase):
+
+    RULES = {"issue_refund": [{"when": "amount > 100", "then": "ask"},
+                              {"when": "currency not in ['EUR', 'RSD']", "then": "refuse", "reason": "Only EUR"}]}
+
+    def test_read_with_the_other_settings(self):
+        config = approval_config.parse(json.dumps({"require_confirmation": {
+            "tools": ["send_mail"], "rules": self.RULES, "approver": "inbox"}}))
+        self.assertEqual((config.tools, config.approver), (["send_mail"], "inbox"))
+        self.assertEqual([r.when for r in config.rules["issue_refund"]],
+                         ["amount > 100", "currency not in ['EUR', 'RSD']"])
+        self.assertEqual(config.asking(), ["send_mail", "issue_refund"])
+        # The list of names is as before
+        self.assertEqual(approval_config.parse({"require_confirmation": ["a"]}).asking(), ["a"])
+
+    def test_validated_on_save(self):
+        validate = approval_config.validate
+        self.assertEqual(validate({"require_confirmation": {"rules": self.RULES}}), [])
+        errors = " | ".join(validate({"require_confirmation": {"rules": {
+            "a": [{"when": "open('x')", "then": "ask"}, {"when": "x > 1", "then": "allow", "unless": 1},
+                  {"when": "x > 1", "then": "ask", "reason": "r" * 301}],
+            "b": [], "c": {"when": "x > 1", "then": "ask"}}}}))
+        for expected in ("rules.a[0].when: 'open('x')' is not a condition", "rules.a[1].then must be ask or refuse",
+                         "rules.a[1]: unknown field(s) unless", "rules.a[2].reason must be text",
+                         "rules.b must be a list of rules", "rules.c must be a list of rules"):
+            self.assertIn(expected, errors)
+        self.assertIn("must be an object of tool names", " ".join(validate({"require_confirmation": {"rules": []}})))
+        self.assertIn("tools must be a list of tool names when there are no rules",
+                      " ".join(validate({"require_confirmation": {"tools": [], "rules": {}}})))
+
+    def test_saving_an_agent_refuses_a_bad_rule(self):
+        from fastapi import HTTPException
+        from shared.utils.dashboard.dashboard_server import DashboardServer
+        with self.assertRaises(HTTPException) as caught:
+            DashboardServer._refuse_bad_approval_config({"tool_config": json.dumps(
+                {"require_confirmation": {"rules": {"a": [{"when": "__import__('os')", "then": "ask"}]}}})})
+        self.assertEqual(caught.exception.status_code, 400)
+
+    def test_until_the_runtimes_apply_them_a_tool_with_rules_asks_every_time(self):
+        from google.adk.tools.function_tool import FunctionTool
+        from shared.utils.tools.tool_factory import ToolFactory
+
+        def issue_refund(amount: float, currency: str) -> str:
+            """Refund."""
+            return "done"
+
+        def look_up(order: str) -> str:
+            """Look up."""
+            return order
+
+        tools = ToolFactory()._apply_confirmation_wrapping([issue_refund, look_up], {
+            "name": "refunds", "tool_config": json.dumps({"require_confirmation": {"rules": self.RULES}})})
+        asking = [t for t in tools if isinstance(t, FunctionTool) and t._require_confirmation]
+        self.assertEqual([t.name for t in asking], ["issue_refund"])
+        self.assertIn(look_up, tools)
+
+    def test_on_langgraph_too(self):
+        import asyncio
+        from shared.utils.langgraph import agent_builder
+
+        def issue_refund(amount: float, currency: str) -> str:
+            """Refund."""
+            return "done"
+
+        captured = {}
+
+        def wrapping(tools, names, agent_name="unknown"):
+            captured["names"] = names
+            return tools
+
+        factory = type("F", (), {"create_tools": lambda self, config: [issue_refund]})()
+        with patch.object(agent_builder, "_json_field", lambda config, key: json.loads(config[key])), \
+                patch("shared.utils.tools.tool_factory.get_tool_factory", lambda: factory), \
+                patch("shared.utils.langgraph.hitl.apply_confirmation_wrapping", wrapping), \
+                patch("shared.utils.tools.file_search_tools.add_assigned_stores", lambda tc, name: tc), \
+                patch("shared.utils.langgraph.mcp_client.create_mcp_tools", lambda *a, **k: _empty()):
+            asyncio.run(agent_builder.AgentBuilder.__new__(agent_builder.AgentBuilder)._build_tools({
+                "name": "refunds", "tool_config": json.dumps({"require_confirmation": {"rules": self.RULES}})}))
+        self.assertEqual(captured["names"], ["issue_refund"])
+
+
+async def _empty():
+    return []
+
+
+if __name__ == "__main__":
+    unittest.main()

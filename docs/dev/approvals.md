@@ -11,6 +11,7 @@ covers:
   - shared/utils/run_surface.py
   - shared/callbacks/approval_plugin.py
   - shared/utils/approval_config.py
+  - shared/utils/approval_rules.py
   - static/js/approval-settings.js
   - templates/dashboard/modals/approval_settings_modal.html
   - shared/utils/approval_notify.py
@@ -54,6 +55,7 @@ object (`shared/utils/approval_config.py`):
 ```json
 {"require_confirmation": {
     "tools": ["issue_refund"],
+    "rules": {"wire_money": [{"when": "amount > 100", "then": "ask"}]},
     "approver": "inbox",
     "notify": {"type": "slack", "url": "https://hooks.slack.com/..."},
     "expires_after_minutes": 1440
@@ -63,16 +65,18 @@ object (`shared/utils/approval_config.py`):
 | Field | Meaning |
 |---|---|
 | `tools` | the tools that ask first; the list form is this alone |
+| `rules` | per tool, rules on a call's arguments ([Rules on arguments](#rules-on-arguments)); `tools` may then be empty |
 | `approver` | `chat` (default), `inbox` or `either`: who answers a chat's request |
 | `notify` | `{"type": "http" \| "email" \| "slack" \| "discord", "url" or "to", ...}`, as an alert rule's destination; shown masked, as that is |
 | `expires_after_minutes` | 1 to 129,600; else `APPROVALS_EXPIRE_MINUTES` |
 
-- **Both runtimes read `tools` through `approval_config.parse`:** `ToolFactory._apply_confirmation_wrapping` on ADK, and `AgentBuilder._build_tools` on LangGraph. A value that doesn't validate is read with defaults, so an older agent still loads.
+- **Both runtimes read the tools that ask through `approval_config.parse(...).asking()`:** `tools` and every tool with `rules`. `ToolFactory._apply_confirmation_wrapping` reads it on ADK, and `AgentBuilder._build_tools` on LangGraph. A value that doesn't validate is read with defaults, so an older agent still loads.
 - **Saving checks it.** Creating, updating and importing an agent answer 400 with `approval_config.validate`'s messages (`_refuse_bad_approval_config`).
 - **The editor** is `static/js/approval-settings.js` with its dialog in `templates/dashboard/modals/approval_settings_modal.html`, opened from the Visual Builder's agent panel (**Approvals → Configure**).
   - `mateApprovalSettings.open(agent, onSave)` reads the agent's `tool_config`, and `write` puts the settings back into it, keeping its other keys.
   - It writes the list when only tools are set, and the object otherwise.
-  - No tools removes the entry.
+  - It doesn't edit `rules` yet: `read` returns them, and `save` writes them back as they were. With rules, no tools typed keeps the entry, as the object.
+  - No tools and no rules removes the entry.
   - It checks what `validate` checks before calling `onSave`, which saves the agent and resolves to `true`. On anything else the dialog stays open.
   - `summary` is the line the panel shows.
   - A notify destination keeps the fields the dialog doesn't show (`headers`, `timeout`, `subject`) while its type stays the same.
@@ -80,6 +84,30 @@ object (`shared/utils/approval_config.py`):
 - **Agents the database doesn't know:**
   - A hardcoded sub-agent takes its root's settings.
   - A sub-agent built by `subagent_delegation` runs in a `Runner` of its own, without the plugin, and its events never reach the chat. A tool it may only run with approval is never approved there. `_run_single_subagent` sees the `adk_request_confirmation` call (`parse_confirmation_call`) and stops the subtask with `approval_needed`. The delegation then asks for its parent (below).
+
+### Rules on arguments
+
+`rules` maps a tool's name to a list of rules (`shared/utils/approval_rules.py`):
+
+```json
+"rules": {"issue_refund": [
+    {"when": "amount > 100", "then": "ask"},
+    {"when": "currency not in ['EUR', 'RSD']", "then": "refuse", "reason": "Only EUR and RSD refunds"}
+]}
+```
+
+- **The condition** is parsed with `ast.parse(mode="eval")` and turned into a tree of tuples (`parse_condition`). Only these nodes are taken:
+  - a field (`amount`, or `customer.country` for a key of an object);
+  - a literal: a number, a string, `true`/`false`/`null` or Python's spelling, and a list of literals;
+  - the comparisons `==`, `!=`, `<`, `<=`, `>`, `>=`, `in` and `not in`, chained comparisons included;
+  - `and`, `or`, `not`.
+
+  Anything else is refused with a message naming it: a call, a subscript, arithmetic, `is`, a comprehension. The tree is evaluated by `evaluate`, which looks fields up as dictionary keys. Nothing is run as code, and `a.__class__` is the key `__class__` of `a`. A condition is at most 500 characters and 32 levels deep.
+- **Fails closed.** A rule that can't be told true or false asks, whatever its `then`: a field it names is missing, a value has another type than what it is compared with, `<` on something that isn't a number or a string, a field alone that isn't `true` or `false`. Every part of a condition is evaluated, so `a or b` with `b` missing asks even when `a` is true. A bool is not a number.
+- **The outcome** of a call is the strictest its tool's rules give (`decide`): refuse, then ask, then run, so the order of the rules doesn't matter. A tool also in `tools` asks when no rule matches; otherwise it runs. `Decision` names the rule that gave the outcome, and, for an undecided one, why.
+- **A saved rule that doesn't validate** (written to the database directly, or before validation) asks on every call (`read_rule`).
+- **Saving checks every rule:** the condition, `then` (`ask` or `refuse`), `reason` (text of at most 300 characters), no other fields, at most 50 rules per tool. `validate`'s messages name the rule, such as `require_confirmation.rules.issue_refund[1].when: ...`.
+- **The runtimes don't apply the rules yet** (#498, 8.2). Until they do, every tool with rules asks before every call, as if it were in `tools`.
 
 ### A sub-agent's request
 
@@ -414,6 +442,8 @@ run it is the root of:
 - **The sidebar's count** beside Approvals is the `total` of `?status=pending&inbox=true&limit=1` (`refreshApprovalsCount` in `static/js/dashboard-nav.js`). It is fetched on every page that has the Control Room sidebar, and again after a decision.
 
 ## Tests
+
+`shared/test/test_approval_rules.py` covers the condition language (what it reads, what it refuses and why), the strictest outcome, undecided rules asking, a rule saved invalid, validation on save, and every tool with rules asking on both runtimes. `shared/test/js/approval_settings.test.js` checks that the editor keeps `rules`.
 
 `shared/test/test_approval_requests.py` covers:
 - both argument casings;
