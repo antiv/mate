@@ -572,10 +572,14 @@ class AgentBuilder:
         tool_config = add_assigned_stores(_json_field(config, "tool_config"), app_name)
         from shared.utils.approval_config import KEY, parse
         approvals = parse({KEY: tool_config.pop(KEY, None)})
+        # Skills: functions of our own, since ADK's SkillToolset doesn't run here
+        from shared.utils.tools import skill_tools
+        skills = skill_tools.load_agent_skills(skill_tools.skill_names({skill_tools.KEY: tool_config.pop(skill_tools.KEY, None)}),
+                                               config.get("project_id"), app_name)
         factory_config["tool_config"] = json.dumps(tool_config) if tool_config else None
 
         raw_tools = get_tool_factory().create_tools(factory_config)
-        tools = adapt_tools(raw_tools)
+        tools = adapt_tools(raw_tools + skill_tools.langgraph_skill_tools(skills))
         tools.extend(await create_mcp_tools(mcp_config, agent_name=app_name,
                                             project_id=config.get("project_id")))
         return apply_confirmation_wrapping(tools, approvals.tools, agent_name=app_name, rules=approvals.rules)

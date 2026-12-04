@@ -10,7 +10,7 @@ generated: true
 
 # Tool reference
 
-The tool types an agent can enable through its `tool_config` JSON: **19** registered in `ToolFactory._tool_creators`.
+The tool types an agent can enable through its `tool_config` JSON: **20** registered in `ToolFactory._tool_creators`.
 
 A key enables its tools when present with a non-null value, for example `{"memory_blocks": true, "file_search": true}`.
 
@@ -32,6 +32,7 @@ A key enables its tools when present with a non-null value, for example `{"memor
 | `mystery_character` | Create the mystery-game suspect character-sheet tool | `shared/utils/tools/mystery_game.py` |
 | `mystery_gm` | Create mystery-game game-master tools (case brief, evidence, accusation, generation) | `shared/utils/tools/mystery_game.py` |
 | `shop` | Create native e-commerce shop tools (multi-user, session-scoped cart) | `shared/utils/tools/shop_tools.py` |
+| `skills` | The workspace's skills the agent's tool_config names, as ADK's SkillToolset | `shared/utils/tools/skill_tools.py` |
 | `subagent_delegation` | Create dynamic runtime subagent delegation tools | `shared/utils/tools/subagent_delegation_tool.py` |
 | `supabase_storage` | Create Supabase storage tools from configuration | `shared/utils/tools/supabase_tools.py` |
 | `user_profile` | Create user profile tools using the specialized user profile tools module | `shared/utils/tools/user_profile_tools.py` |

@@ -38,8 +38,7 @@ Read references/forms.md before you fill a form.
 The **Skills** page is in the Control Room, under **Workspace**. It keeps the workspace's skills.
 Owners and admins of the workspace open it; other members don't see it.
 
-The page keeps skills for the workspace. Giving a skill to an agent is not part of
-this page yet.
+One skill can serve many agents of the workspace: see [Give an agent skills](#give-an-agent-skills).
 
 ## Add a skill
 
@@ -105,9 +104,28 @@ These are kept in the text, and a note in the review says each is ignored:
   [approval settings](tools-and-mcp.md#ask-before-a-tool-runs) apply.
 - **`metadata.adk_additional_tools`** adds no tools to an agent.
 - **`metadata.adk_inject_state`** puts no session state into the skill's text.
-- **`scripts/`** is kept as text. Nothing runs it.
+- **`scripts/`** is kept as text. An agent can read a script, never run it.
 
 Other frontmatter fields, such as `author`, are kept and not used.
+
+## Give an agent skills
+
+1. Open the agent's page and its **Tools** section, or the agent's tools in the
+   Visual Builder.
+2. Under **Skills**, tick the skills the agent may use. The list is the workspace's
+   skills.
+3. **Save** the agent.
+
+The JSON below the checkboxes shows them as `"skills": ["pdf-tools"]`. An agent can
+only have skills of its own workspace: a name the workspace has no skill of is
+refused when the agent is saved, and shown as *(missing)* under **Skills** until
+you untick it.
+
+The agent sees the names and descriptions of its skills, not their text. When a
+request fits one, it loads that skill's instructions, and reads the skill's
+reference files and assets as it needs them. That keeps the agent's instructions
+short. In the chat, these are calls of `list_skills`, `load_skill` and
+`load_skill_resource`. They work the same on both agent runtimes.
 
 ## Edit a skill
 
@@ -116,7 +134,10 @@ saving work as when adding one. A zip uploaded while editing replaces the skill'
 text and files. Each save is a new version.
 
 The `name` in `SKILL.md` may change, as long as no other skill of the workspace has
-that name.
+that name and no agent uses the skill. Agents name their skills, so remove a skill
+from its agents before you rename it.
+
+Agents that use the skill pick up the saved text straight away.
 
 ## Versions
 
@@ -128,6 +149,9 @@ makes a new version; the versions in between stay.
 
 Click the bin on a skill's row and confirm. The skill and all its versions are
 deleted. This can't be undone.
+
+A skill that agents use can't be deleted: the message names them. Remove the skill
+from them first.
 
 ## The audit log
 

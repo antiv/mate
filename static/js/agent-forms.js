@@ -102,6 +102,9 @@ function updateToolConfigSummary(prefix) {
     if (parsed.code_executor) {
         tools.push('code_executor');
     }
+    if (Array.isArray(parsed.skills) && parsed.skills.length) {
+        tools.push(`skills(${parsed.skills.join(', ')})`);
+    }
     if (parsed.image_data_extraction) {
         if (typeof parsed.image_data_extraction === 'object' && parsed.image_data_extraction.model) {
             tools.push(`image_data_extraction(${parsed.image_data_extraction.model})`);

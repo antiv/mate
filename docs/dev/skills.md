@@ -1,6 +1,6 @@
 ---
 title: Skills
-summary: How a workspace's skills are checked against the Agent Skills format and MATE's limits, read from a zip, stored with their versions, and served to the Skills page.
+summary: How a workspace's skills are checked against the Agent Skills format and MATE's limits, read from a zip, stored with their versions, and given to agents on both runtimes.
 audience: dev
 order: 66
 covers:
@@ -8,6 +8,7 @@ covers:
   - shared/utils/models.py::Skill
   - shared/utils/models.py::SkillVersion
   - shared/sql/migrations/*/V062__skills.sql
+  - shared/utils/tools/skill_tools.py
 ---
 
 # Skills
@@ -130,6 +131,51 @@ In `test_cross_workspace.py`:
 
 - B has a skill in `b_ops` (`skill_id`).
 - The three POSTs that name no row are in `COVERED_BY_TEST`.
+
+## Skills on an agent
+
+An agent's `tool_config` names its skills:
+
+```json
+{"skills": ["pdf-tools", "support-replies"]}
+```
+
+`shared/utils/tools/skill_tools.py` turns the names into skills when the agent is
+built:
+
+- `skill_names` reads the list. Anything else, and blank names, count as none.
+- `load_agent_skills(names, project_id)` reads the rows of the workspace of the
+  agent's project, and only that workspace's. A name it has no skill of is left out
+  with a warning, so an agent saved before the skill was deleted still loads.
+- `_adk_skill` builds ADK's `Skill` from a row:
+  - The frontmatter keeps name, description, license and compatibility only. With
+    `allowed_tools` and `metadata` gone, `allowed-tools`, `adk_additional_tools` and
+    `adk_inject_state` do nothing.
+  - The files go to `Resources` by folder, keyed by the path inside it, as ADK's
+    loader keys them. Scripts become `Script` objects, readable as text.
+
+On each runtime:
+
+| Runtime | Gets |
+|---|---|
+| ADK | `ToolFactory` has a `skills` creator. It returns a `SkillToolset` subclass in lazy discovery, with `tool_filter` set to `list_skills`, `load_skill` and `load_skill_resource`. The subclass answers `_offers_script_tool` with False: ADK would otherwise tell the model that scripts run whenever the agent has a code executor, though `run_skill_script` is filtered out. |
+| LangGraph | `adapt_tools` skips ADK toolsets, so `AgentBuilder._build_tools` pops `skills` from the `tool_config`, as it does `require_confirmation`, and adds `langgraph_skill_tools`. These are three plain functions of the same names over the same `Skill` objects. |
+
+Running a skill's scripts is 6.3 of #498.
+
+Saving and changing:
+
+- `DashboardServer._refuse_unknown_skills` answers 400 on agent create and update
+  when `skills` is not a list of names, or names a skill the caller's workspace
+  doesn't have. A rollback, or an agent written by `create_agent_tool`, is not
+  checked: the runtime leaves an unknown name out.
+- `skills.agents_using(session, workspace_id, name)` parses each agent's
+  `tool_config` in Python, since the column is encrypted.
+  - `update_skill` refuses a rename while agents use the skill.
+  - The DELETE route answers 409 while they do.
+- After an update, the route posts `/api/reload-agent/{name}` for each agent using
+  the skill. Both agent servers have the route, and the next request builds the
+  agent with the new text.
 
 ## The page
 
