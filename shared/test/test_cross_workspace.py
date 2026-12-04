@@ -226,6 +226,7 @@ COVERED_BY_TEST: Dict[Route, str] = {
     ("POST", "/dashboard/api/invitations/accept"): "test_an_invitation_is_accepted_once",
     ("PUT", "/dashboard/api/workspace-models/keys"): "test_an_owner_sets_the_current_workspace_s_keys",
     ("PUT", "/dashboard/api/workspace-models/image-model"): "test_the_image_model_is_the_current_workspace_s",
+    ("POST", "/dashboard/api/approval-rules/try"): "test_trying_approval_rules_reads_no_workspace",
     **{route: "test_every_body_naming_a_row_of_b_is_a_404" for route in BODIES_NAMING_B},
 }
 
@@ -634,6 +635,16 @@ class TestLogsAndOperations(_TwoWorkspaces):
         # Nor says in which workspace
         self.assertEqual(response.json()["detail"], "This Slack team is already connected. "
                          "If it is yours, ask a platform administrator.")
+
+    def test_trying_approval_rules_reads_no_workspace(self):
+        # The settings come in the body: the same answer in either workspace, naming no agent
+        body = {"require_confirmation": {"rules": {"issue_refund": [{"when": "amount > 100", "then": "ask"}]}},
+                "tool": "issue_refund", "arguments": {"amount": 500}}
+        answers = [self.client.post("/dashboard/api/approval-rules/try", headers=_platform_admin(w), json=body)
+                   for w in (A, B)]
+        self.assertEqual([r.status_code for r in answers], [200, 200])
+        self.assertEqual(answers[0].json(), answers[1].json())
+        self.assertFalse(any(m in answers[0].text for m in B_MARKERS))
 
     def test_a_token_acts_in_the_current_workspace(self):
         with patch("shared.utils.audit_service.log"):

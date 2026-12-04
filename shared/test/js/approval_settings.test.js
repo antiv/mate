@@ -95,3 +95,27 @@ test('rules on arguments are kept as they are', () => {
     assert.equal(settings.summary(only.toolConfig), '1 tool · with rules · the chat decides');
     assert.equal(settings.summary(toolConfig), '2 tools · with rules · an administrator decides');
 });
+
+test('the rules editor: rows from the rules and back', () => {
+    const rules = { issue_refund: [{ when: 'amount > 100', then: 'ask' },
+        { when: "currency not in ['EUR']", then: 'refuse', reason: 'Only EUR' }], wire: [{ when: 'x', then: 'ask' }] };
+    const rows = settings.ruleRows(rules);
+    assert.deepEqual(rows.map((r) => [r.tool, r.then, r.reason]),
+        [['issue_refund', 'ask', ''], ['issue_refund', 'refuse', 'Only EUR'], ['wire', 'ask', '']]);
+    assert.deepEqual(settings.rulesOf(rows).rules, rules);
+    // An empty row is left out; none left is no rules
+    assert.deepEqual(settings.rulesOf([{ tool: ' ', when: '', reason: '' }]), { rules: null });
+    assert.match(settings.rulesOf([{ tool: '', when: 'a > 1' }]).error, /Rule 1: name the tool/);
+    assert.match(settings.rulesOf([{ tool: 'a', when: 'a > 1' }, { tool: 'b', when: ' ' }]).error, /Rule 2: write its condition/);
+    assert.deepEqual(settings.rulesOf([{ tool: ' t ', when: ' a > 1 ', then: 'other', reason: ' ' }]).rules,
+        { t: [{ when: 'a > 1', then: 'ask' }] });
+});
+
+test('what Try shows', () => {
+    assert.equal(settings.tried({ outcome: 'run' }), 'Runs without asking');
+    assert.equal(settings.tried({ outcome: 'ask', rule: { when: 'amount > 100' } }), 'Asks for approval · rule: amount > 100');
+    assert.equal(settings.tried({ outcome: 'ask', rule: { when: 'a > 1' }, why: 'a is missing' }),
+        "Asks for approval · rule: a > 1 · it can't be checked: a is missing");
+    assert.match(settings.tried({ outcome: 'refuse', rule: { when: 'x' }, message: 'refused: Only EUR' }),
+        /^Refused: it does not run · rule: x · the agent is told: "refused: Only EUR"$/);
+});

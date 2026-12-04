@@ -96,6 +96,7 @@ The easiest way to set this is the **Visual Builder**: select the agent and clic
 **Tools** section opens the same dialog; there the settings are stored with the
 agent's next **Save**. The dialog has:
 - the tools that ask first;
+- rules on arguments, and **Try a call** ([below](#rules-on-arguments));
 - who decides a request from a chat;
 - where to send a message when a request waits;
 - how long to wait before rejecting.
@@ -144,8 +145,29 @@ In the agent's JSON, `require_confirmation` is then an object instead of the lis
 ### Rules on arguments
 
 A tool can have rules on its arguments instead of asking on every call. Each rule has
-a condition (`when`) and an outcome (`then`): `ask`, or `refuse`. The dialog doesn't
-edit rules yet: write them in the agent's JSON, and the dialog keeps them when it saves.
+a condition (`when`) and an outcome (`then`): `ask`, or `refuse`.
+
+In the approvals dialog, **Add a rule** adds a rule with four fields:
+- the tool's name;
+- the condition;
+- **asks** or **refuses**;
+- an optional reason, which the agent is told when the rule refuses, and the approver
+  sees when it asks.
+
+The trash button removes a rule. A rule with no tool or no condition stops the save
+and says which rule it is. A condition that isn't valid is refused when the agent is
+saved, with the reason.
+
+**Try a call** shows what a call would do with the rules as they are in the dialog,
+before you save. Enter the tool's name and its arguments as JSON, such as
+`{"amount": 150, "currency": "EUR"}`, then click **Try**. The answer is one of:
+- **Runs without asking**;
+- **Asks for approval**, naming the rule;
+- **Refused**, with what the agent would be told.
+
+Try also says when a rule can't be checked and why, such as `amount is missing`.
+
+In the agent's JSON, the rules look like this:
 
 ```json
 {

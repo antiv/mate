@@ -7704,6 +7704,47 @@ class DashboardServer:
 
         # ─── Approval requests (documents/design/approvals-inbox.md) ────
 
+        @self.app.post("/dashboard/api/approval-rules/try", tags=["Dashboard - Approvals"])
+        def try_approval_rules(request: Request, ctx: RequestContext = Depends(get_request_context),
+                               request_raw: bytes = Depends(raw_body)):
+            """What require_confirmation would do with a call: run, ask or refuse.
+
+            The settings come in the body, as the approval dialog holds them before they
+            are saved; no agent is read. Body: {"require_confirmation", "tool", "arguments"}.
+            """
+            from shared.utils.approval_config import KEY, parse, validate
+            from shared.utils.approval_rules import ASK, RUN, Decision, ask_hint, decide, refusal
+            try:
+                body = json.loads(request_raw or b"{}")
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail="The body must be JSON")
+            if not isinstance(body, dict):
+                raise HTTPException(status_code=400, detail="The body must be a JSON object")
+            tool, args = body.get("tool"), body.get("arguments")
+            if not isinstance(tool, str) or not tool.strip():
+                raise HTTPException(status_code=400, detail="Name the tool")
+            if not isinstance(args, dict):
+                raise HTTPException(status_code=400, detail="The arguments must be a JSON object")
+            settings = {KEY: body.get(KEY)}
+            errors = validate(settings) if body.get(KEY) else []
+            if errors:
+                raise HTTPException(status_code=400, detail="; ".join(errors))
+            config = parse(settings)
+            tool = tool.strip()
+            if tool in config.rules:
+                decision = decide(config.rules[tool], args, listed=tool in config.tools)
+            else:
+                decision = Decision(ASK if tool in config.tools else RUN)
+            rule = decision.rule
+            return {
+                "outcome": decision.outcome,
+                "rule": {"when": rule.when, "then": rule.then, "reason": rule.reason} if rule else None,
+                "why": decision.why,
+                # What the agent is told, or what the card shows
+                "message": (refusal(tool, decision) if decision.outcome == "refuse"
+                            else ask_hint(tool, decision) if decision.outcome == ASK else None),
+            }
+
         @self.app.get("/dashboard/api/approvals", tags=["Dashboard - Approvals"])
         def get_approvals(
             request: Request,

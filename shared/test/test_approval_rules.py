@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -150,6 +151,52 @@ class TestInRequireConfirmation(unittest.TestCase):
             DashboardServer._refuse_bad_approval_config({"tool_config": json.dumps(
                 {"require_confirmation": {"rules": {"a": [{"when": "__import__('os')", "then": "ask"}]}}})})
         self.assertEqual(caught.exception.status_code, 400)
+
+
+class TestTry(unittest.TestCase):
+    """POST /dashboard/api/approval-rules/try: what the dialog's settings would do with a call."""
+
+    BODY = {"require_confirmation": {"tools": ["send_mail"], "rules": TestInRequireConfirmation.RULES}}
+
+    @classmethod
+    def setUpClass(cls):
+        from pathlib import Path
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from shared.test.request_context_helpers import as_caller
+        from shared.utils.dashboard.dashboard_server import DashboardServer
+        app = FastAPI()
+        root = Path(__file__).resolve().parents[2]
+        with patch("shared.utils.database_client.get_database_client", return_value=None):
+            DashboardServer(app, project_root=root)
+        as_caller(app, "admin", True)
+        cls.client = TestClient(app)
+
+    def _try(self, tool, args, settings=None):
+        body = {"require_confirmation": (settings or self.BODY)["require_confirmation"], "tool": tool, "arguments": args}
+        return self.client.post("/dashboard/api/approval-rules/try", json=body)
+
+    def test_each_outcome(self):
+        ran = self._try("issue_refund", {"amount": 5, "currency": "EUR"}).json()
+        self.assertEqual((ran["outcome"], ran["rule"], ran["message"]), ("run", None, None))
+        asked = self._try("issue_refund", {"amount": 500, "currency": "EUR"}).json()
+        self.assertEqual((asked["outcome"], asked["rule"]["when"]), ("ask", "amount > 100"))
+        refused = self._try("issue_refund", {"amount": 5, "currency": "USD"}).json()
+        self.assertEqual(refused["outcome"], "refuse")
+        self.assertIn("Only EUR", refused["message"])
+        undecided = self._try("issue_refund", {"currency": "EUR"}).json()
+        self.assertEqual((undecided["outcome"], undecided["why"]), ("ask", "amount is missing"))
+        self.assertEqual(self._try("send_mail", {}).json()["outcome"], "ask")
+        self.assertEqual(self._try("look_up", {}).json()["outcome"], "run")
+
+    def test_what_is_refused(self):
+        bad = self._try("issue_refund", {}, {"require_confirmation": {"rules": {"issue_refund": [
+            {"when": "open('x')", "then": "ask"}]}}})
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("rules.issue_refund[0].when", bad.json()["detail"])
+        self.assertEqual(self._try("issue_refund", [1]).status_code, 400)
+        self.assertEqual(self._try(" ", {}).status_code, 400)
+        self.assertEqual(self.client.post("/dashboard/api/approval-rules/try", content=b"nope").status_code, 400)
 
 
 if __name__ == "__main__":
