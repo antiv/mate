@@ -18,6 +18,7 @@ covers:
   - server/proxy_routes.py::_non_admin_refusal
   - shared/utils/dashboard/dashboard_server.py::_require_in_workspace
   - shared/utils/dashboard/dashboard_server.py::_check_agent_names
+  - shared/utils/agent_move.py
   - shared/utils/dashboard/dashboard_server.py::_traces_in_workspace
   - shared/utils/dashboard/dashboard_server.py::_require_scope_in_workspace
   - shared/utils/dashboard/dashboard_server.py::_refuse_platform_only
@@ -456,6 +457,48 @@ Every path that makes agent names keeps to the same rules:
     administrator's copy), or a key for an agent's model or group
     (`model_credentials`, `usable_models`).
   - The audit entry `agent.copy_to_workspace` is written once per workspace.
+- **A move to another workspace** (`GET` and `POST /dashboard/api/agents/{name}/move-to-workspace`,
+  #495) checks the agent and the target project as a copy does
+  (`other_workspace_project`). `agent_move.move_tree()` walks the same tree, in the
+  root's project, and works in one transaction. The `GET` answers what the move would
+  do and changes nothing. The `POST` does it, or answers 409 with the same body when
+  `blocked` lists something:
+  - a sub-agent of the tree with a parent outside it, or an agent outside it with a
+    parent in it, anywhere (`may_name_as_parent`);
+  - a graph across the tree's edge, either way: a node of `graph_node_names()` that
+    is an agent (#493);
+  - an approval request of the tree that is still `pending`;
+  - for a caller who is no platform administrator, `features_added()` of an agent as
+    it will be, the hardcoded flag included.
+
+  When nothing is in the way, the rows keep their names and change in place:
+  - `agent_without_secrets()` runs on each agent and on each of its versions'
+    snapshots, and the snapshots get the target `project_id`. A rollback in the target
+    workspace passes `_require_in_workspace` and brings back no key.
+  - Widget keys and channel integrations stay with their source project, inactive.
+    `agent_in_project_workspace()` makes the widget key lookups and the Slack
+    integration lookup treat one whose agent is in another workspace as none, so
+    turning it on again in the source reaches nothing.
+  - Triggers get the target project and lose their webhook path, fire key, signing
+    secret and the secrets of `output_config`; they are disabled. Test cases get the
+    target `workspace_id`, and their eval results follow them. The agents' links to
+    file-search stores are deleted.
+  - Conversations stay in the source workspace. An `AgentMove` row per agent
+    (`agent_moves`, V059) records the move and an `archive_name`,
+    `<name>~<id>`, which no agent name can be. `agent_cleanup.move_conversations()`
+    keys everything an agent's users left with it by that name: credentials,
+    `memory_sessions`, `lg_sessions`, and ADK's `sessions`, `events`, `app_states`
+    and `user_states`. A rename uses the same function. `agent_workspace()` and
+    `agents_outside()` read an archive name as the AgentMove's `from_workspace_id`,
+    so the Sessions pages, the proxy and `_require_in_workspace` keep the
+    conversations in the source workspace. ADK has no agent by that name, so none
+    of them can be continued.
+  - Logs keep their `workspace_id`. Budgets and alert rules keep theirs and are
+    listed, as are the agent roles, the approver role and the approvals' Slack
+    channel the target workspace lacks (`target_notes`, shared with the copy).
+  - After the commit, memory blocks are copied when asked. The audit entry
+    `agent.move_to_workspace` is written once per workspace, and the agent server
+    reloads every agent: `initialized_agents` is process-wide.
 - **A rollback** brings back the version's name, `parent_agents` and `project_id`, so
   it checks them as a save does: the project with `_require_in_workspace` (404), the
   name and parents with `_check_agent_names` (409, 400). A version from before a

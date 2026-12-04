@@ -24,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from shared.utils import audit_service, config_secrets
+from shared.utils.config_secrets import agent_without_secrets, without_secrets
 from ..ai_disclosure import resolve_disclosure, validate_waiver
 from shared.utils.agent_folder import copy_template_agent
 from shared.utils.path_safety import resolve_within_base
@@ -72,44 +73,6 @@ from server.request_body import raw_body
 
 # What a clone's suffix may hold: an agent name's characters
 _CLONE_SUFFIX = re.compile(r"^[A-Za-z0-9_]+$")
-
-
-def without_secrets(field: str, value: Any) -> Tuple[Any, List[str]]:
-    """The value with what config_secrets.mask() hides removed (its text left empty), and
-    where: what a copy in another workspace has to be given again."""
-    if not value:
-        return value, []
-    return config_secrets.restore(field, config_secrets.mask(field, value), None)
-
-
-def agent_without_secrets(config: Dict[str, Any]) -> List[str]:
-    """Removes the agent config's model key and the secrets in its MCP servers and tools,
-    in place. Returns what was removed, as "field: path"."""
-    removed = ["model_api_key"] if config.get("model_api_key") else []
-    config["model_api_key"] = None
-    for field in ("mcp_servers_config", "tool_config"):
-        config[field], paths = without_secrets(field, config.get(field))
-        if field == "mcp_servers_config":
-            config[field], paths = _without_emptied_servers(config[field], paths)
-        removed.extend(f"{field}: {path}" for path in paths)
-    return removed
-
-
-def _without_emptied_servers(value: Any, paths: List[str]) -> Tuple[Any, List[str]]:
-    """An MCP server whose address held a secret has none left: it is dropped, rather than
-    kept without a url, where it would read as a server started as a command."""
-    servers = json.loads(value) if isinstance(value, str) else value
-    entries = servers.get("mcpServers") if isinstance(servers, dict) else None
-    if not isinstance(entries, dict):
-        return value, paths
-    emptied = [name for name in entries if f"mcpServers.{name}.url" in paths]
-    if not emptied:
-        return value, paths
-    for name in emptied:
-        del entries[name]
-        paths = [p for p in paths if not p.startswith(f"mcpServers.{name}.")]
-        paths.append(f"mcpServers.{name} (its address held a secret: add the server again)")
-    return (json.dumps(servers) if isinstance(value, str) else servers), paths
 
 
 def make_name_substituter(name_map: Dict[str, str]):
@@ -2965,24 +2928,12 @@ class DashboardServer:
             if not target:
                 return {"error": f"Target project {target_project_id} not found", "status_code": 404}
 
-            # Walk the tree in the source project. One query, then BFS in Python —
-            # a sub-agent reachable through two in-tree parents is collected once.
+            # Walk the tree in the source project: one query, then BFS in Python
+            from shared.utils.agent_move import agent_tree
             project_agents = session.query(self.AgentConfig).filter(
                 self.AgentConfig.project_id == root.project_id).all()
             by_name = {a.name: a for a in project_agents}
-            tree_order = [root.name]
-            seen = {root.name}
-            frontier = {root.name}
-            while frontier:
-                next_frontier = set()
-                for agent in project_agents:
-                    if agent.name in seen:
-                        continue
-                    if any(p in frontier or p in seen for p in agent.get_parent_agents()):
-                        tree_order.append(agent.name)
-                        seen.add(agent.name)
-                        next_frontier.add(agent.name)
-                frontier = next_frontier
+            tree_order = agent_tree(project_agents, root.name)
 
             # New names: suffix everyone, bump on collision against the DB and
             # against names assigned earlier in this very clone.
@@ -3071,23 +3022,9 @@ class DashboardServer:
             # _import_template does for a fresh project.
             self._copy_template_agent(name_map[root.name])
 
-            memory_blocks_copied = 0
-            if include_memory_blocks:
-                from shared.utils.memory_blocks_service import MemoryBlocksService
-                from shared.utils.models import MemoryBlock
-                mem_service = MemoryBlocksService(self.db_client)
-                existing_labels = {b.label for b in session.query(MemoryBlock).filter(
-                    MemoryBlock.project_id == target_project_id).all()}
-                for block in session.query(MemoryBlock).filter(
-                        MemoryBlock.project_id == root.project_id).all():
-                    if block.label in existing_labels:
-                        continue
-                    result = mem_service.create_block(
-                        project_id=target_project_id, label=block.label,
-                        value=block.value, description=block.description,
-                        changed_by=changed_by)
-                    if result.get("status") == "success":
-                        memory_blocks_copied += 1
+            memory_blocks_copied = (self._copy_memory_blocks(session, root.project_id, target_project_id,
+                                                             changed_by)
+                                    if include_memory_blocks else 0)
 
             file_search_assigned = 0
             across_result: Dict[str, Any] = {}
@@ -3131,15 +3068,7 @@ class DashboardServer:
 
             # Same hot reload as a template import — this is what makes the
             # clones immediately loadable.
-            try:
-                from shared.utils.utils import get_adk_config
-                import httpx
-                adk_config = get_adk_config()
-                adk_url = f"http://{adk_config['adk_host']}:{adk_config['adk_port']}/api/reload-all-agents"
-                with httpx.Client(timeout=30.0) as client:
-                    client.post(adk_url)
-            except Exception:
-                pass
+            self._reload_all_agents()
 
             return {"success": True,
                     "cloned": cloned,
@@ -3162,13 +3091,8 @@ class DashboardServer:
         now: their test cases, and their triggers without secrets and disabled. Returns
         those counted, the file-search stores left out, and notes on what the target
         workspace lacks for the copies to run."""
-        from shared.utils.model_groups import group_of, usable_models
+        from shared.utils.agent_move import target_notes
         from shared.utils.models import AgentFileSearchStore, FileSearchStore, TestCase
-        from shared.utils.platform_only import (
-            CODE_EXECUTOR, FEATURE_CODE, FEATURE_SERVER_CREDENTIALS, SERVER_CREDENTIALS, STDIO_MCP,
-        )
-        from shared.utils.provider_keys import model_credentials
-        from shared.utils.workspaces import workspace_has_feature
 
         sources = list(name_map)
 
@@ -3207,34 +3131,93 @@ class DashboardServer:
             AgentFileSearchStore.agent_name.in_(sources))]
         session.commit()
 
-        notes: List[str] = []
-        workspace_feature = {CODE_EXECUTOR: FEATURE_CODE, STDIO_MCP: FEATURE_CODE,
-                             SERVER_CREDENTIALS: FEATURE_SERVER_CREDENTIALS}
-        for _, config in configs:
-            name = config["name"]
-            if platform_admin:
-                # A workspace admin can't take these along at all (features_added refuses)
-                for feature in sorted(features_added(config)):
-                    needed = workspace_feature.get(feature)
-                    if needed and not workspace_has_feature(session, target_workspace, needed):
-                        notes.append(f"{name} runs without {feature}: the target workspace "
-                                     f"doesn't have it enabled")
-            model = (config.get("model_name") or "").strip()
-            if not model or config.get("model_base_url"):
-                continue  # an endpoint of its own: its key is listed to enter
-            context = ModelContext(agent_name=name, project_id=target_project_id)
-            try:
-                group = group_of(model)
-                if group is not None:
-                    usable_models(group, context)
-                else:
-                    model_credentials(context, model)
-            except Exception as e:
-                notes.append(f"{name} ({model}): {e}")
+        notes = target_notes(session, [config for _, config in configs], target_project_id,
+                             target_workspace, platform_admin)
 
         return {"test_cases_copied": len(test_cases), "triggers_copied": len(triggers),
                 "triggers_to_enter": triggers_to_enter, "file_search_left_out": left_out,
                 "notes": notes}
+
+    def _copy_memory_blocks(self, session: Session, source_project_id: int, target_project_id: int,
+                            changed_by: Optional[str]) -> int:
+        """Copies the source project's memory blocks into the target project, but for the
+        labels the target has already. Returns how many it copied."""
+        from shared.utils.memory_blocks_service import MemoryBlocksService
+        from shared.utils.models import MemoryBlock
+        mem_service = MemoryBlocksService(self.db_client)
+        existing_labels = {b.label for b in session.query(MemoryBlock).filter(
+            MemoryBlock.project_id == target_project_id).all()}
+        copied = 0
+        for block in session.query(MemoryBlock).filter(
+                MemoryBlock.project_id == source_project_id).all():
+            if block.label in existing_labels:
+                continue
+            result = mem_service.create_block(
+                project_id=target_project_id, label=block.label,
+                value=block.value, description=block.description,
+                changed_by=changed_by)
+            if result.get("status") == "success":
+                copied += 1
+        return copied
+
+    @staticmethod
+    def _reload_all_agents() -> None:
+        """Asks the agent server to load every agent again. Never raises."""
+        try:
+            from shared.utils.utils import get_adk_config
+            import httpx
+            adk_config = get_adk_config()
+            adk_url = f"http://{adk_config['adk_host']}:{adk_config['adk_port']}/api/reload-all-agents"
+            with httpx.Client(timeout=30.0) as client:
+                client.post(adk_url)
+        except Exception:
+            pass
+
+    def _move_agent_tree(self, root_name: str, target_project_id: int, *, apply: bool,
+                         include_memory_blocks: bool = False, changed_by: Optional[str] = None,
+                         platform_admin: bool = False) -> Dict[str, Any]:
+        """Move to workspace (#495): what moving a root agent's tree to a project of another
+        workspace does (agent_move.move_tree), and with apply, does it. Refused, with the
+        same answer and "blocked" filled in, when something is in the way. After a move
+        the memory blocks are copied when asked, an audit entry goes in each workspace,
+        and the agent server loads every agent again: initialized_agents is
+        process-wide and must not keep the tree as it was."""
+        from shared.utils.agent_move import move_tree
+
+        session = self.db_client.get_session() if self.db_client else None
+        if not session:
+            return {"error": "Database connection failed", "status_code": 500}
+        try:
+            source_project = session.query(self.AgentConfig.project_id).filter(
+                self.AgentConfig.name == root_name).scalar()
+            result = move_tree(session, root_name, target_project_id, platform_admin=platform_admin,
+                               moved_by=changed_by, apply=apply)
+            if "error" in result or not apply or result["blocked"]:
+                session.rollback()
+                return result
+            session.commit()
+            result["memory_blocks_copied"] = (
+                self._copy_memory_blocks(session, source_project, target_project_id, changed_by)
+                if include_memory_blocks else 0)
+        except Exception as e:
+            session.rollback()
+            logger.error(f"Agent move failed: {e}")
+            return {"error": str(e), "status_code": 500}
+        finally:
+            session.close()
+
+        details = {"agents": result["agents"], "source_workspace_id": result["source_workspace_id"],
+                   "target_workspace_id": result["target_workspace_id"],
+                   "target_project_id": target_project_id, "keys_removed": sorted(result["to_enter"]),
+                   "conversations_archived_as": result["conversations_archived_as"]}
+        # An entry in each workspace, so each one's admins see it
+        for project_id in (source_project, target_project_id):
+            audit_service.log(actor=changed_by or "unknown",
+                              action=audit_service.ACTION_AGENT_MOVE_TO_WORKSPACE,
+                              resource_type="agent", resource_id=root_name, details=details,
+                              project_id=project_id)
+        self._reload_all_agents()
+        return {"success": True, **result}
 
     def _import_template(self, template_id: Optional[str] = None, project_name: Optional[str] = None,
                          changed_by: str = None, template_dict: Optional[Dict[str, Any]] = None,
@@ -6052,6 +6035,24 @@ class DashboardServer:
                                     detail=result["error"])
             return result
 
+        def other_workspace_project(ctx: RequestContext, agent_name: str, target_project_id: Any) -> int:
+            """The project a copy or a move to another workspace goes to: 404 unless it is
+            one of another workspace the caller is an owner or admin of, and the agent one
+            of theirs here. A project of the current workspace is not found either: Clone
+            to project copies within the workspace."""
+            from server.workspace_routes import copy_targets
+            if not ctx.is_admin:
+                raise HTTPException(status_code=403, detail="Forbidden")
+            self._require_in_workspace(ctx, agent_name=agent_name)
+            try:
+                target_project_id = int(target_project_id)
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail="target_project_id is required")
+            targets = copy_targets(ctx.user_id, ctx.is_platform_admin, ctx.workspace_id)
+            if target_project_id not in {p["id"] for t in targets for p in t["projects"]}:
+                raise HTTPException(status_code=404, detail="Project not found")
+            return target_project_id
+
         @self.app.post("/dashboard/api/agents/{agent_name}/copy-to-workspace", tags=["Dashboard - Agents"])
         def copy_agent_to_workspace(
             agent_name: str,
@@ -6060,20 +6061,8 @@ class DashboardServer:
         ):
             """Copy a root agent and its sub-agent tree into a project of another workspace
             the caller is an owner or admin of, without its keys (#495)."""
-            from server.workspace_routes import copy_targets
-            if not ctx.is_admin:
-                raise HTTPException(status_code=403, detail="Forbidden")
-            self._require_in_workspace(ctx, agent_name=agent_name)
             body = json.loads(request_raw)
-            try:
-                target_project_id = int(body.get("target_project_id"))
-            except (TypeError, ValueError):
-                raise HTTPException(status_code=400, detail="target_project_id is required")
-            # A project of the current workspace, or of one the caller doesn't administer,
-            # is not found: Clone to project copies within the workspace
-            targets = copy_targets(ctx.user_id, ctx.is_platform_admin, ctx.workspace_id)
-            if target_project_id not in {p["id"] for t in targets for p in t["projects"]}:
-                raise HTTPException(status_code=404, detail="Project not found")
+            target_project_id = other_workspace_project(ctx, agent_name, body.get("target_project_id"))
             result = self._clone_agent_tree(
                 root_name=agent_name,
                 target_project_id=target_project_id,
@@ -6085,6 +6074,41 @@ class DashboardServer:
             if "error" in result:
                 raise HTTPException(status_code=result.get("status_code", 500),
                                     detail=result["error"])
+            return result
+
+        @self.app.get("/dashboard/api/agents/{agent_name}/move-to-workspace", tags=["Dashboard - Agents"])
+        def preview_agent_move(
+            agent_name: str,
+            target_project_id: Optional[str] = None,
+            ctx: RequestContext = Depends(get_request_context),
+        ):
+            """What moving a root agent and its sub-agent tree to a project of another
+            workspace would do, and what is in the way ("blocked"). Changes nothing."""
+            target_project_id = other_workspace_project(ctx, agent_name, target_project_id)
+            result = self._move_agent_tree(agent_name, target_project_id, apply=False,
+                                           platform_admin=ctx.is_platform_admin)
+            if "error" in result:
+                raise HTTPException(status_code=result.get("status_code", 500), detail=result["error"])
+            return result
+
+        @self.app.post("/dashboard/api/agents/{agent_name}/move-to-workspace", tags=["Dashboard - Agents"])
+        def move_agent_to_workspace(
+            agent_name: str,
+            ctx: RequestContext = Depends(get_request_context),
+            request_raw: bytes = Depends(raw_body)
+        ):
+            """Move a root agent and its sub-agent tree to a project of another workspace the
+            caller is an owner or admin of, under their own names and without their keys
+            (#495). 409 with what is in the way ("blocked"), and nothing changed."""
+            body = json.loads(request_raw)
+            target_project_id = other_workspace_project(ctx, agent_name, body.get("target_project_id"))
+            result = self._move_agent_tree(agent_name, target_project_id, apply=True,
+                                           include_memory_blocks=bool(body.get("include_memory_blocks")),
+                                           changed_by=ctx.user_id, platform_admin=ctx.is_platform_admin)
+            if "error" in result:
+                raise HTTPException(status_code=result.get("status_code", 500), detail=result["error"])
+            if result["blocked"]:
+                return JSONResponse(status_code=409, content=result)
             return result
 
         @self.app.post("/dashboard/api/agents/import", tags=["Dashboard - Agents"])

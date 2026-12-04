@@ -540,6 +540,25 @@ class AgentConfigVersion(Base):
         }
 
 
+class AgentMove(Base):
+    """An agent moved to another workspace (Move to workspace, #495), one row for each
+    agent of the moved tree. Its conversations stay in the workspace it left: they are
+    keyed by archive_name from then on, which agent_workspace() reads as
+    from_workspace_id's, and the agent starts without them."""
+
+    __tablename__ = 'agent_moves'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    agent_name = Column(String(255), nullable=False, index=True)
+    archive_name = Column(String(128), nullable=True, unique=True)
+    from_workspace_id = Column(Integer, nullable=False)
+    from_project_id = Column(Integer, nullable=True)
+    to_workspace_id = Column(Integer, nullable=False)
+    to_project_id = Column(Integer, nullable=True)
+    moved_by = Column(String(255), nullable=True)
+    moved_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
 class Credential(Base):
     """Model for storing tool credentials."""
     

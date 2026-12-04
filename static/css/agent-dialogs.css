@@ -62,6 +62,9 @@
     .vh-diff-pane { min-height: 360px; }
 }
 
-/* Copy to workspace: agent names and config paths are long words */
+/* Copy and Move to workspace: agent names and config paths are long words */
 #copyWorkspaceModal .m-hint,
-#copyWorkspaceResult { overflow-wrap: anywhere; }
+#copyWorkspaceResult,
+#moveWorkspaceModal .m-hint,
+#moveWorkspacePreview,
+#moveWorkspaceResult { overflow-wrap: anywhere; }

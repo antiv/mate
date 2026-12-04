@@ -338,3 +338,41 @@ def decrypt_secrets(text: Optional[str]) -> Optional[str]:
         return decrypt(node) or "" if is_encrypted(node) else node
 
     return json.dumps(read(parsed))
+
+
+def without_secrets(field: str, value: Any) -> Tuple[Any, List[str]]:
+    """The value with what mask() hides removed (its text left empty), and where: what a
+    copy or a move in another workspace has to be given again."""
+    if not value:
+        return value, []
+    return restore(field, mask(field, value), None)
+
+
+def agent_without_secrets(config: Dict[str, Any]) -> List[str]:
+    """Removes the agent config's model key and the secrets in its MCP servers and tools,
+    in place. Returns what was removed, as "field: path"."""
+    removed = ["model_api_key"] if config.get("model_api_key") else []
+    config["model_api_key"] = None
+    for field in ("mcp_servers_config", "tool_config"):
+        config[field], paths = without_secrets(field, config.get(field))
+        if field == "mcp_servers_config":
+            config[field], paths = _without_emptied_servers(config[field], paths)
+        removed.extend(f"{field}: {path}" for path in paths)
+    return removed
+
+
+def _without_emptied_servers(value: Any, paths: List[str]) -> Tuple[Any, List[str]]:
+    """An MCP server whose address held a secret has none left: it is dropped, rather than
+    kept without a url, where it would read as a server started as a command."""
+    servers = json.loads(value) if isinstance(value, str) else value
+    entries = servers.get("mcpServers") if isinstance(servers, dict) else None
+    if not isinstance(entries, dict):
+        return value, paths
+    emptied = [name for name in entries if f"mcpServers.{name}.url" in paths]
+    if not emptied:
+        return value, paths
+    for name in emptied:
+        del entries[name]
+        paths = [p for p in paths if not p.startswith(f"mcpServers.{name}.")]
+        paths.append(f"mcpServers.{name} (its address held a secret: add the server again)")
+    return (json.dumps(servers) if isinstance(value, str) else servers), paths

@@ -1,0 +1,341 @@
+"""
+Move to workspace (#495, step 2): a root agent and its sub-agent tree go to a project of
+another workspace, under their own names. Copy to workspace (dashboard_server's
+_clone_agent_tree) shares the tree walk and the notes on what the target lacks.
+
+move_tree() answers what a move would do, and with apply=True does it in the caller's
+transaction. It is refused, with what is in the way, when a sub-agent of the tree also
+has a parent outside it, an agent outside the tree is a sub-agent of one in it, a
+graph names an agent across the tree's edge (the rule of #493), approval requests of
+the tree still wait, or a caller who is no platform administrator would take a
+hardcoded agent or another platform-only feature along.
+
+What a move does:
+
+- the agents' model keys, and the secrets in their MCP servers and tools, are removed,
+  and the same in each of their versions, which go to the target project too, so a
+  rollback can't bring back the source's key;
+- widget keys and channel integrations stay in the source workspace, disabled;
+- triggers go along without their secrets, webhook address and fire key, disabled;
+- test cases go along, and their eval results with them;
+- links to file-search stores are removed: a store belongs to the source's project;
+- conversations stay in the source workspace: what move_conversations() keys by the
+  agent's name is keyed by an archive name, which an AgentMove row gives to the
+  source workspace (workspaces.agent_workspace), and the agent starts without them;
+- usage, guardrail and audit logs keep the source's workspace_id, and budgets and
+  alert rules naming the agent stay in the source.
+"""
+
+import json
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy import func, inspect, or_, text
+from sqlalchemy.orm import Session
+
+from .agent_cleanup import may_name_as_parent, move_conversations
+from .agent_config_identity import config_snapshot
+from .config_secrets import agent_without_secrets, without_secrets
+from .models import (
+    AgentConfig, AgentConfigVersion, AgentFileSearchStore, AgentMove, AgentTrigger, AlertRule,
+    ApprovalRequest, ChannelIntegration, FileSearchStore, LangGraphSession, Project,
+    RateLimitConfig, TestCase, WidgetApiKey, WorkspaceMember, parse_roles,
+)
+from .platform_only import (
+    CODE_EXECUTOR, FEATURE_CODE, FEATURE_SERVER_CREDENTIALS, HARDCODED, SERVER_CREDENTIALS,
+    STDIO_MCP, features_added,
+)
+from .workspaces import PLATFORM_ROLES, graph_node_names, workspace_of_project
+
+# Between an agent's name and its move's id in the name its conversations are kept
+# under: no agent name holds it (platform_only.is_agent_name), so none can take them
+ARCHIVE_SEPARATOR = "~"
+# ADK keys a session's app_name in 128 characters (google/adk/sessions/schemas)
+_ARCHIVE_NAME_CHARS = 100
+
+
+def agent_tree(project_agents: List[Any], root_name: str) -> List[str]:
+    """The root's name and its sub-agents' among the project's agents, root first, each
+    once: a sub-agent reachable through two parents of the tree is collected once."""
+    tree_order = [root_name]
+    seen = {root_name}
+    frontier = {root_name}
+    while frontier:
+        next_frontier = set()
+        for agent in project_agents:
+            if agent.name in seen:
+                continue
+            if any(p in frontier or p in seen for p in agent.get_parent_agents()):
+                tree_order.append(agent.name)
+                seen.add(agent.name)
+                next_frontier.add(agent.name)
+        frontier = next_frontier
+    return tree_order
+
+
+def target_notes(session: Session, configs: List[Dict[str, Any]], target_project_id: int,
+                 target_workspace: int, platform_admin: bool) -> List[str]:
+    """What the target workspace lacks for these agent configs to run there: a platform
+    feature a platform administrator takes along that it hasn't enabled, and a key for
+    the model or model group. A workspace admin can't take such a feature along at all
+    (features_added refuses it)."""
+    from .model_groups import group_of, usable_models
+    from .provider_keys import model_credentials
+    from .utils import ModelContext
+    from .workspaces import workspace_has_feature
+
+    notes: List[str] = []
+    workspace_feature = {CODE_EXECUTOR: FEATURE_CODE, STDIO_MCP: FEATURE_CODE,
+                         SERVER_CREDENTIALS: FEATURE_SERVER_CREDENTIALS}
+    for config in configs:
+        name = config["name"]
+        if platform_admin:
+            for feature in sorted(features_added(config)):
+                needed = workspace_feature.get(feature)
+                if needed and not workspace_has_feature(session, target_workspace, needed):
+                    notes.append(f"{name} runs without {feature}: the target workspace "
+                                 f"doesn't have it enabled")
+        model = (config.get("model_name") or "").strip()
+        if not model or config.get("model_base_url"):
+            continue  # an endpoint of its own: its key is listed to enter
+        context = ModelContext(agent_name=name, project_id=target_project_id)
+        try:
+            group = group_of(model)
+            if group is not None:
+                usable_models(group, context)
+            else:
+                model_credentials(context, model)
+        except Exception as e:
+            notes.append(f"{name} ({model}): {e}")
+    return notes
+
+
+def archive_name(agent_name: str, move_id: int) -> str:
+    """The name a moved agent's conversations are kept under in the workspace it left."""
+    return f"{agent_name[:_ARCHIVE_NAME_CHARS]}{ARCHIVE_SEPARATOR}{move_id}"
+
+
+def _blocked(session: Session, agents: List[AgentConfig], names: List[str], source_workspace: int,
+             configs: Dict[str, Dict[str, Any]], platform_admin: bool) -> List[str]:
+    """What is in the way of moving the tree, one line each; empty when nothing is."""
+    from .approval_service import PENDING
+
+    blocked: List[str] = []
+    tree = set(names)
+    for agent in agents:
+        outside = [p for p in agent.get_parent_agents() if p not in tree]
+        if outside:
+            blocked.append(f"{agent.name} is also a sub-agent of {', '.join(outside)}, "
+                           f"outside the tree")
+    for child in session.query(AgentConfig).filter(
+            AgentConfig.name.notin_(names), or_(*(may_name_as_parent(n) for n in names))):
+        parents = [p for p in child.get_parent_agents() if p in tree]
+        if parents:
+            blocked.append(f"{child.name}, outside the tree, is a sub-agent of {', '.join(parents)}")
+
+    # Graphs across the tree's edge: one in it naming an agent outside, or one of the
+    # source workspace outside it naming an agent in it (the rule of #493)
+    named = {agent.name: [n for n in graph_node_names(agent.planner_config)
+                          if isinstance(n, str) and n not in tree]
+             for agent in agents if agent.planner_config}
+    wanted = sorted({n for found in named.values() for n in found})
+    existing = {n for (n,) in session.query(AgentConfig.name).filter(
+        AgentConfig.name.in_(wanted))} if wanted else set()
+    for name, found in named.items():
+        outside = [n for n in found if n in existing]
+        if outside:
+            blocked.append(f"{name}'s graph names {', '.join(outside)}, outside the tree")
+    for other in session.query(AgentConfig).join(Project, AgentConfig.project_id == Project.id).filter(
+            Project.workspace_id == source_workspace, AgentConfig.name.notin_(names),
+            AgentConfig.planner_config.isnot(None)):
+        inside = [n for n in graph_node_names(other.planner_config) if n in tree]
+        if inside:
+            blocked.append(f"{other.name}'s graph, outside the tree, names {', '.join(inside)}")
+
+    for agent_name, count in session.query(ApprovalRequest.agent_name, func.count(ApprovalRequest.id)).filter(
+            ApprovalRequest.agent_name.in_(names), ApprovalRequest.status == PENDING).group_by(
+            ApprovalRequest.agent_name):
+        blocked.append(f"{count} approval request(s) of {agent_name} still wait for an answer")
+
+    if not platform_admin:
+        for agent in agents:
+            features = features_added(configs[agent.name])
+            if HARDCODED in features:
+                blocked.append(f"{agent.name} is a hardcoded agent: only a platform administrator "
+                               f"moves one")
+                features.discard(HARDCODED)
+            if features:
+                blocked.append(f"Only a platform administrator can move {agent.name}: it has "
+                               f"{', '.join(sorted(features))}")
+    return blocked
+
+
+def _role_notes(session: Session, agents: List[AgentConfig], target_workspace: int) -> List[str]:
+    """The agent roles and the Slack channel the agents keep that the target lacks."""
+    from .approval_config import parse
+    from .slack_approvals import channel_destination, integration_for
+
+    # A member with no agent roles set holds "user" (parse_roles), as caller_access reads them
+    held = {role for (raw,) in session.query(WorkspaceMember.agent_roles).filter(
+        WorkspaceMember.workspace_id == target_workspace) for role in parse_roles(raw)}
+    has_slack = integration_for(session, target_workspace, None) is not None
+    notes: List[str] = []
+    for agent in agents:
+        try:
+            roles = json.loads(agent.allowed_for_roles) if agent.allowed_for_roles else []
+        except (TypeError, ValueError):
+            roles = []
+        missing = sorted({r for r in roles if isinstance(r, str) and r not in PLATFORM_ROLES} - held)
+        if missing:
+            notes.append(f"{agent.name} is allowed for the agent role {', '.join(missing)}, "
+                         f"which no member of the target workspace holds")
+        approvals = parse(agent.tool_config)
+        if approvals.approver_role and approvals.approver_role not in held:
+            notes.append(f"{agent.name}'s approval requests are decided by the agent role "
+                         f"{approvals.approver_role} too, which no member of the target workspace holds")
+        channel = channel_destination(approvals.notify)
+        if channel and not has_slack:
+            notes.append(f"{agent.name} posts its approval requests to the Slack channel {channel}: "
+                         f"the target workspace has no Slack app")
+    return notes
+
+
+def _conversations(session: Session, names: List[str]) -> int:
+    """How many sessions the agents have, on both runtimes."""
+    count = session.query(func.count(LangGraphSession.id)).filter(
+        LangGraphSession.app_name.in_(names)).scalar() or 0
+    if "sessions" in set(inspect(session.connection()).get_table_names()):
+        listed = ", ".join(f":n{i}" for i in range(len(names)))
+        count += session.execute(text(f"SELECT COUNT(*) FROM sessions WHERE app_name IN ({listed})"),
+                                 {f"n{i}": name for i, name in enumerate(names)}).scalar() or 0
+    return count
+
+
+def move_tree(session: Session, root_name: str, target_project_id: int, *, platform_admin: bool,
+              moved_by: Optional[str] = None, apply: bool = False) -> Dict[str, Any]:
+    """What moving the root agent's tree to the target project does, and with apply, does
+    it in the caller's transaction, unless something is in the way ("blocked"). The
+    caller has checked that both workspaces are the caller's to change, and commits.
+    {"error", "status_code"} for a root that can't be moved at all."""
+    root = session.query(AgentConfig).filter(AgentConfig.name == root_name).first()
+    if root is None:
+        return {"error": f"'{root_name}' has no config to move", "status_code": 400}
+    if root.get_parent_agents():
+        return {"error": f"'{root_name}' is not a root agent: a move starts from the top of a tree",
+                "status_code": 400}
+    source_project, source_workspace = root.project_id, workspace_of_project(session, root.project_id)
+    target_workspace = workspace_of_project(session, target_project_id)
+    if target_workspace is None or target_workspace == source_workspace:
+        return {"error": "The target project must be one of another workspace", "status_code": 400}
+
+    project_agents = session.query(AgentConfig).filter(AgentConfig.project_id == source_project).all()
+    names = agent_tree(project_agents, root.name)
+    by_name = {agent.name: agent for agent in project_agents}
+    agents = [by_name[name] for name in names]
+
+    # Each agent as it will be: without its keys, in the target project
+    configs: Dict[str, Dict[str, Any]] = {}
+    to_enter: Dict[str, List[str]] = {}
+    for agent in agents:
+        config = config_snapshot(agent)
+        removed = agent_without_secrets(config)
+        config["project_id"] = target_project_id
+        configs[agent.name] = config
+        if removed:
+            to_enter[agent.name] = removed
+
+    blocked = _blocked(session, agents, names, source_workspace, configs, platform_admin)
+    notes = (target_notes(session, list(configs.values()), target_project_id, target_workspace,
+                          platform_admin)
+             + _role_notes(session, agents, target_workspace))
+
+    widget_keys = session.query(WidgetApiKey).filter(
+        WidgetApiKey.agent_name.in_(names), WidgetApiKey.is_active.is_(True)).all()
+    integrations = session.query(ChannelIntegration).filter(
+        ChannelIntegration.agent_name.in_(names), ChannelIntegration.is_active.is_(True)).all()
+    triggers = session.query(AgentTrigger).filter(AgentTrigger.agent_name.in_(names)).all()
+    test_cases = session.query(TestCase).filter(
+        TestCase.agent_name.in_(names), TestCase.workspace_id == source_workspace).all()
+    store_links = session.query(AgentFileSearchStore, FileSearchStore.display_name).join(
+        FileSearchStore, FileSearchStore.id == AgentFileSearchStore.store_id).filter(
+        AgentFileSearchStore.agent_name.in_(names)).all()
+    rate_limits = session.query(RateLimitConfig.scope_id).filter(
+        RateLimitConfig.scope == "agent", RateLimitConfig.scope_id.in_(names),
+        RateLimitConfig.workspace_id == source_workspace).all()
+    alert_rules = session.query(AlertRule.name).filter(
+        AlertRule.scope == "agent", AlertRule.scope_id.in_(names),
+        AlertRule.workspace_id == source_workspace).all()
+
+    triggers_to_enter: Dict[str, List[str]] = {}
+    trigger_outputs = {}
+    for trigger in triggers:
+        output, removed = without_secrets("output_config", trigger.get_output_config())
+        trigger_outputs[trigger.id] = output
+        if trigger.signing_secret:
+            removed.append("signing_secret")
+        if trigger.webhook_path:
+            removed.append("webhook address and fire key (made again when the trigger is saved)")
+        if removed:
+            triggers_to_enter[trigger.name] = removed
+
+    result: Dict[str, Any] = {
+        "agents": names,
+        "source_workspace_id": source_workspace,
+        "target_workspace_id": target_workspace,
+        "target_project_id": target_project_id,
+        "blocked": blocked,
+        "to_enter": to_enter,
+        "widget_keys_disabled": [key.label or f"key {key.id}" for key in widget_keys],
+        "integrations_disabled": [i.label or i.team_name or f"{i.platform} {i.id}" for i in integrations],
+        "triggers_moved": len(triggers),
+        "triggers_to_enter": triggers_to_enter,
+        "test_cases_moved": len(test_cases),
+        "file_search_left_out": [{"agent": link.agent_name, "store": store} for link, store in store_links],
+        "conversations_kept": _conversations(session, names),
+        "rate_limits_left": sorted({scope_id for (scope_id,) in rate_limits}),
+        "alert_rules_left": sorted({name for (name,) in alert_rules}),
+        "notes": notes,
+    }
+    if not apply or blocked:
+        return result
+
+    versions = 0
+    for agent in agents:
+        config = configs[agent.name]
+        agent.model_api_key = config["model_api_key"]
+        agent.mcp_servers_config = config["mcp_servers_config"]
+        agent.tool_config = config["tool_config"]
+        agent.project_id = target_project_id
+        for version in session.query(AgentConfigVersion).filter(
+                AgentConfigVersion.agent_config_id == agent.id):
+            snapshot = version.get_snapshot()
+            agent_without_secrets(snapshot)
+            snapshot["project_id"] = target_project_id
+            version.set_snapshot(snapshot)
+            versions += 1
+    for row in widget_keys + integrations:
+        row.is_active = False
+    for trigger in triggers:
+        trigger.project_id = target_project_id
+        trigger.webhook_path = None
+        trigger.fire_key_hash = None
+        trigger.signing_secret = None
+        trigger.is_enabled = False
+        trigger.set_output_config(trigger_outputs[trigger.id])
+    for case in test_cases:
+        case.workspace_id = target_workspace
+    for link, _ in store_links:
+        session.delete(link)
+
+    archives: Dict[str, str] = {}
+    for name in names:
+        move = AgentMove(agent_name=name, from_workspace_id=source_workspace,
+                         from_project_id=source_project, to_workspace_id=target_workspace,
+                         to_project_id=target_project_id, moved_by=moved_by)
+        session.add(move)
+        session.flush()
+        move.archive_name = archive_name(name, move.id)
+        session.flush()
+        if move_conversations(session, name, move.archive_name):
+            archives[name] = move.archive_name
+    result.update(versions_cleaned=versions, conversations_archived_as=archives)
+    return result

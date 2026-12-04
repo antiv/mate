@@ -150,4 +150,6 @@ MATE running locally, open a tunnel to port 8000 with a tool such as `ngrok` or
 - **The bot does not answer.** The integration is not **Active**, its team id is not
   the one Slack sends (the server log names the team id it received; edit and save an
   integration from MATE 2.0 or earlier, or enter the bot token of the right workspace),
-  or the agent's Allowed Roles does not include `user`.
+  or the agent's Allowed Roles does not include `user`. An integration whose agent was
+  moved to another workspace stays behind disabled and answers nothing, even when made
+  **Active** again: create one in the agent's new workspace.

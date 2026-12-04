@@ -61,7 +61,7 @@ from shared.utils import (
 )
 from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
-    AgentConfig, AgentConfigVersion, AgentResponse, AgentTrigger, AlertRule, ApprovalRequest, AuditLog, Base,
+    AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, ApprovalRequest, AuditLog, Base,
     ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, LangGraphSession, MemoryBlock,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
@@ -4223,6 +4223,237 @@ class TestCopyToWorkspace(_TwoWorkspaces):
         self._admin_of_a()
         page = bob.get("/dashboard/agents").text
         self.assertIn("ws-a-project", page)
+
+
+class TestMoveToWorkspace(_TwoWorkspaces):
+    """Move to workspace (#495, step 2): an owner or admin of both workspaces moves a root
+    agent's tree to the other one under its own names. No key goes along, and the
+    conversations stay in the workspace it left."""
+
+    SECRET = "sk-zz-source-secret-0123456789"
+    SUB = "zz_ws_b_sub"
+
+    def setUp(self):
+        super().setUp()
+        from shared.utils.models import AgentFileSearchStore, Credential
+        session = self.Session()
+        # bob, owner of B, is an admin of A, and works in B
+        session.add(WorkspaceMember(workspace_id=A, user_id=BOB, role="admin", agent_roles='["user"]'))
+        session.query(AgentConfig).filter_by(name=B_ROOT).update({
+            "model_api_key": self.SECRET,
+            "mcp_servers_config": json.dumps({"mcpServers": {"docs": {
+                "url": "https://mcp.example.com/mcp", "headers": {"Authorization": f"Bearer {self.SECRET}"}}}}),
+        })
+        root = session.query(AgentConfig).filter_by(name=B_ROOT).one()
+        version = session.query(AgentConfigVersion).filter_by(agent_config_id=root.id).one()
+        version.set_snapshot({"name": B_ROOT, "model_api_key": self.SECRET, "project_id": self.ids["project_b"],
+                              "mcp_servers_config": root.mcp_servers_config, "instruction": "before"})
+        session.query(AgentTrigger).filter_by(agent_name=B_ROOT).update({
+            "trigger_type": "webhook", "webhook_path": f"{B_MARKER}-hook", "fire_key_hash": "h",
+            "is_enabled": True, "output_type": "webhook",
+            "output_config": json.dumps({"url": f"https://hooks.slack.com/services/T0/B0/{self.SECRET}"}),
+        })
+        # B's request was answered: none waits
+        session.query(ApprovalRequest).update({"status": "approved"})
+        session.add(AgentFileSearchStore(agent_name=B_ROOT, store_id=session.query(FileSearchStore.id).scalar()))
+        session.add(Credential(app_name=B_ROOT, user_id=BOB, credential_key="drive", credential_data="{}"))
+        # A conversation with B's agent, as ADK keeps it
+        session.execute(text(
+            "CREATE TABLE sessions (app_name TEXT, user_id TEXT, id TEXT, state TEXT, "
+            "create_time DATETIME, update_time DATETIME, PRIMARY KEY (app_name, user_id, id))"))
+        session.execute(text(
+            "CREATE TABLE events (id TEXT, app_name TEXT, user_id TEXT, session_id TEXT, "
+            "timestamp DATETIME, event_data TEXT, "
+            "PRIMARY KEY (id, app_name, user_id, session_id), FOREIGN KEY (app_name, user_id, session_id) "
+            "REFERENCES sessions (app_name, user_id, id) ON DELETE CASCADE)"))
+        session.execute(text("INSERT INTO sessions VALUES (:a, :u, 's1', '{}', NULL, NULL)"),
+                        {"a": B_ROOT, "u": BOB})
+        session.execute(text("INSERT INTO events VALUES ('e1', :a, :u, 's1', NULL, :c)"),
+                        {"a": B_ROOT, "u": BOB, "c": json.dumps({"author": "user", "content": {
+                            "role": "user", "parts": [{"text": B_MARKER}]}})})
+        session.commit()
+        session.close()
+        # The Sessions pages read ADK's tables in the same database
+        patcher = patch.object(auth_server.dashboard_server, "_adk_session_engine",
+                               return_value=self.Session.kw["bind"])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.bob = TestClient(auth_server.app, cookies=_signed_in(BOB, B))
+
+    def _move(self, client: TestClient, project_id: int, **headers) -> httpx.Response:
+        return client.post(f"/dashboard/api/agents/{B_ROOT}/move-to-workspace", headers=headers,
+                           json={"target_project_id": project_id})
+
+    def _project_of(self, name: str) -> int:
+        session = self.Session()
+        try:
+            return session.query(AgentConfig.project_id).filter_by(name=name).scalar()
+        finally:
+            session.close()
+
+    def test_an_admin_of_both_moves_the_tree_without_its_keys(self):
+        preview = self.bob.get(f"/dashboard/api/agents/{B_ROOT}/move-to-workspace",
+                               params={"target_project_id": self.ids["project_a"]})
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertEqual(preview.json()["blocked"], [])
+        self.assertEqual(preview.json()["conversations_kept"], 2)  # ADK's and LangGraph's
+        # The preview changes nothing
+        self.assertEqual(self._project_of(B_ROOT), self.ids["project_b"])
+
+        response = self._move(self.bob, self.ids["project_a"])
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertNotIn(self.SECRET, response.text)
+        self.assertEqual(result["agents"], [B_ROOT, self.SUB])
+        self.assertIn("model_api_key", result["to_enter"][B_ROOT])
+        self.assertEqual(result["widget_keys_disabled"], [B_MARKER])
+        self.assertEqual(result["integrations_disabled"], [B_MARKER])
+        self.assertEqual(result["file_search_left_out"], [{"agent": B_ROOT, "store": B_MARKER}])
+        self.assertEqual((result["rate_limits_left"], result["alert_rules_left"]),
+                         ([B_ROOT], [f"{B_MARKER}-rule"]))
+        archive = result["conversations_archived_as"][B_ROOT]
+
+        session = self.Session()
+        try:
+            from shared.utils.models import AgentFileSearchStore, Credential
+            moved = {a.name: a for a in session.query(AgentConfig).filter(
+                AgentConfig.name.in_([B_ROOT, self.SUB]))}
+            self.assertEqual({a.project_id for a in moved.values()}, {self.ids["project_a"]})
+            self.assertIsNone(moved[B_ROOT].model_api_key)
+            self.assertNotIn(self.SECRET, moved[B_ROOT].mcp_servers_config)
+            # Its versions go along without the key, in the target project
+            snapshot = session.query(AgentConfigVersion).filter_by(agent_config_id=moved[B_ROOT].id).one().get_snapshot()
+            self.assertNotIn(self.SECRET, json.dumps(snapshot))
+            self.assertEqual(snapshot["project_id"], self.ids["project_a"])
+            # Widget keys and integrations stay in B, disabled
+            key = session.query(WidgetApiKey).filter_by(api_key="wk_b").one()
+            self.assertEqual((key.project_id, key.is_active), (self.ids["project_b"], False))
+            self.assertFalse(session.query(ChannelIntegration).filter_by(team_id="T_B").one().is_active)
+            trigger = session.query(AgentTrigger).filter_by(agent_name=B_ROOT).one()
+            self.assertEqual((trigger.project_id, trigger.is_enabled, trigger.webhook_path, trigger.fire_key_hash),
+                             (self.ids["project_a"], False, None, None))
+            self.assertNotIn(self.SECRET, trigger.output_config or "")
+            self.assertEqual(session.query(TestCase.workspace_id).filter_by(agent_name=B_ROOT).scalar(), A)
+            self.assertEqual(session.query(AgentFileSearchStore).count(), 0)
+            # Budgets, alert rules and logs stay in B
+            self.assertEqual(session.query(RateLimitConfig.workspace_id).filter_by(scope_id=B_ROOT).scalar(), B)
+            self.assertEqual(session.query(TokenUsageLog.workspace_id).filter_by(agent_name=B_ROOT).scalar(), B)
+            # The conversations, credentials and LangGraph sessions stay with B, under the archive name
+            self.assertEqual(session.execute(text("SELECT app_name FROM sessions")).scalar(), archive)
+            self.assertEqual(session.execute(text("SELECT app_name FROM events")).scalar(), archive)
+            self.assertEqual(session.query(Credential.app_name).scalar(), archive)
+            self.assertEqual(session.query(LangGraphSession.app_name).scalar(), archive)
+            entries = session.query(AuditLog).filter_by(action="agent.move_to_workspace").all()
+            self.assertEqual({e.workspace_id for e in entries}, {A, B})
+        finally:
+            session.close()
+
+        # B's admins still read the conversation, A's don't
+        listed = self.bob.get("/dashboard/api/sessions").json()["sessions"]
+        self.assertEqual([s["app_name"] for s in listed if s["runtime"] == "adk"], [archive])
+        detail = {"session_id": "s1", "app_name": archive, "user_id": BOB, "runtime": "adk"}
+        self.assertEqual(self.bob.get("/dashboard/api/sessions/detail", params=detail).status_code, 200)
+        in_a = TestClient(auth_server.app, cookies=_signed_in(BOB, A))
+        self.assertNotIn(B_MARKER, in_a.get("/dashboard/api/sessions").text)
+        self.assertEqual(in_a.get("/dashboard/api/sessions/detail", params=detail).status_code, 404)
+        self.assertIn(B_ROOT, in_a.get("/dashboard/api/agents").text)
+
+        # Enabled again in B, the widget key and the integration don't reach the agent in A
+        session = self.Session()
+        session.query(WidgetApiKey).filter_by(api_key="wk_b").update({"is_active": True})
+        session.query(ChannelIntegration).filter_by(team_id="T_B").update({"is_active": True})
+        session.commit()
+        session.close()
+        from server import widget_routes
+        self.assertIsNone(widget_routes._lookup_widget_key("wk_b"))
+        self.assertIsNone(slack_routes._get_integration("T_B"))
+        self.assertIsNotNone(widget_routes._lookup_widget_key("wk_a"))
+
+        # A rollback in A to a version from before the move brings no key back
+        config_id = self.b_rows["config_id"]
+        rolled = in_a.post(f"/dashboard/api/agents/{config_id}/rollback/{self.b_rows['version_id']}")
+        self.assertEqual(rolled.status_code, 200, rolled.text)
+        session = self.Session()
+        try:
+            self.assertIsNone(session.query(AgentConfig.model_api_key).filter_by(name=B_ROOT).scalar())
+            self.assertEqual(session.query(AgentConfig.project_id).filter_by(name=B_ROOT).scalar(),
+                             self.ids["project_a"])
+        finally:
+            session.close()
+
+    def test_what_is_in_the_way_is_listed_and_nothing_moves(self):
+        session = self.Session()
+        session.query(ApprovalRequest).update({"status": "pending"})
+        project_b = self.ids["project_b"]
+        session.add_all([
+            # A sub-agent of the tree's, outside it
+            AgentConfig(name="zz_ws_b_other_root", type="llm", project_id=project_b, disabled=False),
+            AgentConfig(name="zz_ws_b_shared", type="llm", project_id=project_b, disabled=False,
+                        parent_agents=json.dumps([self.SUB, "zz_ws_b_other_root"])),
+            # A graph outside the tree naming an agent in it
+            AgentConfig(name="zz_ws_b_graph", type="graph", project_id=project_b, disabled=False,
+                        planner_config=json.dumps({"edges": [["START", self.SUB]]})),
+        ])
+        session.query(AgentConfig).filter_by(name=self.SUB).update({"hardcoded": True})
+        session.commit()
+        session.close()
+
+        response = self._move(self.bob, self.ids["project_a"])
+        self.assertEqual(response.status_code, 409, response.text)
+        blocked = " | ".join(response.json()["blocked"])
+        for expected in ("zz_ws_b_shared is also a sub-agent of zz_ws_b_other_root",
+                         "zz_ws_b_graph's graph, outside the tree, names zz_ws_b_sub",
+                         f"1 approval request(s) of {B_ROOT} still wait",
+                         "zz_ws_b_sub is a hardcoded agent"):
+            self.assertIn(expected, blocked)
+        self.assertEqual(self._project_of(B_ROOT), project_b)
+        self.assertEqual(self.Session().query(AgentMove).count(), 0)
+
+        # A platform administrator may move a hardcoded agent
+        as_platform = self.client.get(f"/dashboard/api/agents/{B_ROOT}/move-to-workspace",
+                                      params={"target_project_id": self.ids["project_a"]},
+                                      headers=_platform_admin(B))
+        self.assertNotIn("hardcoded", " ".join(as_platform.json()["blocked"]))
+
+    def test_only_an_owner_or_admin_of_both_may(self):
+        # A project of the agent's own workspace, or none
+        self.assertEqual(self._move(self.bob, self.ids["project_b"]).status_code, 404)
+        self.assertEqual(self._move(self.bob, 999).status_code, 404)
+        # A member of A, not its admin
+        session = self.Session()
+        session.query(WorkspaceMember).filter_by(workspace_id=A, user_id=BOB).update({"role": "member"})
+        session.commit()
+        session.close()
+        self.assertEqual(self._move(self.bob, self.ids["project_a"]).status_code, 404)
+        self.assertEqual(self.bob.get(f"/dashboard/api/agents/{B_ROOT}/move-to-workspace",
+                                      params={"target_project_id": self.ids["project_a"]}).status_code, 404)
+        # An admin of A only doesn't reach B's agent
+        session = self.Session()
+        session.query(WorkspaceMember).filter_by(workspace_id=A, user_id=BOB).update({"role": "admin"})
+        session.query(WorkspaceMember).filter_by(workspace_id=B, user_id=BOB).update({"role": "member"})
+        session.commit()
+        session.close()
+        self.assertIn(self._move(self.bob, self.ids["project_a"]).status_code, (403, 404))
+        self.assertEqual(self._project_of(B_ROOT), self.ids["project_b"])
+
+    def test_the_result_says_what_the_target_workspace_lacks(self):
+        session = self.Session()
+        session.query(AgentConfig).filter_by(name=B_ROOT).update({
+            "allowed_for_roles": json.dumps(["user", "finance"]),
+            "tool_config": json.dumps({"require_confirmation": {
+                "tools": ["refund"], "approver_role": "auditor",
+                "notify": {"type": "slack", "channel": "#approvals"}}}),
+        })
+        session.commit()
+        session.close()
+        response = self._move(self.bob, self.ids["project_a"])
+        self.assertEqual(response.status_code, 200, response.text)
+        notes = " | ".join(response.json()["notes"])
+        self.assertIn("agent role finance", notes)
+        self.assertIn("agent role auditor", notes)
+        # A's members hold user: no note for it
+        self.assertNotIn("agent role user", notes)
+        self.assertIn("#approvals", notes)
 
 
 if __name__ == "__main__":

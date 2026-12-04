@@ -156,14 +156,10 @@ def rename_agent_rows(session: Session, old_name: str, new_name: str) -> Dict[st
 
     Ratings are a log and are never deleted: only those given in the projects of the
     agent's workspace move, as another workspace may have had the old name before.
-
-    ADK's events reference their session by (app_name, user_id, id), with no ON UPDATE,
-    so its sessions are copied under the new name, their events moved, and the old
-    sessions deleted."""
+    What its users left with it moves by move_conversations()."""
     from .models import (AgentConfig, AgentFileSearchStore, AgentTrigger, AlertRule,
-                         ChannelIntegration, Credential, LangGraphSession, MemorySession,
-                         RateLimitConfig, ResponseFeedback, TestCase, WidgetApiKey,
-                         DEFAULT_WORKSPACE_ID)
+                         ChannelIntegration, RateLimitConfig, ResponseFeedback, TestCase,
+                         WidgetApiKey, DEFAULT_WORKSPACE_ID)
     from .workspaces import agent_workspace, in_projects_of
 
     if not old_name or not new_name or old_name == new_name:
@@ -194,10 +190,7 @@ def rename_agent_rows(session: Session, old_name: str, new_name: str) -> Dict[st
             ("widget_api_keys", WidgetApiKey, WidgetApiKey.agent_name),
             ("channel_integrations", ChannelIntegration, ChannelIntegration.agent_name),
             ("agent_triggers", AgentTrigger, AgentTrigger.agent_name),
-            ("test_cases", TestCase, TestCase.agent_name),
-            ("credentials", Credential, Credential.app_name),
-            ("memory_sessions", MemorySession, MemorySession.app_name),
-            ("lg_sessions", LangGraphSession, LangGraphSession.app_name)):
+            ("test_cases", TestCase, TestCase.agent_name)):
         move(label, session.query(model).filter(column == old_name), column)
     move("response_feedback", session.query(ResponseFeedback).filter(
         ResponseFeedback.agent_name == old_name,
@@ -206,6 +199,34 @@ def rename_agent_rows(session: Session, old_name: str, new_name: str) -> Dict[st
         RateLimitConfig.scope == "agent", RateLimitConfig.scope_id == old_name), RateLimitConfig.scope_id)
     move("alert_rules", session.query(AlertRule).filter(
         AlertRule.scope == "agent", AlertRule.scope_id == old_name), AlertRule.scope_id)
+
+    moved.update(move_conversations(session, old_name, new_name))
+    return moved
+
+
+def move_conversations(session: Session, old_name: str, new_name: str) -> Dict[str, int]:
+    """Key what an agent's users left with it under another name, in the caller's
+    transaction: their stored credentials, their conversations on both runtimes, the
+    memory built from them, and app-wide and per-user state. A rename takes them to the
+    new name; a move to another workspace keeps them in the workspace it left, under
+    an archive name (agent_move.py). Returns the number of rows moved per table. Does
+    not commit.
+
+    Where both names have the same ADK session, or state (app_states, user_states),
+    the new name's goes. ADK's events reference their session by (app_name, user_id,
+    id), with no ON UPDATE, so its sessions are copied under the new name, their events
+    moved, and the old sessions deleted."""
+    from .models import Credential, LangGraphSession, MemorySession
+
+    moved: Dict[str, int] = {}
+    for label, model, column in (
+            ("credentials", Credential, Credential.app_name),
+            ("memory_sessions", MemorySession, MemorySession.app_name),
+            ("lg_sessions", LangGraphSession, LangGraphSession.app_name)):
+        count = session.query(model).filter(column == old_name).update(
+            {column: new_name}, synchronize_session=False)
+        if count:
+            moved[label] = count
 
     inspector = inspect(session.connection())
     existing = set(inspector.get_table_names())

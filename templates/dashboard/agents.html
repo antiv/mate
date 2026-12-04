@@ -4,7 +4,7 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="/static/css/agents.css?v=27">
-<link rel="stylesheet" href="/static/css/agent-dialogs.css?v=2">
+<link rel="stylesheet" href="/static/css/agent-dialogs.css?v=3">
 <link rel="stylesheet" href="/static/css/memory-blocks.css?v=1">
 {% endblock %}
 
@@ -197,6 +197,43 @@
     </div>
 </div>
 
+<!-- Move to Workspace Modal (#495) -->
+<div id="moveWorkspaceModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="moveWorkspaceTitle">
+        <div class="m-dialog-head">
+            <div class="m-grow">
+                <h3 id="moveWorkspaceTitle" class="m-dialog-title">Move to workspace</h3>
+                <p class="m-hint">Moves <span id="moveWorkspaceRootLabel" class="m-mono"></span> and its whole sub-agent tree to a project of another workspace, under the same names.</p>
+            </div>
+            <button type="button" aria-label="Close" data-click="hideMoveWorkspaceModal" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div id="moveWorkspaceForm" class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="moveTargetWorkspace">Workspace</label>
+                <select id="moveTargetWorkspace" data-change="updateMoveProjects" class="m-input"></select>
+            </div>
+            <div class="m-field">
+                <label for="moveTargetProject">Project</label>
+                <select id="moveTargetProject" data-change="loadMovePreview" class="m-input"></select>
+            </div>
+            <label class="m-check"><input type="checkbox" id="moveMemoryBlocks">
+                <span>Copy this project's memory blocks to the target project (existing labels kept)</span></label>
+            <div id="moveWorkspacePreview" class="m-stack" aria-live="polite"></div>
+            <div class="m-notice m-notice-warning">
+                <i class="fas fa-key" aria-hidden="true"></i>
+                <p>No key goes along, nor in the agents' versions. Conversations, usage, guardrail and audit logs stay in this workspace. Personal access tokens, MCP clients and A2A callers of this workspace no longer reach the agent.</p>
+            </div>
+        </div>
+        <div id="moveWorkspaceResult" class="m-dialog-body m-stack" hidden></div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="hideMoveWorkspaceModal" class="m-btn m-btn-secondary" id="moveWorkspaceCancel">Cancel</button>
+            <button type="button" data-click="submitMoveWorkspace" class="m-btn m-btn-primary" id="moveWorkspaceSubmit" disabled>Move</button>
+        </div>
+    </div>
+</div>
+
         <!-- Project Management Modal -->
         {% include 'dashboard/modals/project_modal.html' %}
 
@@ -225,7 +262,7 @@
 
 
         <!-- Agent Management Scripts -->
-        <script src="/static/js/agent-utils.js?v=26"></script>
+        <script src="/static/js/agent-utils.js?v=27"></script>
         <script src="/static/js/agent-forms.js?v=25"></script>
         <script src="/static/js/modals/project-management.js?v=3"></script>
         <script src="/static/js/agents-page.js?v=2"></script>

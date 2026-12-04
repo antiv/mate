@@ -6,9 +6,10 @@
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
 mateActions.allow('filterAgents', 'hideCloneAgentModal', 'hideCopyWorkspaceModal', 'hideImportModal',
-                  'openInstructionModal', 'showImportModal',
-                  'submitCloneAgent', 'submitCopyWorkspace', 'updateClonePreview', 'updateCloneSuffix',
-                  'updateCopyPreview', 'updateCopyProjects', 'updateCopySuffix');
+                  'hideMoveWorkspaceModal', 'loadMovePreview', 'openInstructionModal', 'showImportModal',
+                  'submitCloneAgent', 'submitCopyWorkspace', 'submitMoveWorkspace', 'updateClonePreview',
+                  'updateCloneSuffix', 'updateCopyPreview', 'updateCopyProjects', 'updateCopySuffix',
+                  'updateMoveProjects');
 
 // --- Clone agent tree to another project (#19) -------------------------
 
@@ -201,6 +202,157 @@ async function submitCopyWorkspace() {
         showCopyResult(data);
     } catch (e) {
         showNotification('Copy failed', 'error');
+    }
+}
+
+// --- Move agent tree to another workspace (#495) ------------------------
+
+let moveAgentRootName = null;
+let moveDone = false;
+
+function showMoveWorkspaceModal(rootName) {
+    moveAgentRootName = rootName;
+    moveDone = false;
+    document.getElementById('moveTargetWorkspace').replaceChildren(
+        ...copyTargets().map(w => new Option(w.name, w.id)));
+    document.getElementById('moveWorkspaceRootLabel').textContent = rootName;
+    document.getElementById('moveWorkspaceForm').hidden = false;
+    document.getElementById('moveWorkspaceResult').hidden = true;
+    document.getElementById('moveWorkspaceSubmit').hidden = false;
+    document.getElementById('moveWorkspaceCancel').textContent = 'Cancel';
+    updateMoveProjects();
+    mateDialog.open('moveWorkspaceModal', { onClose: () => {
+        moveAgentRootName = null;
+        // The tree has left this workspace's list
+        if (moveDone) window.location.reload();
+    } });
+}
+
+function hideMoveWorkspaceModal() {
+    mateDialog.close('moveWorkspaceModal');
+}
+
+function updateMoveProjects() {
+    const workspaceId = document.getElementById('moveTargetWorkspace').value;
+    const workspace = copyTargets().find(w => String(w.id) === workspaceId);
+    document.getElementById('moveTargetProject').replaceChildren(
+        ...(workspace ? workspace.projects : []).map(p => new Option(p.name, p.id)));
+    loadMovePreview();
+}
+
+// What a move does, as the preview and the result both list it
+function moveSections(data) {
+    const toEnter = Object.entries(data.to_enter || {}).flatMap(
+        ([agent, fields]) => fields.map(f => `${agent}: ${f}`));
+    const triggers = Object.entries(data.triggers_to_enter || {}).flatMap(
+        ([trigger, fields]) => fields.map(f => `Trigger ${trigger}: ${f}`));
+    const stays = [
+        ...(data.widget_keys_disabled || []).map(k => `Widget key ${k} (disabled)`),
+        ...(data.integrations_disabled || []).map(i => `Channel integration ${i} (disabled)`),
+        ...(data.file_search_left_out || []).map(s => `File-search store ${s.store}, linked to ${s.agent}`),
+        ...(data.rate_limits_left || []).map(n => `Budget of ${n}`),
+        ...(data.alert_rules_left || []).map(n => `Alert rule ${n}`),
+    ];
+    if (data.conversations_kept) stays.unshift(`${data.conversations_kept} conversation(s)`);
+    return [
+        copyResultSection('Keys removed: enter them in the target workspace', toEnter.concat(triggers)),
+        copyResultSection('Stays in this workspace', stays),
+        copyResultSection('Before it runs there', data.notes || []),
+    ];
+}
+
+function moveSummary(data, done) {
+    const p = document.createElement('p');
+    p.textContent = `${done ? 'Moved' : 'Moves'} ${data.agents.length} agent(s): ${data.agents.join(', ')}, `
+        + `with ${data.test_cases_moved} test case(s) and ${data.triggers_moved} trigger(s) (disabled)`
+        + (done ? `, ${data.memory_blocks_copied} memory block(s) copied.` : '.');
+    return p;
+}
+
+function renderMovePreview(data) {
+    const preview = document.getElementById('moveWorkspacePreview');
+    const blocked = data.blocked || [];
+    const parts = [];
+    if (blocked.length) {
+        const notice = document.createElement('div');
+        notice.className = 'm-notice m-notice-warning';
+        const icon = document.createElement('i');
+        icon.className = 'fas fa-ban';
+        icon.setAttribute('aria-hidden', 'true');
+        const body = document.createElement('div');
+        body.append(copyResultSection('In the way of the move', blocked));
+        notice.append(icon, body);
+        parts.push(notice);
+    }
+    parts.push(moveSummary(data, false), ...moveSections(data));
+    preview.replaceChildren(...parts.filter(Boolean));
+    document.getElementById('moveWorkspaceSubmit').disabled = blocked.length > 0;
+}
+
+async function loadMovePreview() {
+    const targetId = document.getElementById('moveTargetProject').value;
+    const preview = document.getElementById('moveWorkspacePreview');
+    const submit = document.getElementById('moveWorkspaceSubmit');
+    submit.disabled = true;
+    preview.replaceChildren();
+    if (!moveAgentRootName || !targetId) return;
+    const root = moveAgentRootName;
+    try {
+        const resp = await fetch(`/dashboard/api/agents/${encodeURIComponent(root)}/move-to-workspace`
+            + `?target_project_id=${encodeURIComponent(targetId)}`, { credentials: 'same-origin' });
+        const data = await resp.json();
+        // A later choice has asked again in the meantime
+        if (root !== moveAgentRootName || targetId !== document.getElementById('moveTargetProject').value) return;
+        if (!resp.ok) {
+            showNotification(data.detail || 'Could not check the move', 'error');
+            return;
+        }
+        renderMovePreview(data);
+    } catch (e) {
+        showNotification('Could not check the move', 'error');
+    }
+}
+
+async function submitMoveWorkspace() {
+    const targetId = document.getElementById('moveTargetProject').value;
+    if (!moveAgentRootName || !targetId) {
+        showNotification('Workspace and project are required', 'error');
+        return;
+    }
+    const submit = document.getElementById('moveWorkspaceSubmit');
+    submit.disabled = true;
+    try {
+        const resp = await fetch(
+            `/dashboard/api/agents/${encodeURIComponent(moveAgentRootName)}/move-to-workspace`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                target_project_id: parseInt(targetId, 10),
+                include_memory_blocks: document.getElementById('moveMemoryBlocks').checked,
+            }),
+        });
+        const data = await resp.json();
+        if (resp.status === 409) {
+            renderMovePreview(data);
+            showNotification('Something is in the way of the move', 'error');
+            return;
+        }
+        if (!resp.ok) {
+            submit.disabled = false;
+            showNotification(data.detail || 'Move failed', 'error');
+            return;
+        }
+        moveDone = true;
+        const result = document.getElementById('moveWorkspaceResult');
+        result.replaceChildren(moveSummary(data, true), ...moveSections(data).filter(Boolean));
+        document.getElementById('moveWorkspaceForm').hidden = true;
+        result.hidden = false;
+        submit.hidden = true;
+        document.getElementById('moveWorkspaceCancel').textContent = 'Close';
+    } catch (e) {
+        submit.disabled = false;
+        showNotification('Move failed', 'error');
     }
 }
 
@@ -721,6 +873,15 @@ function createAgentRow(config, depth, parentName, hasChildren, isHighlighted, r
                 onClick: (event) => {
                     event.stopPropagation();
                     showCopyWorkspaceModal(config.name);
+                }
+            }));
+            actionsWrap.appendChild(createActionButton({
+                title: 'Move to workspace',
+                icon: 'fas fa-truck-moving',
+                className: '',
+                onClick: (event) => {
+                    event.stopPropagation();
+                    showMoveWorkspaceModal(config.name);
                 }
             }));
         }

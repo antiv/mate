@@ -33,7 +33,8 @@ from shared.utils.database_client import get_database_client
 from shared.utils.models import DEFAULT_WORKSPACE_ID, ChannelIntegration, User
 from shared.utils.slack_approvals import decide as decide_in_slack, is_approval_action
 from shared.utils.workspaces import (
-    agent_roles_in, agent_workspace, in_projects_of, missing_from, project_is_open,
+    agent_in_project_workspace, agent_roles_in, agent_workspace, in_projects_of, missing_from,
+    project_is_open,
 )
 from server.request_context import RequestContext, get_api_request_context
 from server.request_body import raw_body
@@ -67,7 +68,8 @@ def _already_handled(event_id: Optional[str]) -> bool:
 def _get_integration(team_id: Optional[str]) -> Optional[ChannelIntegration]:
     """Look up the active Slack integration for a Slack workspace. A payload with no
     team id gets the oldest integration that has none, not any workspace's. One of a
-    closed or suspended MATE workspace counts as none."""
+    closed or suspended MATE workspace counts as none, and so does one whose agent has
+    moved to another workspace."""
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -82,7 +84,9 @@ def _get_integration(team_id: Optional[str]) -> Optional[ChannelIntegration]:
         else:
             query = query.filter(ChannelIntegration.team_id.is_(None))
         integration = query.order_by(ChannelIntegration.id).first()
-        if integration and not project_is_open(session, integration.project_id):
+        if integration and not (project_is_open(session, integration.project_id)
+                                and agent_in_project_workspace(session, integration.agent_name,
+                                                               integration.project_id)):
             return None
         if integration:
             session.expunge(integration)
