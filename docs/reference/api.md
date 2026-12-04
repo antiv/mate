@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **306** routes. 37 have no docstring and so no summary here.
+Every HTTP route declared in the code: **307** routes. 37 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 283 routes.
+Port 8000. Everything a browser or an external client talks to. 284 routes.
 
 ### Authentication
 
@@ -86,6 +86,7 @@ Agent configuration and management API endpoints.
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `POST` | `/dashboard/api/approval-rules/try` | What require_confirmation would do with a call: run, ask or refuse | shared/utils/dashboard/dashboard_server.py · try_approval_rules |
 | `GET` | `/dashboard/api/approvals` | The tool calls agents paused on for approval, newest first, with their decision | shared/utils/dashboard/dashboard_server.py · get_approvals |
 | `GET` | `/dashboard/api/approvals/chat` | What the inbox decided on the cards of one of the caller's own Work Room sessions, and once their runs resumed, the events since (approval_chat.py) | shared/utils/dashboard/dashboard_server.py · approvals_in_chat |
 | `POST` | `/dashboard/api/approvals/{approval_id}/decide` | Approve or reject a waiting request, then resume its run in the background | shared/utils/dashboard/dashboard_server.py · decide_approval |

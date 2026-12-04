@@ -14,7 +14,31 @@
                 <label for="approvalSettingsTools">Tools that ask first</label>
                 <input type="text" id="approvalSettingsTools" class="m-input m-input-mono" autocomplete="off"
                     placeholder="delete_shared_block, issue_refund" aria-describedby="approvalSettingsToolsHint">
-                <p id="approvalSettingsToolsHint" class="m-hint">The tools' function names, separated by commas. Leave empty to turn approvals off.</p>
+                <p id="approvalSettingsToolsHint" class="m-hint">The tools' function names, separated by commas. They ask before every call. Leave this and the rules empty to turn approvals off.</p>
+            </div>
+
+            <div class="m-field" role="group" aria-labelledby="approvalSettingsRulesLabel">
+                <span id="approvalSettingsRulesLabel" class="m-label">Rules on arguments</span>
+                <p class="m-hint">A rule decides a tool's calls by their arguments: it asks, or refuses the call. The strictest matching rule counts, and a rule that can't be checked (an argument missing or of another type) asks. With no rule matching, the call runs, or asks if the tool is also listed above.</p>
+                <p class="m-hint">Conditions use the arguments' names, comparisons, <code class="m-code">in</code>, <code class="m-code">and</code>, <code class="m-code">or</code>, <code class="m-code">not</code>. For example <code class="m-code">amount &gt; 100</code> or <code class="m-code">currency not in ['EUR', 'RSD']</code>.</p>
+                <div id="approvalSettingsRules" class="m-stack"></div>
+                <div>
+                    <button type="button" data-click="mateApprovalSettings.addRule" class="m-btn m-btn-secondary m-btn-sm">
+                        <i class="fas fa-plus" aria-hidden="true"></i> Add a rule
+                    </button>
+                </div>
+            </div>
+
+            <div class="m-field" role="group" aria-labelledby="approvalSettingsTryLabel">
+                <span id="approvalSettingsTryLabel" class="m-label">Try a call</span>
+                <div class="m-row">
+                    <input type="text" id="approvalSettingsTryTool" class="m-input m-input-sm m-input-mono" autocomplete="off"
+                           placeholder="issue_refund" aria-label="Tool">
+                    <input type="text" id="approvalSettingsTryArgs" class="m-input m-input-sm m-input-mono m-grow" autocomplete="off"
+                           placeholder='{"amount": 150, "currency": "EUR"}' aria-label="Arguments, as JSON">
+                    <button type="button" data-click="mateApprovalSettings.tryRules" class="m-btn m-btn-secondary m-btn-sm">Try</button>
+                </div>
+                <p id="approvalSettingsTryResult" class="m-hint" role="status"></p>
             </div>
 
             <div class="m-field">

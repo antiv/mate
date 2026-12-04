@@ -7,12 +7,14 @@
  *
  * The callback saves the agent with the new tool_config and resolves to true when it
  * was saved; the dialog stays open otherwise. The settings are written as the list of
- * tools when nothing else is set, else as the object. The rules on arguments ("rules")
- * are kept as they are: this dialog doesn't edit them yet.
+ * tools when nothing else is set, else as the object. The rules on arguments ("rules",
+ * shared/utils/approval_rules.py) are edited as rows (ruleRows, rulesOf), and Try asks
+ * the server what a call would do with the settings as they are in the dialog.
  */
 if (typeof mateActions !== 'undefined') {
     mateActions.allow('mateApprovalSettings.close', 'mateApprovalSettings.save',
-                      'mateApprovalSettings.showTarget');
+                      'mateApprovalSettings.showTarget', 'mateApprovalSettings.addRule',
+                      'mateApprovalSettings.removeRule', 'mateApprovalSettings.tryRules');
 }
 (function (root) {
     'use strict';
@@ -41,6 +43,37 @@ if (typeof mateActions !== 'undefined') {
             && raw.expires_after_minutes <= MAX_MINUTES) settings.expires = raw.expires_after_minutes;
         if (typeof raw.approver_role === 'string' && raw.approver_role.trim()) settings.approverRole = raw.approver_role.trim();
         return settings;
+    }
+
+    /** The rules object as the editor's rows, [{tool, when, then, reason}], in its order. */
+    function ruleRows(rules) {
+        const rows = [];
+        Object.keys(rules || {}).forEach((tool) => {
+            (Array.isArray(rules[tool]) ? rules[tool] : [rules[tool]]).forEach((rule) => {
+                if (!rule || typeof rule !== 'object') return;
+                rows.push({ tool, when: typeof rule.when === 'string' ? rule.when : '',
+                    then: rule.then === 'refuse' ? 'refuse' : 'ask',
+                    reason: typeof rule.reason === 'string' ? rule.reason : '' });
+            });
+        });
+        return rows;
+    }
+
+    /** The editor's rows as the rules object ({rules}, null for none), or {error}. An empty row is left out. */
+    function rulesOf(rows) {
+        const rules = {};
+        for (let i = 0; i < rows.length; i++) {
+            const tool = String(rows[i].tool || '').trim();
+            const when = String(rows[i].when || '').trim();
+            const reason = String(rows[i].reason || '').trim();
+            if (!tool && !when && !reason) continue;
+            if (!tool) return { error: `Rule ${i + 1}: name the tool.` };
+            if (!when) return { error: `Rule ${i + 1}: write its condition.` };
+            const rule = { when, then: rows[i].then === 'refuse' ? 'refuse' : 'ask' };
+            if (reason) rule.reason = reason;
+            (rules[tool] = rules[tool] || []).push(rule);
+        }
+        return { rules: Object.keys(rules).length ? rules : null };
     }
 
     /** The tool names in what was typed: split on commas and white space, without repeats. */
@@ -121,6 +154,103 @@ if (typeof mateActions !== 'undefined') {
 
     function el(id) { return document.getElementById(id); }
 
+    function esc(text) {
+        return String(text == null ? '' : text).replace(/[&<>"']/g, (c) => (
+            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function _renderRules(rows) {
+        el('approvalSettingsRules').innerHTML = rows.map((r, i) => `
+            <div class="m-card m-card-body m-stack" data-rule-row>
+                <div class="m-row">
+                    <input type="text" class="m-input m-input-sm m-input-mono" data-rule="tool" value="${esc(r.tool)}"
+                           placeholder="issue_refund" autocomplete="off" aria-label="Rule ${i + 1}: tool">
+                    <input type="text" class="m-input m-input-sm m-input-mono m-grow" data-rule="when" value="${esc(r.when)}"
+                           placeholder="amount > 100" autocomplete="off" maxlength="500" aria-label="Rule ${i + 1}: condition">
+                    <select class="m-input m-input-sm" data-rule="then" aria-label="Rule ${i + 1}: outcome">
+                        <option value="ask">asks</option>
+                        <option value="refuse"${r.then === 'refuse' ? ' selected' : ''}>refuses</option>
+                    </select>
+                </div>
+                <div class="m-row">
+                    <input type="text" class="m-input m-input-sm m-grow" data-rule="reason" value="${esc(r.reason)}"
+                           placeholder="Reason the agent and the approver see (optional)" autocomplete="off" maxlength="300"
+                           aria-label="Rule ${i + 1}: reason">
+                    <button type="button" class="m-btn m-btn-ghost m-btn-icon" data-click="mateApprovalSettings.removeRule"
+                            data-args="[${i}]" aria-label="Remove rule ${i + 1}"><i class="fas fa-trash" aria-hidden="true"></i></button>
+                </div>
+            </div>`).join('');
+    }
+
+    function _rowsFromDialog() {
+        return Array.from(el('approvalSettingsRules').querySelectorAll('[data-rule-row]')).map((row) => ({
+            tool: row.querySelector('[data-rule="tool"]').value,
+            when: row.querySelector('[data-rule="when"]').value,
+            then: row.querySelector('[data-rule="then"]').value,
+            reason: row.querySelector('[data-rule="reason"]').value,
+        }));
+    }
+
+    function addRule() {
+        const rows = _rowsFromDialog();
+        rows.push({ tool: '', when: '', then: 'ask', reason: '' });
+        _renderRules(rows);
+        const tools = el('approvalSettingsRules').querySelectorAll('[data-rule="tool"]');
+        tools[tools.length - 1].focus();
+    }
+
+    function removeRule(index) {
+        const rows = _rowsFromDialog();
+        rows.splice(index, 1);
+        _renderRules(rows);
+    }
+
+    const OUTCOMES = { run: 'Runs without asking', ask: 'Asks for approval', refuse: 'Refused: it does not run' };
+
+    /** Ask the server what the call typed in Try would do, with the rules as they are in the dialog. */
+    async function tryRules() {
+        const result = el('approvalSettingsTryResult');
+        const show = (text, failed) => { result.textContent = text; result.className = failed ? 'm-error' : 'm-hint'; };
+        const ruled = rulesOf(_rowsFromDialog());
+        if (ruled.error) return show(ruled.error, true);
+        const tool = el('approvalSettingsTryTool').value.trim();
+        if (!tool) return show('Name the tool to try.', true);
+        let args;
+        try {
+            args = JSON.parse(el('approvalSettingsTryArgs').value.trim() || '{}');
+        } catch (e) {
+            args = null;
+        }
+        if (!args || typeof args !== 'object' || Array.isArray(args)) {
+            return show('Write the arguments as a JSON object, such as {"amount": 150}.', true);
+        }
+        const value = { tools: toolNames(el('approvalSettingsTools').value) };
+        if (ruled.rules) value.rules = ruled.rules;
+        show('Trying…', false);
+        try {
+            const resp = await fetch('/dashboard/api/approval-rules/try', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ require_confirmation: value, tool, arguments: args }),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) return show(typeof data.detail === 'string' ? data.detail : `Try failed (${resp.status}).`, true);
+            show(tried(data), false);
+        } catch (err) {
+            show(err && err.message ? err.message : String(err), true);
+        }
+    }
+
+    /** The line Try shows for the server's answer. */
+    function tried(data) {
+        const parts = [OUTCOMES[data.outcome] || data.outcome];
+        if (data.rule) parts.push(`rule: ${data.rule.when}`);
+        if (data.why) parts.push(`it can't be checked: ${data.why}`);
+        if (data.message && data.outcome === 'refuse') parts.push(`the agent is told: "${data.message}"`);
+        return parts.join(' · ');
+    }
+
     // "slack_app" is a Slack destination with a channel: the workspace's Slack app posts
     // it, with Approve and Reject (shared/utils/slack_approvals.py)
     function _choice(notify) {
@@ -150,6 +280,10 @@ if (typeof mateActions !== 'undefined') {
         el('approvalSettingsTarget').value = !s.notify ? ''
             : (s.notify.type === 'email' ? s.notify.to : _choice(s.notify) === 'slack_app' ? s.notify.channel : s.notify.url) || '';
         el('approvalSettingsExpires').value = s.expires === null ? '' : String(s.expires);
+        _renderRules(ruleRows(s.rules));
+        el('approvalSettingsTryTool').value = '';
+        el('approvalSettingsTryArgs').value = '';
+        el('approvalSettingsTryResult').textContent = '';
         el('approvalSettingsError').hidden = true;
         el('approvalSettingsSave').disabled = false;
         showTarget();
@@ -180,9 +314,14 @@ if (typeof mateActions !== 'undefined') {
             delete notify.channel;
             notify[type === 'email' ? 'to' : choice === 'slack_app' ? 'channel' : 'url'] = target;
         }
+        const ruled = rulesOf(_rowsFromDialog());
+        if (ruled.error) {
+            _fail(ruled.error);
+            return;
+        }
         const result = write(current.toolConfig, {
             tools: toolNames(el('approvalSettingsTools').value),
-            rules: read(current.toolConfig).rules,
+            rules: ruled.rules,
             approver: el('approvalSettingsApprover').value,
             approverRole: el('approvalSettingsRole').value,
             notify,
@@ -205,7 +344,8 @@ if (typeof mateActions !== 'undefined') {
         if (saved) close();
     }
 
-    const api = { open, close, save, showTarget, read, write, summary, toolNames };
+    const api = { open, close, save, showTarget, addRule, removeRule, tryRules,
+                  read, write, summary, toolNames, ruleRows, rulesOf, tried };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.mateApprovalSettings = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -77,7 +77,8 @@ object (`shared/utils/approval_config.py`):
 - **The editor** is `static/js/approval-settings.js` with its dialog in `templates/dashboard/modals/approval_settings_modal.html`, opened from the Visual Builder's agent panel (**Approvals → Configure**).
   - `mateApprovalSettings.open(agent, onSave)` reads the agent's `tool_config`, and `write` puts the settings back into it, keeping its other keys.
   - It writes the list when only tools are set, and the object otherwise.
-  - It doesn't edit `rules` yet: `read` returns them, and `save` writes them back as they were. With rules, no tools typed keeps the entry, as the object.
+  - `rules` is edited as rows, one per rule with its tool: `ruleRows` turns the object into rows, and `rulesOf` turns the rows back. An empty row is left out; a row without a tool or a condition stops the save. With rules, no tools typed keeps the entry, as the object.
+  - **Try a call** (`tryRules`) posts the dialog's tools and rules, the tool and its arguments to `POST /dashboard/api/approval-rules/try`, which reads no agent. It answers 400 with `validate`'s messages, or `{outcome, rule, why, message}` from `decide`: `message` is `refusal()` for refuse and `ask_hint()` for ask. A tool only in `tools` asks, and one in neither runs. `tried` is the line the dialog shows.
   - No tools and no rules removes the entry.
   - It checks what `validate` checks before calling `onSave`, which saves the agent and resolves to `true`. On anything else the dialog stays open.
   - `summary` is the line the panel shows.
