@@ -6,7 +6,9 @@ order: 200
 covers:
   - shared/utils/tools/mystery_game.py
   - static/mystery-demo.html
+  - static/js/mystery-demo.js
   - static/villa-demo.html
+  - static/js/villa-demo.js
   - templates/agent_templates/murder-mystery.json
   - templates/agent_templates/murder-mystery-en.json
   - templates/agent_templates/mystery-generator.json
@@ -115,7 +117,7 @@ with the inspector (`<project-slug>_gm_root`) and four generic suspect agents
 
 - `templates/agent_templates/murder-mystery.json` — the whole game, Serbian edition (agents, guardrails, blocks)
 - `templates/agent_templates/murder-mystery-en.json` — English edition (same structure)
-- `static/villa-demo.html` — villa-themed external page embedding the widget; `?lang=en` switches the page copy
+- `static/villa-demo.html` — villa-themed external page embedding the widget; `?lang=en` switches the page copy (its code: `static/js/villa-demo.js`)
 - `templates/agent_templates/mystery-generator.json` — the generator edition
 - `shared/utils/tools/mystery_game.py` — the generator edition's tools and its built-in case
-- `static/mystery-demo.html` — the generator edition's external page
+- `static/mystery-demo.html` — the generator edition's external page (its code: `static/js/mystery-demo.js`)

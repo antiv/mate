@@ -48,8 +48,10 @@ URLs) do not run at all. Every page is converted to work that way.
 Pages a library renders get the nonce on their inline scripts too
 (`nonce_inline_scripts()`, used for the admin Swagger UI at `/admin-docs` and for the
 agent server's, which the proxy serves at `/docs`). A static HTML file
-cannot carry a nonce, so it may have no inline script at all; the wizard demo
-page loads its code from `static/js/wizard/demo.js`.
+cannot carry a nonce, so it may have no inline script at all: the wizard demo
+page loads its code from `static/js/wizard/demo.js`, and the murder-mystery pages
+from `static/js/villa-demo.js` and `static/js/mystery-demo.js`. `test_csp.py`
+checks every HTML file under `static/`.
 
 The one exception is ADK's dev UI, below, whose markup is not ours: it keeps a
 *legacy* policy with `'unsafe-inline'`. In 1.4, `enforce` enforced that
