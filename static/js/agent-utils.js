@@ -302,7 +302,12 @@ function moveSections(data) {
     ];
     if (data.project) {
         stays.unshift(`The project ${data.project.name} itself, without its agents and memory blocks`);
+        if (data.template_unlinked) {
+            stays[0] += `, no longer linked to the template ${data.template_unlinked}`;
+        }
         stays.push(
+            ...(data.deleted_memory_blocks_left
+                ? [`${data.deleted_memory_blocks_left} deleted memory block(s), with their history`] : []),
             ...(data.file_search_stores_left || []).map(s => `File-search store ${s}`),
             ...(data.project_budget_left ? [`The project's budget`] : []),
             ...(data.project_alert_rules_left || []).map(n => `Alert rule ${n}`));
