@@ -27,6 +27,10 @@ the person chatting had answered. That takes a few seconds: the chat asks every 
 for two minutes, then every 15, while the page is open and in view. After a reload the
 card isn't shown again, and the reply is in the conversation once the run has gone on.
 
+An agent called over A2A answers its caller with the task in `input-required` while
+the request waits. After the decision the task finishes with the agent's reply, which
+the caller reads with `tasks/get`.
+
 The agent's `notify` setting, or your administrator's default, sends a message when
 a request starts waiting. The message has a link that opens the request on this page.
 

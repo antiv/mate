@@ -893,6 +893,8 @@ class ApprovalRequest(Base):
     # An agent role whose members decide it too, besides owners and admins (V058)
     approver_role = Column(String(100), nullable=True)
     answered_at = Column(DateTime, nullable=True)
+    # The A2A task the run serves, for an A2A run: the decision resumes that task (V060)
+    a2a_task_id = Column(String(255), nullable=True)
 
     def get_tool_args(self) -> Any:
         if not self.tool_args:

@@ -111,7 +111,8 @@ class ApprovalCapturePlugin(BasePlugin):
                         agent_name=event.author, app_name=invocation_context.app_name,
                         user_id=invocation_context.user_id, session_id=session.id,
                         invocation_id=invocation_context.invocation_id,
-                        trigger_id=trigger_id, source=surface)
+                        trigger_id=trigger_id, source=surface,
+                        a2a_task_id=run_surface.current_task())
                     answered_in = await asyncio.to_thread(approval_service.answering, request_id)
                     if answered_in != "chat" and isinstance(call.args, dict):
                         # In place: the runner appends and streams this same event

@@ -7,6 +7,12 @@ response named adk_request_confirmation, with the request's confirmation call id
 and {confirmed}. Both runtimes take it as the chat's answer would be taken
 (documents/design/approvals-inbox.md, "Resuming the run").
 
+A request an A2A run made names the task that run serves (a2a_task_id). Its answer
+goes to that task instead, as message/send on the agent server's /a2a/<app>, so the
+task leaves input-required and its caller finds the reply with tasks/get. A task the
+agent server no longer has (it restarted, or the task ended) is answered with a
+JSON-RPC error; the run is then resumed over /run_sse, as any other.
+
 Resuming runs in a thread, so a slow agent doesn't hold up the click; the row says
 "resuming" until it finishes. Then:
 
@@ -20,7 +26,10 @@ Resuming runs in a thread, so a slow agent doesn't hold up the click; the row sa
 
 import logging
 import threading
-from typing import Any, Dict, List
+import uuid
+from typing import Any, Dict, List, Optional
+
+import httpx
 
 from . import approval_service
 
@@ -39,6 +48,50 @@ def answer_message(confirmation_call_id: str, confirmed: bool) -> Dict[str, Any]
     }}]}
 
 
+def a2a_answer(request: Dict[str, Any], confirmed: bool) -> Dict[str, Any]:
+    """The message/send request that answers the confirmation call of an A2A task."""
+    return {"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "message/send", "params": {
+        "configuration": {"blocking": True},
+        "message": {
+            "role": "user", "kind": "message", "messageId": str(uuid.uuid4()),
+            "taskId": request["a2a_task_id"], "contextId": request["session_id"],
+            "parts": [{"kind": "data", "metadata": {"adk_type": "function_response"}, "data": {
+                "id": request["confirmation_call_id"],
+                "name": approval_service.CONFIRMATION_CALL_NAME,
+                "response": {"confirmed": bool(confirmed)},
+            }}],
+        }}}
+
+
+def _task_reply(task: Dict[str, Any]) -> str:
+    """The text of the task's last artifact, or of its status message."""
+    for parts in ([(a or {}).get("parts") for a in reversed(task.get("artifacts") or [])]
+                  + [((task.get("status") or {}).get("message") or {}).get("parts")]):
+        text = "".join(p["text"] for p in parts or () if isinstance(p, dict) and isinstance(p.get("text"), str))
+        if text:
+            return text
+    return ""
+
+
+def _resume_a2a(host: str, port: Any, request: Dict[str, Any], confirmed: bool) -> Optional[str]:
+    """Answer the A2A task the request was made in; returns the reply, or None when
+    the agent server has no such task to resume."""
+    from .a2a_routes import A2A_USER_HEADER
+    with httpx.Client(timeout=300.0) as client:
+        r = client.post(f"http://{host}:{port}/a2a/{request['app_name']}",
+                        json=a2a_answer(request, confirmed),
+                        # The user the run ran as (a2a_routes.CallerAsA2AUser)
+                        headers={A2A_USER_HEADER: request["user_id"]})
+    if r.status_code != 200:
+        raise RuntimeError(f"/a2a/ returned HTTP {r.status_code}")
+    body = r.json()
+    if body.get("error"):
+        logger.info("A2A task of approval request %s not resumed (%s); resuming its session",
+                    request["id"], body["error"].get("message"))
+        return None
+    return _task_reply(body.get("result") or {})
+
+
 def resume(request: Dict[str, Any], confirmed: bool) -> Dict[str, Any]:
     """
     Send the decision to the paused run and wait for it to finish; returns
@@ -48,13 +101,17 @@ def resume(request: Dict[str, Any], confirmed: bool) -> Dict[str, Any]:
     from .utils import get_adk_config
     try:
         cfg = get_adk_config()
-        reply = collect_reply(cfg["adk_host"], cfg["adk_port"], {
-            "app_name": request["app_name"],
-            "user_id": request["user_id"],
-            "session_id": request["session_id"],
-            "new_message": answer_message(request["confirmation_call_id"], confirmed),
-            "streaming": True,
-        }, timeout=300.0)
+        reply = None
+        if request.get("a2a_task_id"):
+            reply = _resume_a2a(cfg["adk_host"], cfg["adk_port"], request, confirmed)
+        if reply is None:
+            reply = collect_reply(cfg["adk_host"], cfg["adk_port"], {
+                "app_name": request["app_name"],
+                "user_id": request["user_id"],
+                "session_id": request["session_id"],
+                "new_message": answer_message(request["confirmation_call_id"], confirmed),
+                "streaming": True,
+            }, timeout=300.0)
     except Exception as e:
         logger.warning("Resuming the run of approval request %s failed: %s", request["id"], e)
         approval_service.finish_resume(request["id"], approval_service.RESUME_ERROR, str(e))

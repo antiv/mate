@@ -17,6 +17,7 @@ covers:
   - shared/utils/notify.py
   - shared/sql/migrations/*/V050__approval_requests.sql
   - shared/sql/migrations/*/V051__approval_approver.sql
+  - shared/sql/migrations/*/V060__approval_a2a_task.sql
   - templates/dashboard/approvals.html
   - static/js/approvals-page.js
 ---
@@ -126,7 +127,8 @@ the auth server's proxy, and the runtime sees them all.
 | `agent_name` | the event's author: the agent that asked, which may be a sub-agent |
 | `app_name`, `user_id`, `session_id`, `invocation_id` | the run |
 | `project_id`, `workspace_id` | the agent's, copied when the row is written (`log_projects.scope_of_agent`). An agent the database doesn't know, such as a hardcoded sub-agent, takes its root's |
-| `source` | `a2a` or `mcp` from `run_surface` (below); else the source of an earlier `a2a` or `mcp` row in the same session, since the inbox resumes such a run over `/run_sse` where no surface is set; otherwise `response_metrics.resolve_origin`: `trigger` for user `trigger_runner`, `eval` for `eval_runner`, `api` for sessions starting `openai_sess_`, `slack` for `slack_`, else `chat` |
+| `source` | `a2a` or `mcp` from `run_surface` (below); else the source of an earlier `a2a` or `mcp` row in the same session, since the inbox may resume such a run over `/run_sse` (below), where no surface is set; otherwise `response_metrics.resolve_origin`: `trigger` for user `trigger_runner`, `eval` for `eval_runner`, `api` for sessions starting `openai_sess_`, `slack` for `slack_`, else `chat` |
+| `a2a_task_id` | for an A2A run, the A2A task it serves (V060), from `run_surface.current_task()`; `NULL` otherwise |
 | `trigger_id` | the session state key `mate_trigger_id`, which `TriggerRunner._invoke_agent` sets when it creates the session |
 | `status` | `pending`, then `approved`, `rejected`, `expired` or `cancelled` |
 | `approver` | the agent's `approver` when the row was written (V051); `NULL` in rows from before means `chat` |
@@ -136,7 +138,7 @@ the auth server's proxy, and the runtime sees them all.
 | `resume_status`, `resume_result` | after an inbox decision or an expiry: `resuming`, then `ok` with the run's reply (cut at 4,000 characters) or `error` with the failure |
 
 - **Arguments are capped.** They are stored as JSON, cut at 16,000 characters (`MAX_ARGS_CHARS`); a cut value ends in `…` and is no longer valid JSON.
-- **An A2A run** carries no marker in its ids: its user is `A2A_USER_<context id>`, or the caller when the auth server's proxy sends `x-mate-a2a-user`. The agent server's `/a2a/` middleware (`CallerAsA2AUser` in `shared/utils/a2a_routes.py`) sets a context variable for the request (`shared/utils/run_surface.py`), and the plugin reads it. Only the ADK runtime serves A2A.
+- **An A2A run** carries no marker in its ids: its user is `A2A_USER_<context id>`, or the caller when the auth server's proxy sends `x-mate-a2a-user`. The agent server's `/a2a/` middleware (`CallerAsA2AUser` in `shared/utils/a2a_routes.py`) sets a context variable for the request (`shared/utils/run_surface.py`), and the plugin reads it. The executor each agent's routes get is wrapped in `TaskRecordingExecutor`, which sets the A2A task's id the same way, for `a2a_task_id`. Only the ADK runtime serves A2A.
 - **An MCP run** is known by its session id, `mcp_sess_…` (`response_metrics.resolve_origin`), which MATE makes. It runs as the caller, whose own answer to the request, through a chat on that session, is dropped: the inbox answers it.
 - **Unique pair.** `(session_id, confirmation_call_id)` is unique: a LangGraph confirmation id comes from the model's tool call id, which is only unique within a conversation. Writing the same call again returns the first row's id.
 - **No foreign keys.** `project_id`, `workspace_id` and `trigger_id` have none, as in the log tables, so the history stays when an agent, project or trigger is deleted.
@@ -328,6 +330,13 @@ message is a function response named `adk_request_confirmation`, with the row's
 `confirmation_call_id` and `{"confirmed": true|false}`. Both runtimes take it as they
 take the chat's answer.
 
+**An A2A run** (a row with `a2a_task_id`) is resumed through its task instead, so the
+A2A caller sees it finish:
+- `approval_resume.a2a_answer` is a `message/send` to the agent server's `/a2a/<app_name>`, with `taskId` set to the row's task, `contextId` to its session, and the answer as a data part with `adk_type: function_response`. ADK's executor takes the task out of `input-required` with it, the plugin's gate checks the answer as above, and the task ends `completed` (or asks again).
+- `x-mate-a2a-user` is the row's `user_id`, so the run goes on as the user it ran as.
+- The reply is the text of the task's last artifact, or of its status message.
+- A JSON-RPC error means the agent server has no such task to resume: its tasks are kept in memory, so a restart loses them, and a task that ended can't take the answer. The run is then resumed over `/run_sse` as below, and the caller's task stays as it was.
+
 - **Reading the reply:** the run's reply is read with `trigger_runner.collect_reply` and stored in `resume_result`; a failure is stored as `error`.
 - **A trigger's run:** its reply goes through the trigger's output (`TriggerRunner.deliver_after_approval`), and becomes the trigger's last result with `"after_approval": true`. This happens only when no request in its session is pending or still being resumed (`waiting_in_session`), so several requests in one run send one output.
   - Storing the outcome and that check happen under one lock (`_FINISH_LOCK`). Of two resumes of one session finishing together, only the last routes the output.
@@ -406,6 +415,11 @@ run it is the root of:
 - expiry;
 - cancellation, committed and rolled back;
 - the A2A and MCP surface.
+
+`shared/test/test_approvals_a2a.py` runs an A2A call with a real ADK runner, the plugin
+and the `/a2a/` routes: the task in `input-required` with its row, the inbox approving
+and rejecting (the task `completed`, through `tasks/get`), the caller's own answer
+deciding nothing, and a task the agent server lost resumed over `/run_sse`.
 
 `shared/test/test_approvals_phase3.py` covers:
 - the settings: both forms, defaults for what doesn't validate, validation, a save refused;
