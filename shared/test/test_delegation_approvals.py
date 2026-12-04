@@ -201,6 +201,21 @@ class TestOnAdk(_Patched, _Database):
         self.assertEqual(len(self.rows()), 1, "the call's own request reached the inbox")
 
 
+    def test_an_approved_call_its_rules_asked_for_runs_once(self):
+        from shared.utils import approval_config
+        rules = approval_config.parse({"require_confirmation": {"rules": {"issue_refund": [
+            {"when": "order == '7'", "then": "ask"}]}}}).rules
+        patcher = patch.object(delegation, "_build_subagent_tools", lambda *a, **k: (
+            apply_confirmation([issue_refund], [], "refunds", rules), ["custom_functions"]))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self._ask()
+        self.assertEqual(REFUNDED, [])
+        reply = json.loads(self._decide("approve"))
+        self.assertEqual(REFUNDED, ["7"])
+        self.assertEqual(reply["results"]["refund"]["output"][0]["result"], {"refunded": "7"})
+
+
 class TestDelegationItselfAsks(_Patched, unittest.TestCase):
     """delegate_subtasks in require_confirmation: ADK asks first, and once approved the
     subtasks run as if nothing had been asked."""

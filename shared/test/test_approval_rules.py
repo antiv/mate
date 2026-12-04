@@ -3,14 +3,13 @@
 Rules on a tool call's arguments (#498, Approvals with conditions 8.1): the condition
 language, parsed into a tree and never run; the outcome of a call, the strictest of its
 tool's rules and asking whenever a rule can't be decided; and the rules in an agent's
-require_confirmation, checked on save, with every tool they name asking meanwhile.
+require_confirmation, checked on save. test_approval_rules_runtime.py applies them per call.
 """
 
 import json
 import os
 import sys
 import unittest
-from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -126,9 +125,8 @@ class TestInRequireConfirmation(unittest.TestCase):
         self.assertEqual((config.tools, config.approver), (["send_mail"], "inbox"))
         self.assertEqual([r.when for r in config.rules["issue_refund"]],
                          ["amount > 100", "currency not in ['EUR', 'RSD']"])
-        self.assertEqual(config.asking(), ["send_mail", "issue_refund"])
         # The list of names is as before
-        self.assertEqual(approval_config.parse({"require_confirmation": ["a"]}).asking(), ["a"])
+        self.assertEqual(approval_config.parse({"require_confirmation": ["a"]}).tools, ["a"])
 
     def test_validated_on_save(self):
         validate = approval_config.validate
@@ -152,52 +150,6 @@ class TestInRequireConfirmation(unittest.TestCase):
             DashboardServer._refuse_bad_approval_config({"tool_config": json.dumps(
                 {"require_confirmation": {"rules": {"a": [{"when": "__import__('os')", "then": "ask"}]}}})})
         self.assertEqual(caught.exception.status_code, 400)
-
-    def test_until_the_runtimes_apply_them_a_tool_with_rules_asks_every_time(self):
-        from google.adk.tools.function_tool import FunctionTool
-        from shared.utils.tools.tool_factory import ToolFactory
-
-        def issue_refund(amount: float, currency: str) -> str:
-            """Refund."""
-            return "done"
-
-        def look_up(order: str) -> str:
-            """Look up."""
-            return order
-
-        tools = ToolFactory()._apply_confirmation_wrapping([issue_refund, look_up], {
-            "name": "refunds", "tool_config": json.dumps({"require_confirmation": {"rules": self.RULES}})})
-        asking = [t for t in tools if isinstance(t, FunctionTool) and t._require_confirmation]
-        self.assertEqual([t.name for t in asking], ["issue_refund"])
-        self.assertIn(look_up, tools)
-
-    def test_on_langgraph_too(self):
-        import asyncio
-        from shared.utils.langgraph import agent_builder
-
-        def issue_refund(amount: float, currency: str) -> str:
-            """Refund."""
-            return "done"
-
-        captured = {}
-
-        def wrapping(tools, names, agent_name="unknown"):
-            captured["names"] = names
-            return tools
-
-        factory = type("F", (), {"create_tools": lambda self, config: [issue_refund]})()
-        with patch.object(agent_builder, "_json_field", lambda config, key: json.loads(config[key])), \
-                patch("shared.utils.tools.tool_factory.get_tool_factory", lambda: factory), \
-                patch("shared.utils.langgraph.hitl.apply_confirmation_wrapping", wrapping), \
-                patch("shared.utils.tools.file_search_tools.add_assigned_stores", lambda tc, name: tc), \
-                patch("shared.utils.langgraph.mcp_client.create_mcp_tools", lambda *a, **k: _empty()):
-            asyncio.run(agent_builder.AgentBuilder.__new__(agent_builder.AgentBuilder)._build_tools({
-                "name": "refunds", "tool_config": json.dumps({"require_confirmation": {"rules": self.RULES}})}))
-        self.assertEqual(captured["names"], ["issue_refund"])
-
-
-async def _empty():
-    return []
 
 
 if __name__ == "__main__":

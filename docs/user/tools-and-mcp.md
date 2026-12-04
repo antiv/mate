@@ -176,8 +176,20 @@ Nothing else is accepted, and saving the agent says which rule is wrong and why.
   `"5000"` as text where `amount > 100` expects a number.
 - **No rule matches:** the call runs. If the tool is also in `tools`, it asks.
 
-In this version the rules are checked when you save, but not yet when the tool is
-called: every tool that has rules asks before every call, as if it were in `tools`.
+What happens to a call:
+
+- **Refused:** the tool doesn't run. The agent is told the call was refused, with the
+  rule's `reason`, or that a rule on its arguments refuses it. It never sees the
+  condition. The refusal is in the audit log as `approval.refused_by_rule`, with the
+  rule, but not the arguments.
+- **Asked:** the call waits for approval like any other. The card shows the rule's
+  `reason` (or that a rule asks), not its condition. On the
+  [Approvals](approvals.md) page the request shows the rule's condition as **Asked
+  by rule**.
+- **Run:** the tool runs without asking.
+
+The rules hold for a tool of an MCP server too, on both runtimes, and for a
+[subagent](subagent-delegation.md), which keeps its parent's settings.
 
 ### When nobody is chatting
 

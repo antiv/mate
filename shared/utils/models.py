@@ -895,6 +895,8 @@ class ApprovalRequest(Base):
     answered_at = Column(DateTime, nullable=True)
     # The A2A task the run serves, for an A2A run: the decision resumes that task (V060)
     a2a_task_id = Column(String(255), nullable=True)
+    # The condition of the rule that made the call ask (require_confirmation.rules, V061)
+    matched_rule = Column(String(600), nullable=True)
 
     def get_tool_args(self) -> Any:
         if not self.tool_args:
@@ -917,6 +919,7 @@ class ApprovalRequest(Base):
             'tool_name': self.tool_name,
             'tool_args': self.get_tool_args(),
             'hint': self.hint,
+            'matched_rule': self.matched_rule,
             'source': self.source,
             'trigger_id': self.trigger_id,
             'requested_at': iso(self.requested_at),

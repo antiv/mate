@@ -609,10 +609,13 @@ def _call_context(tool_context: Any) -> Tuple[Any, Optional[Any]]:
 async def _run_call(found: Any, call: Dict[str, Any], tool_context: Any) -> Any:
     """Run one approved call, told not to ask again; what it writes reaches the parent's
     context, a call that asks for more is refused."""
+    from .confirmation import UNASKED_RUN
     context, actions = _call_context(tool_context)
     found._require_confirmation = False
+    # A tool its rules decide (confirmation._ruled) is run as it was before them
+    run = getattr(found, UNASKED_RUN, None) or found.run_async
     try:
-        result = await found.run_async(args=dict(call.get("arguments") or {}), tool_context=context)
+        result = await run(args=dict(call.get("arguments") or {}), tool_context=context)
     except Exception as e:
         logger.warning("Approved call %s of a subtask failed: %s", call.get("tool"), e)
         return {"error": f"{call.get('tool')} failed: {e}"}

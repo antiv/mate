@@ -188,6 +188,37 @@ def _approval_config(session: Any, *names: str) -> ApprovalConfig:
     return ApprovalConfig()
 
 
+def _matched_rule(config: ApprovalConfig, tool_name: str, tool_args: Any) -> Optional[str]:
+    """The condition of the rule that made this call ask, as the runtimes decided it
+    (approval_rules.decide); None for a tool asking on every call, or several calls."""
+    rules = config.rules.get(tool_name)
+    if not rules or not isinstance(tool_args, dict):
+        return None
+    from .approval_rules import decide
+    decision = decide(rules, tool_args, listed=tool_name in config.tools)
+    return decision.rule.when[:600] if decision.rule else None
+
+
+def log_refusal(*, agent_name: str, app_name: str, user_id: Optional[str], session_id: Optional[str],
+                tool_name: str, args: Any, rule: Any) -> None:
+    """The audit entry of a call a rule refused (approval_rules): the rule, and a digest
+    of the arguments, not their values. Never raises."""
+    from . import audit_service
+    try:
+        agent = agent_name or app_name
+        audit_service.log(
+            actor=user_id or "system",
+            action="approval.refused_by_rule",
+            resource_type="agent",
+            resource_id=agent,
+            details={"agent": agent, "app": app_name, "tool": tool_name, "session_id": session_id,
+                     "rule": getattr(rule, "when", None), "reason": getattr(rule, "reason", None),
+                     "args_sha256": args_digest(serialize_args(args))},
+        )
+    except Exception as e:
+        logger.warning("Auditing a call refused by a rule failed: %s", e)
+
+
 def _session_source(session: Any, session_id: str) -> Optional[str]:
     """
     The source of a session's earlier requests when it was A2A or MCP. The inbox
@@ -273,6 +304,7 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
             source=source or _session_source(session, session_id) or resolve_origin(user_id, session_id),
             trigger_id=trigger,
             a2a_task_id=str(a2a_task_id)[:255] if a2a_task_id else None,
+            matched_rule=_matched_rule(config, parsed["tool_name"], parsed["tool_args"]),
             approver=config.approver,
             approver_role=config.approver_role,
             expires_at=_now() + timedelta(minutes=config.expires_after_minutes or expire_minutes()),
