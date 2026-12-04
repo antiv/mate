@@ -103,6 +103,8 @@ def provider_of(model_name: Optional[str]) -> str:
 def _workspace_of(session: Any, context: ModelContext) -> Optional[int]:
     """As outbound.workspace_of_run, on the caller's session."""
     from .workspaces import agent_workspace, workspace_of_project
+    if context.workspace_id is not None:
+        return context.workspace_id
     if context.project_id is not None:
         return workspace_of_project(session, context.project_id)
     return agent_workspace(session, context.agent_name) or DEFAULT_WORKSPACE_ID

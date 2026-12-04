@@ -5,6 +5,7 @@ audience: user
 order: 20
 covers:
   - templates/dashboard/agents.html
+  - templates/dashboard/modals/project_modal.html
   - templates/dashboard/agent_page.html
   - templates/dashboard/modals/config_modals.html
   - static/js/agent-page.js
@@ -324,6 +325,16 @@ EU AI Act requires the notice unless it is already obvious to the person.
   The result also says what the target workspace lacks: a key for the model, an
   agent role the agent is allowed for, or the Slack app its approval requests are
   posted with. The move is recorded in the audit log of both workspaces.
+- **A whole project** moves from **Manage Projects**: the truck button on its row,
+  shown to the same people. Pick the workspace. A project of the same name is made
+  there, and every agent of the project goes to it by the rules above. Its memory
+  blocks go along. The project itself stays in this workspace, without its agents
+  and memory blocks. It keeps what can't leave: its file-search stores, widget keys
+  and channel integrations, and its budget and alert rules, which now count no
+  agent. Delete it when you no longer need them. The dialog also lists what is in
+  the way: a project of the same name in the target workspace, a trial project of
+  the Agent Builder Wizard, or anything that stops a tree from moving. The move is
+  recorded as `project.move_to_workspace` in both workspaces.
 - **Export** and **Import** move a project's agents between installations as a file.
   The file holds `__stored__` in place of keys: importing it over the same agents keeps
   theirs, and the result lists what to enter for a new one.

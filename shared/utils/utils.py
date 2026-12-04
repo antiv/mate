@@ -131,6 +131,9 @@ class ModelContext:
     """
     agent_name: Optional[str] = None
     project_id: Optional[int] = None
+    # The workspace, when it isn't the agent's or project's yet: a move's notes on what
+    # the target workspace lacks
+    workspace_id: Optional[int] = None
 
     def describe(self) -> str:
         if not self.agent_name:

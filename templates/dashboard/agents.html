@@ -197,13 +197,14 @@
     </div>
 </div>
 
-<!-- Move to Workspace Modal (#495) -->
+<!-- Move to Workspace Modal: a root agent's tree (#495), or a project (#498) -->
 <div id="moveWorkspaceModal" class="m-dialog-backdrop" hidden>
     <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="moveWorkspaceTitle">
         <div class="m-dialog-head">
             <div class="m-grow">
                 <h3 id="moveWorkspaceTitle" class="m-dialog-title">Move to workspace</h3>
-                <p class="m-hint">Moves <span id="moveWorkspaceRootLabel" class="m-mono"></span> and its whole sub-agent tree to a project of another workspace, under the same names.</p>
+                <p class="m-hint" id="moveWorkspaceHintAgent">Moves <span id="moveWorkspaceRootLabel" class="m-mono"></span> and its whole sub-agent tree to a project of another workspace, under the same names.</p>
+                <p class="m-hint" id="moveWorkspaceHintProject" hidden>Moves the agents and memory blocks of the project <span id="moveWorkspaceProjectLabel" class="m-cell-strong"></span> to a new project of the same name in another workspace. The agents keep their names. The project stays here with what can't leave this workspace.</p>
             </div>
             <button type="button" aria-label="Close" data-click="hideMoveWorkspaceModal" class="m-btn m-btn-ghost m-btn-icon">
                 <i class="fas fa-times" aria-hidden="true"></i>
@@ -214,16 +215,16 @@
                 <label for="moveTargetWorkspace">Workspace</label>
                 <select id="moveTargetWorkspace" data-change="updateMoveProjects" class="m-input"></select>
             </div>
-            <div class="m-field">
+            <div class="m-field" id="moveTargetProjectField">
                 <label for="moveTargetProject">Project</label>
                 <select id="moveTargetProject" data-change="loadMovePreview" class="m-input"></select>
             </div>
-            <label class="m-check"><input type="checkbox" id="moveMemoryBlocks">
+            <label class="m-check" id="moveMemoryBlocksField"><input type="checkbox" id="moveMemoryBlocks">
                 <span>Copy this project's memory blocks to the target project (existing labels kept)</span></label>
             <div id="moveWorkspacePreview" class="m-stack" aria-live="polite"></div>
             <div class="m-notice m-notice-warning">
                 <i class="fas fa-key" aria-hidden="true"></i>
-                <p>No key goes along, nor in the agents' versions. Conversations and the files saved in them, usage, guardrail and audit logs stay in this workspace. Personal access tokens, MCP clients and A2A callers of this workspace no longer reach the agent.</p>
+                <p>No key goes along, nor in the agents' versions. Conversations and the files saved in them, usage, guardrail and audit logs stay in this workspace. Personal access tokens, MCP clients and A2A callers of this workspace no longer reach the moved agents.</p>
             </div>
         </div>
         <div id="moveWorkspaceResult" class="m-dialog-body m-stack" hidden></div>
@@ -259,10 +260,11 @@
         <script id="configs-json" type="application/json">{{ configs | tojson | safe }}</script>
         <script id="projects-json" type="application/json">{{ projects | tojson | safe }}</script>
         <script id="copy-targets-json" type="application/json">{{ copy_targets | tojson | safe }}</script>
+        <script id="workspace-targets-json" type="application/json">{{ workspace_targets | tojson | safe }}</script>
 
 
         <!-- Agent Management Scripts -->
-        <script src="/static/js/agent-utils.js?v=28"></script>
+        <script src="/static/js/agent-utils.js?v=29"></script>
         <script src="/static/js/agent-forms.js?v=25"></script>
         <script src="/static/js/modals/project-management.js?v=3"></script>
         <script src="/static/js/agents-page.js?v=2"></script>

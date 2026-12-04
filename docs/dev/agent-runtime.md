@@ -75,6 +75,10 @@ The context decides two things:
   its completion client wrapped so that no redirect is followed into the server's
   network ([Requests to the server's own network](auth-and-access.md#requests-to-the-servers-own-network)).
 
+A context's workspace is its project's, else its agent's. A move to another workspace
+asks for the target's keys before the agents are there, so it sets the context's
+`workspace_id`, which wins over both (`provider_keys._workspace_of`).
+
 `shared/test/test_model_context.py` reads the source and fails on a call to either
 function that leaves `context=` out, so pass `ModelContext()` when a model serves no
 agent.

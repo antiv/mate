@@ -45,17 +45,24 @@ def workspaces_for(user_id: str, is_platform_admin: bool) -> List[Dict[str, Any]
         session.close()
 
 
-def copy_targets(user_id: str, is_platform_admin: bool, current: int) -> List[Dict[str, Any]]:
-    """The workspaces other than the current one that the user may copy an agent into,
-    each with its projects: those where they are an owner or admin, and every one for a
-    platform administrator (#495)."""
-    from shared.utils.database_client import get_database_client
-    from shared.utils.models import Project
+def workspace_targets(user_id: str, is_platform_admin: bool, current: int) -> List[Dict[str, Any]]:
+    """The workspaces other than the current one that the user may copy or move an agent
+    or a project into: those where they are an owner or admin, and every one for a
+    platform administrator (#495, #498)."""
     from shared.utils.workspaces import ROLE_ADMIN, ROLE_OWNER
 
-    targets = [{"id": w["id"], "name": w["name"], "projects": []}
-               for w in workspaces_for(user_id, is_platform_admin)
-               if w["id"] != current and (is_platform_admin or w["role"] in (ROLE_OWNER, ROLE_ADMIN))]
+    return [{"id": w["id"], "name": w["name"]}
+            for w in workspaces_for(user_id, is_platform_admin)
+            if w["id"] != current and (is_platform_admin or w["role"] in (ROLE_OWNER, ROLE_ADMIN))]
+
+
+def copy_targets(user_id: str, is_platform_admin: bool, current: int) -> List[Dict[str, Any]]:
+    """workspace_targets() that have a project, each with its projects: where an agent
+    may be copied or moved to."""
+    from shared.utils.database_client import get_database_client
+    from shared.utils.models import Project
+
+    targets = [{**w, "projects": []} for w in workspace_targets(user_id, is_platform_admin, current)]
     if not targets:
         return []
     session = get_database_client().get_session()

@@ -388,15 +388,17 @@ are unique (D1), so no path changes. Nothing has to move on disk or in buckets.
    - **Who may:** an owner or admin of both workspaces, or a platform administrator.
      That is the rule for moving an agent (#495), who can already move the project's
      trees one by one.
-   - **What happens:** the rules of a moved agent apply to every tree of the project.
-     Agents keep their names, no key goes along, logs keep the old `workspace_id`,
-     and sessions, widget keys and integrations stay in the source under the archive
-     names.
-   - **File-search stores stay in the source.** A remote store belongs to the source
-     workspace's key, and a store must belong to a project. The dialog asks for
-     another project of the source workspace to take them. The agents lose their
-     links, and the result lists them. A source workspace with no other project
-     can't keep them, so the move is refused.
+   - **What happens** (revised 2026-12-04 while building it): a new project of the
+     same name is made in the target workspace. Every tree of the project goes to it
+     by the rules of a moved agent, and the memory blocks go along. Agents keep their
+     names, no key goes along, logs keep the old `workspace_id`, and sessions,
+     widget keys and integrations stay in the source under the archive names.
+   - **The project row stays in the source** with what can't leave: file-search
+     stores (a remote store belongs to the source workspace's key), widget keys,
+     integrations, and its budget and alert rules, which now count no agent.
+     Moving the row would have taken all of these along, and each would have had
+     to be put back into another project of the source. That project, and refusing
+     a move without one, are no longer needed.
 3. **SSO per workspace.** Map an email domain to a workspace, so new users land in
    it with a default role. This needs `OAUTH_ALLOWED_DOMAINS` per workspace and a
    decision on who may set it.
