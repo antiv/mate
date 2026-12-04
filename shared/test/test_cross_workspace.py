@@ -4241,6 +4241,7 @@ class TestMoveToWorkspace(_TwoWorkspaces):
         session.add(WorkspaceMember(workspace_id=A, user_id=BOB, role="admin", agent_roles='["user"]'))
         session.query(AgentConfig).filter_by(name=B_ROOT).update({
             "model_api_key": self.SECRET,
+            "model_base_url": f"https://bob:{self.SECRET}@llm.example.com/v1",
             "mcp_servers_config": json.dumps({"mcpServers": {"docs": {
                 "url": "https://mcp.example.com/mcp", "headers": {"Authorization": f"Bearer {self.SECRET}"}}}}),
         })
@@ -4252,6 +4253,7 @@ class TestMoveToWorkspace(_TwoWorkspaces):
             "trigger_type": "webhook", "webhook_path": f"{B_MARKER}-hook", "fire_key_hash": "h",
             "is_enabled": True, "output_type": "webhook",
             "output_config": json.dumps({"url": f"https://hooks.slack.com/services/T0/B0/{self.SECRET}"}),
+            "last_result": json.dumps({"agent_response": B_MARKER}),
         })
         # B's request was answered: none waits
         session.query(ApprovalRequest).update({"status": "approved"})
@@ -4278,6 +4280,15 @@ class TestMoveToWorkspace(_TwoWorkspaces):
                                return_value=self.Session.kw["bind"])
         patcher.start()
         self.addCleanup(patcher.stop)
+        # The agent server, which renames the artifacts and reloads the agents
+        server_class = type(auth_server.dashboard_server)
+        self.rename_artifacts = MagicMock(return_value=None)
+        self.reload_agents = MagicMock(return_value=True)
+        for name, mock in (("_rename_artifacts", self.rename_artifacts),
+                           ("_reload_all_agents", self.reload_agents)):
+            patcher = patch.object(server_class, name, mock)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.bob = TestClient(auth_server.app, cookies=_signed_in(BOB, B))
 
     def _move(self, client: TestClient, project_id: int, **headers) -> httpx.Response:
@@ -4306,12 +4317,19 @@ class TestMoveToWorkspace(_TwoWorkspaces):
         self.assertNotIn(self.SECRET, response.text)
         self.assertEqual(result["agents"], [B_ROOT, self.SUB])
         self.assertIn("model_api_key", result["to_enter"][B_ROOT])
+        self.assertIn("model_base_url", result["to_enter"][B_ROOT])
         self.assertEqual(result["widget_keys_disabled"], [B_MARKER])
         self.assertEqual(result["integrations_disabled"], [B_MARKER])
         self.assertEqual(result["file_search_left_out"], [{"agent": B_ROOT, "store": B_MARKER}])
         self.assertEqual((result["rate_limits_left"], result["alert_rules_left"]),
                          ([B_ROOT], [f"{B_MARKER}-rule"]))
         archive = result["conversations_archived_as"][B_ROOT]
+        # The files go with the conversations, and the agent server loads the agents again
+        self.assertEqual(result["archive_names"][B_ROOT], archive)
+        self.rename_artifacts.assert_called_once_with(result["archive_names"])
+        self.assertEqual(sorted(result["archive_names"]), [B_ROOT, self.SUB])
+        self.assertTrue(result["reloaded"])
+        self.reload_agents.assert_called_once()
 
         session = self.Session()
         try:
@@ -4320,23 +4338,31 @@ class TestMoveToWorkspace(_TwoWorkspaces):
                 AgentConfig.name.in_([B_ROOT, self.SUB]))}
             self.assertEqual({a.project_id for a in moved.values()}, {self.ids["project_a"]})
             self.assertIsNone(moved[B_ROOT].model_api_key)
+            self.assertIsNone(moved[B_ROOT].model_base_url)
             self.assertNotIn(self.SECRET, moved[B_ROOT].mcp_servers_config)
             # Its versions go along without the key, in the target project
             snapshot = session.query(AgentConfigVersion).filter_by(agent_config_id=moved[B_ROOT].id).one().get_snapshot()
             self.assertNotIn(self.SECRET, json.dumps(snapshot))
             self.assertEqual(snapshot["project_id"], self.ids["project_a"])
-            # Widget keys and integrations stay in B, disabled
+            # Widget keys and integrations stay in B, disabled, under the archive name
             key = session.query(WidgetApiKey).filter_by(api_key="wk_b").one()
-            self.assertEqual((key.project_id, key.is_active), (self.ids["project_b"], False))
-            self.assertFalse(session.query(ChannelIntegration).filter_by(team_id="T_B").one().is_active)
+            self.assertEqual((key.project_id, key.is_active, key.agent_name),
+                             (self.ids["project_b"], False, archive))
+            integration = session.query(ChannelIntegration).filter_by(team_id="T_B").one()
+            self.assertEqual((integration.is_active, integration.agent_name), (False, archive))
             trigger = session.query(AgentTrigger).filter_by(agent_name=B_ROOT).one()
             self.assertEqual((trigger.project_id, trigger.is_enabled, trigger.webhook_path, trigger.fire_key_hash),
                              (self.ids["project_a"], False, None, None))
             self.assertNotIn(self.SECRET, trigger.output_config or "")
+            # Its last run answered in B
+            self.assertIsNone(trigger.last_result)
             self.assertEqual(session.query(TestCase.workspace_id).filter_by(agent_name=B_ROOT).scalar(), A)
             self.assertEqual(session.query(AgentFileSearchStore).count(), 0)
-            # Budgets, alert rules and logs stay in B
-            self.assertEqual(session.query(RateLimitConfig.workspace_id).filter_by(scope_id=B_ROOT).scalar(), B)
+            # Budgets, alert rules and logs stay in B; the budgets and rules name the
+            # archive, so they don't count the agent's use in A
+            self.assertEqual(session.query(RateLimitConfig.workspace_id).filter_by(scope_id=archive).scalar(), B)
+            self.assertEqual(session.query(AlertRule.workspace_id).filter_by(scope_id=archive).scalar(), B)
+            self.assertEqual(session.query(RateLimitConfig).filter_by(scope_id=B_ROOT).count(), 0)
             self.assertEqual(session.query(TokenUsageLog.workspace_id).filter_by(agent_name=B_ROOT).scalar(), B)
             # The conversations, credentials and LangGraph sessions stay with B, under the archive name
             self.assertEqual(session.execute(text("SELECT app_name FROM sessions")).scalar(), archive)
@@ -4378,6 +4404,54 @@ class TestMoveToWorkspace(_TwoWorkspaces):
             self.assertIsNone(session.query(AgentConfig.model_api_key).filter_by(name=B_ROOT).scalar())
             self.assertEqual(session.query(AgentConfig.project_id).filter_by(name=B_ROOT).scalar(),
                              self.ids["project_a"])
+        finally:
+            session.close()
+
+        # Deleting the agent in A leaves what B kept: its widget key, integration (with
+        # its bot token), budget, alert rule and conversations
+        deleted = in_a.delete(f"/dashboard/api/agents/{config_id}")
+        self.assertEqual(deleted.status_code, 200, deleted.text)
+        session = self.Session()
+        try:
+            self.assertEqual(session.query(WidgetApiKey).filter_by(agent_name=archive).count(), 1)
+            self.assertEqual(session.query(ChannelIntegration).filter_by(agent_name=archive).count(), 1)
+            self.assertEqual(session.query(RateLimitConfig).filter_by(scope_id=archive).count(), 1)
+            self.assertEqual(session.query(AlertRule).filter_by(scope_id=archive).count(), 1)
+            self.assertEqual(session.execute(text("SELECT COUNT(*) FROM sessions")).scalar(), 1)
+        finally:
+            session.close()
+
+    def test_nothing_moves_when_the_agent_server_cannot_keep_the_files(self):
+        self.rename_artifacts.return_value = "the agent server could not be reached (ConnectError)"
+        response = self._move(self.bob, self.ids["project_a"])
+        self.assertEqual(response.status_code, 503, response.text)
+        self.assertIn("Nothing was moved", response.text)
+        self.assertEqual(self._project_of(B_ROOT), self.ids["project_b"])
+        session = self.Session()
+        try:
+            self.assertEqual(session.query(AgentMove).count(), 0)
+            self.assertEqual(session.execute(text("SELECT app_name FROM sessions")).scalar(), B_ROOT)
+            self.assertEqual(session.query(AgentConfig.model_api_key).filter_by(name=B_ROOT).scalar(), self.SECRET)
+        finally:
+            session.close()
+        self.reload_agents.assert_not_called()
+
+    def test_after_a_move_the_agents_reload_whatever_fails(self):
+        self.reload_agents.return_value = False
+        server_class = type(auth_server.dashboard_server)
+        with patch.object(server_class, "_copy_memory_blocks", side_effect=RuntimeError("db gone")):
+            response = self.bob.post(f"/dashboard/api/agents/{B_ROOT}/move-to-workspace",
+                                     json={"target_project_id": self.ids["project_a"],
+                                           "include_memory_blocks": True})
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertFalse(result["reloaded"])
+        self.assertIn("memory blocks were not copied", result["memory_blocks_error"])
+        self.reload_agents.assert_called_once()
+        self.assertEqual(self._project_of(B_ROOT), self.ids["project_a"])
+        session = self.Session()
+        try:
+            self.assertEqual(session.query(AuditLog).filter_by(action="agent.move_to_workspace").count(), 2)
         finally:
             session.close()
 

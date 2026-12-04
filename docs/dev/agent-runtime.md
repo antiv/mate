@@ -183,6 +183,12 @@ Agents are built once and cached. Saving an agent in the dashboard posts to
 agent and its parents; the next request rebuilds it. `/api/reload-all-agents` clears
 everything. Editing the database by hand needs one of these calls or a restart.
 
+`/api/rename-artifacts` (`{"names": {"<old>": "<new>"}}`) moves agents' artifacts to
+another app name in whichever artifact service the runtime holds
+(`shared/utils/artifacts/rename.py`). A move to another workspace uses it to keep the
+files with the conversations it leaves behind. Through the auth server's proxy it is,
+like the reload routes, for platform administrators only.
+
 ## Around every model call
 
 For an `llm` agent, these callbacks are attached unless plugin mode is on:

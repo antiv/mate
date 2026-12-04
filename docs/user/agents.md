@@ -299,18 +299,25 @@ EU AI Act requires the notice unless it is already obvious to the person.
   again. What the move does:
   - No key goes along, as for a copy. The agents' versions lose their keys too and go
     to the target project, so **Rollback** there works and brings back no key.
-  - The tree's triggers and eval test cases go along. The triggers are disabled, and
-    have no webhook address until you save them again.
-  - Widget keys and channel integrations stay in this workspace, disabled. Enabling
-    one again doesn't reach the moved agent.
+  - The tree's triggers and eval test cases go along. The triggers are disabled,
+    have no webhook address until you save them again, and don't show their last
+    result.
   - The conversations stay in this workspace. They are listed on **Sessions** under
     the agent's name followed by `~` and a number, and the moved agent starts
-    without them. The same goes for what its users signed in to (Google Drive and
-    the like) and the memory of their conversations.
-  - Usage, guardrail and audit logs stay in this workspace, and so do budgets and
-    alert rules that name the agent. File-search stores belong to the project and
-    stay; the agents lose their links to them. Memory blocks stay too, and are
-    copied to the target project if you tick the box.
+    without them. The same goes for the files saved in them, what its users signed
+    in to (Google Drive and the like) and the memory of their conversations. The
+    files are kept by the agent server: if it doesn't answer, nothing moves, and the
+    dialog says so.
+  - Widget keys, channel integrations, budgets and alert rules that name the agent
+    stay in this workspace, under the same `~` name. Widget keys and integrations are
+    disabled, and enabling one again reaches nothing. A budget or alert rule no
+    longer counts what the agent uses in its new workspace. Deleting or renaming the
+    agent there leaves them alone.
+  - Usage, guardrail and audit logs stay in this workspace. File-search stores
+    belong to the project and stay; the agents lose their links to them. Memory
+    blocks stay too, and are copied to the target project if you tick the box.
+  - Afterwards the agent server loads every agent again. If it doesn't answer, the
+    result asks you to restart it: until then it may run the agents as they were.
   - Personal access tokens, MCP clients and A2A callers of this workspace no longer
     reach the agent.
 

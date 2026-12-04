@@ -19,6 +19,7 @@ covers:
   - shared/utils/dashboard/dashboard_server.py::_require_in_workspace
   - shared/utils/dashboard/dashboard_server.py::_check_agent_names
   - shared/utils/agent_move.py
+  - shared/utils/artifacts/rename.py
   - shared/utils/dashboard/dashboard_server.py::_traces_in_workspace
   - shared/utils/dashboard/dashboard_server.py::_require_scope_in_workspace
   - shared/utils/dashboard/dashboard_server.py::_refuse_platform_only
@@ -475,12 +476,18 @@ Every path that makes agent names keeps to the same rules:
   - `agent_without_secrets()` runs on each agent and on each of its versions'
     snapshots, and the snapshots get the target `project_id`. A rollback in the target
     workspace passes `_require_in_workspace` and brings back no key.
-  - Widget keys and channel integrations stay with their source project, inactive.
-    `agent_in_project_workspace()` makes the widget key lookups and the Slack
-    integration lookup treat one whose agent is in another workspace as none, so
-    turning it on again in the source reaches nothing.
+  - Widget keys and channel integrations stay with their source project, inactive,
+    and agent-scope budgets (`rate_limit_config`) and alert rules stay with the
+    source workspace. All of them get the archive name below as their agent, so a
+    delete or rename of the agent in the target (`delete_agent_rows`,
+    `rename_agent_rows`, which go by name) doesn't reach them, a budget doesn't count
+    the agent's use in the target, and the code executor's widget-key check doesn't
+    see them. `agent_in_project_workspace()` makes the widget key lookups and the
+    Slack integration lookup treat one that names an archive, or an agent in another
+    workspace, as none, so turning it on again in the source reaches nothing.
   - Triggers get the target project and lose their webhook path, fire key, signing
-    secret and the secrets of `output_config`; they are disabled. Test cases get the
+    secret, the secrets of `output_config` and their `last_result`; they are
+    disabled. Test cases get the
     target `workspace_id`, and their eval results follow them. The agents' links to
     file-search stores are deleted.
   - Conversations stay in the source workspace. An `AgentMove` row per agent
@@ -493,12 +500,22 @@ Every path that makes agent names keeps to the same rules:
     so the Sessions pages, the proxy and `_require_in_workspace` keep the
     conversations in the source workspace. ADK has no agent by that name, so none
     of them can be continued.
+  - Artifacts are keyed by the agent's name too, in the artifact service the agent
+    server holds (the in-memory one lives nowhere else). Before the commit,
+    `_rename_artifacts()` asks it, `POST /api/rename-artifacts` on either runtime, to
+    move them to the archive names (`shared/utils/artifacts/rename.py`: a folder
+    rename, S3 copy and delete, Supabase move, or the in-memory dict). If it fails,
+    the transaction is rolled back and the route answers 503.
+  - `agent_without_secrets()` also clears a `model_base_url` that holds a credential
+    in its user info or query, on a copy and a move.
   - Logs keep their `workspace_id`. Budgets and alert rules keep theirs and are
     listed, as are the agent roles, the approver role and the approvals' Slack
     channel the target workspace lacks (`target_notes`, shared with the copy).
-  - After the commit, memory blocks are copied when asked. The audit entry
-    `agent.move_to_workspace` is written once per workspace, and the agent server
-    reloads every agent: `initialized_agents` is process-wide.
+  - Right after the commit the agent server reloads every agent:
+    `initialized_agents` is process-wide. The result's `reloaded` is false when it
+    didn't confirm, and the dialog asks for a restart. Then memory blocks are copied
+    when asked (a failure is reported in `memory_blocks_error`, the move stands), and
+    the audit entry `agent.move_to_workspace` is written once per workspace.
 - **A rollback** brings back the version's name, `parent_agents` and `project_id`, so
   it checks them as a save does: the project with `_require_in_workspace` (404), the
   name and parents with `_check_agent_names` (409, 400). A version from before a

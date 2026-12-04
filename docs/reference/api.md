@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **302** routes. 37 have no docstring and so no summary here.
+Every HTTP route declared in the code: **304** routes. 37 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -564,7 +564,7 @@ Widget admin API for agent, memory blocks, and file management.
 
 ## Agent server: ADK runtime
 
-Internal, port 8001. Reached through the auth server's proxy, not exposed directly. 5 routes.
+Internal, port 8001. Reached through the auth server's proxy, not exposed directly. 6 routes.
 
 ### Other
 
@@ -572,13 +572,14 @@ Internal, port 8001. Reached through the auth server's proxy, not exposed direct
 |---|---|---|---|
 | `POST` | `/api/reload-agent/{agent_name}` | Reload a specific agent by clearing all caches, including all parent agents | adk_main.py · reload_agent_cache |
 | `POST` | `/api/reload-all-agents` | Reload all agents by clearing all caches | adk_main.py · reload_all_agents_cache |
+| `POST` | `/api/rename-artifacts` | Moves agents' artifacts to other app names: a moved agent's go to its archive name in the source workspace (shared/utils/artifacts/rename.py) | adk_main.py · rename_artifacts |
 | `GET` | `/builder/app/{app_name}` | Get agent files for the builder UI | adk_main.py · get_agent_builder |
 | `POST` | `/builder/app/{app_name}/cancel` | Cancel builder changes for an agent | adk_main.py · builder_cancel |
 | `POST` | `/builder/save` | Save agent files from the builder UI | adk_main.py · builder_build |
 
 ## Agent server: LangGraph runtime
 
-Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the same HTTP/SSE contract. 13 routes.
+Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the same HTTP/SSE contract. 14 routes.
 
 ### Other
 
@@ -586,6 +587,7 @@ Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the s
 |---|---|---|---|
 | `POST` | `/api/reload-agent/{agent_name}` | — | shared/utils/langgraph/api.py · reload_agent |
 | `POST` | `/api/reload-all-agents` | — | shared/utils/langgraph/api.py · reload_all_agents |
+| `POST` | `/api/rename-artifacts` | Moves agents' artifacts to other app names: a moved agent's go to its archive name in the source workspace (shared/utils/artifacts/rename.py) | shared/utils/langgraph/api.py · rename_artifacts |
 | `GET` | `/apps/{app_name}/users/{user_id}/sessions` | — | shared/utils/langgraph/api.py · list_sessions |
 | `POST` | `/apps/{app_name}/users/{user_id}/sessions` | — | shared/utils/langgraph/api.py · create_session |
 | `DELETE` | `/apps/{app_name}/users/{user_id}/sessions/{session_id}` | — | shared/utils/langgraph/api.py · delete_session |

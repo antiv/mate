@@ -465,9 +465,12 @@ def agents_outside(session: Session, workspace_id: int, names: List[str], *,
 
 def agent_in_project_workspace(session: Session, agent_name: str, project_id: Optional[int]) -> bool:
     """True if the agent is one of the project's workspace. A widget key or channel
-    integration names both: one left in the workspace its agent moved out of
-    (agent_move.py) works as none, even when enabled again. An agent with no config is
-    the default workspace's."""
+    integration names both: one left in the workspace its agent moved out of names the
+    archive of the agent's conversations (agent_move.py), which runs nothing, and works
+    as none, even when enabled again. An agent with no config is the default
+    workspace's."""
+    if session.query(AgentMove.id).filter(AgentMove.archive_name == agent_name).first():
+        return False
     workspace_id = workspace_of_project(session, project_id)
     return workspace_id is not None and not agents_outside(
         session, workspace_id, [agent_name], is_platform_admin=True)

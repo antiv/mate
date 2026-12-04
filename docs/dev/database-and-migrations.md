@@ -249,7 +249,9 @@ request context (`docs/dev/auth-and-access.md`, "The workspace of a request"):
   (`config_workspace`, `version_workspace`, `store_workspace`, `agents_outside`)
   find a row's workspace through its project. A name in `agent_moves.archive_name`
   (V059) has no project: `agent_workspace` and `agents_outside` read it as
-  `from_workspace_id`'s, the workspace a moved agent left its conversations in.
+  `from_workspace_id`'s, the workspace a moved agent left its conversations in. The
+  widget keys, channel integrations, budgets and alert rules it left there name the
+  archive too.
 - Queries keep to a workspace with `rows_of(model, workspace_id)`, on the table's
   `workspace_id`, and `in_projects_of(column, workspace_id)`, on a `project_id`. A
   log row with no workspace, including one the backfill hasn't reached, counts as the

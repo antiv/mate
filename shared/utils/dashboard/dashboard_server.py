@@ -3161,17 +3161,38 @@ class DashboardServer:
         return copied
 
     @staticmethod
-    def _reload_all_agents() -> None:
-        """Asks the agent server to load every agent again. Never raises."""
+    def _reload_all_agents() -> bool:
+        """Asks the agent server to load every agent again. True if it says it will;
+        never raises."""
         try:
             from shared.utils.utils import get_adk_config
             import httpx
             adk_config = get_adk_config()
             adk_url = f"http://{adk_config['adk_host']}:{adk_config['adk_port']}/api/reload-all-agents"
             with httpx.Client(timeout=30.0) as client:
-                client.post(adk_url)
-        except Exception:
-            pass
+                response = client.post(adk_url)
+            return response.is_success and response.json().get("success") is True
+        except Exception as e:
+            logger.error(f"Reloading the agents failed: {e}")
+            return False
+
+    @staticmethod
+    def _rename_artifacts(names: Dict[str, str]) -> Optional[str]:
+        """Asks the agent server, which holds the artifact service, to move the artifacts
+        of each agent named to the name it maps to (shared/utils/artifacts/rename.py).
+        None when it did, else why not."""
+        try:
+            from shared.utils.utils import get_adk_config
+            import httpx
+            adk_config = get_adk_config()
+            adk_url = f"http://{adk_config['adk_host']}:{adk_config['adk_port']}/api/rename-artifacts"
+            with httpx.Client(timeout=120.0) as client:
+                response = client.post(adk_url, json={"names": names})
+            if response.is_success and response.json().get("success") is True:
+                return None
+            return f"the agent server answered {response.status_code}"
+        except Exception as e:
+            return f"the agent server could not be reached ({type(e).__name__})"
 
     def _move_agent_tree(self, root_name: str, target_project_id: int, *, apply: bool,
                          include_memory_blocks: bool = False, changed_by: Optional[str] = None,
@@ -3181,7 +3202,10 @@ class DashboardServer:
         same answer and "blocked" filled in, when something is in the way. After a move
         the memory blocks are copied when asked, an audit entry goes in each workspace,
         and the agent server loads every agent again: initialized_agents is
-        process-wide and must not keep the tree as it was."""
+        process-wide and must not keep the tree as it was.
+
+        The agents' artifacts go to the archive names before the move commits: the
+        agent server holds them, and the move is refused (503) when it can't."""
         from shared.utils.agent_move import move_tree
 
         session = self.db_client.get_session() if self.db_client else None
@@ -3195,14 +3219,29 @@ class DashboardServer:
             if "error" in result or not apply or result["blocked"]:
                 session.rollback()
                 return result
+            refusal = self._rename_artifacts(result["archive_names"])
+            if refusal:
+                session.rollback()
+                logger.error(f"Agent move of {root_name} refused: renaming its artifacts failed, {refusal}")
+                return {"error": f"Nothing was moved: {refusal} to keep the agents' files in the "
+                                 f"source workspace. Try again when it runs.", "status_code": 503}
             session.commit()
-            result["memory_blocks_copied"] = (
-                self._copy_memory_blocks(session, source_project, target_project_id, changed_by)
-                if include_memory_blocks else 0)
         except Exception as e:
             session.rollback()
             logger.error(f"Agent move failed: {e}")
             return {"error": str(e), "status_code": 500}
+
+        # Moved: the agent server must not keep running the tree as it was, whatever
+        # happens from here
+        result["reloaded"] = self._reload_all_agents()
+        try:
+            result["memory_blocks_copied"] = (
+                self._copy_memory_blocks(session, source_project, target_project_id, changed_by)
+                if include_memory_blocks else 0)
+        except Exception as e:
+            logger.error(f"Copying memory blocks after moving {root_name} failed: {e}")
+            result["memory_blocks_copied"] = 0
+            result["memory_blocks_error"] = "The memory blocks were not copied: copy them by hand."
         finally:
             session.close()
 
@@ -3216,7 +3255,6 @@ class DashboardServer:
                               action=audit_service.ACTION_AGENT_MOVE_TO_WORKSPACE,
                               resource_type="agent", resource_id=root_name, details=details,
                               project_id=project_id)
-        self._reload_all_agents()
         return {"success": True, **result}
 
     def _import_template(self, template_id: Optional[str] = None, project_name: Optional[str] = None,
