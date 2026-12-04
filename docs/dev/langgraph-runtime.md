@@ -34,7 +34,7 @@ The LangGraph runtime lives in `shared/utils/langgraph/`:
 
 | Module | Role |
 |---|---|
-| `api.py` | FastAPI app emulating ADK's endpoints (`/list-apps`, session CRUD, `/run_sse`, artifacts, reload) |
+| `api.py` | FastAPI app emulating ADK's endpoints (`/list-apps`, session CRUD, `/run_sse`, artifacts, `/api/rename-artifacts`, reload) |
 | `agent_builder.py` | Builds compiled LangGraph graphs from `agents_config` DB rows (react agent per `llm` agent; handoff-based multi-agent trees) |
 | `model_factory.py` | Provider-prefix routing to `ChatLiteLLM` — same model strings as the ADK path (`create_model()` in `shared/utils/utils.py`), and the same `ModelContext` ([Agent runtime](agent-runtime.md#who-a-model-is-built-for)); outside the default workspace, a `model_base_url` gets the same redirect guard (`outbound.guard_model_client` on the model's `client`); without an endpoint of the agent's own, the `client` takes the workspace's key on each call (`provider_keys.with_provider_keys`, [Agent runtime](agent-runtime.md#which-key-a-model-call-uses)), `gemini/` models included |
 | `executor.py` | Run loop: RBAC → input guardrails → graph stream → event translation, output guardrails, persistence, token logging, and approval requests, each answer passing `approval_service.gate_answer` before the graph resumes on it (see [Approval requests](approvals.md)) |

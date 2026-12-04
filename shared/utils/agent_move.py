@@ -16,14 +16,19 @@ What a move does:
   and the same in each of their versions, which go to the target project too, so a
   rollback can't bring back the source's key;
 - widget keys and channel integrations stay in the source workspace, disabled;
-- triggers go along without their secrets, webhook address and fire key, disabled;
+- triggers go along without their secrets, webhook address, fire key and last
+  result, disabled;
 - test cases go along, and their eval results with them;
 - links to file-search stores are removed: a store belongs to the source's project;
 - conversations stay in the source workspace: what move_conversations() keys by the
   agent's name is keyed by an archive name, which an AgentMove row gives to the
-  source workspace (workspaces.agent_workspace), and the agent starts without them;
-- usage, guardrail and audit logs keep the source's workspace_id, and budgets and
-  alert rules naming the agent stay in the source.
+  source workspace (workspaces.agent_workspace), and the agent starts without them.
+  Its artifacts follow them: the dashboard asks the agent server to rename them
+  (shared/utils/artifacts/rename.py) before it commits;
+- budgets and alert rules naming the agent stay in the source, and they and the widget
+  keys and integrations left there name the archive too, so nothing the source keeps
+  answers to the name the target now owns;
+- usage, guardrail and audit logs keep the source's workspace_id.
 """
 
 import json
@@ -248,20 +253,18 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
                           platform_admin)
              + _role_notes(session, agents, target_workspace))
 
-    widget_keys = session.query(WidgetApiKey).filter(
-        WidgetApiKey.agent_name.in_(names), WidgetApiKey.is_active.is_(True)).all()
-    integrations = session.query(ChannelIntegration).filter(
-        ChannelIntegration.agent_name.in_(names), ChannelIntegration.is_active.is_(True)).all()
+    widget_keys = session.query(WidgetApiKey).filter(WidgetApiKey.agent_name.in_(names)).all()
+    integrations = session.query(ChannelIntegration).filter(ChannelIntegration.agent_name.in_(names)).all()
     triggers = session.query(AgentTrigger).filter(AgentTrigger.agent_name.in_(names)).all()
     test_cases = session.query(TestCase).filter(
         TestCase.agent_name.in_(names), TestCase.workspace_id == source_workspace).all()
     store_links = session.query(AgentFileSearchStore, FileSearchStore.display_name).join(
         FileSearchStore, FileSearchStore.id == AgentFileSearchStore.store_id).filter(
         AgentFileSearchStore.agent_name.in_(names)).all()
-    rate_limits = session.query(RateLimitConfig.scope_id).filter(
+    rate_limits = session.query(RateLimitConfig).filter(
         RateLimitConfig.scope == "agent", RateLimitConfig.scope_id.in_(names),
         RateLimitConfig.workspace_id == source_workspace).all()
-    alert_rules = session.query(AlertRule.name).filter(
+    alert_rules = session.query(AlertRule).filter(
         AlertRule.scope == "agent", AlertRule.scope_id.in_(names),
         AlertRule.workspace_id == source_workspace).all()
 
@@ -291,8 +294,8 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
         "test_cases_moved": len(test_cases),
         "file_search_left_out": [{"agent": link.agent_name, "store": store} for link, store in store_links],
         "conversations_kept": _conversations(session, names),
-        "rate_limits_left": sorted({scope_id for (scope_id,) in rate_limits}),
-        "alert_rules_left": sorted({name for (name,) in alert_rules}),
+        "rate_limits_left": sorted({limit.scope_id for limit in rate_limits}),
+        "alert_rules_left": sorted({rule.name for rule in alert_rules}),
         "notes": notes,
     }
     if not apply or blocked:
@@ -302,6 +305,7 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
     for agent in agents:
         config = configs[agent.name]
         agent.model_api_key = config["model_api_key"]
+        agent.model_base_url = config["model_base_url"]
         agent.mcp_servers_config = config["mcp_servers_config"]
         agent.tool_config = config["tool_config"]
         agent.project_id = target_project_id
@@ -312,8 +316,6 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
             snapshot["project_id"] = target_project_id
             version.set_snapshot(snapshot)
             versions += 1
-    for row in widget_keys + integrations:
-        row.is_active = False
     for trigger in triggers:
         trigger.project_id = target_project_id
         trigger.webhook_path = None
@@ -321,12 +323,15 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
         trigger.signing_secret = None
         trigger.is_enabled = False
         trigger.set_output_config(trigger_outputs[trigger.id])
+        # Its last run answered in the source workspace
+        trigger.last_result = None
+        trigger.last_fired_at = None
     for case in test_cases:
         case.workspace_id = target_workspace
     for link, _ in store_links:
         session.delete(link)
 
-    archives: Dict[str, str] = {}
+    archive_names: Dict[str, str] = {}
     for name in names:
         move = AgentMove(agent_name=name, from_workspace_id=source_workspace,
                          from_project_id=source_project, to_workspace_id=target_workspace,
@@ -334,8 +339,19 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
         session.add(move)
         session.flush()
         move.archive_name = archive_name(name, move.id)
-        session.flush()
-        if move_conversations(session, name, move.archive_name):
-            archives[name] = move.archive_name
-    result.update(versions_cleaned=versions, conversations_archived_as=archives)
+        archive_names[name] = move.archive_name
+    session.flush()
+
+    # What stays in the source goes under the archive name too: under the agent's
+    # name, a delete or rename in the target would reach it, and a budget or alert
+    # rule would count the agent's use in the target
+    for row in widget_keys + integrations:
+        row.is_active = False
+        row.agent_name = archive_names[row.agent_name]
+    for row in rate_limits + alert_rules:
+        row.scope_id = archive_names[row.scope_id]
+    archives = {name: archive for name, archive in archive_names.items()
+                if move_conversations(session, name, archive)}
+    result.update(versions_cleaned=versions, conversations_archived_as=archives,
+                  archive_names=archive_names)
     return result

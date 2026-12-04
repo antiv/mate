@@ -253,7 +253,9 @@ function moveSections(data) {
         ...(data.rate_limits_left || []).map(n => `Budget of ${n}`),
         ...(data.alert_rules_left || []).map(n => `Alert rule ${n}`),
     ];
-    if (data.conversations_kept) stays.unshift(`${data.conversations_kept} conversation(s)`);
+    if (data.conversations_kept) {
+        stays.unshift(`${data.conversations_kept} conversation(s), with the files saved in them`);
+    }
     return [
         copyResultSection('Keys removed: enter them in the target workspace', toEnter.concat(triggers)),
         copyResultSection('Stays in this workspace', stays),
@@ -344,8 +346,15 @@ async function submitMoveWorkspace() {
             return;
         }
         moveDone = true;
+        const attention = [];
+        if (data.reloaded === false) {
+            attention.push('The agent server did not reload the agents. Restart it: until it does, '
+                + 'it may run them as they were in this workspace.');
+        }
+        if (data.memory_blocks_error) attention.push(data.memory_blocks_error);
         const result = document.getElementById('moveWorkspaceResult');
-        result.replaceChildren(moveSummary(data, true), ...moveSections(data).filter(Boolean));
+        result.replaceChildren(moveSummary(data, true),
+            ...[copyResultSection('Needs attention', attention), ...moveSections(data)].filter(Boolean));
         document.getElementById('moveWorkspaceForm').hidden = true;
         result.hidden = false;
         submit.hidden = true;

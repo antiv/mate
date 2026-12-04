@@ -349,10 +349,15 @@ def without_secrets(field: str, value: Any) -> Tuple[Any, List[str]]:
 
 
 def agent_without_secrets(config: Dict[str, Any]) -> List[str]:
-    """Removes the agent config's model key and the secrets in its MCP servers and tools,
-    in place. Returns what was removed, as "field: path"."""
+    """Removes the agent config's model key, a model address that holds a credential (in
+    its user info or query), and the secrets in its MCP servers and tools, in place.
+    Returns what was removed, as "field: path"."""
     removed = ["model_api_key"] if config.get("model_api_key") else []
     config["model_api_key"] = None
+    base_url = config.get("model_base_url")
+    if isinstance(base_url, str) and base_url and _mask_url(base_url, path_tokens=False) != base_url:
+        config["model_base_url"] = None
+        removed.append("model_base_url")
     for field in ("mcp_servers_config", "tool_config"):
         config[field], paths = without_secrets(field, config.get(field))
         if field == "mcp_servers_config":

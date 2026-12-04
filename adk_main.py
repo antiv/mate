@@ -380,6 +380,16 @@ try:
                 "message": f"Error: {str(e)}"
             }
     
+    from fastapi import Body
+
+    @app.post("/api/rename-artifacts")
+    def rename_artifacts(names: dict[str, str] = Body(..., embed=True)):
+        """Moves agents' artifacts to other app names: a moved agent's go to its archive
+        name in the source workspace (shared/utils/artifacts/rename.py)."""
+        from shared.utils.artifacts.rename import rename_app_artifacts
+        return {"success": True,
+                "moved": {old: rename_app_artifacts(artifact_service, old, new) for old, new in names.items()}}
+
     print(f"✅ Added agent reload endpoints to ADK app")
     
     # Add builder endpoints (for ADK UI agent builder)

@@ -4,7 +4,8 @@ FastAPI app for the LangGraph runtime, emulating the ADK server's HTTP contract.
 Endpoints mirror what the auth-server proxy, dashboard workroom, widget and
 OpenAI-compat layer expect from adk_main.py: /list-apps, session CRUD under
 /apps/{app}/users/{user}/sessions, /run_sse (SSE, ADK Event JSON frames),
-artifact fetch, and the agent cache reload endpoints.
+artifact fetch, moving artifacts to another app name, and the agent cache reload
+endpoints.
 """
 
 import json
@@ -12,7 +13,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
@@ -208,5 +209,15 @@ def create_app(allow_origins: Optional[List[str]] = None) -> FastAPI:
         get_agent_builder().invalidate_all()
         logger.info("[LangGraph] Reloaded all agent caches")
         return {"success": True, "message": "All agent caches cleared. Agents will reload on next request."}
+
+    @app.post("/api/rename-artifacts")
+    def rename_artifacts(names: Dict[str, str] = Body(..., embed=True)):
+        """Moves agents' artifacts to other app names: a moved agent's go to its archive
+        name in the source workspace (shared/utils/artifacts/rename.py)."""
+        from shared.utils.artifacts.rename import rename_app_artifacts
+        from shared.utils.langgraph.artifact_adapter import get_artifact_adapter
+        service = get_artifact_adapter()._service
+        return {"success": True,
+                "moved": {old: rename_app_artifacts(service, old, new) for old, new in names.items()}}
 
     return app
