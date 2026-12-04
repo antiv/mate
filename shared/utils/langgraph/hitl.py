@@ -89,21 +89,27 @@ def wrap_with_confirmation(fn: Callable) -> Callable:
         tool_args = {k: v for k, v in kwargs.items() if k != "tool_context"}
         if not _approved(tool_call_id or str(uuid.uuid4()), tool_name, tool_args):
             return _rejection(tool_name)
+        if passes_call_id:
+            kwargs["tool_call_id"] = tool_call_id
         result = fn(*args, **kwargs)
         if inspect.isawaitable(result):
             return await result
         return result
 
+    passes_call_id = False
     try:
         signature = inspect.signature(fn)
     except (ValueError, TypeError):
         return _confirmed
+    # A tool adapted from ADK takes the call id too (tool_adapter.adapt_adk_tool)
+    passes_call_id = "tool_call_id" in signature.parameters
     # LangGraph fills tool_call_id with the model's call id and keeps it out of
     # the declaration the model sees.
     injected = inspect.Parameter("tool_call_id", inspect.Parameter.KEYWORD_ONLY,
                                  annotation=Annotated[str, InjectedToolCallId])
-    params = [p for p in signature.parameters.values() if p.kind != p.VAR_KEYWORD]
-    params += [injected] + [p for p in signature.parameters.values() if p.kind == p.VAR_KEYWORD]
+    own = [p for p in signature.parameters.values() if p.name != "tool_call_id"]
+    params = [p for p in own if p.kind != p.VAR_KEYWORD]
+    params += [injected] + [p for p in own if p.kind == p.VAR_KEYWORD]
     try:
         _confirmed.__signature__ = signature.replace(parameters=params)
     except ValueError:

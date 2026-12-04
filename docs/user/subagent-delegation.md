@@ -102,9 +102,13 @@ delegation then asks for the parent, as for any call of the parent's own:
   `issue_refund`, with that call's arguments. When several calls wait, they are
   listed together and decided together.
 - The parent's run waits for the decision. The subtasks that finished are not run
-  again.
+  again. If the agent server restarts meanwhile and `MATE_SECRET_KEY` is not set,
+  their results are lost: the approved calls still run, but on the LangGraph runtime
+  the subtasks run again and ask again.
 - **Approved:** the delegation runs exactly the calls that were shown, with the tools
-  the subtasks held. Each one's result becomes its subtask's `output`:
+  the subtasks held. A call that then asks for another approval or a sign-in is not
+  run through: its result is an error telling the agent to run it itself. Each one's
+  result becomes its subtask's `output`:
 
   ```json
   {

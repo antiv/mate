@@ -87,13 +87,15 @@ object (`shared/utils/approval_config.py`):
 every call its subtasks stopped at, as a confirmation of its own call:
 
 - **The request:** the confirmation's payload has `mateDelegated`: each call's subtask, tool, arguments and the tools the subtask asked for. The hint names the subtasks that ask. The chat cards (`_confirmationCardHtml` in `static/js/widget/chat.js` and `static/js/standalone/chat.js`) show those calls in place of the delegation's own, as the inbox does. `parse_confirmation_call` records the row under the subtasks' tool and arguments, not the delegation's; a single call's arguments as they are, several as a list. It reads `mateDelegated` only for `delegate_subtasks`, so another tool's payload can't name calls it doesn't run.
-- **The wait:** the results of the subtasks are kept in the parent's session state under `mate_delegation:<call id>`, so the decision doesn't run them again.
-  - On ADK, the tool calls `tool_context.request_confirmation` and returns `awaiting_approval`. ADK calls it again with `tool_confirmation` once answered.
-  - On the LangGraph runtime, it pauses through `hitl.wait_for_decision`. The tool node runs again from its start when resumed, and finds the results in the state, which the executor saved with the pause. Its key there comes from the call's arguments, as the stand-in tool context has no call id.
-- **What runs:** the session's user can write its state (a `PATCH` of the session, or `state_delta` on a run), so the state never decides what runs.
-  - On ADK, the calls come from the confirmation event the agent made (`_asked_calls`).
-  - On LangGraph, the confirmation id is made from the calls (`confirmation_call_id`). An answer given for other calls is not this one's, and the run pauses again.
-- **Approved:** each call runs with its tool, built as the subtask's was from what the parent holds (`_build_subagent_tools`) and told not to ask again (`_run_approved`). Its result becomes the subtask's `output`.
+- **The wait:** the results of the subtasks, the calls and how many subtasks ran are kept in the parent's session state under `mate_delegation:<hash>`, so the decision doesn't run them again. The hash is of the model's call id and the tasks: on LangGraph, `tool_adapter` gives every adapted tool the model's call id as `function_call_id`, as ADK does, and some models give two calls one id.
+  - On ADK, the tool calls `tool_context.request_confirmation` and returns `awaiting_approval`. ADK calls it again with `tool_confirmation` once answered. It takes that as the decision only when the confirmation answered is its own (its payload has `mateDelegated`). When `delegate_subtasks` is itself in `require_confirmation`, ADK asks first and calls it again approved, and the subtasks run as on a first call.
+  - On the LangGraph runtime, it pauses through `hitl.wait_for_decision`. The tool node runs again from its start when resumed, and finds the results in the state, which the executor saved with the pause.
+- **What runs:** the session's user can write its state (a `PATCH` of the session, or `state_delta` on a run).
+  - The entry is sealed with an HMAC (`_keep`, `_cached`), keyed from `MATE_SECRET_KEY`, or from a key of the process's own when it is unset. An entry whose seal doesn't match is not read, and the subtasks run as on a first call. Without `MATE_SECRET_KEY`, a restart while a delegation waits loses its entry: on ADK the approved calls still run, but the other subtasks' results are missing from the summary; on LangGraph the subtasks run again and ask again.
+  - On ADK, the calls come from the confirmation event the agent made (`_asked_calls`), not from the entry.
+  - On LangGraph, the confirmation id is made from the key, a nonce kept in the entry and the calls (`confirmation_call_id`). An answer given for other calls is not this one's, and the run pauses again. The nonce is new each time the delegation asks, so a repeated delegation is a new request, not one decided already.
+- **Approved:** each subtask's calls run with its tools, built once as the subtask's were from what the parent holds (`_build_subagent_tools`), told not to ask again, and closed afterwards (an MCP server's toolset, `_run_approved`). Each result becomes the subtask's `output`.
+  - On ADK each call gets a tool context of its own, with a call id of its own (`_call_context`). Its state and artifact changes are passed on to the delegation's call. A call that asks for another confirmation or a credential gets an error as its result, and nothing it asked for is sent.
 - **Rejected or expired:** nothing runs, and the subtask is `rejected`.
 - **No tool context:** a delegation called without one can't ask. It returns the subtasks with `approval_needed`, as before 2.3.
 
@@ -349,8 +351,8 @@ take the chat's answer.
 **An A2A run** (a row with `a2a_task_id`) is resumed through its task instead, so the
 A2A caller sees it finish:
 - `approval_resume.a2a_answer` is a `message/send` to the agent server's `/a2a/<app_name>`, with `taskId` set to the row's task, `contextId` to its session, and the answer as a data part with `adk_type: function_response`. ADK's executor takes the task out of `input-required` with it, the plugin's gate checks the answer as above, and the task ends `completed` (or asks again).
-- `x-mate-a2a-user` is the row's `user_id`, so the run goes on as the user it ran as.
-- The reply is the text of the task's last artifact, or of its status message.
+- `x-mate-a2a-user` is the row's `user_id`, so the run goes on as the user it ran as. An admin's run has no such header, and its `user_id` is `A2A_USER_<session id>`: the answer is sent without the header too, since the task store keeps such a task for a caller without a name.
+- The reply is the text of the task's last artifact, or of its status message. A task that ends `failed`, `canceled` or `rejected` stores `error` with that text.
 - A JSON-RPC error means the agent server has no such task to resume: its tasks are kept in memory, so a restart loses them, and a task that ended can't take the answer. The run is then resumed over `/run_sse` as below, and the caller's task stays as it was.
 
 - **Reading the reply:** the run's reply is read with `trigger_runner.collect_reply` and stored in `resume_result`; a failure is stored as `error`.
@@ -435,13 +437,17 @@ run it is the root of:
 `shared/test/test_delegation_approvals.py` covers a sub-agent's request on both
 runtimes: the parent waiting, the row under the sub-agent's call, approval running
 the call once without running the subtasks again, rejection, and a forged session
-state that changes nothing. `shared/test/js/confirmation_card.test.js` checks both chat
+state that changes nothing, written before the call or while it waits. On ADK it also
+covers the delegation in `require_confirmation`, an approved call's state reaching the
+parent, an approved call that asks again, and a toolset closed after the calls; on
+LangGraph, a repeated delegation asked again. `shared/test/js/confirmation_card.test.js` checks both chat
 cards: a delegation's card names its sub-agents' calls, and no other tool's does.
 
 `shared/test/test_approvals_a2a.py` runs an A2A call with a real ADK runner, the plugin
 and the `/a2a/` routes: the task in `input-required` with its row, the inbox approving
 and rejecting (the task `completed`, through `tasks/get`), the caller's own answer
-deciding nothing, and a task the agent server lost resumed over `/run_sse`.
+deciding nothing, an admin's task resumed, a failed task stored as `error`, and a task
+the agent server lost resumed over `/run_sse`.
 
 `shared/test/test_approvals_phase3.py` covers:
 - the settings: both forms, defaults for what doesn't validate, validation, a save refused;
