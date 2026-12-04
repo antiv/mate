@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**43** tables defined in `shared/utils/models.py`; migrations are at **V061**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**45** tables defined in `shared/utils/models.py`; migrations are at **V062**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -79,6 +79,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V059 | agent moves | ✓ | ✓ | ✓ |
 | V060 | approval a2a task | ✓ | ✓ | ✓ |
 | V061 | approval matched rule | ✓ | ✓ | ✓ |
+| V062 | skills | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -335,6 +336,40 @@ Model `AgentMove`. An agent moved to another workspace (Move to workspace, #495)
 | `to_project_id` | `Integer` | — | — | — |
 | `moved_by` | `String(255)` | — | — | — |
 | `moved_at` | `DateTime` | not null | `(computed)` | — |
+
+## `skills`
+
+Model `Skill`. A skill of a workspace (#498, Agent Skills): a SKILL.md, and the reference files, assets and scripts of its folder, as text (shared/utils/skills.py).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `workspace_id` | `Integer` | not null | — | — |
+| `name` | `String(64)` | not null | — | — |
+| `description` | `Text` | not null | — | — |
+| `skill_md` | `Text` | not null | — | — |
+| `files` | `Text` | — | — | JSON: {"references/x.md": "...", "scripts/run.py": "..."} |
+| `version` | `Integer` | not null | `1` | — |
+| `created_by` | `String(255)` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `updated_by` | `String(255)` | — | — | — |
+| `updated_at` | `DateTime` | not null | `(computed)` | — |
+
+## `skill_versions`
+
+Model `SkillVersion`. A skill as one save left it; deleted with the skill.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `skill_id` | `Integer` | FK → `skills.id`, not null | — | — |
+| `version` | `Integer` | not null | — | — |
+| `name` | `String(64)` | not null | — | — |
+| `description` | `Text` | not null | — | — |
+| `skill_md` | `Text` | not null | — | — |
+| `files` | `Text` | — | — | — |
+| `saved_by` | `String(255)` | — | — | — |
+| `saved_at` | `DateTime` | not null | `(computed)` | — |
 
 ## `credentials`
 

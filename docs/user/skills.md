@@ -1,0 +1,140 @@
+---
+title: Skills
+summary: Keep Agent Skills (a SKILL.md and its folder) for the workspace: paste or upload one, read all of it before saving, edit it, and go back to an earlier version.
+audience: user
+order: 38
+covers:
+  - templates/dashboard/skills.html
+  - static/js/skills-page.js
+  - shared/utils/dashboard/dashboard_server.py::*skill*
+---
+
+# Skills
+
+A skill is a folder in the [Agent Skills](https://agentskills.io) format: a `SKILL.md`
+with instructions, and the files those instructions point to.
+
+```
+pdf-tools/
+  SKILL.md            name, description, then the instructions
+  references/forms.md more instructions, read when needed
+  assets/template.md  templates, schemas, examples
+  scripts/fill.py     code
+```
+
+`SKILL.md` starts with YAML frontmatter:
+
+```markdown
+---
+name: pdf-tools
+description: Fill and read PDF forms. Use it when the user sends a PDF form.
+---
+
+# PDF forms
+
+Read references/forms.md before you fill a form.
+```
+
+The **Skills** page is in the Control Room, under **Workspace**. It keeps the workspace's skills.
+Owners and admins of the workspace open it; other members don't see it.
+
+The page keeps skills for the workspace. Giving a skill to an agent is not part of
+this page yet.
+
+## Add a skill
+
+1. Click **Add skill**.
+2. Either paste a `SKILL.md` into the editor, or pick a zip of the skill's folder in
+   **Upload a skill's folder as a zip**.
+3. To add a file by hand, type its path in **New file** (it starts with `references/`,
+   `assets/` or `scripts/`) and click **Add file**. **File** switches the editor
+   between `SKILL.md` and the other files; **Remove file** drops the one shown.
+4. Click **Review**. A zip goes to the review on its own.
+5. Read the review, then click **Save**.
+
+The review shows the whole skill, every file in full, as it will be saved. A skill is
+text that steers an agent, so read all of it, above all a skill from elsewhere: a
+line in a reference file can tell an agent to do something you didn't mean it to.
+
+The review also lists:
+
+- **Errors**, in red. **Save** stays off until there are none. Click
+  **Back to editing** to fix them.
+- **Notes**, in yellow: what MATE leaves out or doesn't use. See below.
+
+## What a zip may hold
+
+- `SKILL.md` at the top of the zip, or in the zip's one top folder.
+- Files under `references/`, `assets/` and `scripts/`.
+
+Anything else is left out, each with a note in the review:
+
+- a file elsewhere, such as `README.md` or `LICENSE` beside `SKILL.md`;
+- a file that is not UTF-8 text, such as an image.
+
+The zip is refused when:
+
+- it has no `SKILL.md`, or one in each of several folders;
+- a path in it leaves its folder (`../`);
+- it is encrypted;
+- it goes past a limit below.
+
+## Limits
+
+| What | At most |
+|---|---|
+| The zip | 2 MB |
+| Files besides `SKILL.md` | 50 |
+| One file | 256 KB |
+| The files together | 1 MB |
+| `SKILL.md` | 64 KB |
+
+The frontmatter follows the format:
+
+- `name` is lowercase letters, digits and hyphens (`pdf-tools`), at most 64
+  characters, and once in the workspace.
+- `description` is required, at most 1024 characters.
+- YAML anchors and aliases (`&name`, `*name`) are refused.
+- `SKILL.md` needs instructions after its frontmatter.
+
+## What MATE doesn't do with a skill
+
+These are kept in the text, and a note in the review says each is ignored:
+
+- **`allowed-tools`** pre-approves nothing. The agent's own tools and its
+  [approval settings](tools-and-mcp.md#ask-before-a-tool-runs) apply.
+- **`metadata.adk_additional_tools`** adds no tools to an agent.
+- **`metadata.adk_inject_state`** puts no session state into the skill's text.
+- **`scripts/`** is kept as text. Nothing runs it.
+
+Other frontmatter fields, such as `author`, are kept and not used.
+
+## Edit a skill
+
+Click the pencil on a skill's row. It opens in the editor; editing, reviewing and
+saving work as when adding one. A zip uploaded while editing replaces the skill's
+text and files. Each save is a new version.
+
+The `name` in `SKILL.md` may change, as long as no other skill of the workspace has
+that name.
+
+## Versions
+
+Click the clock on a skill's row to see its versions: who saved each one, and when.
+**Open in editor** puts that version's text and files in the editor. Saving them
+makes a new version; the versions in between stay.
+
+## Delete a skill
+
+Click the bin on a skill's row and confirm. The skill and all its versions are
+deleted. This can't be undone.
+
+## The audit log
+
+Adding, saving and deleting a skill are in the [audit log](usage-and-audit.md) as
+`skill.create`, `skill.update` and `skill.delete`:
+
+- each entry has the skill's name, its version and the paths of its files;
+- an update that renamed it also has the earlier name.
+
+Checking a skill and reading a zip save nothing and are not logged.

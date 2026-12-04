@@ -137,7 +137,7 @@ Two pages are built on them alone; copy from them:
 | `--m-chart-1` to `-6`, `--m-chart-other` | The colours of a chart's series, in that order, in both themes |
 | `m-savebar` | A bar pinned to the bottom of the page with **Discard** and **Save**, clear of the Help button |
 | `m-switch` | An on/off switch: `<button class="m-switch" role="switch" aria-checked="true" aria-label="…">` |
-| `m-notice`, `m-notice-warning`, `m-notice-floating` | An icon and a message on a tinted background; floating puts it at the bottom of the screen |
+| `m-notice`, `m-notice-warning`, `m-notice-floating` | An icon and a message on a tinted background; floating puts it at the bottom of the screen. A `<ul>` in it, or a `<ul class="m-error">`, gets a bullet per item |
 | `m-code`, `m-mono`, `m-muted`, `m-tone-*` | Inline code, monospace text, quieter text, text in a token's colour |
 | `m-dialog-backdrop`, `m-dialog` (+ `-lg`, `-plain`) | A dialog; see below |
 | `m-table` and the `m-table-*` classes | The shared table; `data-table.js` writes them |

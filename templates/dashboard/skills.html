@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+
+{% block title %}Skills - MATE{% endblock %}
+
+{% block content %}
+<div class="m-stack">
+
+    <div class="m-page-head">
+        <div>
+            <h2 class="m-page-title">Skills</h2>
+            <p class="m-page-subtitle">Instructions and reference files in the Agent Skills format (a SKILL.md and its folder), kept for this workspace</p>
+        </div>
+        <button type="button" data-click="SkillsPage.openNew" class="m-btn m-btn-primary">
+            <i class="fas fa-plus" aria-hidden="true"></i>Add skill
+        </button>
+    </div>
+
+    <div id="skillsTable"></div>
+</div>
+
+<!-- Add or edit a skill: edit it, then review the whole of it, then save -->
+<div id="skillDialog" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="skillDialogTitle">
+        <div class="m-dialog-head">
+            <h3 id="skillDialogTitle" class="m-dialog-title">Add skill</h3>
+            <button type="button" aria-label="Close" data-click="SkillsPage.closeDialog" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div id="skillEdit" class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="skillZip">Upload a skill's folder as a zip</label>
+                <input type="file" id="skillZip" accept=".zip,application/zip" data-change="SkillsPage.readZip" class="m-input m-input-sm">
+                <p class="m-hint">Or paste a SKILL.md below. A zip holds SKILL.md at its top or in one folder, and the text files of
+                    references/, assets/ and scripts/. At most {{ limits.zip_mb }} MB, {{ limits.files }} files,
+                    {{ limits.file_kb }} KB a file and {{ limits.total_kb }} KB together; SKILL.md at most {{ limits.skill_md_kb }} KB.</p>
+            </div>
+            <div class="m-row">
+                <div class="m-field">
+                    <label for="skillFile">File</label>
+                    <select id="skillFile" data-change="SkillsPage.selectFile" class="m-input m-input-sm"></select>
+                </div>
+                <button type="button" id="skillRemoveFile" data-click="SkillsPage.removeFile" class="m-btn m-btn-ghost m-btn-sm">
+                    <i class="fas fa-trash" aria-hidden="true"></i>Remove file
+                </button>
+                <span class="m-spacer"></span>
+                <div class="m-field">
+                    <label for="skillNewPath">New file</label>
+                    <input type="text" id="skillNewPath" class="m-input m-input-sm m-input-mono" placeholder="references/guide.md" maxlength="300">
+                </div>
+                <button type="button" data-click="SkillsPage.addFile" class="m-btn m-btn-ghost m-btn-sm">
+                    <i class="fas fa-plus" aria-hidden="true"></i>Add file
+                </button>
+            </div>
+            <div class="m-field">
+                <label for="skillText" id="skillTextLabel">SKILL.md</label>
+                <textarea id="skillText" rows="18" data-input="SkillsPage.editText" class="m-input m-input-mono" spellcheck="false"
+                    placeholder="---&#10;name: my-skill&#10;description: What it does, and when the agent should use it.&#10;---&#10;&#10;# Instructions&#10;"></textarea>
+            </div>
+            <p id="skillEditError" class="m-error" role="alert" hidden></p>
+        </div>
+
+        <div id="skillReview" class="m-dialog-body m-stack" hidden>
+            <div class="m-notice">
+                <i class="fas fa-info-circle" aria-hidden="true"></i>
+                <p>A skill is text that steers an agent. Read all of it before you save it, above all one from elsewhere.</p>
+            </div>
+            <ul id="skillErrors" class="m-error" role="alert" hidden></ul>
+            <div id="skillNotes" class="m-notice m-notice-warning" hidden>
+                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                <ul id="skillNotesList"></ul>
+            </div>
+            <dl id="skillDetails" class="m-details"></dl>
+            <div id="skillContent" class="m-stack"></div>
+        </div>
+
+        <div class="m-dialog-foot">
+            <button type="button" id="skillBack" data-click="SkillsPage.backToEdit" class="m-btn m-btn-ghost" hidden>
+                <i class="fas fa-arrow-left" aria-hidden="true"></i>Back to editing
+            </button>
+            <span class="m-spacer"></span>
+            <button type="button" data-click="SkillsPage.closeDialog" class="m-btn m-btn-ghost">Cancel</button>
+            <button type="button" id="skillReviewButton" data-click="SkillsPage.review" class="m-btn m-btn-primary">
+                <i class="fas fa-eye" aria-hidden="true"></i>Review
+            </button>
+            <button type="button" id="skillSave" data-click="SkillsPage.save" class="m-btn m-btn-primary" hidden>
+                <i class="fas fa-check" aria-hidden="true"></i>Save
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- A skill's saves: open one in the editor to save it again -->
+<div id="skillVersionsDialog" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="skillVersionsTitle">
+        <div class="m-dialog-head">
+            <h3 id="skillVersionsTitle" class="m-dialog-title">Versions</h3>
+            <button type="button" aria-label="Close" data-click="SkillsPage.closeVersions" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <div id="skillVersionsTable"></div>
+            <p class="m-hint">Opening a version puts its text in the editor; saving it makes a new version.</p>
+        </div>
+    </div>
+</div>
+
+<script src="/static/js/skills-page.js?v=1"></script>
+{% endblock %}

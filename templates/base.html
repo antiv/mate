@@ -44,7 +44,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/redesign.css?v=4">
-    <link rel="stylesheet" href="/static/css/components.css?v=26">
+    <link rel="stylesheet" href="/static/css/components.css?v=27">
     <style>
         @keyframes mate-slide-in { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
         @keyframes mate-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -746,6 +746,7 @@
                         <span class="sidebar-text">Approvals</span>
                         <span id="approvalsNavCount" class="m-count sidebar-text mate-nav-count" hidden></span>
                     </a>
+                    {{ nav_item('/dashboard/skills', 'fa-book-open', 'Skills') }}
                     {{ nav_item('/dashboard/members', 'fa-user-friends', 'Members') }}
                     {{ nav_item('/dashboard/models', 'fa-key', 'Models and keys') }}
                     {{ nav_item('/dashboard/rate-limits', 'fa-shield-alt', 'Rate Limits') }}
