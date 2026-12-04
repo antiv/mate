@@ -384,9 +384,19 @@ are unique (D1), so no path changes. Nothing has to move on disk or in buckets.
 
 1. **Model prices per workspace,** for negotiated rates. They stay
    installation-wide until someone needs this.
-2. **Moving a project to another workspace.** Proposed: a platform-admin action.
-   The project's logs keep the old `workspace_id`, which is the point of copying it.
-   Agents keep their names.
+2. **Moving a project to another workspace.** *Settled 2026-12-04* (#498, section 2):
+   - **Who may:** an owner or admin of both workspaces, or a platform administrator.
+     That is the rule for moving an agent (#495), who can already move the project's
+     trees one by one.
+   - **What happens:** the rules of a moved agent apply to every tree of the project.
+     Agents keep their names, no key goes along, logs keep the old `workspace_id`,
+     and sessions, widget keys and integrations stay in the source under the archive
+     names.
+   - **File-search stores stay in the source.** A remote store belongs to the source
+     workspace's key, and a store must belong to a project. The dialog asks for
+     another project of the source workspace to take them. The agents lose their
+     links, and the result lists them. A source workspace with no other project
+     can't keep them, so the move is refused.
 3. **SSO per workspace.** Map an email domain to a workspace, so new users land in
    it with a default role. This needs `OAUTH_ALLOWED_DOMAINS` per workspace and a
    decision on who may set it.
