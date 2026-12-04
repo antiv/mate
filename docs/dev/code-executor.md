@@ -118,6 +118,8 @@ MATE enforces one strict protection against exposure: **an agent that has a widg
 
 With workspaces, the executor is also platform-only (`shared/utils/platform_only.py`): only a platform administrator can give it to an agent or change its configuration, and an agent receives it only in a workspace with the `code` platform feature: the default workspace, or one a platform administrator has enabled it for (`may_use(FEATURE_CODE, ...)`). That refusal is logged at load time too. See [Authentication and access control](auth-and-access.md#what-only-a-platform-administrator-may-give-an-agent).
 
+Both checks are `ToolFactory.code_executor_allowed(config)`. A skill's scripts ask the same method: an agent runs them only when it has the executor and passes it ([Skills](skills.md#scripts)).
+
 A key counts whether or not it is currently active. Reactivating an inactive key is a dashboard toggle that does not touch the agent configuration, so an inactive key represents exposure waiting to happen. To use the executor on such an agent, delete the widget key.
 
 | Variable | Effect |
@@ -141,5 +143,6 @@ Always print your final results to stdout.
 - Shell commands run directly with `shell=True` in the server's working directory without a temporary folder.
 - `execute_python_code` runs with `os.environ` plus `PYTHONDONTWRITEBYTECODE=1`; `execute_shell_command` passes no `env`, so the shell gets `os.environ` unchanged.
 - Timed-out processes trigger a timeout error. For `execute_shell_command`, only the spawned `/bin/sh` shell process is killed; child processes it launched can continue running in the background.
+- `run_capped(argv, timeout, cwd, env)` runs a command without a shell under the same timeout and output cap; a skill's scripts run through it (`skill_tools.run_script`). `configured_timeout(tool_config)` reads the agent's `timeout` for both.
 - For production deployments, consider running the executor in a restricted container or dedicated sandboxed runtime.
 

@@ -104,7 +104,8 @@ These are kept in the text, and a note in the review says each is ignored:
   [approval settings](tools-and-mcp.md#ask-before-a-tool-runs) apply.
 - **`metadata.adk_additional_tools`** adds no tools to an agent.
 - **`metadata.adk_inject_state`** puts no session state into the skill's text.
-- **`scripts/`** is kept as text. An agent can read a script, never run it.
+- **`scripts/`** runs only on an agent that has the code executor. See
+  [Scripts](#scripts).
 
 Other frontmatter fields, such as `author`, are kept and not used.
 
@@ -125,7 +126,8 @@ The agent sees the names and descriptions of its skills, not their text. When a
 request fits one, it loads that skill's instructions, and reads the skill's
 reference files and assets as it needs them. That keeps the agent's instructions
 short. In the chat, these are calls of `list_skills`, `load_skill` and
-`load_skill_resource`. They work the same on both agent runtimes.
+`load_skill_resource`, and of `run_skill_script` for an agent that may run scripts.
+They work the same on both agent runtimes.
 
 ## Skills go with their agents
 
@@ -155,6 +157,30 @@ The result also lists:
 
 The preview of a move lists the same, before anything changes. A skill added this
 way is in the target's audit log as `skill.create`, with how it came.
+
+## Scripts
+
+A skill's `scripts/` hold code: `.py` runs with Python, `.sh` and `.bash` with bash.
+Every agent with the skill can read its scripts. An agent runs them only when it also
+has the **code executor** tool, and only where it may use that tool:
+
+- a platform administrator enabled code for the agent's workspace (the Default
+  workspace has it), and gave the agent the code executor;
+- no widget key names the agent, unless `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` is set.
+
+Such an agent gets one more tool, `run_skill_script`. It runs a script with the
+arguments the agent gives:
+
+- in a new folder holding the skill's files, so a script finds `references/` and
+  `assets/` beside it; the folder is removed afterwards;
+- without the server's environment variables, so it doesn't see their keys;
+- with the code executor's time limit (30 seconds, or the agent's `timeout`, at most
+  120) and output limit.
+
+That is not a sandbox. A script runs as the server's user and can read and write what
+that user can, as code from the code executor can. Read a skill's scripts before you
+save it. To approve each run, add `run_skill_script` to the agent's
+[approval settings](tools-and-mcp.md#ask-before-a-tool-runs).
 
 ## Edit a skill
 

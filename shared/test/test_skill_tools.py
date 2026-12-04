@@ -2,13 +2,15 @@
 """
 Skills on an agent (#498, Agent Skills 6.2): the workspace's skills an agent's
 tool_config names become ADK's SkillToolset, or three functions of ours on LangGraph.
-What MATE leaves out of a skill (6.3): allowed-tools, metadata (adk_inject_state,
-adk_additional_tools) and running scripts. A skill an agent uses is not renamed or
-deleted from under it, and agents are rebuilt when it changes.
+What MATE leaves out of a skill (6.3): allowed-tools and metadata (adk_inject_state,
+adk_additional_tools). Its scripts run only on an agent that has the code executor and
+may use it. A skill an agent uses is not renamed or deleted from under it, and agents
+are rebuilt when it changes.
 """
 
 import asyncio
 import json
+import os
 import unittest
 import uuid
 from pathlib import Path
@@ -153,12 +155,12 @@ class TestRuntimes(_Workspaces):
         self.assertEqual(skill_tools.load_agent_skills([self.skill], 999999, self.agent), [])
 
     def test_adk_loads_a_skill_and_runs_no_script(self):
-        (toolset,) = [t for t in ToolFactory().create_tools(self._config()) if type(t).__name__ == "_NoScripts"]
+        (toolset,) = [t for t in ToolFactory().create_tools(self._config()) if type(t).__name__ == "_MateSkills"]
         model = _Scripted(steps=[("list_skills", {}), ("load_skill", {"skill_name": self.skill}),
                                  ("load_skill_resource", {"skill_name": self.skill, "file_path": "references/forms.md"}),
                                  ("run_skill_script", {"skill_name": self.skill, "file_path": "scripts/run.py"})],
                           offered={})
-        # The agent has a code executor, as one could: scripts still don't run
+        # An ADK code executor on the agent doesn't make scripts run: MATE's does
         agent = Agent(name="filler", model=model, tools=[toolset], code_executor=UnsafeLocalCodeExecutor())
         responses = asyncio.run(self._run(agent))
         self.assertEqual(model.offered["tools"], ["list_skills", "load_skill", "load_skill_resource"])
@@ -205,9 +207,83 @@ class TestRuntimes(_Workspaces):
             self.assertIn("error", result)
         self.assertEqual(skill_tools.langgraph_skill_tools([]), [])
 
+    def _with_code(self, **changes) -> Dict[str, Any]:
+        config = self._config()
+        config["tool_config"] = json.dumps({"skills": [self.skill], "code_executor": True})
+        return {**config, **changes}
+
+    def test_adk_runs_a_script_of_an_agent_with_the_code_executor(self):
+        with patch.object(ToolFactory, "_agent_has_widget_key", return_value=False):
+            (toolset,) = [t for t in ToolFactory().create_tools(self._with_code())
+                          if type(t).__name__ == "_MateSkills"]
+        model = _Scripted(steps=[("load_skill", {"skill_name": self.skill}),
+                                 ("run_skill_script", {"skill_name": self.skill, "file_path": "scripts/run.py"})],
+                          offered={})
+        responses = asyncio.run(self._run(Agent(name="filler", model=model, tools=[toolset])))
+        self.assertIn("run_skill_script", model.offered["tools"])
+        self.assertNotIn("You cannot run them", model.offered["instruction"])
+        result = responses["run_skill_script"]
+        self.assertEqual((result["status"], result["stdout"], result["exit_code"]), ("success", "ran\n", 0))
+
+    def test_no_script_runs_where_the_code_executor_may_not(self):
+        cases = {
+            "a widget key names the agent": (self._with_code(), True),
+            "its workspace lacks the code feature": (self._with_code(project_id=self.other_project_id), False),
+            "it has no code executor": (self._config(), False),
+            "its code executor is off": (self._with_code(tool_config=json.dumps(
+                {"skills": [self.skill], "code_executor": False})), False),
+        }
+        for case, (config, widget) in cases.items():
+            with self.subTest(case), patch.object(ToolFactory, "_agent_has_widget_key", return_value=widget):
+                self.assertFalse(skill_tools.scripts_allowed(config))
+                toolsets = [t for t in ToolFactory().create_tools(config) if type(t).__name__ == "_MateSkills"]
+                self.assertFalse(all(t._offers_script_tool(None) for t in toolsets))
+                skills_of = skill_tools.load_agent_skills([self.skill], config.get("project_id"))
+                self.assertNotIn("run_skill_script", _names(skill_tools.langgraph_skill_tools(skills_of, config)))
+
+    def test_langgraph_runs_a_script_of_an_agent_with_the_code_executor(self):
+        from shared.utils.langgraph.agent_builder import AgentBuilder
+        with patch.object(ToolFactory, "_agent_has_widget_key", return_value=False):
+            tools = asyncio.run(AgentBuilder()._build_tools(self._with_code()))
+            self.assertIn("run_skill_script", _names(tools))
+            functions = skill_tools.langgraph_skill_tools(
+                skill_tools.load_agent_skills([self.skill], self.project_id), self._with_code())
+        run_skill_script = functions[-1]
+        self.assertEqual(run_skill_script(self.skill, "scripts/run.py")["stdout"], "ran\n")
+        self.assertIn("error", run_skill_script("nope", "scripts/run.py"))
+        self.assertIn("error", run_skill_script(self.skill, "scripts/nope.py"))
+
     def test_an_agent_without_skills_gets_no_tools(self):
         config = {**self._config(), "tool_config": json.dumps({"skills": []})}
         self.assertFalse({"list_skills", "load_skill"} & _names(ToolFactory().create_tools(config)))
+
+
+class TestRunScript(unittest.TestCase):
+    """run_script: the skill's files around the script, its arguments, none of the
+    server's environment, and the code executor's caps."""
+
+    def _skill(self, scripts: Dict[str, str]) -> Any:
+        row = SimpleNamespace(name="tools", description="Tools.", skill_md=SKILL_MD.format(name="tools"),
+                              files=json.dumps({"references/forms.md": "FORMS TEXT",
+                                                **{f"scripts/{k}": v for k, v in scripts.items()}}))
+        return skill_tools._adk_skill(row)
+
+    def test_a_script_runs_beside_the_skills_files(self):
+        skill = self._skill({"show.py": "import os, sys\nprint(open('references/forms.md').read(), sys.argv[1:], "
+                                        "'ZZ_SERVER_SECRET' in os.environ)",
+                             "hello.sh": "echo hello $1"})
+        with patch.dict(os.environ, {"ZZ_SERVER_SECRET": "x"}):
+            result = skill_tools.run_script(skill, "scripts/show.py", ["--name", "a b"], 30)
+        self.assertEqual(result["stdout"], "FORMS TEXT ['--name', 'a b'] False\n")
+        self.assertEqual(skill_tools.run_script(skill, "hello.sh", ["you"], 30)["stdout"], "hello you\n")
+
+    def test_what_doesnt_run(self):
+        skill = self._skill({"slow.py": "import time\ntime.sleep(5)", "data.txt": "x", "fail.py": "raise SystemExit(3)"})
+        self.assertTrue(skill_tools.run_script(skill, "scripts/slow.py", [], 1)["timed_out"])
+        self.assertIn("error", skill_tools.run_script(skill, "scripts/data.txt", [], 30))
+        self.assertIn("error", skill_tools.run_script(skill, "scripts/nope.py", [], 30))
+        self.assertIn("error", skill_tools.run_script(skill, "references/forms.md", [], 30))
+        self.assertEqual(skill_tools.run_script(skill, "scripts/fail.py", [], 30)["exit_code"], 3)
 
 
 class TestDashboard(_Workspaces):
