@@ -91,21 +91,30 @@ with none grants none.
 
 A subagent keeps the parent's [approval settings](tools-and-mcp.md#ask-before-a-tool-runs):
 a tool the parent may run only after a person approves needs it in the subagent too.
-A subagent has nobody to ask, and its runs don't reach the **Approvals** page, so it
-stops there and the tool doesn't run. Its result says so, for the parent to act on:
+A subagent has nobody to ask, so it stops there and the tool doesn't run. The
+delegation then asks for the parent, as for any call of the parent's own:
 
-```json
-{
-  "status": "approval_needed",
-  "error": "The subtask stopped before running issue_refund: it needs a person's approval, ...",
-  "needs_approval": [{"tool": "issue_refund", "arguments": {"order": "7"}}]
-}
-```
+- In a chat, the person chatting gets one card for the whole delegation. It shows the
+  tool the subtask wanted, such as `issue_refund`, with that call's arguments, and
+  says which subtask asks. Where the agent's
+  `approver` sends requests to the **Approvals** page, or nobody is chatting, the
+  request waits there. It is listed under the tool the subtask wanted, such as
+  `issue_refund`, with that call's arguments. When several calls wait, they are
+  listed together and decided together.
+- The parent's run waits for the decision. The subtasks that finished are not run
+  again.
+- **Approved:** the delegation runs exactly the calls that were shown, with the tools
+  the subtasks held. Each one's result becomes its subtask's `output`:
 
-The delegation's summary adds `approval_needed_tasks` and a `note`, and doesn't count
-such a subtask in `failed_tasks`. The parent holds
-the same tool, so it can call it itself with those arguments, and then the person
-chatting, or the Approvals page, is asked as for any of its calls.
+  ```json
+  {
+    "status": "success",
+    "output": [{"tool": "issue_refund", "arguments": {"order": "7"}, "result": {"refunded": "7"}}]
+  }
+  ```
+
+- **Rejected, or expired:** nothing runs. The subtask's `status` is `rejected`, and the
+  summary counts it in `rejected_tasks`.
 
 ## Configuring the Tool
 
@@ -176,7 +185,7 @@ A subagent can be given these tools, by name or alias, and only those its parent
 1. **Fork Bomb Guard (Recursion Depth = 1)**:
    Subagents are strictly forbidden from having `subagent_delegation` or `delegate_subtasks`. Even if requested in `tools`, delegation tools are automatically stripped from the subagent's toolset.
 2. **Timeout Protection**:
-   Each subagent runs under an isolated `asyncio.wait_for` timeout. If a subagent times out or errors, it returns `{ "status": "timeout" }` or `{ "status": "error" }`, allowing the remaining subtasks to complete normally. One that stops at a tool needing approval returns `{ "status": "approval_needed" }` (see [Tools that ask first](#tools-that-ask-first)).
+   Each subagent runs under an isolated `asyncio.wait_for` timeout. If a subagent times out or errors, it returns `{ "status": "timeout" }` or `{ "status": "error" }`, allowing the remaining subtasks to complete normally. One that stops at a tool needing approval waits for a person's decision (see [Tools that ask first](#tools-that-ask-first)).
 3. **Widget Security**:
    Widget security constraints (e.g. `code_executor` blocking on public widgets without `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET`) apply equally to subagents.
 

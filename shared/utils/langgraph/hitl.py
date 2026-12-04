@@ -44,27 +44,35 @@ def confirmation_call_id(tool_call_id: str, tool_name: str, args: Dict[str, Any]
 
 def _approved(call_id: str, tool_name: str, args: Dict[str, Any]) -> bool:
     """Pause the run for this tool call until it is answered; whether it may run."""
+    confirmed = wait_for_decision(confirmation_call_id(call_id, tool_name, args), call_id, tool_name, args,
+                                  hint=f"Please approve or reject the execution of '{tool_name}'.")
+    if not confirmed:
+        logger.info(f"HITL: user rejected tool '{tool_name}'")
+    return confirmed
+
+
+def wait_for_decision(confirmation_id: str, call_id: str, tool_name: str, args: Dict[str, Any],
+                      hint: str, payload: Any = None) -> bool:
+    """Pause the run on an adk_request_confirmation call until confirmation_id is
+    answered; whether it was approved. A tool node re-runs from its start when
+    resumed, so the id must come from what is being approved: an answer given for
+    other arguments is not this one's, and the run pauses again."""
     from langgraph.types import interrupt
 
-    confirmation_id = confirmation_call_id(call_id, tool_name, args)
+    confirmation: Dict[str, Any] = {"hint": hint, "confirmed": False}
+    if payload is not None:
+        confirmation["payload"] = payload
     pause = {
         CONFIRMATION_ID_KEY: confirmation_id,
         "originalFunctionCall": {"id": call_id, "name": tool_name, "args": args},
-        "toolConfirmation": {
-            "hint": f"Please approve or reject the execution of '{tool_name}'.",
-            "confirmed": False,
-        },
+        "toolConfirmation": confirmation,
     }
     while True:
         # Resumed with a sibling's decision only: pause again for our own.
         resume = interrupt(pause)
         decisions = resume.get(CONFIRMATIONS_KEY) if isinstance(resume, dict) else None
         if isinstance(decisions, dict) and confirmation_id in decisions:
-            break
-    if not decisions[confirmation_id]:
-        logger.info(f"HITL: user rejected tool '{tool_name}'")
-        return False
-    return True
+            return bool(decisions[confirmation_id])
 
 
 def _rejection(tool_name: str) -> str:

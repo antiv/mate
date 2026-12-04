@@ -90,14 +90,34 @@ def parse_confirmation_call(call_id: Optional[str], args: Any) -> Optional[Dict[
     tool_name = _get(original, "name")
     if not call_id or not tool_name:
         return None
+    tool_args = _get(original, "args")
+    delegated = delegated_calls(tool_name, confirmation)
+    if delegated:
+        # What the approval runs, not the delegation's own arguments
+        names = list(dict.fromkeys(str(c.get("tool")) for c in delegated))
+        tool_name = ", ".join(names)[:255]
+        tool_args = (delegated[0].get("arguments") if len(delegated) == 1 else
+                     [{"subtask": c.get("task"), "tool": c.get("tool"), "arguments": c.get("arguments")}
+                      for c in delegated])
     return {
         "confirmation_call_id": str(call_id),
         # The column's length: Gemini's ids carry a thought signature on some providers
         "tool_call_id": str(_get(original, "id") or "")[:255] or None,
         "tool_name": str(tool_name),
-        "tool_args": _get(original, "args"),
+        "tool_args": tool_args,
         "hint": _get(confirmation, "hint") or None,
     }
+
+
+def delegated_calls(tool_name: Any, confirmation: Any) -> List[Dict[str, Any]]:
+    """The sub-agents' calls a delegate_subtasks confirmation asks about
+    (subagent_delegation_tool), or []. Read only for that tool, so another tool's
+    payload can't name calls it doesn't run."""
+    if tool_name != "delegate_subtasks":
+        return []
+    payload = _get(confirmation, "payload")
+    calls = _get(payload, "mateDelegated")
+    return [c for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
 
 
 def answer_confirmed(response: Any) -> bool:
