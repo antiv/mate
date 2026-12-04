@@ -104,7 +104,11 @@ async function importTemplate(templateId) {
 
         if (result.success) {
             showNotification(
-                `Imported: ${result.agents_created} agents, ${result.memory_blocks_created} memory blocks. Project: ${result.project_name}`,
+                `Imported: ${result.agents_created} agents, ${result.memory_blocks_created} memory blocks`
+                + `${((result.skills || {}).added || []).length ? `, ${result.skills.added.length} skill(s)` : ''}`
+                + `. Project: ${result.project_name}`
+                + [...((result.skills || {}).notes || []), ...((result.skills || {}).error ? [result.skills.error] : [])]
+                    .map((note) => `. ${note}`).join(''),
                 'success'
             );
             window.location.href = `/dashboard/agents?project_id=${result.project_id}`;

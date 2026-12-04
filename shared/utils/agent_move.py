@@ -270,9 +270,13 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
             to_enter[agent.name] = removed
 
     blocked = _blocked(session, agents, names, source_workspace, configs, platform_admin, scope)
+    # The skills they name go along: the target workspace gets those it lacks
+    from .skills import carried_notes, carry_between
+    tool_configs = [config.get("tool_config") for config in configs.values()]
+    skills = carry_between(session, source_workspace, target_workspace, tool_configs, moved_by, apply=False)
     notes = (target_notes(session, list(configs.values()), target_project_id, target_workspace,
                           platform_admin)
-             + _role_notes(session, agents, target_workspace))
+             + _role_notes(session, agents, target_workspace) + carried_notes(skills))
 
     widget_keys = session.query(WidgetApiKey).filter(WidgetApiKey.agent_name.in_(names)).all()
     integrations = session.query(ChannelIntegration).filter(ChannelIntegration.agent_name.in_(names)).all()
@@ -319,6 +323,8 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         "alert_rules_left": sorted({rule.name for rule in alert_rules}),
         "notes": notes,
     }
+    if skills:
+        result["skills"] = {key: value for key, value in skills.items() if key != "added_ids"}
     if not apply or blocked:
         return result
     if new_project is not None:
@@ -351,6 +357,8 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         trigger.last_fired_at = None
     for case in test_cases:
         case.workspace_id = target_workspace
+    if skills:
+        result["skills"] = carry_between(session, source_workspace, target_workspace, tool_configs, moved_by)
     for link, _ in store_links:
         session.delete(link)
 

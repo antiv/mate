@@ -168,6 +168,7 @@ function showCopyResult(data) {
         copyResultSection('Enter in the target workspace', toEnter.concat(triggers)),
         copyResultSection('File-search stores left out',
             (data.file_search_left_out || []).map(s => `${s.agent}: ${s.store}`)),
+        copyResultSection('Skills added to the target workspace', (data.skills && data.skills.added) || []),
         copyResultSection('Before it runs there', data.notes || []),
     ].filter(Boolean));
     document.getElementById('copyWorkspaceForm').hidden = true;
@@ -318,6 +319,7 @@ function moveSections(data) {
     return [
         copyResultSection('Keys removed: enter them in the target workspace', toEnter.concat(triggers)),
         copyResultSection('Stays in this workspace', stays),
+        copyResultSection('Skills added to the target workspace', (data.skills && data.skills.added) || []),
         copyResultSection('Before it runs there', data.notes || []),
     ];
 }

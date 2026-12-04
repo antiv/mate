@@ -329,6 +329,7 @@ runs the same build in the background.
 What carries over and what does not:
 
 - Triggers are bundled, and cron triggers run in the standalone server.
+- The skills the agents name are bundled; one that doesn't pass the checks is left out.
 - The AI disclosure is shown; `MATE_AI_DISCLOSURE` sets its wording.
 - MCP servers that are started as local commands (for example through `npx`) need
   that command installed on every machine that runs the build.

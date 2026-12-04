@@ -55,6 +55,13 @@ Templates are stored as JSON files in `templates/agent_templates/`. The dashboar
       "value": "...",
       "description": "..."
     }
+  ],
+  "skills": [
+    {
+      "name": "support-replies",
+      "skill_md": "---\nname: support-replies\ndescription: ...\n---\n...",
+      "files": {"references/tone.md": "..."}
+    }
   ]
 }
 ```
@@ -65,6 +72,7 @@ Templates are stored as JSON files in `templates/agent_templates/`. The dashboar
 - **template_meta.agent_prefix**: String replaced with slug(project_name) in agent names and memory block labels/values. Prevents name collisions when importing the same template multiple times.
 - **agents**: Same structure as `agents_config` table. `parent_agents` references agent names (will be substituted on import).
 - **memory_blocks**: `label`, `value`, `description`. Labels and values are substituted for agent name references.
+- **skills** (optional): the [skills](../user/skills.md) the agents' `tool_config` names, each whole: its `SKILL.md` and its files by path. Names are not substituted. Importing or syncing the template adds those the workspace lacks; one it has, by name, stays (`skills.carry`).
 
 ## Name Substitution
 

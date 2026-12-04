@@ -2516,6 +2516,15 @@ class DashboardServer:
                 if all_blocks:
                     export_data["memory_blocks"] = all_blocks
 
+            # The skills the agents name, whole: an import adds those its workspace lacks
+            if filtered_configs:
+                from shared.utils.skills import bundle
+                from shared.utils.workspaces import workspace_of_project
+                bundled = bundle(session, workspace_of_project(session, filtered_configs[0].project_id),
+                                 [c.tool_config for c in filtered_configs])
+                if bundled:
+                    export_data["skills"] = bundled
+
             # Export triggers for each exported project
             trigger_project_ids = {c.project_id for c in filtered_configs if c.project_id}
             if trigger_project_ids:
@@ -2641,8 +2650,11 @@ class DashboardServer:
     
     def _import_agent_configs(self, import_data: Dict[str, Any], overwrite: bool = False,
                               workspace_id: int = DEFAULT_WORKSPACE_ID,
-                              platform_admin: bool = True) -> Dict[str, Any]:
+                              platform_admin: bool = True, changed_by: Optional[str] = None) -> Dict[str, Any]:
         """Import agent configurations from JSON format into the workspace's projects.
+
+        The file's skills (an export's "skills") are added to the workspace when it has
+        none of the name; one it has stays, and its agents use it (skills.carry).
 
         An agent, block or trigger naming a project of another workspace is skipped,
         and so is an agent whose name another workspace uses (D1), overwrite or not.
@@ -2880,6 +2892,9 @@ class DashboardServer:
                 "skipped_count": skipped_count,
                 "errors": errors
             }
+            carried = self._carry_imported_skills(session, workspace_id, import_data, changed_by)
+            if carried:
+                result["skills"] = carried
             if memory_blocks_imported or memory_blocks_skipped:
                 result["memory_blocks_imported"] = memory_blocks_imported
                 result["memory_blocks_skipped"] = memory_blocks_skipped
@@ -3147,14 +3162,22 @@ class DashboardServer:
             AgentFileSearchStore.agent_name, FileSearchStore.display_name).join(
             FileSearchStore, FileSearchStore.id == AgentFileSearchStore.store_id).filter(
             AgentFileSearchStore.agent_name.in_(sources))]
+        # The skills they name: the target workspace gets those it lacks
+        from shared.utils.skills import carried_notes, carry_between
+        skills = carry_between(session, source_workspace, target_workspace,
+                               [config.get("tool_config") for _, config in configs], changed_by)
         session.commit()
+        self._audit_skills_added(changed_by, target_workspace, skills, "copied with its agents")
 
         notes = target_notes(session, [config for _, config in configs], target_project_id,
-                             target_workspace, platform_admin)
+                             target_workspace, platform_admin) + carried_notes(skills)
 
-        return {"test_cases_copied": len(test_cases), "triggers_copied": len(triggers),
-                "triggers_to_enter": triggers_to_enter, "file_search_left_out": left_out,
-                "notes": notes}
+        result = {"test_cases_copied": len(test_cases), "triggers_copied": len(triggers),
+                  "triggers_to_enter": triggers_to_enter, "file_search_left_out": left_out,
+                  "notes": notes}
+        if skills:
+            result["skills"] = skills
+        return result
 
     def _copy_memory_blocks(self, session: Session, source_project_id: int, target_project_id: int,
                             changed_by: Optional[str]) -> int:
@@ -3177,6 +3200,40 @@ class DashboardServer:
             if result.get("status") == "success":
                 copied += 1
         return copied
+
+    def _carry_imported_skills(self, session: Session, workspace_id: int, import_data: Dict[str, Any],
+                               changed_by: Optional[str]) -> Optional[Dict[str, Any]]:
+        """Adds an import's or a template's skills to the workspace, and commits. With
+        missing: names its agents give that neither the file nor the workspace has a
+        skill of. None when the file has no skills and its agents name none."""
+        from shared.utils import skills
+        names = skills.names_in([agent.get("tool_config") for agent in import_data.get("agents") or []
+                                 if isinstance(agent, dict)])
+        if not names and not import_data.get("skills"):
+            return None
+        try:
+            carried = skills.carry(session, workspace_id, import_data.get("skills"), changed_by)
+            session.commit()
+        except Exception as e:
+            session.rollback()
+            logger.error(f"Adding the imported skills failed: {e}")
+            return {"error": "The skills were not added: add them on the Skills page"}
+        self._audit_skills_added(changed_by, workspace_id, carried, "imported")
+        carried["missing"] = skills.missing(session, workspace_id, names)
+        carried["notes"] = skills.carried_notes(carried)
+        return carried
+
+    @staticmethod
+    def _audit_skills_added(user: Optional[str], workspace_id: Optional[int], carried: Optional[Dict[str, Any]],
+                            how: str, request: Any = None) -> None:
+        """skill.create for each skill carried into a workspace with its agents
+        (skills.carry), once committed; takes added_ids out of carried."""
+        if not carried:
+            return
+        for name, skill_id in (carried.pop("added_ids", None) or {}).items():
+            audit_service.log(user or "unknown", audit_service.ACTION_SKILL_CREATE, audit_service.RESOURCE_SKILL,
+                              resource_id=skill_id, request=request, workspace_id=workspace_id,
+                              details={"name": name, "version": 1, "how": how})
 
     @staticmethod
     def _reload_agents(names: List[str]) -> None:
@@ -3275,6 +3332,8 @@ class DashboardServer:
         finally:
             session.close()
 
+        self._audit_skills_added(changed_by, result["target_workspace_id"], result.get("skills"),
+                                 f"moved with project {result['project']['name']}", request)
         details = {"project": result["project"]["name"], "agents": result["agents"],
                    "source_workspace_id": result["source_workspace_id"],
                    "target_workspace_id": result["target_workspace_id"],
@@ -3331,6 +3390,8 @@ class DashboardServer:
         finally:
             session.close()
 
+        self._audit_skills_added(changed_by, result["target_workspace_id"], result.get("skills"),
+                                 f"moved with {root_name}", request)
         details = {"agents": result["agents"], "source_workspace_id": result["source_workspace_id"],
                    "target_workspace_id": result["target_workspace_id"],
                    "target_project_id": target_project_id, "keys_removed": sorted(result["to_enter"]),
@@ -3498,6 +3559,14 @@ class DashboardServer:
                                               changed_by=changed_by)
             if result.get("status") == "success":
                 memory_blocks_created += 1
+
+        # The template's skills, before the agents load: the workspace gets those it lacks
+        skills_carried = None
+        session = self.db_client.get_session()
+        try:
+            skills_carried = self._carry_imported_skills(session, workspace_id, template, changed_by)
+        finally:
+            session.close()
         
         # Reload all agents
         try:
@@ -3517,6 +3586,7 @@ class DashboardServer:
             "root_agent_name": root_agent_name,
             "agents_created": agents_created,
             "memory_blocks_created": memory_blocks_created,
+            **({"skills": skills_carried} if skills_carried else {}),
         }
     
     def _create_template_from_agents(
@@ -3584,6 +3654,9 @@ class DashboardServer:
             "agents": template_agents,
             "memory_blocks": template_blocks,
         }
+        if export_data.get("skills"):
+            # The skills the agents name, whole, so a template works in any workspace
+            template_data["skills"] = export_data["skills"]
         
         # Sanitize template_id for filename
         safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in template_id).strip("_") or "template"
@@ -3973,6 +4046,9 @@ class DashboardServer:
             # Update project template version
             project.template_version = template_meta.get("version")
             session.commit()
+
+            # Skills the workspace lacks; one it has, the template's newer text included, stays
+            skills_carried = self._carry_imported_skills(session, workspace_id, template, changed_by)
             
             # Reload agents
             try:
@@ -3996,6 +4072,7 @@ class DashboardServer:
                 "memory_blocks_added": memory_blocks_added,
                 "memory_blocks_updated": memory_blocks_updated,
                 "memory_blocks_skipped": memory_blocks_skipped,
+                **({"skills": skills_carried} if skills_carried else {}),
             }
         except Exception as e:
             session.rollback()
@@ -6300,7 +6377,7 @@ class DashboardServer:
             try:
                 import_data = json.loads(request_raw)
                 result = self._import_agent_configs(import_data, overwrite, ctx.workspace_id,
-                                                    ctx.is_platform_admin)
+                                                    ctx.is_platform_admin, changed_by=ctx.user_id)
                 
                 if "error" in result:
                     raise HTTPException(status_code=400, detail=result["error"])
@@ -6318,6 +6395,7 @@ class DashboardServer:
                         "error_count": len(result.get("errors") or []),
                         "memory_blocks_imported": result.get("memory_blocks_imported", 0),
                         "triggers_imported": result.get("triggers_imported", 0),
+                        "skills_added": (result.get("skills") or {}).get("added", []),
                     },
                     request=request,
                 )

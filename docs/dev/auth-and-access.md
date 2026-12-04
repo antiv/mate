@@ -488,7 +488,10 @@ Every path that makes agent names keeps to the same rules:
   - Triggers get the target project and lose their webhook path, fire key, signing
     secret, the secrets of `output_config` and their `last_result`; they are
     disabled. Test cases get the
-    target `workspace_id`, and their eval results follow them. The agents' links to
+    target `workspace_id`, and their eval results follow them. The skills the agents
+    name are added to the target workspace when it lacks them
+    (`skills.carry_between`; see [Skills](skills.md#carried-with-agents)), in the
+    preview without being written. The agents' links to
     file-search stores are deleted.
   - Conversations stay in the source workspace. An `AgentMove` row per agent
     (`agent_moves`, V059) records the move and an `archive_name`,

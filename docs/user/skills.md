@@ -127,6 +127,35 @@ reference files and assets as it needs them. That keeps the agent's instructions
 short. In the chat, these are calls of `list_skills`, `load_skill` and
 `load_skill_resource`. They work the same on both agent runtimes.
 
+## Skills go with their agents
+
+An agent names its skills, and a skill belongs to a workspace. So when agents leave
+for another workspace or installation, the skills they name go along:
+
+- **Copy to workspace**, **Move to workspace** and moving a whole project add the
+  skills to the target workspace. The source workspace keeps its own.
+- **Export** puts the skills in the file, and **Import** adds them to the workspace.
+- **Save as Template** puts them in the template, and importing or updating from the
+  template adds them.
+- **Download Binary** puts them in the standalone agent's database.
+
+Only skills the target lacks are added, each as a new skill at version 1. A skill
+the target already has, by name, stays as it is:
+
+- with the same text and files, nothing changes;
+- with different ones, the target's own skill wins, and the agents use it. The
+  result says so.
+
+The result also lists:
+
+- a skill that doesn't pass the checks of [Add a skill](#add-a-skill); it isn't
+  added;
+- a name the agents give that the source had no skill of either, such as one
+  deleted since. The agents still load without it.
+
+The preview of a move lists the same, before anything changes. A skill added this
+way is in the target's audit log as `skill.create`, with how it came.
+
 ## Edit a skill
 
 Click the pencil on a skill's row. It opens in the editor; editing, reviewing and
@@ -159,6 +188,8 @@ Adding, saving and deleting a skill are in the [audit log](usage-and-audit.md) a
 `skill.create`, `skill.update` and `skill.delete`:
 
 - each entry has the skill's name, its version and the paths of its files;
-- an update that renamed it also has the earlier name.
+- an update that renamed it also has the earlier name;
+- a skill that came with its agents has `how` in place of the paths: `imported`,
+  `copied with its agents`, or `moved with` the agent or project.
 
 Checking a skill and reading a zip save nothing and are not logged.

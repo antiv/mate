@@ -168,7 +168,7 @@ def print_mcp_dependency_report(deps: List[Dict[str, str]]):
 
 
 def create_database(output_dir: Path, agents: List[Dict], memory_blocks: List[Dict] = None, triggers: List[Dict] = None,
-                    model_groups: List[Dict] = None) -> Path:
+                    model_groups: List[Dict] = None, skills: List[Dict] = None) -> Path:
     """Create a fresh SQLite database and import agents.
     
     Uses direct SQLAlchemy table creation (not DatabaseClient) to avoid
@@ -281,8 +281,20 @@ def create_database(output_dir: Path, agents: List[Dict], memory_blocks: List[Di
                 session.add(trigger)
                 triggers_imported += 1
 
+        # The skills the agents name, checked as the Skills page checks them
+        skills_carried = None
+        if skills:
+            from shared.utils.skills import carry
+            session.flush()
+            skills_carried = carry(session, default_project.workspace_id, skills, "standalone-build")
+
         session.commit()
         print(f"   ✅ Imported {imported} agent(s) into database")
+        if skills_carried:
+            if skills_carried["added"]:
+                print(f"   ✅ Imported {len(skills_carried['added'])} skill(s)")
+            if skills_carried["refused"]:
+                print(f"   ⚠️  Skill(s) not imported, they don't pass the checks: {', '.join(skills_carried['refused'])}")
         if memory_imported:
             print(f"   ✅ Imported {memory_imported} memory block(s)")
         if triggers_imported:
@@ -717,7 +729,7 @@ Examples:
     # Step 5: Create database
     print(f"\n🗄️  Step 5: Creating SQLite database...")
     db_path = create_database(output_dir, agents, memory_blocks, triggers,
-                              export_data.get("model_groups"))
+                              export_data.get("model_groups"), export_data.get("skills"))
     print(f"   Database: {db_path}")
 
     # Step 5b: Scan MCP dependencies
