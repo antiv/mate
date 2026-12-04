@@ -98,6 +98,26 @@ class CallerAsA2AUser:
             run_surface.reset(token)
 
 
+class TaskRecordingExecutor:
+    """Wraps an A2A agent executor: the run it starts knows the A2A task it serves
+    (run_surface.current_task), so an approval request it records names the task the
+    inbox's decision resumes (approval_resume)."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+
+    async def execute(self, context: Any, event_queue: Any) -> None:
+        from . import run_surface
+        token = run_surface.set_task(context.task_id)
+        try:
+            await self.inner.execute(context, event_queue)
+        finally:
+            run_surface.reset_task(token)
+
+    async def cancel(self, context: Any, event_queue: Any) -> None:
+        await self.inner.cancel(context, event_queue)
+
+
 def register_a2a_routes(app: Any, app_names: Iterable[str],
                         executor_factory: Callable[[str], Any],
                         agents_dir: Optional[Path] = None) -> int:
@@ -118,7 +138,7 @@ def register_a2a_routes(app: Any, app_names: Iterable[str],
             _compat.attach_a2a_routes_to_app(
                 app,
                 agent_card=card,
-                agent_executor=executor_factory(app_name),
+                agent_executor=TaskRecordingExecutor(executor_factory(app_name)),
                 # One store per agent: the proxy checks the caller against the agent
                 # in the path, so tasks/get on /a2a/<agent> must find only its tasks
                 task_store=InMemoryTaskStore(),

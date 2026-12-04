@@ -207,13 +207,15 @@ def _session() -> Optional[Any]:
 def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name: Optional[str],
                    app_name: str, user_id: str, session_id: str,
                    invocation_id: Optional[str] = None,
-                   trigger_id: Any = None, source: Optional[str] = None) -> Optional[int]:
+                   trigger_id: Any = None, source: Optional[str] = None,
+                   a2a_task_id: Optional[str] = None) -> Optional[int]:
     """
     Write a pending row for a confirmation call; returns its id.
 
     Writing the same call twice (same session and confirmation id) leaves the first
     row and returns its id. source overrides what the user and session ids say
-    (A2A and MCP runs, which carry no marker of their own in either).
+    (A2A and MCP runs, which carry no marker of their own in either). a2a_task_id is
+    the A2A task an A2A run serves: the decision resumes the run through it.
     """
     parsed = parse_confirmation_call(confirmation_call_id, args)
     if not parsed:
@@ -250,6 +252,7 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
             hint=parsed["hint"],
             source=source or _session_source(session, session_id) or resolve_origin(user_id, session_id),
             trigger_id=trigger,
+            a2a_task_id=str(a2a_task_id)[:255] if a2a_task_id else None,
             approver=config.approver,
             approver_role=config.approver_role,
             expires_at=_now() + timedelta(minutes=config.expires_after_minutes or expire_minutes()),
@@ -522,7 +525,8 @@ def snapshot(row: ApprovalRequest) -> Dict[str, Any]:
     """What resuming needs, read before the database session closes."""
     return {"id": row.id, "app_name": row.app_name, "user_id": row.user_id,
             "session_id": row.session_id, "confirmation_call_id": row.confirmation_call_id,
-            "source": row.source, "trigger_id": row.trigger_id, "status": row.status}
+            "source": row.source, "trigger_id": row.trigger_id, "status": row.status,
+            "a2a_task_id": row.a2a_task_id}
 
 
 DECISIONS = {"approve": True, "reject": False}

@@ -119,10 +119,18 @@ with their sessions and roles. An admin's request runs as ADK's
 approval request the run makes is then answered in the inbox rather than in
 a chat ([Approval requests](approvals.md)).
 
+While a request waits, the caller gets the task in `input-required` (ADK's executor
+does that for any long-running call). Its status message holds the
+`adk_request_confirmation` call, with `"mateApprover": "inbox"`; an answer the caller
+sends to it is taken out, as a chat's would be. The decision in the inbox or in Slack
+goes to the same task, and the caller finds it `completed` with `tasks/get`. If the
+agent server restarted meanwhile, the task is gone with it: the run still goes on in
+its session, but the caller's task doesn't change.
+
 ## Requirements
 
 - Python 3.10 or above
-- `a2a-sdk` (pinned to `1.2.1` in `requirements.lock`) and `google-adk`
+- `a2a-sdk` (pinned to `1.3.0` in `requirements.lock`) and `google-adk`
 
 ## Calling an Agent
 

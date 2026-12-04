@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**43** tables defined in `shared/utils/models.py`; migrations are at **V059**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**43** tables defined in `shared/utils/models.py`; migrations are at **V060**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -77,6 +77,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V057 | workspace model groups | ✓ | ✓ | ✓ |
 | V058 | approval approver role | ✓ | ✓ | ✓ |
 | V059 | agent moves | ✓ | ✓ | ✓ |
+| V060 | approval a2a task | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -488,6 +489,7 @@ Model `ApprovalRequest`. A tool call an agent paused on for approval (require_co
 | `approver` | `String(10)` | — | — | V051: who may answer (chat, inbox, either; NULL is chat), and when the answer reached the run |
 | `approver_role` | `String(100)` | — | — | An agent role whose members decide it too, besides owners and admins (V058) |
 | `answered_at` | `DateTime` | — | — | — |
+| `a2a_task_id` | `String(255)` | — | — | The A2A task the run serves, for an A2A run: the decision resumes that task (V060) |
 
 ## `system_settings`
 
