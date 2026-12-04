@@ -11,11 +11,14 @@ Subagents:
 - Have strict depth limits (depth=1: subagents cannot spawn more subagents).
 - Have timeouts, error isolation, and token usage logging to token_usage_logs.
 - Stop at a tool their parent may run only with a person's approval: a subtask has
-  nobody to ask, so its result says "approval_needed" with the tool and arguments, for
-  the parent to call it itself and be asked as usual.
+  nobody to ask. The delegation then asks for the parent, once for every such call of
+  it, as any of the parent's own calls is asked: in the chat, or in the approvals
+  inbox. The parent's run waits; when approved, the delegation runs exactly those
+  calls itself and gives their results as the subtasks' output (_ask_and_finish).
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -79,6 +82,12 @@ _FORBIDDEN_SUBAGENT_TOOLS = frozenset({"subagent_delegation", "delegate_subtasks
 
 DEFAULT_MAX_SUBAGENTS = 5
 DEFAULT_TIMEOUT_SECONDS = 60.0
+
+DELEGATION_TOOL_NAME = "delegate_subtasks"
+# In the confirmation's payload: the calls the subtasks stopped at, which an approval runs
+DELEGATED_KEY = "mateDelegated"
+# The parent's session state keeps the finished subtasks' results while the run waits
+_STATE_PREFIX = "mate_delegation:"
 
 
 class SubtaskSpec(BaseModel):
@@ -476,9 +485,9 @@ async def _run_single_subagent(
 def _approval_needed(task_name: str, role: Optional[str], model: str, tools: List[str],
                      asked: List[Dict[str, Any]]) -> Dict[str, Any]:
     """The result of a subtask that stopped at a tool needing a person's approval. A
-    subtask has nobody to ask, and its run isn't in the approvals inbox; the parent holds
-    the same tool with the same setting (_build_subagent_tools), so it can call it itself,
-    and then the person, or the inbox, is asked as for any of its calls."""
+    subtask has nobody to ask: the delegation asks for the parent (_pending_calls), and
+    replaces this with the outcome. It reaches the parent as is only when there is no
+    tool context to ask through."""
     names = ", ".join(dict.fromkeys(a["tool_name"] for a in asked))
     return {
         "status": "approval_needed",
@@ -488,11 +497,108 @@ def _approval_needed(task_name: str, role: Optional[str], model: str, tools: Lis
         "tools_assigned": tools,
         "output": None,
         "error": (f"The subtask stopped before running {names}: it needs a person's approval, "
-                  "which a subtask can't ask for, so nothing was run. Call it yourself with the "
-                  "arguments below if the task still needs it; you will be asked to approve it as "
-                  "usual. Or finish without it."),
+                  "which could not be asked for, so nothing was run."),
         "needs_approval": [{"tool": a["tool_name"], "arguments": a["tool_args"]} for a in asked],
     }
+
+
+def _is_adk_context(tool_context: Any) -> bool:
+    """ADK's ToolContext, which can ask for a confirmation; the LangGraph runtime's
+    stand-in pauses through hitl.wait_for_decision instead."""
+    from google.adk.tools.tool_context import ToolContext as AdkToolContext
+    return isinstance(tool_context, AdkToolContext)
+
+
+def _state_key(tool_context: Any, tasks: Any) -> str:
+    """Where this delegation's results wait: its call id, or what it was asked to do
+    (the LangGraph runtime's stand-in has no call id; it re-runs the same call)."""
+    call_id = getattr(tool_context, "function_call_id", None) if _is_adk_context(tool_context) else None
+    if not call_id:
+        call_id = hashlib.sha256(json.dumps(tasks, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:32]
+    return f"{_STATE_PREFIX}{call_id}"
+
+
+def _cached(tool_context: Any, key: str) -> Dict[str, Any]:
+    state = getattr(tool_context, "state", None)
+    value = state.get(key) if state is not None else None
+    return value if isinstance(value, dict) else {}
+
+
+def _pending_calls(results: List[Dict[str, Any]], tasks: List[SubtaskSpec]) -> List[Dict[str, Any]]:
+    """The calls the subtasks stopped at, each with the tools its subtask asked for."""
+    asked_for = {task.name.strip() or "subtask": list(task.tools) for task in tasks}
+    return [{"task": r["task_name"], "tools": asked_for.get(r["task_name"], []),
+             "tool": call["tool"], "arguments": call["arguments"]}
+            for r in results if r.get("status") == "approval_needed"
+            for call in r.get("needs_approval") or []]
+
+
+def _hint(calls: List[Dict[str, Any]]) -> str:
+    lines = [f"- subtask '{c['task']}': {c['tool']} {json.dumps(c['arguments'], default=str)}" for c in calls]
+    return "Delegated subtasks want to run tools that need approval:\n" + "\n".join(lines)
+
+
+def _asked_calls(tool_context: Any) -> List[Dict[str, Any]]:
+    """The calls the confirmation of this delegation named, read from the request the
+    agent made, not from the session state, which the session's user can write."""
+    for event in reversed(tool_context.session.events or []):
+        if event.author == "user":
+            continue
+        for call in event.get_function_calls() or []:
+            args = call.args if isinstance(call.args, dict) else {}
+            original = args.get("originalFunctionCall") or {}
+            if call.name != CONFIRMATION_CALL_NAME or original.get("id") != tool_context.function_call_id:
+                continue
+            payload = (args.get("toolConfirmation") or {}).get("payload") or {}
+            calls = payload.get(DELEGATED_KEY) if isinstance(payload, dict) else None
+            return [c for c in calls if isinstance(c, dict)] if isinstance(calls, list) else []
+    return []
+
+
+async def _run_approved(call: Dict[str, Any], parent_config: Dict[str, Any], tool_context: Any) -> Any:
+    """Run one approved call with the tool its subtask held: built as the subtask's was,
+    from what the parent holds, and told not to ask again."""
+    from google.adk.tools.base_tool import BaseTool
+    from google.adk.tools.base_toolset import BaseToolset
+    from shared.utils.agent_config_identity import DELEGATING_AGENT
+
+    tools, _ = _build_subagent_tools(call.get("tools") or [], parent_config, tool_context)
+    found = None
+    for tool in tools:
+        listed = await tool.get_tools() if isinstance(tool, BaseToolset) else [tool]
+        found = next((t for t in listed if isinstance(t, BaseTool) and t.name == call.get("tool")), None)
+        if found:
+            break
+    if found is None:
+        return {"error": f"{call.get('tool')} is not among the tools the subtask held, so it was not run."}
+    found._require_confirmation = False
+    token = DELEGATING_AGENT.set((parent_config or {}).get("name"))
+    try:
+        return await found.run_async(args=dict(call.get("arguments") or {}), tool_context=tool_context)
+    except Exception as e:
+        logger.warning("Approved call %s of a subtask failed: %s", call.get("tool"), e)
+        return {"error": f"{call.get('tool')} failed: {e}"}
+    finally:
+        DELEGATING_AGENT.reset(token)
+
+
+def _summary(results: Dict[str, Dict[str, Any]], total: Optional[int] = None) -> Dict[str, Any]:
+    """total: how many subtasks ran, when two of them had one name."""
+    total = total or len(results)
+    completed = sum(1 for r in results.values() if r.get("status") == "success")
+    rejected = sum(1 for r in results.values() if r.get("status") == "rejected")
+    print(f"✅ [SUBAGENT DELEGATION] Completed {total} subtasks: {completed} succeeded, "
+          f"{rejected} rejected, {total - completed - rejected} failed.\n")
+    summary = {
+        "status": "success",
+        "total_tasks": total,
+        "completed_tasks": completed,
+        "failed_tasks": total - completed - rejected,
+        "results": results,
+    }
+    if rejected:
+        summary["rejected_tasks"] = rejected
+    return summary
 
 
 class SubagentDelegator:
@@ -590,6 +696,17 @@ class SubagentDelegator:
         for t in validated_tasks:
             print(f"   ↳ Subagent '{t.name}' | Role: '{t.role or 'General'}' | Tools: {t.tools} | Model: {t.model or self.default_model or 'inherited'}")
 
+        key = _state_key(tool_context, raw_tasks)
+        if _is_adk_context(tool_context) and tool_context.tool_confirmation is not None:
+            # Resumed with the decision: only the calls the person was shown can run
+            cached = _cached(tool_context, key)
+            return await self._finish(cached.get("results") or {}, _asked_calls(tool_context),
+                                      tool_context.tool_confirmation.confirmed, tool_context, key)
+        cached = _cached(tool_context, key)
+        if cached.get("pending"):
+            # The LangGraph runtime re-runs a paused tool from its start: the subtasks ran already
+            return await self._ask_and_finish(cached["results"], cached["pending"], tool_context, key)
+
         # Run all subtasks concurrently
         subtask_futures = [
             _run_single_subagent(
@@ -606,29 +723,53 @@ class SubagentDelegator:
         ]
 
         results = await asyncio.gather(*subtask_futures, return_exceptions=False)
+        results_map = {r["task_name"]: r for r in results}
+        pending = _pending_calls(results, validated_tasks)
+        if not pending or tool_context is None:
+            return _summary(results_map, len(validated_tasks))
+        # Kept while the run waits; what may run is taken from the request itself
+        tool_context.state[key] = {"results": results_map, "pending": pending}
+        return await self._ask_and_finish(results_map, pending, tool_context, key)
 
-        completed_count = sum(1 for r in results if r.get("status") == "success")
-        approval_count = sum(1 for r in results if r.get("status") == "approval_needed")
-        failed_count = len(results) - completed_count - approval_count
+    async def _ask_and_finish(self, results: Dict[str, Any], pending: List[Dict[str, Any]],
+                              tool_context: Any, key: str) -> Dict[str, Any]:
+        """Ask for the parent, once for every call the subtasks stopped at; finish with the decision."""
+        hint = _hint(pending)
+        if _is_adk_context(tool_context):
+            # The run waits; ADK calls the delegation again with the decision
+            tool_context.request_confirmation(hint=hint, payload={DELEGATED_KEY: pending})
+            return {"status": "awaiting_approval",
+                    "message": "Some subtasks stopped at a tool that needs a person's approval; "
+                               "the decision is awaited."}
+        from shared.utils.langgraph.hitl import confirmation_call_id, wait_for_decision
+        args = {"calls": pending}
+        # From the calls: an answer given for others is not this one's (wait_for_decision)
+        confirmed = wait_for_decision(confirmation_call_id(key, DELEGATION_TOOL_NAME, args), key,
+                                      DELEGATION_TOOL_NAME, args, hint=hint, payload={DELEGATED_KEY: pending})
+        return await self._finish(results, pending, confirmed, tool_context, key)
 
-        print(f"✅ [SUBAGENT DELEGATION] Completed {len(validated_tasks)} subtasks: {completed_count} succeeded, "
-              f"{approval_count} need approval, {failed_count} failed.\n")
-
-        subtask_results_map = {r["task_name"]: r for r in results}
-
-        summary = {
-            "status": "success",
-            "total_tasks": len(validated_tasks),
-            "completed_tasks": completed_count,
-            "failed_tasks": failed_count,
-            "results": subtask_results_map,
-        }
-        if approval_count:
-            # Said at the top too, so the model doesn't take an empty output for an answer
-            summary["approval_needed_tasks"] = approval_count
-            summary["note"] = ("Some subtasks stopped at a tool that needs a person's approval; "
-                               "see their needs_approval. Call those tools yourself if still needed.")
-        return summary
+    async def _finish(self, results: Dict[str, Any], calls: List[Dict[str, Any]], confirmed: bool,
+                      tool_context: Any, key: str) -> Dict[str, Any]:
+        """The delegation's result once the decision is made: the approved calls run, as
+        the subtasks would have run them, and their results are those subtasks' output."""
+        by_task: Dict[str, List[Dict[str, Any]]] = {}
+        for call in calls:
+            by_task.setdefault(call["task"], []).append(call)
+        results = dict(results)
+        for task_name, task_calls in by_task.items():
+            entry = dict(results.get(task_name) or {"task_name": task_name})
+            entry.pop("needs_approval", None)
+            if confirmed:
+                ran = [{"tool": c["tool"], "arguments": c["arguments"],
+                        "result": await _run_approved(c, self.parent_config, tool_context)} for c in task_calls]
+                entry.update(status="success", output=ran, error=None)
+            else:
+                names = ", ".join(dict.fromkeys(c["tool"] for c in task_calls))
+                entry.update(status="rejected", output=None,
+                             error=f"A person rejected running {names}, so it was not run. Do not retry unless asked.")
+            results[task_name] = entry
+        tool_context.state[key] = None
+        return _summary(results)
 
 
 def create_subagent_delegation_tools_from_config(config: Dict[str, Any]) -> List[Any]:

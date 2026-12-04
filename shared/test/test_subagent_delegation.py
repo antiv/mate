@@ -301,8 +301,9 @@ class TestSubagentDelegationTool(unittest.IsolatedAsyncioTestCase):
             self.assertIn("12", res["results"]["math_worker"]["output"])
 
     async def test_a_tool_needing_approval_stops_the_subtask_and_says_so(self):
-        """A subtask has nobody to ask: its tool doesn't run, and the parent learns which
-        tool, with what arguments, to call itself (#424, Approvals 4)."""
+        """A subtask has nobody to ask: its tool doesn't run. Without a tool context to ask
+        the parent's approval through, the parent learns which tool, with what arguments,
+        stopped it (#424, Approvals 4; asking is in test_delegation_approvals.py)."""
         from shared.utils.tools.confirmation import apply_confirmation
         ran = []
 
@@ -332,9 +333,7 @@ class TestSubagentDelegationTool(unittest.IsolatedAsyncioTestCase):
         result = res["results"]["refund"]
         self.assertEqual(result["status"], "approval_needed")
         self.assertEqual(result["needs_approval"], [{"tool": "issue_refund", "arguments": {"order": "7"}}])
-        self.assertIn("Call it yourself", result["error"])
-        self.assertEqual((res["completed_tasks"], res["failed_tasks"], res["approval_needed_tasks"]), (0, 0, 1))
-        self.assertIn("approval", res["note"])
+        self.assertIn("needs a person's approval", result["error"])
 
         # The same tool without the setting runs, and nothing is said about approvals
         with patch("shared.utils.tools.subagent_delegation_tool._resolve_subagent_model",
@@ -343,7 +342,6 @@ class TestSubagentDelegationTool(unittest.IsolatedAsyncioTestCase):
                       return_value=([issue_refund], ["refunds"])):
             res = await delegator.delegate_subtasks(tasks=[SubtaskSpec(name="refund", instruction="Refund order 7")])
         self.assertEqual((res["results"]["refund"]["status"], ran), ("success", ["7"]))
-        self.assertNotIn("approval_needed_tasks", res)
 
     def test_context_values_extraction(self):
         """_get_context_values should extract app_name, user_id, and session_id properly."""

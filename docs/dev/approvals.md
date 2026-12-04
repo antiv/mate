@@ -79,7 +79,23 @@ object (`shared/utils/approval_config.py`):
 - **The row keeps the settings of its time.** `record_request` copies `approver`, and sets `expires_at` from `expires_after_minutes`. It reads the agent that asked, else the run's root, as for the scope. A later change of the agent doesn't move requests already waiting.
 - **Agents the database doesn't know:**
   - A hardcoded sub-agent takes its root's settings.
-  - A sub-agent built by `subagent_delegation` runs in a `Runner` of its own, without the plugin, and its events never reach the chat. A tool it may only run with approval is never approved there, and no row is written. `_run_single_subagent` sees the `adk_request_confirmation` call (`parse_confirmation_call`) and returns `status: "approval_needed"` with `needs_approval` (tool and arguments), for the parent to call the tool itself: it holds the same tool with the same setting, so that call is asked as any of its own. The inbox for these runs is not in 2.2.
+  - A sub-agent built by `subagent_delegation` runs in a `Runner` of its own, without the plugin, and its events never reach the chat. A tool it may only run with approval is never approved there. `_run_single_subagent` sees the `adk_request_confirmation` call (`parse_confirmation_call`) and stops the subtask with `approval_needed`. The delegation then asks for its parent (below).
+
+### A sub-agent's request
+
+`delegate_subtasks` (`shared/utils/tools/subagent_delegation_tool.py`) asks once for
+every call its subtasks stopped at, as a confirmation of its own call:
+
+- **The request:** the confirmation's payload has `mateDelegated`: each call's subtask, tool, arguments and the tools the subtask asked for. The hint lists them. `parse_confirmation_call` records the row under the subtasks' tool and arguments, not the delegation's; a single call's arguments as they are, several as a list. It reads `mateDelegated` only for `delegate_subtasks`, so another tool's payload can't name calls it doesn't run.
+- **The wait:** the results of the subtasks are kept in the parent's session state under `mate_delegation:<call id>`, so the decision doesn't run them again.
+  - On ADK, the tool calls `tool_context.request_confirmation` and returns `awaiting_approval`. ADK calls it again with `tool_confirmation` once answered.
+  - On the LangGraph runtime, it pauses through `hitl.wait_for_decision`. The tool node runs again from its start when resumed, and finds the results in the state, which the executor saved with the pause. Its key there comes from the call's arguments, as the stand-in tool context has no call id.
+- **What runs:** the session's user can write its state (a `PATCH` of the session, or `state_delta` on a run), so the state never decides what runs.
+  - On ADK, the calls come from the confirmation event the agent made (`_asked_calls`).
+  - On LangGraph, the confirmation id is made from the calls (`confirmation_call_id`). An answer given for other calls is not this one's, and the run pauses again.
+- **Approved:** each call runs with its tool, built as the subtask's was from what the parent holds (`_build_subagent_tools`) and told not to ask again (`_run_approved`). Its result becomes the subtask's `output`.
+- **Rejected or expired:** nothing runs, and the subtask is `rejected`.
+- **No tool context:** a delegation called without one can't ask. It returns the subtasks with `approval_needed`, as before 2.3.
 
 ## Which tools ask
 
@@ -415,6 +431,11 @@ run it is the root of:
 - expiry;
 - cancellation, committed and rolled back;
 - the A2A and MCP surface.
+
+`shared/test/test_delegation_approvals.py` covers a sub-agent's request on both
+runtimes: the parent waiting, the row under the sub-agent's call, approval running
+the call once without running the subtasks again, rejection, and a forged session
+state that changes nothing.
 
 `shared/test/test_approvals_a2a.py` runs an A2A call with a real ADK runner, the plugin
 and the `/a2a/` routes: the task in `input-required` with its row, the inbox approving
