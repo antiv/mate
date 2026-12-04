@@ -16,6 +16,7 @@ covers:
   - shared/utils/dashboard/dashboard_server.py::*agent*
   - server/workspace_routes.py::copy_targets
   - shared/utils/agent_cleanup.py
+  - shared/utils/agent_move.py
 ---
 
 # Agents
@@ -283,6 +284,39 @@ EU AI Act requires the notice unless it is already obvious to the person.
   tick the box. Widget keys, Slack integrations, versions, conversations, logs,
   budgets and alert rules stay with the source. The copy is recorded in the audit
   log of both workspaces.
+- **Move to workspace** moves a root agent and its whole sub-agent tree to a project
+  of another workspace. The agents keep their names. The row shows it to the same
+  people as **Copy to workspace**. Pick the workspace and the project. Before you
+  confirm, the dialog lists what the move does, and what is in the way of it:
+  - a sub-agent of the tree that is also a sub-agent of an agent outside it, or the
+    other way round;
+  - a graph that names an agent on the other side of the tree's edge;
+  - approval requests of the tree that still wait for an answer;
+  - for a workspace owner or admin, a hardcoded agent, or a feature only a platform
+    administrator gives an agent, such as the code executor.
+
+  **Move** stays disabled while anything is listed: remove it, then open the dialog
+  again. What the move does:
+  - No key goes along, as for a copy. The agents' versions lose their keys too and go
+    to the target project, so **Rollback** there works and brings back no key.
+  - The tree's triggers and eval test cases go along. The triggers are disabled, and
+    have no webhook address until you save them again.
+  - Widget keys and channel integrations stay in this workspace, disabled. Enabling
+    one again doesn't reach the moved agent.
+  - The conversations stay in this workspace. They are listed on **Sessions** under
+    the agent's name followed by `~` and a number, and the moved agent starts
+    without them. The same goes for what its users signed in to (Google Drive and
+    the like) and the memory of their conversations.
+  - Usage, guardrail and audit logs stay in this workspace, and so do budgets and
+    alert rules that name the agent. File-search stores belong to the project and
+    stay; the agents lose their links to them. Memory blocks stay too, and are
+    copied to the target project if you tick the box.
+  - Personal access tokens, MCP clients and A2A callers of this workspace no longer
+    reach the agent.
+
+  The result also says what the target workspace lacks: a key for the model, an
+  agent role the agent is allowed for, or the Slack app its approval requests are
+  posted with. The move is recorded in the audit log of both workspaces.
 - **Export** and **Import** move a project's agents between installations as a file.
   The file holds `__stored__` in place of keys: importing it over the same agents keeps
   theirs, and the result lists what to enter for a new one.

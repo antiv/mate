@@ -48,7 +48,7 @@ from sqlalchemy.sql.selectable import ScalarSelect
 from sqlalchemy.orm import Mapper, Session, attributes
 
 from .models import (
-    DEFAULT_WORKSPACE_ID, AgentConfig, AgentConfigVersion, FileSearchStore, Project, SystemSetting,
+    DEFAULT_WORKSPACE_ID, AgentConfig, AgentConfigVersion, AgentMove, FileSearchStore, Project, SystemSetting,
     TestCase, User, WidgetApiKey, Workspace, WorkspaceMember, parse_roles,
 )
 
@@ -362,10 +362,16 @@ def project_in_workspace(session: Session, workspace_id: int,
 
 
 def agent_workspace(session: Session, agent_name: str) -> Optional[int]:
-    """The workspace of the agent's project, or None for an agent with no config."""
-    return session.query(Project.workspace_id).join(
+    """The workspace of the agent's project, or None for an agent with no config. The
+    name a moved agent's conversations were kept under is the workspace's it left
+    (AgentMove)."""
+    found = session.query(Project.workspace_id).join(
         AgentConfig, AgentConfig.project_id == Project.id).filter(
         AgentConfig.name == agent_name).limit(1).scalar()
+    if found is None:
+        found = session.query(AgentMove.from_workspace_id).filter(
+            AgentMove.archive_name == agent_name).scalar()
+    return found
 
 
 def _no_config_workspace(is_platform_admin: bool) -> Optional[int]:
@@ -448,8 +454,23 @@ def agents_outside(session: Session, workspace_id: int, names: List[str], *,
     found = dict(session.query(AgentConfig.name, Project.workspace_id).join(
         Project, AgentConfig.project_id == Project.id).filter(
         AgentConfig.name.in_(names)).all()) if names else {}
+    archived = [name for name in names if name not in found]
+    if archived:
+        # A moved agent's conversations, kept in the workspace it left (agent_workspace)
+        found.update(session.query(AgentMove.archive_name, AgentMove.from_workspace_id).filter(
+            AgentMove.archive_name.in_(archived)).all())
     no_config = _no_config_workspace(is_platform_admin)
     return [name for name in names if found.get(name, no_config) != workspace_id]
+
+
+def agent_in_project_workspace(session: Session, agent_name: str, project_id: Optional[int]) -> bool:
+    """True if the agent is one of the project's workspace. A widget key or channel
+    integration names both: one left in the workspace its agent moved out of
+    (agent_move.py) works as none, even when enabled again. An agent with no config is
+    the default workspace's."""
+    workspace_id = workspace_of_project(session, project_id)
+    return workspace_id is not None and not agents_outside(
+        session, workspace_id, [agent_name], is_platform_admin=True)
 
 
 def graph_node_names(planner_config: Any) -> List[str]:

@@ -123,7 +123,7 @@ confirmation, clears the chat and minimises the widget.
 | Symptom | Check |
 |---|---|
 | The button does not appear | The browser console for errors; that `data-key` and `data-server` are exact; that the MATE address is reachable from the visitor's network, over HTTPS if the site is HTTPS. |
-| "Invalid widget key" | The key was deleted or deactivated, or was copied with a stray space. |
+| "Invalid widget key" | The key was deleted or deactivated, or was copied with a stray space. A key whose agent was moved to another workspace no longer works, even when enabled again: make a key in the agent's new workspace. |
 | The agent does not answer | The agent server is running (the status indicator at the top of the dashboard); the agent still exists and is a root agent. |
 | "You do not have permission" | The agent's **Allowed Roles** does not include `widget`. |
 | It works on one site but not another | With origin enforcement on, the other site is missing from the key's **Allowed Origins**. |

@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **300** routes. 37 have no docstring and so no summary here.
+Every HTTP route declared in the code: **302** routes. 37 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 279 routes.
+Port 8000. Everything a browser or an external client talks to. 281 routes.
 
 ### Authentication
 
@@ -65,6 +65,8 @@ Agent configuration and management API endpoints.
 | `POST` | `/dashboard/api/agents/{agent_name}/copy-to-workspace` | Copy a root agent and its sub-agent tree into a project of another workspace the caller is an owner or admin of, without its keys (#495) | shared/utils/dashboard/dashboard_server.py · copy_agent_to_workspace |
 | `POST` | `/dashboard/api/agents/{agent_name}/create-folder` | Create agent folder from template for a specific agent | shared/utils/dashboard/dashboard_server.py · create_agent_folder |
 | `DELETE` | `/dashboard/api/agents/{agent_name}/delete-folder` | Delete agent folder for a specific agent | shared/utils/dashboard/dashboard_server.py · delete_agent_folder |
+| `GET` | `/dashboard/api/agents/{agent_name}/move-to-workspace` | What moving a root agent and its sub-agent tree to a project of another workspace would do, and what is in the way ("blocked") | shared/utils/dashboard/dashboard_server.py · preview_agent_move |
+| `POST` | `/dashboard/api/agents/{agent_name}/move-to-workspace` | Move a root agent and its sub-agent tree to a project of another workspace the caller is an owner or admin of, under their own names and without their keys (#495) | shared/utils/dashboard/dashboard_server.py · move_agent_to_workspace |
 | `POST` | `/dashboard/api/agents/{agent_name}/reinitialize` | Reinitialize a specific agent with fresh configuration from database by proxying to ADK server | shared/utils/dashboard/dashboard_server.py · reinitialize_agent |
 | `DELETE` | `/dashboard/api/agents/{config_id}` | Delete an agent configuration and optionally its folder if not hardcoded | shared/utils/dashboard/dashboard_server.py · delete_agent |
 | `PUT` | `/dashboard/api/agents/{config_id}` | Update an agent configuration | shared/utils/dashboard/dashboard_server.py · update_agent |

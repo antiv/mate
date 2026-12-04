@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**42** tables defined in `shared/utils/models.py`; migrations are at **V058**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**43** tables defined in `shared/utils/models.py`; migrations are at **V059**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -76,6 +76,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V056 | token refusals | ✓ | ✓ | ✓ |
 | V057 | workspace model groups | ✓ | ✓ | ✓ |
 | V058 | approval approver role | ✓ | ✓ | ✓ |
+| V059 | agent moves | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -316,6 +317,22 @@ Model `AgentConfigVersion`. Versioned snapshots of agent configurations for hist
 | `change_type` | `String(50)` | not null | `'update'` | — |
 | `tag` | `String(255)` | — | — | — |
 | `created_at` | `DateTime` | not null | `(computed)` | — |
+
+## `agent_moves`
+
+Model `AgentMove`. An agent moved to another workspace (Move to workspace, #495), one row for each agent of the moved tree.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `agent_name` | `String(255)` | not null | — | — |
+| `archive_name` | `String(128)` | unique | — | — |
+| `from_workspace_id` | `Integer` | not null | — | — |
+| `from_project_id` | `Integer` | — | — | — |
+| `to_workspace_id` | `Integer` | not null | — | — |
+| `to_project_id` | `Integer` | — | — | — |
+| `moved_by` | `String(255)` | — | — | — |
+| `moved_at` | `DateTime` | not null | `(computed)` | — |
 
 ## `credentials`
 

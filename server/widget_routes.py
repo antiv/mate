@@ -32,7 +32,9 @@ from shared.utils.utils import ModelContext
 from shared.utils.ai_disclosure import DEFAULT_DISCLOSURE, resolve_disclosure
 from server.csp import set_csp_header, widget_frame_ancestors
 from server.request_context import RequestContext, get_api_request_context
-from shared.utils.workspaces import in_projects_of, missing_from, project_is_open
+from shared.utils.workspaces import (
+    agent_in_project_workspace, in_projects_of, missing_from, project_is_open,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -200,8 +202,10 @@ def configure_widget_proxy(adk_host: str, adk_port: int):
 # ---------------------------------------------------------------------------
 
 def _if_open(session: Session, wk: Optional[WidgetApiKey]) -> Optional[WidgetApiKey]:
-    """The key, unless its workspace is closed or suspended: then it works as no key."""
-    return wk if wk and project_is_open(session, wk.project_id) else None
+    """The key, unless its workspace is closed or suspended, or its agent has moved to
+    another workspace: then it works as no key."""
+    return wk if wk and project_is_open(session, wk.project_id) and agent_in_project_workspace(
+        session, wk.agent_name, wk.project_id) else None
 
 
 def _lookup_widget_key(api_key: str) -> Optional[WidgetApiKey]:
