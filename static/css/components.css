@@ -263,6 +263,8 @@ textarea.m-input { resize: vertical; }
 }
 .m-notice > i { margin-top: 2px; color: var(--accent); }
 .m-notice p { margin: 0; }
+/* A list of points in a notice, or of errors: one bullet each */
+.m-notice ul, ul.m-error { margin: 0; padding-left: 16px; list-style: disc; }
 .m-notice-warning { background: var(--warning-soft); }
 .m-notice-warning > i { color: var(--warning); }
 /* A notice that floats at the bottom of the screen, above the page */

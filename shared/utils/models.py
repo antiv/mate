@@ -559,6 +559,45 @@ class AgentMove(Base):
     moved_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class Skill(Base):
+    """A skill of a workspace (#498, Agent Skills): a SKILL.md, and the reference files,
+    assets and scripts of its folder, as text (shared/utils/skills.py)."""
+
+    __tablename__ = 'skills'
+    __table_args__ = (UniqueConstraint('workspace_id', 'name'),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workspace_id = Column(Integer, nullable=False, index=True)
+    name = Column(String(64), nullable=False)
+    description = Column(Text, nullable=False)
+    skill_md = Column(Text, nullable=False)
+    # JSON: {"references/x.md": "...", "scripts/run.py": "..."}
+    files = Column(Text, nullable=True)
+    version = Column(Integer, nullable=False, default=1)
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_by = Column(String(255), nullable=True)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
+                        onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class SkillVersion(Base):
+    """A skill as one save left it; deleted with the skill."""
+
+    __tablename__ = 'skill_versions'
+    __table_args__ = (UniqueConstraint('skill_id', 'version'),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    skill_id = Column(Integer, ForeignKey('skills.id', ondelete='CASCADE'), nullable=False, index=True)
+    version = Column(Integer, nullable=False)
+    name = Column(String(64), nullable=False)
+    description = Column(Text, nullable=False)
+    skill_md = Column(Text, nullable=False)
+    files = Column(Text, nullable=True)
+    saved_by = Column(String(255), nullable=True)
+    saved_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
 class Credential(Base):
     """Model for storing tool credentials."""
     

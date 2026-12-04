@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **307** routes. 37 have no docstring and so no summary here.
+Every HTTP route declared in the code: **316** routes. 38 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 284 routes.
+Port 8000. Everything a browser or an external client talks to. 293 routes.
 
 ### Authentication
 
@@ -248,6 +248,7 @@ Web interface pages for system management.
 | `GET` | `/dashboard/sessions` | Dashboard session tracking page (ADK & LangGraph) | shared/utils/dashboard/dashboard_server.py · dashboard_sessions |
 | `GET` | `/dashboard/settings` | — | shared/utils/dashboard/dashboard_server.py · dashboard_settings |
 | `GET` | `/dashboard/shop-orders` | Dashboard page listing orders placed through the e-commerce MCP, grouped by partner | shared/utils/dashboard/dashboard_server.py · dashboard_shop_orders |
+| `GET` | `/dashboard/skills` | — | shared/utils/dashboard/dashboard_server.py · dashboard_skills |
 | `GET` | `/dashboard/templates` | Dashboard templates gallery page | shared/utils/dashboard/dashboard_server.py · dashboard_templates |
 | `GET` | `/dashboard/traces` | Dashboard traces page - OpenTelemetry distributed tracing viewer | shared/utils/dashboard/dashboard_server.py · dashboard_traces |
 | `GET` | `/dashboard/triggers` | — | shared/utils/dashboard/dashboard_server.py · dashboard_triggers |
@@ -329,6 +330,19 @@ ADK server control API endpoints (start, stop, restart).
 | `GET` | `/dashboard/api/settings/model-prices` | Every model used or priced by hand: its price per million tokens, where it comes from, and calls without a cost | shared/utils/dashboard/dashboard_server.py · get_model_prices |
 | `PUT` | `/dashboard/api/settings/model-prices` | Set a model's price by hand, in US dollars per million tokens, and price all its calls with it | shared/utils/dashboard/dashboard_server.py · put_model_price |
 | `POST` | `/dashboard/api/settings/model-prices/fill-missing` | Price the calls logged without a cost whose model has a price now | shared/utils/dashboard/dashboard_server.py · fill_missing_costs |
+
+### Dashboard - Skills
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `GET` | `/dashboard/api/skills` | The workspace's skills, without their text | shared/utils/dashboard/dashboard_server.py · list_skills |
+| `POST` | `/dashboard/api/skills` | Save a new skill of the workspace | shared/utils/dashboard/dashboard_server.py · create_skill |
+| `POST` | `/dashboard/api/skills/check` | A skill as it would be saved: its fields, errors and notes | shared/utils/dashboard/dashboard_server.py · check_skill |
+| `POST` | `/dashboard/api/skills/read-zip` | A skill's folder from a zip, checked | shared/utils/dashboard/dashboard_server.py · read_skill_zip |
+| `DELETE` | `/dashboard/api/skills/{skill_id}` | Delete a skill and its versions | shared/utils/dashboard/dashboard_server.py · delete_skill |
+| `GET` | `/dashboard/api/skills/{skill_id}` | A skill with its SKILL.md and files | shared/utils/dashboard/dashboard_server.py · get_skill |
+| `PUT` | `/dashboard/api/skills/{skill_id}` | Save a skill's new text: a new version, the earlier ones kept | shared/utils/dashboard/dashboard_server.py · update_skill |
+| `GET` | `/dashboard/api/skills/{skill_id}/versions` | A skill's saves, newest first, each whole | shared/utils/dashboard/dashboard_server.py · list_skill_versions |
 
 ### Dashboard - Templates
 

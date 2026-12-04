@@ -9700,6 +9700,23 @@ class DashboardServer:
                 "is_admin": True,
             })
 
+        @self.app.get("/dashboard/skills", response_class=HTMLResponse, tags=["Dashboard - Pages"])
+        def dashboard_skills(request: Request, ctx: RequestContext = Depends(get_request_context)):
+            if not ctx.is_admin:
+                return RedirectResponse(url="/dashboard/workroom", status_code=302)
+            from shared.utils import skills
+            return self.templates.TemplateResponse(request, "dashboard/skills.html", {
+                "request": request,
+                "page_title": "Skills",
+                "username": ctx.user_id,
+                "limits": {"skill_md_kb": skills.MAX_SKILL_MD_BYTES // 1024,
+                           "file_kb": skills.MAX_FILE_BYTES // 1024,
+                           "total_kb": skills.MAX_TOTAL_BYTES // 1024,
+                           "files": skills.MAX_FILES,
+                           "zip_mb": skills.MAX_ZIP_BYTES // (1024 * 1024)},
+                "is_admin": True,
+            })
+
         @self.app.get("/dashboard/settings", response_class=HTMLResponse, tags=["Dashboard - Pages"])
         def dashboard_settings(request: Request, ctx: RequestContext = Depends(get_request_context)):
             if not ctx.is_platform_admin:
@@ -10036,6 +10053,156 @@ class DashboardServer:
             if result.get("status") == "error":
                 raise HTTPException(status_code=500, detail=result.get("error", "Evaluation failed"))
             return {"result": result}
+
+        # Skills of a workspace (shared/utils/skills.py): owners and admins add them, and
+        # see a skill whole (check) before it is saved
+
+        def _skills_db():
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=500, detail="Database unavailable")
+            return session
+
+        def _skill_body(request_raw: bytes) -> Dict[str, Any]:
+            try:
+                body = json.loads(request_raw)
+            except (ValueError, TypeError):
+                raise HTTPException(status_code=400, detail="The body must be JSON")
+            if not isinstance(body, dict):
+                raise HTTPException(status_code=400, detail="The body must be an object with skill_md and files")
+            return body
+
+        def _own_skill(session: Any, ctx: RequestContext, skill_id: int) -> Any:
+            from shared.utils import skills
+            row = skills.get_skill(session, ctx.workspace_id, skill_id)
+            if not row:
+                raise HTTPException(status_code=404, detail="Skill not found")
+            return row
+
+        def _require_skill_admin(ctx: RequestContext) -> None:
+            if not ctx.is_admin:
+                raise HTTPException(status_code=403, detail="Forbidden")
+
+        @self.app.get("/dashboard/api/skills", tags=["Dashboard - Skills"])
+        def list_skills(ctx: RequestContext = Depends(get_request_context)):
+            """The workspace's skills, without their text."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            session = _skills_db()
+            try:
+                return {"skills": skills.list_skills(session, ctx.workspace_id)}
+            finally:
+                session.close()
+
+        @self.app.get("/dashboard/api/skills/{skill_id}", tags=["Dashboard - Skills"])
+        def get_skill(skill_id: int, ctx: RequestContext = Depends(get_request_context)):
+            """A skill with its SKILL.md and files."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            session = _skills_db()
+            try:
+                return {"skill": skills.whole(_own_skill(session, ctx, skill_id))}
+            finally:
+                session.close()
+
+        @self.app.post("/dashboard/api/skills/check", tags=["Dashboard - Skills"])
+        def check_skill(ctx: RequestContext = Depends(get_request_context),
+                        request_raw: bytes = Depends(raw_body)):
+            """A skill as it would be saved: its fields, errors and notes. Saves nothing."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            body = _skill_body(request_raw)
+            return {"check": skills.check(body.get("skill_md"), body.get("files")).as_dict()}
+
+        @self.app.post("/dashboard/api/skills/read-zip", tags=["Dashboard - Skills"])
+        def read_skill_zip(ctx: RequestContext = Depends(get_request_context), file: UploadFile = File(...)):
+            """A skill's folder from a zip, checked. Saves nothing: the page shows it to be saved."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            data = file.file.read(skills.MAX_ZIP_BYTES + 1)
+            try:
+                skill_md, files, notes = skills.read_zip(data)
+            except skills.SkillError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            checked = skills.check(skill_md, files)
+            checked.notes = notes + checked.notes
+            return {"check": checked.as_dict()}
+
+        @self.app.post("/dashboard/api/skills", tags=["Dashboard - Skills"])
+        def create_skill(request: Request, ctx: RequestContext = Depends(get_request_context),
+                         request_raw: bytes = Depends(raw_body)):
+            """Save a new skill of the workspace."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            body = _skill_body(request_raw)
+            session = _skills_db()
+            try:
+                row = skills.create_skill(session, ctx.workspace_id, body.get("skill_md"), body.get("files"),
+                                          ctx.user_id)
+                result = skills.whole(row)
+            except skills.SkillError as e:
+                session.rollback()
+                raise HTTPException(status_code=400, detail=str(e))
+            finally:
+                session.close()
+            audit_service.log(ctx.user_id, audit_service.ACTION_SKILL_CREATE, audit_service.RESOURCE_SKILL,
+                              resource_id=result["id"], request=request, workspace_id=ctx.workspace_id,
+                              details={"name": result["name"], "version": 1, "files": sorted(result["files"])})
+            return {"skill": result}
+
+        @self.app.put("/dashboard/api/skills/{skill_id}", tags=["Dashboard - Skills"])
+        def update_skill(skill_id: int, request: Request, ctx: RequestContext = Depends(get_request_context),
+                         request_raw: bytes = Depends(raw_body)):
+            """Save a skill's new text: a new version, the earlier ones kept."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            body = _skill_body(request_raw)
+            session = _skills_db()
+            try:
+                row = _own_skill(session, ctx, skill_id)
+                before = row.name
+                row = skills.update_skill(session, row, body.get("skill_md"), body.get("files"), ctx.user_id)
+                result = skills.whole(row)
+            except skills.SkillError as e:
+                session.rollback()
+                raise HTTPException(status_code=400, detail=str(e))
+            finally:
+                session.close()
+            details = {"name": result["name"], "version": result["version"], "files": sorted(result["files"])}
+            if before != result["name"]:
+                details["renamed_from"] = before
+            audit_service.log(ctx.user_id, audit_service.ACTION_SKILL_UPDATE, audit_service.RESOURCE_SKILL,
+                              resource_id=skill_id, request=request, workspace_id=ctx.workspace_id,
+                              details=details)
+            return {"skill": result}
+
+        @self.app.delete("/dashboard/api/skills/{skill_id}", tags=["Dashboard - Skills"])
+        def delete_skill(skill_id: int, request: Request, ctx: RequestContext = Depends(get_request_context)):
+            """Delete a skill and its versions."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            session = _skills_db()
+            try:
+                row = _own_skill(session, ctx, skill_id)
+                name, version = row.name, row.version
+                skills.delete_skill(session, row)
+            finally:
+                session.close()
+            audit_service.log(ctx.user_id, audit_service.ACTION_SKILL_DELETE, audit_service.RESOURCE_SKILL,
+                              resource_id=skill_id, request=request, workspace_id=ctx.workspace_id,
+                              details={"name": name, "version": version})
+            return {"deleted": True}
+
+        @self.app.get("/dashboard/api/skills/{skill_id}/versions", tags=["Dashboard - Skills"])
+        def list_skill_versions(skill_id: int, ctx: RequestContext = Depends(get_request_context)):
+            """A skill's saves, newest first, each whole."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            session = _skills_db()
+            try:
+                return {"versions": skills.list_versions(session, _own_skill(session, ctx, skill_id))}
+            finally:
+                session.close()
 
         @self.app.post("/triggers/{trigger_id}/fire", tags=["Dashboard - Triggers"])
         def fire_trigger_webhook(trigger_id: int, request: Request, request_raw: bytes = Depends(raw_body)):

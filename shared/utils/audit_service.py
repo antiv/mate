@@ -112,6 +112,11 @@ ACTION_WORKSPACE_SETTING_UPDATE = "workspace_setting.update"
 ACTION_WORKSPACE_MODEL_GROUP_UPDATE = "workspace_model_group.update"
 
 # Platform → Model groups (server/model_group_routes.py)
+RESOURCE_SKILL = "skill"
+ACTION_SKILL_CREATE = "skill.create"
+ACTION_SKILL_UPDATE = "skill.update"
+ACTION_SKILL_DELETE = "skill.delete"
+
 RESOURCE_MODEL_GROUP = "model_group"
 ACTION_MODEL_GROUP_CREATE = "model_group.create"
 ACTION_MODEL_GROUP_UPDATE = "model_group.update"

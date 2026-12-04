@@ -27,6 +27,7 @@ PAGES = [
     "/dashboard/wizard-leads", "/dashboard/wizard-pricing", "/dashboard/shop-orders",
     "/dashboard/evals", "/dashboard/triggers", "/dashboard/integrations", "/dashboard/workroom",
     "/dashboard/approvals", "/dashboard/alerts", "/dashboard/settings", "/dashboard/model-groups",
+    "/dashboard/skills",
 ]
 NOT_A_PAGE = {
     "/dashboard/workroom/canvas",  # the sandboxed frame of the Work Room's canvas

@@ -63,7 +63,7 @@ from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
     AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, ApprovalRequest, AuditLog, Base,
     ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, LangGraphSession, MemoryBlock, MemoryBlockVersion,
-    PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, TestCase, TokenUsageLog, User,
+    PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, Skill, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
 )
 from shared.utils.rbac_middleware import RBACMiddleware
@@ -227,6 +227,9 @@ COVERED_BY_TEST: Dict[Route, str] = {
     ("PUT", "/dashboard/api/workspace-models/keys"): "test_an_owner_sets_the_current_workspace_s_keys",
     ("PUT", "/dashboard/api/workspace-models/image-model"): "test_the_image_model_is_the_current_workspace_s",
     ("POST", "/dashboard/api/approval-rules/try"): "test_trying_approval_rules_reads_no_workspace",
+    ("POST", "/dashboard/api/skills"): "test_a_skill_is_saved_in_the_current_workspace",
+    ("POST", "/dashboard/api/skills/check"): "test_checking_a_skill_reads_no_workspace",
+    ("POST", "/dashboard/api/skills/read-zip"): "test_checking_a_skill_reads_no_workspace",
     **{route: "test_every_body_naming_a_row_of_b_is_a_404" for route in BODIES_NAMING_B},
 }
 
@@ -378,6 +381,9 @@ class _TwoWorkspaces(unittest.TestCase):
                 workspace_id=B, email=f"invitee@{B_MARKER}.example", role="member", token_hash="0" * 64,
                 expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=7),
                 created_by=BOB),
+            "skill_id": Skill(workspace_id=B, name=f"{B_MARKER}-skill", description=B_MARKER,
+                              skill_md=f"---\nname: {B_MARKER}-skill\ndescription: {B_MARKER}\n---\n{B_MARKER}",
+                              files="{}"),
             # B's own provider key: A never sees it, nor its base URL
             "provider_key_id": WorkspaceProviderKey(workspace_id=B, provider="openrouter",
                                                     api_key=f"sk-{B_MARKER}-key",
@@ -645,6 +651,39 @@ class TestLogsAndOperations(_TwoWorkspaces):
         self.assertEqual([r.status_code for r in answers], [200, 200])
         self.assertEqual(answers[0].json(), answers[1].json())
         self.assertFalse(any(m in answers[0].text for m in B_MARKERS))
+
+    def test_a_skill_is_saved_in_the_current_workspace(self):
+        # The same name in A as B's skill: names are unique in a workspace, not across them
+        name = f"{B_MARKER}-skill"
+        body = {"skill_md": f"---\nname: {name}\ndescription: A's own\n---\nDo it.", "files": {}}
+        with patch("shared.utils.audit_service.log"):
+            response = self.client.post("/dashboard/api/skills", headers=_platform_admin(A), json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        session = self.Session()
+        rows = {row.workspace_id: row.description for row in session.query(Skill).filter_by(name=name)}
+        session.close()
+        self.assertEqual(rows, {A: "A's own", B: B_MARKER})
+        listed = self._get("/dashboard/api/skills", A).json()["skills"]
+        self.assertEqual([s["description"] for s in listed], ["A's own"])
+
+    def test_checking_a_skill_reads_no_workspace(self):
+        # The skill comes in the body or the zip: the same answer in either workspace
+        import io
+        import zipfile
+        skill_md = "---\nname: tidy\ndescription: Tidy text.\n---\nTidy it."
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("tidy/SKILL.md", skill_md)
+        for path, send in (
+                ("check", lambda w: self.client.post("/dashboard/api/skills/check", headers=_platform_admin(w),
+                                                     json={"skill_md": skill_md})),
+                ("read-zip", lambda w: self.client.post(
+                    "/dashboard/api/skills/read-zip", headers=_platform_admin(w),
+                    files={"file": ("tidy.zip", archive.getvalue(), "application/zip")}))):
+            answers = [send(w) for w in (A, B)]
+            self.assertEqual([r.status_code for r in answers], [200, 200], path)
+            self.assertEqual(answers[0].json(), answers[1].json(), path)
+            self.assertFalse(any(m in answers[0].text for m in B_MARKERS), path)
 
     def test_a_token_acts_in_the_current_workspace(self):
         with patch("shared.utils.audit_service.log"):
