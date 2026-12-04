@@ -40,6 +40,8 @@ coverage report
 
 The tests run on a temporary SQLite database and don't load `.env` (`shared/test/__init__.py`). That only happens with `-t .`. Without it the package setup is skipped, and the tests migrate and write into the database `.env` configures.
 
+The same run ends with a check that no test left a folder in `agents/`. A test that makes an agent's folder patches `dashboard_server.project_root` with a temporary folder.
+
 Tests live in `shared/test/`, covering agent management, tool factory, model switching, RBAC, authorization, migrations, guardrails, tracing, and more.
 
 ## Database Migrations
