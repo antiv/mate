@@ -9,6 +9,7 @@ covers:
   - shared/utils/models.py::SkillVersion
   - shared/sql/migrations/*/V062__skills.sql
   - shared/utils/tools/skill_tools.py
+  - shared/utils/agent_move.py::_move_agents
 ---
 
 # Skills
@@ -176,6 +177,40 @@ Saving and changing:
 - After an update, the route posts `/api/reload-agent/{name}` for each agent using
   the skill. Both agent servers have the route, and the next request builds the
   agent with the new text.
+
+## Carried with agents
+
+A skill belongs to a workspace and an agent names it, so agents that leave a workspace
+take the skills along. In `skills.py`:
+
+- `bundle(session, workspace_id, tool_configs)` returns the workspace's skills these
+  configs name, whole: `[{"name", "skill_md", "files"}]`.
+- `carry(session, workspace_id, bundled, user_id, apply=True)` checks each with
+  `check`, then sorts it by name:
+  - **added**: the workspace has no skill of the name. With `apply`, `_add` writes it
+    at version 1, flushed, not committed. `added_ids` maps the name to the new id.
+  - **same**: the workspace's skill has the same `SKILL.md` and files.
+  - **kept**: it has different ones. It stays, and the agents use it.
+  - **refused**: it doesn't check.
+- `carry_between(session, source, target, tool_configs, user_id, apply)` is
+  `carry(bundle(...))` plus `missing`: names the source has no skill of. It returns
+  None when the configs name no skill.
+- `carried_notes` turns kept, refused and missing into the notes a result shows.
+
+Who calls them:
+
+| Path | Does |
+|---|---|
+| `_export_agent_configs` | `export_data["skills"] = bundle(...)`, from the workspace of the first agent's project |
+| `_create_template_from_agents` | Copies the export's `skills` into the template |
+| `_import_agent_configs`, `_import_template`, `_sync_template` | `_carry_imported_skills`: `carry` of the file's `skills`, a commit, then `missing` from `skills.missing` on the names its agents give. It answers `{"error"}` and rolls back the skills alone when that fails: the agents are already in |
+| `_copy_across_workspaces` | `carry_between` before its commit |
+| `agent_move._move_agents` | `carry_between(apply=False)` in the preview, for the notes; with `apply` after the test cases move |
+| `build_standalone_agent.create_database` | `carry` into the Default workspace |
+
+`_audit_skills_added` logs `skill.create` with `{name, version: 1, how}` for each
+added id, after the commit, and takes `added_ids` out of the result. The tests are in
+`shared/test/test_skill_carry.py`.
 
 ## The page
 

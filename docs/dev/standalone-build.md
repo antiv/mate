@@ -53,6 +53,10 @@ Replace each before building, best with a `${VAR}` that you then set in `.env`.
 A build from the dashboard brings the [model groups](../user/model-groups.md) its agents
 name. An exported file doesn't: give its agents models first, or the build is refused.
 
+The file holds the [skills](../user/skills.md) its agents name, and the build puts them
+in the standalone database. A skill that doesn't pass the checks is left out, with a
+line in the build's output.
+
 ### 2. Prepare the Build
 
 ```bash

@@ -312,18 +312,25 @@ def _checked(skill_md: Any, files: Any) -> Checked:
     return checked
 
 
+def _add(session: Any, workspace_id: int, checked: Checked, user_id: Optional[str]) -> Skill:
+    """A new row of a checked skill, at version 1, flushed and not committed."""
+    row = Skill(workspace_id=workspace_id, name=checked.name, description=checked.description,
+                skill_md=checked.skill_md, files=json.dumps(checked.files), version=1,
+                created_by=user_id, updated_by=user_id)
+    session.add(row)
+    session.flush()
+    session.add(_version(row, user_id))
+    session.flush()
+    return row
+
+
 def create_skill(session: Any, workspace_id: int, skill_md: Any, files: Any, user_id: str) -> Skill:
     """A new skill of the workspace, at version 1. SkillError when it can't be saved."""
     checked = _checked(skill_md, files)
     if _name_taken(session, workspace_id, checked.name):
         raise SkillError([f"the workspace has a skill named {checked.name}"])
-    row = Skill(workspace_id=workspace_id, name=checked.name, description=checked.description,
-                skill_md=checked.skill_md, files=json.dumps(checked.files), version=1,
-                created_by=user_id, updated_by=user_id)
     try:
-        session.add(row)
-        session.flush()
-        session.add(_version(row, user_id))
+        row = _add(session, workspace_id, checked, user_id)
         session.commit()
     except IntegrityError:
         # Another save of the same name got there first
@@ -393,3 +400,92 @@ def list_versions(session: Any, row: Skill) -> List[Dict[str, Any]]:
                 .order_by(SkillVersion.version.desc()).limit(MAX_VERSIONS_LISTED).all())
     return [{"version": v.version, "name": v.name, "description": v.description, "skill_md": v.skill_md,
              "files": _files(v), "saved_by": v.saved_by, "saved_at": _stamp(v.saved_at)} for v in versions]
+
+
+# Carrying skills with their agents: an export or a template holds the skills its agents
+# name, and an import, a copy or a move into another workspace adds those it lacks
+
+def names_in(tool_configs: List[Any]) -> List[str]:
+    """The skill names these tool_configs give their agents, each once, in order."""
+    from .tools.skill_tools import skill_names
+    names: List[str] = []
+    for tool_config in tool_configs:
+        names.extend(name for name in skill_names(tool_config) if name not in names)
+    return names
+
+
+def bundle(session: Any, workspace_id: Optional[int], tool_configs: List[Any]) -> List[Dict[str, Any]]:
+    """The workspace's skills these agents name, whole, for an export or a template."""
+    names = names_in(tool_configs)
+    if not names or workspace_id is None:
+        return []
+    rows = {row.name: row for row in session.query(Skill).filter(
+        Skill.workspace_id == workspace_id, Skill.name.in_(names))}
+    return [{"name": name, "skill_md": rows[name].skill_md, "files": _files(rows[name])}
+            for name in names if name in rows]
+
+
+def carry(session: Any, workspace_id: int, bundled: Any, user_id: Optional[str],
+          apply: bool = True) -> Dict[str, Any]:
+    """
+    Adds to the workspace the skills of a bundle it lacks, in the caller's transaction
+    (flushed, not committed). By name:
+
+    - added: the workspace had no skill of the name (with apply, now it has);
+    - same: it has one with the same text and files;
+    - kept: it has its own, different one, which its agents use;
+    - refused: the bundle's skill doesn't check (check).
+
+    added_ids maps each added name to its new row's id, for the audit log.
+    """
+    result: Dict[str, Any] = {"added": [], "same": [], "kept": [], "refused": [], "added_ids": {}}
+    for item in bundled if isinstance(bundled, list) else []:
+        if not isinstance(item, dict):
+            result["refused"].append("?")
+            continue
+        checked = check(item.get("skill_md"), item.get("files"))
+        name = checked.name or str(item.get("name") or "?")
+        if checked.errors:
+            result["refused"].append(name)
+            continue
+        if any(name in result[key] for key in ("added", "same", "kept")):
+            continue
+        row = session.query(Skill).filter(Skill.workspace_id == workspace_id, Skill.name == name).first()
+        if row is not None:
+            same = row.skill_md == checked.skill_md and _files(row) == checked.files
+            result["same" if same else "kept"].append(name)
+            continue
+        if apply:
+            result["added_ids"][name] = _add(session, workspace_id, checked, user_id).id
+        result["added"].append(name)
+    return result
+
+
+def carry_between(session: Any, source_workspace: int, target_workspace: int, tool_configs: List[Any],
+                  user_id: Optional[str], apply: bool = True) -> Optional[Dict[str, Any]]:
+    """carry() of the source workspace's skills these agents name into the target, with
+    missing: the names the source has no skill of either. None when they name none."""
+    names = names_in(tool_configs)
+    if not names:
+        return None
+    bundled = bundle(session, source_workspace, tool_configs)
+    result = carry(session, target_workspace, bundled, user_id, apply)
+    found = {item["name"] for item in bundled}
+    result["missing"] = [name for name in names if name not in found]
+    return result
+
+
+def carried_notes(carried: Optional[Dict[str, Any]]) -> List[str]:
+    """What a person should know of skills carried along, one sentence each."""
+    if not carried:
+        return []
+    notes = []
+    if carried.get("kept"):
+        notes.append(f"The target workspace has its own skill(s) {', '.join(carried['kept'])}: "
+                     "the agents use those, not the ones they had")
+    if carried.get("refused"):
+        notes.append(f"Skill(s) {', '.join(carried['refused'])} were not added: they don't pass "
+                     "the checks of the Skills page")
+    if carried.get("missing"):
+        notes.append(f"No skill named {', '.join(carried['missing'])} was found to bring along")
+    return notes

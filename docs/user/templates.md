@@ -92,7 +92,7 @@ Both move agents around; they answer different needs.
 |---|---|---|
 | Purpose | A reusable starting point | A copy of what you have |
 | Result of importing | A **new** project, with renamed agents | Agents added to an existing installation, optionally overwriting agents with the same name |
-| Carries | Agents and memory blocks | Agents, memory blocks and triggers |
+| Carries | Agents, memory blocks and [skills](skills.md#skills-go-with-their-agents) | Agents, memory blocks, triggers and skills |
 | Updates later | Yes, with **Check for Updates** | No |
 
 Use a template to give other people a starting point. Use **Export** and **Import**

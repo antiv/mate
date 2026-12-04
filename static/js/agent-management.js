@@ -106,6 +106,11 @@ async function importAgents() {
             if (result.errors.length > 0) {
                 message += `, ${result.errors.length} errors`;
             }
+            const skills = result.skills || {};
+            if ((skills.added || []).length) {
+                message += `, ${skills.added.length} skill(s) added`;
+            }
+            [...(skills.notes || []), ...(skills.error ? [skills.error] : [])].forEach((note) => { message += `. ${note}`; });
             showNotification(message);
             hideImportModal();
             location.reload();

@@ -283,8 +283,9 @@ EU AI Act requires the notice unless it is already obvious to the person.
   The tree's eval test cases are copied, without their results. Its triggers are
   copied disabled, without their webhook address. Memory blocks go along if you
   tick the box. Widget keys, Slack integrations, versions, conversations, logs,
-  budgets and alert rules stay with the source. The copy is recorded in the audit
-  log of both workspaces.
+  budgets and alert rules stay with the source. The skills the agents name go along
+  (see [Skills go with their agents](skills.md#skills-go-with-their-agents)). The copy
+  is recorded in the audit log of both workspaces.
 - **Move to workspace** moves a root agent and its whole sub-agent tree to a project
   of another workspace. The agents keep their names. The row shows it to the same
   people as **Copy to workspace**. Pick the workspace and the project. Before you
@@ -300,7 +301,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
   again. What the move does:
   - No key goes along, as for a copy. The agents' versions lose their keys too and go
     to the target project, so **Rollback** there works and brings back no key.
-  - The tree's triggers and eval test cases go along. The triggers are disabled,
+  - The tree's triggers and eval test cases go along, and so do the skills the
+    agents name: the target workspace gets those it lacks. The triggers are disabled,
     have no webhook address until you save them again, and don't show their last
     result.
   - The conversations stay in this workspace. They are listed on **Sessions** under
@@ -338,7 +340,7 @@ EU AI Act requires the notice unless it is already obvious to the person.
   the Agent Builder Wizard, or anything that stops a tree from moving. The move is
   recorded as `project.move_to_workspace` in both workspaces.
 - **Export** and **Import** move a project's agents between installations as a file.
-  The file holds `__stored__` in place of keys: importing it over the same agents keeps
+  The file holds the skills the agents name, and `__stored__` in place of keys: importing it over the same agents keeps
   theirs, and the result lists what to enter for a new one.
   An import only writes to projects of the current workspace: an agent, memory block
   or trigger naming another project is skipped and listed in the result, and so is
