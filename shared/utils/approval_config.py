@@ -18,9 +18,8 @@ The list is the object with only "tools": the chat answers, as before.
 
 - tools: the tools that ask before every call.
 - rules: per tool, rules on a call's arguments, each giving ask or refuse
-  (approval_rules.py). A tool also in "tools" asks when no rule matches.
-  Until the runtimes apply the rules (#498, 8.2), every tool named here asks
-  before every call (ApprovalConfig.asking).
+  (approval_rules.py), applied per call on both runtimes (tools/confirmation.py,
+  langgraph/hitl.py). A tool also in "tools" asks when no rule matches.
 
 - approver: who answers a request from a chat. "chat" (the default) the person
   chatting; "inbox" only an admin in the inbox, and the chat shows no buttons;
@@ -62,10 +61,6 @@ class ApprovalConfig:
     notify: Optional[Dict[str, Any]] = None
     expires_after_minutes: Optional[int] = None
     approver_role: Optional[str] = None
-
-    def asking(self) -> List[str]:
-        """The tools made to ask: those in tools, and those with rules."""
-        return list(dict.fromkeys(self.tools + list(self.rules)))
 
 
 def _role(value: Any) -> Optional[str]:

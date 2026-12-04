@@ -269,6 +269,25 @@ def rule_errors(raw: Any, where: str) -> List[str]:
     return errors
 
 
+def refusal(tool_name: str, decision: Decision) -> str:
+    """What the agent is told of a refused call: the rule's reason, not its condition."""
+    why = decision.rule.reason if decision.rule and decision.rule.reason else "a rule on its arguments refuses it"
+    return (f"The call of {tool_name} was refused and did not run: {why}. "
+            "Do not retry it with these arguments unless the user changes them.")
+
+
+def ask_hint(tool_name: str, decision: Decision) -> str:
+    """The hint of the confirmation a rule asks for: its reason, or that a rule asks."""
+    if decision.rule is None:
+        return f"Please approve or reject the execution of '{tool_name}'."
+    if decision.why:
+        return (f"Approve or reject '{tool_name}': a rule on its arguments couldn't be checked, "
+                "as an argument it needs is missing or of another type.")
+    if decision.rule.reason:
+        return f"Approve or reject '{tool_name}': {decision.rule.reason}"
+    return f"Approve or reject '{tool_name}': a rule on its arguments asks for approval."
+
+
 def decide(rules: List[Rule], args: Any, listed: bool = False) -> Decision:
     """The outcome of a call with these arguments: the strictest its rules give. listed:
     the tool is in "tools" as well, so a call no rule matches asks rather than runs."""

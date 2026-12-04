@@ -145,6 +145,8 @@ const ApprovalsPage = (function () {
             ['Started by', esc(r.user_id)],
             ['Requested', esc(_when(r.requested_at))],
         ];
+        // The rule of require_confirmation.rules that made the call ask
+        if (r.matched_rule) details.push(['Asked by rule', `<span class="m-mono">${esc(r.matched_rule)}</span>`]);
         if (r.status === 'pending') {
             if (r.expires_at) details.push(['Expires', esc(`${_when(r.expires_at)} (${_until(r.expires_at)})`)]);
             if (!_inboxDecides(r)) details.push(['Answered by', 'the person in the chat']);

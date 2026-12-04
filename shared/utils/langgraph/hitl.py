@@ -6,15 +6,21 @@ pauses on a LangGraph interrupt. The translator turns the interrupt into an
 adk_request_confirmation functionCall event (the same shape ADK emits), the
 frontend shows an approve/reject card, and the answer comes back through
 /run_sse as a function_response part which resumes the graph.
+
+A tool with rules on its arguments (require_confirmation.rules, approval_rules.py) is
+decided per call (_decided): refused with the rule's reason, paused as above, or run.
 """
 
+import asyncio
 import functools
 import hashlib
 import inspect
 import json
 import logging
 import uuid
-from typing import Annotated, Any, Callable, Dict, List
+from typing import Annotated, Any, Callable, Dict, List, Optional
+
+from shared.utils.approval_rules import ASK, REFUSE, Rule, ask_hint, decide, refusal
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +48,10 @@ def confirmation_call_id(tool_call_id: str, tool_name: str, args: Dict[str, Any]
     return f"adk-confirm-{hashlib.sha256(call.encode('utf-8')).hexdigest()[:32]}"
 
 
-def _approved(call_id: str, tool_name: str, args: Dict[str, Any]) -> bool:
+def _approved(call_id: str, tool_name: str, args: Dict[str, Any], hint: Optional[str] = None) -> bool:
     """Pause the run for this tool call until it is answered; whether it may run."""
     confirmed = wait_for_decision(confirmation_call_id(call_id, tool_name, args), call_id, tool_name, args,
-                                  hint=f"Please approve or reject the execution of '{tool_name}'.")
+                                  hint=hint or f"Please approve or reject the execution of '{tool_name}'.")
     if not confirmed:
         logger.info(f"HITL: user rejected tool '{tool_name}'")
     return confirmed
@@ -79,16 +85,39 @@ def _rejection(tool_name: str) -> str:
     return f"The user rejected the execution of '{tool_name}'. Do not retry unless asked."
 
 
-def wrap_with_confirmation(fn: Callable) -> Callable:
-    """Pause on interrupt before executing the tool; honor the resume decision."""
+async def _decided(call_id: str, tool_name: str, args: Any, rules: Optional[List[Rule]], listed: bool,
+                   agent_name: str) -> Optional[str]:
+    """None when the call may run; otherwise what the agent is told instead. Without
+    rules the call asks; with them, they decide (approval_rules.decide)."""
+    if not rules:
+        return None if _approved(call_id, tool_name, args) else _rejection(tool_name)
+    decision = decide(rules, args, listed)
+    if decision.outcome == REFUSE:
+        from shared.utils.approval_service import log_refusal
+        from shared.utils.langgraph.tool_adapter import get_run_context
+        run = get_run_context()
+        await asyncio.to_thread(
+            log_refusal, agent_name=agent_name, app_name=getattr(run, "app_name", None) or agent_name,
+            user_id=getattr(run, "user_id", None), session_id=getattr(run, "session_id", None),
+            tool_name=tool_name, args=args, rule=decision.rule)
+        return refusal(tool_name, decision)
+    if decision.outcome == ASK and not _approved(call_id, tool_name, args, ask_hint(tool_name, decision)):
+        return _rejection(tool_name)
+    return None
+
+
+def wrap_with_confirmation(fn: Callable, rules: Optional[List[Rule]] = None, listed: bool = True,
+                           agent_name: str = "unknown") -> Callable:
+    """Pause on interrupt before executing the tool, or decide by its rules; honor the decision."""
     from langchain_core.tools import InjectedToolCallId
 
     @functools.wraps(fn)
     async def _confirmed(*args: Any, tool_call_id: str = "", **kwargs: Any) -> Any:
         tool_name = getattr(fn, "__name__", "tool")
         tool_args = {k: v for k, v in kwargs.items() if k != "tool_context"}
-        if not _approved(tool_call_id or str(uuid.uuid4()), tool_name, tool_args):
-            return _rejection(tool_name)
+        instead = await _decided(tool_call_id or str(uuid.uuid4()), tool_name, tool_args, rules, listed, agent_name)
+        if instead is not None:
+            return instead
         if passes_call_id:
             kwargs["tool_call_id"] = tool_call_id
         result = fn(*args, **kwargs)
@@ -120,8 +149,9 @@ def wrap_with_confirmation(fn: Callable) -> Callable:
     return _confirmed
 
 
-def _confirmed_tool(tool: Any) -> Any:
-    """A LangChain tool (an MCP server's) that pauses before each call."""
+def _confirmed_tool(tool: Any, rules: Optional[List[Rule]] = None, listed: bool = True,
+                    agent_name: str = "unknown") -> Any:
+    """A LangChain tool (an MCP server's) that pauses before each call, or as its rules decide."""
     from langchain_core.messages import ToolMessage
     from langchain_core.tools import BaseTool
 
@@ -135,8 +165,9 @@ def _confirmed_tool(tool: Any) -> Any:
             called = isinstance(input, dict) and input.get("type") == "tool_call"
             call_id = (input.get("id") if called else None) or str(uuid.uuid4())
             args = (input["args"] if called else input) or {}
-            if not _approved(call_id, self.name, args if isinstance(args, dict) else {"input": args}):
-                text = _rejection(self.name)
+            text = await _decided(call_id, self.name, args if isinstance(args, dict) else {"input": args},
+                                  rules, listed, agent_name)
+            if text is not None:
                 return ToolMessage(text, tool_call_id=call_id, name=self.name) if called else text
             return await self.inner.ainvoke(input, config, **kwargs)
 
@@ -145,23 +176,27 @@ def _confirmed_tool(tool: Any) -> Any:
 
 
 def apply_confirmation_wrapping(tools: List[Any], confirm_names: List[str],
-                                agent_name: str = "unknown") -> List[Any]:
-    """The tools, those named asking first. One that can't is left out: a tool an
+                                agent_name: str = "unknown",
+                                rules: Optional[Dict[str, List[Rule]]] = None) -> List[Any]:
+    """The tools, those named asking first, and those with rules decided by them (a
+    tool in both asks when no rule matches). One that can't is left out: a tool an
     administrator said must ask never runs without asking."""
-    if not confirm_names:
+    rules = rules or {}
+    if not confirm_names and not rules:
         return tools
     from langchain_core.tools import BaseTool
 
     wrapped = []
     for tool in tools:
         tool_name = getattr(tool, "__name__", None) or getattr(tool, "name", None)
-        if tool_name not in confirm_names:
+        if tool_name not in confirm_names and tool_name not in rules:
             wrapped.append(tool)
             continue
+        decided_by = (rules.get(tool_name), tool_name in confirm_names, agent_name)
         if isinstance(tool, BaseTool):
-            wrapped.append(_confirmed_tool(tool))
+            wrapped.append(_confirmed_tool(tool, *decided_by))
         elif callable(tool):
-            wrapped.append(wrap_with_confirmation(tool))
+            wrapped.append(wrap_with_confirmation(tool, *decided_by))
         else:
             logger.error(f"Tool {tool_name} of agent {agent_name} is left out: it is in "
                          f"require_confirmation, and a {type(tool).__name__} can't ask")

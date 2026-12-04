@@ -19,6 +19,8 @@ covers:
   - shared/sql/migrations/*/V050__approval_requests.sql
   - shared/sql/migrations/*/V051__approval_approver.sql
   - shared/sql/migrations/*/V060__approval_a2a_task.sql
+  - shared/sql/migrations/*/V061__approval_matched_rule.sql
+  - shared/utils/tools/confirmation.py
   - templates/dashboard/approvals.html
   - static/js/approvals-page.js
 ---
@@ -70,7 +72,7 @@ object (`shared/utils/approval_config.py`):
 | `notify` | `{"type": "http" \| "email" \| "slack" \| "discord", "url" or "to", ...}`, as an alert rule's destination; shown masked, as that is |
 | `expires_after_minutes` | 1 to 129,600; else `APPROVALS_EXPIRE_MINUTES` |
 
-- **Both runtimes read the tools that ask through `approval_config.parse(...).asking()`:** `tools` and every tool with `rules`. `ToolFactory._apply_confirmation_wrapping` reads it on ADK, and `AgentBuilder._build_tools` on LangGraph. A value that doesn't validate is read with defaults, so an older agent still loads.
+- **Both runtimes read `tools` and `rules` through `approval_config.parse`:** `ToolFactory._apply_confirmation_wrapping` on ADK, and `AgentBuilder._build_tools` on LangGraph ([Which tools ask](#which-tools-ask)). A value that doesn't validate is read with defaults, so an older agent still loads.
 - **Saving checks it.** Creating, updating and importing an agent answer 400 with `approval_config.validate`'s messages (`_refuse_bad_approval_config`).
 - **The editor** is `static/js/approval-settings.js` with its dialog in `templates/dashboard/modals/approval_settings_modal.html`, opened from the Visual Builder's agent panel (**Approvals → Configure**).
   - `mateApprovalSettings.open(agent, onSave)` reads the agent's `tool_config`, and `write` puts the settings back into it, keeping its other keys.
@@ -107,7 +109,11 @@ object (`shared/utils/approval_config.py`):
 - **The outcome** of a call is the strictest its tool's rules give (`decide`): refuse, then ask, then run, so the order of the rules doesn't matter. A tool also in `tools` asks when no rule matches; otherwise it runs. `Decision` names the rule that gave the outcome, and, for an undecided one, why.
 - **A saved rule that doesn't validate** (written to the database directly, or before validation) asks on every call (`read_rule`).
 - **Saving checks every rule:** the condition, `then` (`ask` or `refuse`), `reason` (text of at most 300 characters), no other fields, at most 50 rules per tool. `validate`'s messages name the rule, such as `require_confirmation.rules.issue_refund[1].when: ...`.
-- **The runtimes don't apply the rules yet** (#498, 8.2). Until they do, every tool with rules asks before every call, as if it were in `tools`.
+- **Applied per call** on both runtimes, to the arguments as the model sent them ([Which tools ask](#which-tools-ask)):
+  - **refuse:** the tool doesn't run. The agent gets `refusal()`: the rule's `reason`, or "a rule on its arguments refuses it", never the condition. `approval_service.log_refusal` writes an `approval.refused_by_rule` audit entry (below). Nothing is recorded in `approval_requests`, as nothing waits.
+  - **ask:** the call pauses as any confirmation does, with `ask_hint()` as its hint: the rule's `reason`, or that a rule asks, or that an argument a rule needs is missing or of another type. The condition is not in the hint either, so the person chatting doesn't learn the threshold from the card.
+  - **run:** the tool runs without asking.
+- **The request records the rule** in `matched_rule` (V061): `record_request` decides the call again with the agent's settings (`_matched_rule`) and keeps the condition of the rule that asked. `NULL` for a tool in `tools` that no rule matched, and for a delegation's several calls. The inbox's dialog shows it as **Asked by rule**.
 
 ### A sub-agent's request
 
@@ -134,13 +140,17 @@ every call its subtasks stopped at, as a confirmation of its own call:
 - **ADK** (`shared/utils/tools/confirmation.py`, from `ToolFactory`): a function becomes a
   `FunctionTool` that asks; a tool object, and each tool a toolset lists, is told to ask
   (`_require_confirmation`, which `FunctionTool` and `McpTool` read).
+  - A tool with `rules` is decided per call instead (`_ruled`). Its `run_async` is replaced on the instance, and `_require_confirmation` is off. The new `run_async` decides from `args`, then refuses, asks the way `FunctionTool` and `McpTool` do (`request_confirmation`, `skip_summarization`, then the rejection when answered no), or calls the original. A function becomes a `FunctionTool` for this, and an MCP tool is wrapped each time its toolset lists it.
+  - The original stays as `_mate_run_unasked` (`UNASKED_RUN`). A delegated call approved for its parent runs it, so it isn't decided again (`subagent_delegation_tool._run_call`).
 - **LangGraph** (`shared/utils/langgraph/hitl.py`): a function and a LangChain tool, such as
-  an MCP server's, pause with `interrupt()` before they run.
+  an MCP server's, pause with `interrupt()` before they run. With `rules`, `_decided`
+  refuses, pauses with the rule's hint, or lets the call run.
 - **A named tool that can't ask is left out,** so it never runs without asking.
 - Client tools (ADK's `ClientToolset`, `client_tools.py`) run in the caller's program and
   aren't asked about.
 
-`shared/test/test_confirmation_every_tool.py` runs a real MCP server on both runtimes.
+`shared/test/test_confirmation_every_tool.py` runs a real MCP server on both runtimes,
+and `shared/test/test_approval_rules_runtime.py` applies rules to it and to a function.
 
 ## Where rows are written
 
@@ -175,6 +185,7 @@ the auth server's proxy, and the runtime sees them all.
 | `project_id`, `workspace_id` | the agent's, copied when the row is written (`log_projects.scope_of_agent`). An agent the database doesn't know, such as a hardcoded sub-agent, takes its root's |
 | `source` | `a2a` or `mcp` from `run_surface` (below); else the source of an earlier `a2a` or `mcp` row in the same session, since the inbox may resume such a run over `/run_sse` (below), where no surface is set; otherwise `response_metrics.resolve_origin`: `trigger` for user `trigger_runner`, `eval` for `eval_runner`, `api` for sessions starting `openai_sess_`, `slack` for `slack_`, else `chat` |
 | `a2a_task_id` | for an A2A run, the A2A task it serves (V060), from `run_surface.current_task()`; `NULL` otherwise |
+| `matched_rule` | the condition of the rule in `require_confirmation.rules` that made the call ask (V061); `NULL` otherwise |
 | `trigger_id` | the session state key `mate_trigger_id`, which `TriggerRunner._invoke_agent` sets when it creates the session |
 | `status` | `pending`, then `approved`, `rejected`, `expired` or `cancelled` |
 | `approver` | the agent's `approver` when the row was written (V051); `NULL` in rows from before means `chat` |
@@ -356,6 +367,12 @@ When the row changes, it writes one audit entry:
 | `details` | `agent`, `tool`, `source`, `decided_via` and `args_sha256`, the SHA-256 of the arguments as stored; the inbox's `note`; `reason` for a cancellation. The arguments themselves stay in the row |
 | `project_id`, `workspace_id` | the row's |
 
+A call a rule refused never makes a row; `log_refusal` writes its entry instead:
+`action` `approval.refused_by_rule`, `actor` the run's user, `resource_type` `agent`
+and `resource_id` the agent (its project and workspace come from it). `details` holds
+`agent`, `app`, `tool`, `session_id`, the rule's condition as `rule`, its `reason`, and
+`args_sha256`, not the arguments.
+
 ## Deciding in the inbox
 
 `POST /dashboard/api/approvals/{approval_id}/decide`:
@@ -443,7 +460,7 @@ run it is the root of:
 
 ## Tests
 
-`shared/test/test_approval_rules.py` covers the condition language (what it reads, what it refuses and why), the strictest outcome, undecided rules asking, a rule saved invalid, validation on save, and every tool with rules asking on both runtimes. `shared/test/js/approval_settings.test.js` checks that the editor keeps `rules`.
+`shared/test/test_approval_rules.py` covers the condition language (what it reads, what it refuses and why), the strictest outcome, undecided rules asking, a rule saved invalid, and validation on save. `shared/test/test_approval_rules_runtime.py` applies rules on both runtimes, to an MCP server's tool and a function: a call let through, one asked for (approved and rejected, with the rule's hint), one refused and audited, one undecided; and `matched_rule` on the row. `test_delegation_approvals.py` runs an approved delegated call that its rules asked for. `shared/test/js/approval_settings.test.js` checks that the editor keeps `rules`.
 
 `shared/test/test_approval_requests.py` covers:
 - both argument casings;

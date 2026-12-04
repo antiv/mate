@@ -80,6 +80,8 @@ columns.
 Click the tool's name, or **Review**, to open the request. It shows:
 
 - the arguments the agent wants to call the tool with;
+- **Asked by rule**: the condition of the rule that asked, when one of the agent's
+  [rules on arguments](tools-and-mcp.md#rules-on-arguments) did;
 - the tool's own explanation, if it has one;
 - **Open the session**, which opens the conversation the run belongs to on
   **Session Tracking**.
@@ -166,4 +168,5 @@ Deleting an agent cancels its waiting requests.
 
 Each decision, expiry and cancellation is also in the audit log, as
 `approval.approved`, `approval.rejected`, `approval.expired` or
-`approval.cancelled` (see [Usage and audit logs](usage-and-audit.md)).
+`approval.cancelled` (see [Usage and audit logs](usage-and-audit.md)). A call a rule
+refused never waits here: it is in the audit log as `approval.refused_by_rule`.
