@@ -51,7 +51,7 @@ class MateState(dict):
 class MateToolContext:
     """Duck-typed stand-in for google.adk ToolContext, backed by MATE services."""
 
-    def __init__(self, run_context: "RunContext"):
+    def __init__(self, run_context: "RunContext", function_call_id: Optional[str] = None):
         self._run_context = run_context
         self.app_name = run_context.app_name
         self.state = run_context.state
@@ -68,7 +68,8 @@ class MateToolContext:
             session=self.session,
             agent=SimpleNamespace(name=run_context.agent_name),
         )
-        self.function_call_id = None
+        # The model's id of the call, as ADK's; None when the tool was not called by the model
+        self.function_call_id = function_call_id
 
     async def save_artifact(self, filename: str, artifact: Any) -> int:
         version = await self._run_context.get_artifact_adapter().save(
@@ -164,10 +165,10 @@ def adapt_adk_tool(fn: Callable) -> Callable:
     is_async = _is_async_callable(fn)
 
     @functools.wraps(fn)
-    async def _adapted(*args: Any, **kwargs: Any) -> Any:
+    async def _adapted(*args: Any, tool_call_id: str = "", **kwargs: Any) -> Any:
         run_context = get_run_context()
         if run_context is not None:
-            kwargs[context_param] = MateToolContext(run_context)
+            kwargs[context_param] = MateToolContext(run_context, function_call_id=tool_call_id or None)
         else:
             kwargs[context_param] = None
             logger.warning(f"Tool '{getattr(fn, '__name__', fn)}' called without an active run context")
@@ -176,11 +177,19 @@ def adapt_adk_tool(fn: Callable) -> Callable:
         import asyncio
         return await asyncio.to_thread(fn, *args, **kwargs)
 
-    stripped_params = [param for name, param in signature.parameters.items()
-                       if name != context_param]
-    _adapted.__signature__ = signature.replace(parameters=stripped_params)
+    from typing import Annotated
+    from langchain_core.tools import InjectedToolCallId
+    # LangGraph fills tool_call_id with the model's call id, as ADK's function_call_id,
+    # and keeps it out of the declaration the model sees
+    injected = inspect.Parameter("tool_call_id", inspect.Parameter.KEYWORD_ONLY,
+                                 annotation=Annotated[str, InjectedToolCallId])
+    kept = [param for name, param in signature.parameters.items() if name != context_param]
+    params = ([p for p in kept if p.kind != p.VAR_KEYWORD] + [injected]
+              + [p for p in kept if p.kind == p.VAR_KEYWORD])
+    _adapted.__signature__ = signature.replace(parameters=params)
     annotations = dict(getattr(fn, "__annotations__", {}))
     annotations.pop(context_param, None)
+    annotations["tool_call_id"] = injected.annotation
     _adapted.__annotations__ = annotations
     return _adapted
 

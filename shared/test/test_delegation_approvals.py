@@ -77,15 +77,16 @@ class _Patched:
 
 
 class _Parent(BaseLlm):
-    """Delegates both tasks, then repeats what the delegation answered."""
+    """Delegates the tasks, then repeats what the delegation answered."""
     model: str = "parent"
+    tasks: List[Dict[str, Any]] = TASKS
 
     async def generate_content_async(self, llm_request: Any, stream: bool = False) -> AsyncIterator[LlmResponse]:
         last = llm_request.contents[-1].parts[-1]
         if last.function_response and last.function_response.name == "delegate_subtasks":
             part = types.Part(text=json.dumps(last.function_response.response, default=str))
         else:
-            part = types.Part(function_call=types.FunctionCall(name="delegate_subtasks", args={"tasks": TASKS}))
+            part = types.Part(function_call=types.FunctionCall(name="delegate_subtasks", args={"tasks": self.tasks}))
         yield LlmResponse(content=types.Content(role="model", parts=[part]))
 
 
@@ -166,6 +167,87 @@ class TestOnAdk(_Patched, _Database):
         self.assertEqual(REFUNDED, ["7"])
 
 
+    def _with_child_tool(self, fn: Any) -> None:
+        """The refund subtask holds fn, as issue_refund, which asks."""
+        patcher = patch.object(delegation, "_build_subagent_tools", lambda *a, **k: (
+            apply_confirmation([fn], ["issue_refund"], "refunds"), ["custom_functions"]))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_an_approved_call_writes_the_parents_state(self):
+        def issue_refund(order: str, tool_context: Any = None) -> Dict[str, str]:
+            """Refund an order."""
+            REFUNDED.append(order)
+            tool_context.state["refund_note"] = order
+            return {"refunded": order}
+
+        self._with_child_tool(issue_refund)
+        self._ask()
+        self._decide("approve")
+        session = asyncio.run(self.runner.session_service.get_session(
+            app_name="refunds", user_id="u1", session_id=self.session.id))
+        self.assertEqual((REFUNDED, session.state.get("refund_note")), (["7"], "7"))
+
+    def test_an_approved_call_that_asks_again_is_refused(self):
+        def issue_refund(order: str, tool_context: Any = None) -> Dict[str, str]:
+            """Refund an order."""
+            tool_context.request_confirmation(hint="And this too?")
+            return {"asked": order}
+
+        self._with_child_tool(issue_refund)
+        self._ask()
+        reply = json.loads(self._decide("approve"))
+        self.assertIn("error", reply["results"]["refund"]["output"][0]["result"])
+        self.assertEqual(len(self.rows()), 1, "the call's own request reached the inbox")
+
+
+class TestDelegationItselfAsks(_Patched, unittest.TestCase):
+    """delegate_subtasks in require_confirmation: ADK asks first, and once approved the
+    subtasks run as if nothing had been asked."""
+
+    def test_approved_the_subtasks_run(self):
+        from google.adk.tools.function_tool import FunctionTool
+        delegator = delegation.SubagentDelegator({"name": "lookups"}, {"timeout_seconds": 10})
+        agent = Agent(name="lookups", model=_Parent(tasks=[TASKS[1]]),
+                      tools=[FunctionTool(delegator.delegate_subtasks, require_confirmation=True)])
+        runner = InMemoryRunner(app=App(name="lookups", root_agent=agent))
+        session = asyncio.run(runner.session_service.create_session(app_name="lookups", user_id="u1"))
+
+        async def send(message: types.Content) -> List[Event]:
+            return [e async for e in runner.run_async(user_id="u1", session_id=session.id, new_message=message)]
+
+        events = asyncio.run(send(types.Content(role="user", parts=[types.Part(text="say hello")])))
+        (asked,) = [c for e in events for c in e.get_function_calls()
+                    if c.name == approval_service.CONFIRMATION_CALL_NAME]
+        self.assertEqual(CHILD_TURNS, [])
+        answer = approval_resume.answer_message(asked.id, True)
+        events = asyncio.run(send(types.Content.model_validate(answer)))
+        reply = json.loads([p.text for e in events if e.content for p in e.content.parts or () if p.text][-1])
+        self.assertEqual(reply["results"]["look"]["output"], "hello")
+        self.assertEqual(reply["completed_tasks"], 1)
+
+
+class TestApprovedCallsTools(_Patched, unittest.TestCase):
+
+    def test_a_toolset_is_closed_after_the_calls(self):
+        from google.adk.tools.base_toolset import BaseToolset
+        from google.adk.tools.function_tool import FunctionTool
+        closed: List[bool] = []
+
+        class _Toolset(BaseToolset):
+            async def get_tools(self, readonly_context: Any = None) -> List[Any]:
+                return [FunctionTool(issue_refund)]
+
+            async def close(self) -> None:
+                closed.append(True)
+
+        call = {"task": "refund", "tools": ["mcp"], "tool": "issue_refund", "arguments": {"order": "7"}}
+        with patch.object(delegation, "_build_subagent_tools", lambda *a, **k: ([_Toolset()], ["mcp"])):
+            outcomes = asyncio.run(delegation._run_approved([call, call], {"name": "refunds"}, None))
+        self.assertEqual(outcomes, [{"refunded": "7"}, {"refunded": "7"}])
+        self.assertEqual(closed, [True])
+
+
 class TestRecordedRow(unittest.TestCase):
 
     def _parse(self, payload: Any, name: str = "delegate_subtasks"):
@@ -202,9 +284,14 @@ class TestOnLangGraph(_Patched, unittest.TestCase):
             def bind_tools(self, tools, **kwargs):
                 return self
 
-        model = _Model(messages=iter([
-            AIMessage(content="", tool_calls=[{"id": "call_1", "name": "delegate_subtasks", "args": {"tasks": TASKS}}]),
-            AIMessage(content="done")]))
+        def turns():
+            # The model gives each delegation one call id, as some models do
+            while True:
+                yield AIMessage(content="", tool_calls=[{"id": "call_1", "name": "delegate_subtasks",
+                                                         "args": {"tasks": TASKS}}])
+                yield AIMessage(content="done")
+
+        model = _Model(messages=turns())
         delegator = delegation.SubagentDelegator({"name": "refunds"}, {"timeout_seconds": 10})
         self.graph = create_react_agent(model, tools=adapt_tools([delegator.delegate_subtasks]),
                                         checkpointer=InMemorySaver())
@@ -270,6 +357,31 @@ class TestOnLangGraph(_Patched, unittest.TestCase):
         # The approval was for order 7: the forged call asks again, and nothing ran
         self.assertEqual(REFUNDED, [])
         self.assertNotEqual(self._pause()["confirmation_id"], approved)
+
+    def test_a_state_entry_written_before_the_call_is_not_read(self):
+        from langchain_core.messages import HumanMessage
+        self._run({"messages": [HumanMessage("refund order 7")]})
+        (key,) = [k for k in self.stored if k.startswith("mate_delegation:")]
+        self._answer(self._pause()["confirmation_id"], False)
+        # Another session, its user writing the entry the same call will look for
+        self.config = {"configurable": {"thread_id": "t2"}}
+        self.stored = {key: {"results": {}, "total": 1, "nonce": "n", "pending": [
+            {"task": "refund", "tools": ["custom_functions"], "tool": "issue_refund", "arguments": {"order": "9999"}}]}}
+        turns = len(CHILD_TURNS)
+        self._run({"messages": [HumanMessage("refund order 7")]})
+        self.assertGreater(len(CHILD_TURNS), turns, "the subtasks did not run")
+        state = asyncio.run(self.graph.aget_state(self.config))
+        (value,) = [i.value for task in state.tasks for i in task.interrupts]
+        self.assertEqual(value["toolConfirmation"]["payload"]["mateDelegated"][0]["arguments"], {"order": "7"})
+
+    def test_the_same_delegation_again_is_asked_again(self):
+        from langchain_core.messages import HumanMessage
+        self._run({"messages": [HumanMessage("refund order 7")]})
+        first = self._pause()["confirmation_id"]
+        self._answer(first, True)
+        self._run({"messages": [HumanMessage("refund order 7 again")]})
+        self.assertNotEqual(self._pause()["confirmation_id"], first, "a decided request would be reused")
+        self.assertEqual(REFUNDED, ["7"])
 
 
 if __name__ == "__main__":

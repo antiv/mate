@@ -73,15 +73,22 @@ def _task_reply(task: Dict[str, Any]) -> str:
     return ""
 
 
+# A task that ended so did not do what the decision asked
+_A2A_FAILED = ("failed", "canceled", "rejected")
+
+
 def _resume_a2a(host: str, port: Any, request: Dict[str, Any], confirmed: bool) -> Optional[str]:
     """Answer the A2A task the request was made in; returns the reply, or None when
     the agent server has no such task to resume."""
     from .a2a_routes import A2A_USER_HEADER
+    # The user the run ran as (a2a_routes.CallerAsA2AUser). An admin's request came
+    # without one, and ADK named the user after the context: so does this answer, or
+    # the task, kept for a caller without a name, is not found
+    headers = ({} if request["user_id"] == f"A2A_USER_{request['session_id']}"
+               else {A2A_USER_HEADER: request["user_id"]})
     with httpx.Client(timeout=300.0) as client:
         r = client.post(f"http://{host}:{port}/a2a/{request['app_name']}",
-                        json=a2a_answer(request, confirmed),
-                        # The user the run ran as (a2a_routes.CallerAsA2AUser)
-                        headers={A2A_USER_HEADER: request["user_id"]})
+                        json=a2a_answer(request, confirmed), headers=headers)
     if r.status_code != 200:
         raise RuntimeError(f"/a2a/ returned HTTP {r.status_code}")
     body = r.json()
@@ -89,7 +96,11 @@ def _resume_a2a(host: str, port: Any, request: Dict[str, Any], confirmed: bool) 
         logger.info("A2A task of approval request %s not resumed (%s); resuming its session",
                     request["id"], body["error"].get("message"))
         return None
-    return _task_reply(body.get("result") or {})
+    task = body.get("result") or {}
+    state = (task.get("status") or {}).get("state")
+    if state in _A2A_FAILED:
+        raise RuntimeError(f"the A2A task ended {state}: {_task_reply(task)}")
+    return _task_reply(task)
 
 
 def resume(request: Dict[str, Any], confirmed: bool) -> Dict[str, Any]:

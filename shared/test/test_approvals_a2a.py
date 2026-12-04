@@ -72,18 +72,20 @@ class TestA2ARunWaitsForTheInbox(_Database):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def _rpc(self, method: str, params: Dict[str, Any]) -> Dict[str, Any]:
-        reply = self.client.post("/a2a/refunds", headers={A2A_USER_HEADER: "bob@corp.com"}, json={
+    def _rpc(self, method: str, params: Dict[str, Any], caller: Any = "bob@corp.com") -> Dict[str, Any]:
+        # caller None: an admin's request, which the proxy sends without the header
+        headers = {A2A_USER_HEADER: caller} if caller else {}
+        reply = self.client.post("/a2a/refunds", headers=headers, json={
             "jsonrpc": "2.0", "id": "1", "method": method, "params": params})
         self.assertEqual(reply.status_code, 200, reply.text)
         body = reply.json()
         self.assertNotIn("error", body, body)
         return body["result"]
 
-    def _ask(self) -> Dict[str, Any]:
+    def _ask(self, caller: Any = "bob@corp.com") -> Dict[str, Any]:
         return self._rpc("message/send", {"message": {
             "role": "user", "messageId": "m1", "kind": "message",
-            "parts": [{"kind": "text", "text": "refund order 7"}]}})
+            "parts": [{"kind": "text", "text": "refund order 7"}]}}, caller)
 
     def _decide(self, decision: str) -> Dict[str, Any]:
         (row,) = self.rows()
@@ -132,6 +134,17 @@ class TestA2ARunWaitsForTheInbox(_Database):
         first = [r for r in self.rows() if r.confirmation_call_id == call_id]
         self.assertEqual(first[0].status, "pending")
 
+    def test_an_admins_task_is_resumed_too(self):
+        task = self._ask(caller=None)
+        (row,) = self.rows()
+        self.assertEqual(row.user_id, f"A2A_USER_{task['contextId']}")
+        with patch("shared.utils.trigger_runner.collect_reply", side_effect=AssertionError("not the task")):
+            result = self._decide("approve")
+        self.assertEqual(result["status"], approval_service.RESUME_OK, result)
+        self.assertEqual(REFUNDED, ["7"])
+        found = self._rpc("tasks/get", {"id": task["id"]}, caller=None)
+        self.assertEqual(found["status"]["state"], "completed")
+
     def test_a_task_the_agent_server_lost_resumes_the_session(self):
         # The agent server restarted: its tasks were in memory, the session is not
         self._ask()
@@ -147,6 +160,36 @@ class TestA2ARunWaitsForTheInbox(_Database):
 
 
 class TestTaskReply(unittest.TestCase):
+
+    def test_a_failed_task_is_not_a_resumed_run(self):
+        class _Reply:
+            status_code = 200
+
+            def json(self):
+                return {"result": {"status": {"state": "failed", "message": {
+                    "parts": [{"kind": "text", "text": "the tool broke"}]}}}}
+
+        class _Client:
+            def __init__(self, **kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def post(self, *args, **kwargs):
+                return _Reply()
+
+        request = {"id": 1, "app_name": "refunds", "user_id": "bob", "session_id": "s1",
+                   "a2a_task_id": "t1", "confirmation_call_id": "adk-1"}
+        with patch("shared.utils.approval_resume.httpx.Client", _Client), \
+                patch("shared.utils.utils.get_adk_config", lambda: {"adk_host": "h", "adk_port": 1}), \
+                patch.object(approval_service, "finish_resume") as finish:
+            result = approval_resume.resume(request, confirmed=True)
+        self.assertEqual(result["status"], approval_service.RESUME_ERROR)
+        self.assertIn("the tool broke", finish.call_args.args[2])
 
     def test_the_last_artifact_or_the_status_message(self):
         reply = approval_resume._task_reply

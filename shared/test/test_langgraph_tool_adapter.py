@@ -85,7 +85,10 @@ class TestAdaptAdkTool(unittest.TestCase):
 
         adapted = adapt_adk_tool(my_tool)
         params = list(inspect.signature(adapted).parameters)
-        self.assertEqual(params, ["city"])
+        # tool_call_id is LangGraph's to fill (InjectedToolCallId), not the model's
+        self.assertEqual(params, ["city", "tool_call_id"])
+        from langchain_core.tools import tool as as_tool
+        self.assertEqual(list(as_tool(adapted).tool_call_schema.model_json_schema()["properties"]), ["city"])
         self.assertNotIn("tool_context", adapted.__annotations__)
         self.assertEqual(adapted.__name__, "my_tool")
         self.assertEqual(adapted.__doc__, "Docstring stays.")
@@ -107,6 +110,24 @@ class TestAdaptAdkTool(unittest.TestCase):
         self.assertEqual(result, 42)
         self.assertIsInstance(captured["ctx"], MateToolContext)
         self.assertEqual(captured["ctx"].session.id, "s1")
+        self.assertIsNone(captured["ctx"].function_call_id)
+
+    def test_the_models_call_id_reaches_the_context(self):
+        from langchain_core.tools import tool as as_tool
+        captured = {}
+
+        def my_tool(x: int, tool_context=None) -> int:
+            """Echo x."""
+            captured["id"] = tool_context.function_call_id
+            return x
+
+        token = set_run_context(_make_run_context())
+        try:
+            _run(as_tool(adapt_adk_tool(my_tool)).ainvoke(
+                {"type": "tool_call", "id": "call_9", "name": "my_tool", "args": {"x": 1}}))
+        finally:
+            reset_run_context(token)
+        self.assertEqual(captured["id"], "call_9")
 
     def test_async_tool_supported(self):
         async def my_async_tool(name: str, tool_context=None) -> str:

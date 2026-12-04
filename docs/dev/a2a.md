@@ -123,7 +123,7 @@ While a request waits, the caller gets the task in `input-required` (ADK's execu
 does that for any long-running call). Its status message holds the
 `adk_request_confirmation` call, with `"mateApprover": "inbox"`; an answer the caller
 sends to it is taken out, as a chat's would be. The decision in the inbox or in Slack
-goes to the same task, and the caller finds it `completed` with `tasks/get`. If the
+goes to the same task, an admin's too, and the caller finds it `completed` with `tasks/get`. If the
 agent server restarted meanwhile, the task is gone with it: the run still goes on in
 its session, but the caller's task doesn't change.
 
