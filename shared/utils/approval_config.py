@@ -7,6 +7,7 @@ Two forms (documents/design/approvals-inbox.md, "Who should answer"):
 
     "require_confirmation": {
         "tools": ["issue_refund"],
+        "rules": {"wire_money": [{"when": "amount > 100", "then": "ask"}]},
         "approver": "inbox",
         "notify": {"type": "slack", "url": "https://hooks.slack.com/..."},
         "expires_after_minutes": 1440,
@@ -14,6 +15,12 @@ Two forms (documents/design/approvals-inbox.md, "Who should answer"):
     }
 
 The list is the object with only "tools": the chat answers, as before.
+
+- tools: the tools that ask before every call.
+- rules: per tool, rules on a call's arguments, each giving ask or refuse
+  (approval_rules.py). A tool also in "tools" asks when no rule matches.
+  Until the runtimes apply the rules (#498, 8.2), every tool named here asks
+  before every call (ApprovalConfig.asking).
 
 - approver: who answers a request from a chat. "chat" (the default) the person
   chatting; "inbox" only an admin in the inbox, and the chat shows no buttons;
@@ -32,6 +39,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from .approval_rules import MAX_RULES_PER_TOOL, Rule, read_rule, rule_errors
+
 APPROVER_CHAT = "chat"
 APPROVER_INBOX = "inbox"
 APPROVER_EITHER = "either"
@@ -41,17 +50,22 @@ NOTIFY_TYPES = ("http", "email", "slack", "discord")
 MAX_EXPIRE_MINUTES = 60 * 24 * 90
 
 KEY = "require_confirmation"
-_FIELDS = ("tools", "approver", "notify", "expires_after_minutes", "approver_role")
+_FIELDS = ("tools", "rules", "approver", "notify", "expires_after_minutes", "approver_role")
 MAX_ROLE_CHARS = 100  # approval_requests.approver_role
 
 
 @dataclass
 class ApprovalConfig:
     tools: List[str] = field(default_factory=list)
+    rules: Dict[str, List[Rule]] = field(default_factory=dict)
     approver: str = APPROVER_CHAT
     notify: Optional[Dict[str, Any]] = None
     expires_after_minutes: Optional[int] = None
     approver_role: Optional[str] = None
+
+    def asking(self) -> List[str]:
+        """The tools made to ask: those in tools, and those with rules."""
+        return list(dict.fromkeys(self.tools + list(self.rules)))
 
 
 def _role(value: Any) -> Optional[str]:
@@ -72,6 +86,14 @@ def _tool_config(value: Any) -> Dict[str, Any]:
         except (json.JSONDecodeError, TypeError):
             return {}
     return value if isinstance(value, dict) else {}
+
+
+def _rules(raw: Any) -> Dict[str, List[Rule]]:
+    """The rules by tool; a rule that doesn't validate asks (read_rule)."""
+    if not isinstance(raw, dict):
+        return {}
+    return {tool: [read_rule(rule) for rule in (rules if isinstance(rules, list) else [rules])]
+            for tool, rules in raw.items() if isinstance(tool, str) and tool and rules}
 
 
 def parse(tool_config: Any) -> ApprovalConfig:
@@ -97,6 +119,7 @@ def parse(tool_config: Any) -> ApprovalConfig:
     expires = raw.get("expires_after_minutes")
     expires = expires if isinstance(expires, int) and not isinstance(expires, bool) and 0 < expires <= MAX_EXPIRE_MINUTES else None
     return ApprovalConfig(tools=[t for t in tools if isinstance(t, str) and t] if isinstance(tools, list) else [],
+                          rules=_rules(raw.get("rules")),
                           approver=approver, notify=notify, expires_after_minutes=expires,
                           approver_role=_role(raw.get("approver_role")))
 
@@ -116,9 +139,24 @@ def validate(tool_config: Any) -> List[str]:
     if unknown:
         errors.append(f"require_confirmation: unknown field(s) {', '.join(unknown)}; "
                       f"expected {', '.join(_FIELDS)}")
-    tools = raw.get("tools")
-    if not isinstance(tools, list) or not tools or not all(isinstance(t, str) and t for t in tools):
+    tools = raw.get("tools", [])
+    rules = raw.get("rules", {})
+    if not isinstance(tools, list) or not all(isinstance(t, str) and t for t in tools):
         errors.append("require_confirmation.tools must be a list of tool names")
+    if not isinstance(rules, dict):
+        errors.append("require_confirmation.rules must be an object of tool names, each with a list of rules")
+    else:
+        for tool, tool_rules in rules.items():
+            where = f"require_confirmation.rules.{tool}"
+            if not tool or not isinstance(tool_rules, list) or not tool_rules:
+                errors.append(f"{where} must be a list of rules")
+                continue
+            if len(tool_rules) > MAX_RULES_PER_TOOL:
+                errors.append(f"{where} has more than {MAX_RULES_PER_TOOL} rules")
+            for index, rule in enumerate(tool_rules):
+                errors.extend(rule_errors(rule, f"{where}[{index}]"))
+    if not tools and not rules:
+        errors.append("require_confirmation.tools must be a list of tool names when there are no rules")
     if "approver" in raw and raw["approver"] not in APPROVERS:
         errors.append(f"require_confirmation.approver must be one of {', '.join(APPROVERS)}")
     if "expires_after_minutes" in raw and raw["expires_after_minutes"] is not None:

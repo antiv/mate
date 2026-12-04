@@ -123,6 +123,7 @@ In the agent's JSON, `require_confirmation` is then an object instead of the lis
 | `notify` | Where to say that a request waits for an administrator. `type` is `http`, `email`, `slack` or `discord`, with `url`, or `to` for email, as for an [alert rule](alerts.md); for `slack`, a `channel` instead of `url` is posted by the workspace's Slack app with buttons |
 | `expires_after_minutes` | How long a request waits for an administrator before it is rejected. Without it, a day |
 | `approver_role` | An agent role of the workspace whose members decide the requests too, besides owners and admins, never one of their own run (see [Members who decide](approvals.md#members-who-decide)) |
+| `rules` | Rules on a call's arguments, per tool ([below](#rules-on-arguments)) |
 
 - **A run nobody is chatting in** always waits for an administrator, whatever
   `approver` says (below).
@@ -137,7 +138,46 @@ In the agent's JSON, `require_confirmation` is then an object instead of the lis
   [Deciding in Slack](approvals.md#deciding-in-slack).
 - **The link** is a full address when `MATE_PUBLIC_URL` is set.
 - **Saving checks the settings.** An unknown `approver`, a `notify` without its
-  address, or an expiry that isn't a whole number of minutes is refused.
+  address, an expiry that isn't a whole number of minutes, or a rule that isn't valid
+  is refused.
+
+### Rules on arguments
+
+A tool can have rules on its arguments instead of asking on every call. Each rule has
+a condition (`when`) and an outcome (`then`): `ask`, or `refuse`. The dialog doesn't
+edit rules yet: write them in the agent's JSON, and the dialog keeps them when it saves.
+
+```json
+{
+  "require_confirmation": {
+    "tools": ["send_mail"],
+    "rules": {
+      "issue_refund": [
+        {"when": "amount > 100", "then": "ask"},
+        {"when": "currency not in ['EUR', 'RSD']", "then": "refuse", "reason": "Only EUR and RSD refunds"}
+      ]
+    }
+  }
+}
+```
+
+A condition uses the call's argument names. It can contain:
+- `customer.country` for a field inside an object;
+- numbers, `'text'` or `"text"`, `true`, `false`, `null`, and lists such as `['EUR', 'RSD']`;
+- the comparisons `==` `!=` `<` `<=` `>` `>=`, `in` and `not in`;
+- `and`, `or`, `not` and parentheses.
+
+Nothing else is accepted, and saving the agent says which rule is wrong and why.
+
+- **The strictest outcome counts:** refuse before ask, ask before run. The order of
+  the rules doesn't matter.
+- **When a rule can't be checked, the call asks,** even if the rule says refuse. That
+  happens when an argument it names is missing, or has another type, such as
+  `"5000"` as text where `amount > 100` expects a number.
+- **No rule matches:** the call runs. If the tool is also in `tools`, it asks.
+
+In this version the rules are checked when you save, but not yet when the tool is
+called: every tool that has rules asks before every call, as if it were in `tools`.
 
 ### When nobody is chatting
 

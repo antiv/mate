@@ -7,7 +7,8 @@
  *
  * The callback saves the agent with the new tool_config and resolves to true when it
  * was saved; the dialog stays open otherwise. The settings are written as the list of
- * tools when nothing else is set, else as the object.
+ * tools when nothing else is set, else as the object. The rules on arguments ("rules")
+ * are kept as they are: this dialog doesn't edit them yet.
  */
 if (typeof mateActions !== 'undefined') {
     mateActions.allow('mateApprovalSettings.close', 'mateApprovalSettings.save',
@@ -25,13 +26,15 @@ if (typeof mateActions !== 'undefined') {
     /** The settings in a tool_config object, as approval_config.parse reads them. */
     function read(toolConfig) {
         const raw = (toolConfig || {})[KEY];
-        const settings = { tools: [], approver: 'chat', notify: null, expires: null, approverRole: '' };
+        const settings = { tools: [], rules: null, approver: 'chat', notify: null, expires: null, approverRole: '' };
         if (!raw) return settings;
         if (typeof raw === 'string') return Object.assign(settings, { tools: [raw] });
         if (Array.isArray(raw)) return Object.assign(settings, { tools: raw.filter((t) => typeof t === 'string' && t) });
         if (typeof raw !== 'object') return settings;
         const tools = typeof raw.tools === 'string' ? [raw.tools] : (Array.isArray(raw.tools) ? raw.tools : []);
         settings.tools = tools.filter((t) => typeof t === 'string' && t);
+        if (raw.rules && typeof raw.rules === 'object' && !Array.isArray(raw.rules)
+            && Object.keys(raw.rules).length) settings.rules = raw.rules;
         if (APPROVERS.includes(raw.approver)) settings.approver = raw.approver;
         if (raw.notify && typeof raw.notify === 'object' && NOTIFY_TYPES.includes(raw.notify.type)) settings.notify = raw.notify;
         if (Number.isInteger(raw.expires_after_minutes) && raw.expires_after_minutes > 0
@@ -58,8 +61,9 @@ if (typeof mateActions !== 'undefined') {
         const notify = settings.notify || null;
         const expires = settings.expires;
         const role = String(settings.approverRole || '').trim();
-        const extras = approver !== 'chat' || notify || role || expires !== null && expires !== undefined && expires !== '';
-        if (!tools.length) {
+        const rules = settings.rules || null;
+        const extras = approver !== 'chat' || notify || role || rules || expires !== null && expires !== undefined && expires !== '';
+        if (!tools.length && !rules) {
             if (extras) return { error: 'Name at least one tool, or clear the other settings.' };
             delete out[KEY];
             return { toolConfig: out };
@@ -88,6 +92,7 @@ if (typeof mateActions !== 'undefined') {
             out[KEY] = tools.slice();
         } else {
             const value = { tools: tools.slice(), approver };
+            if (rules) value.rules = rules;
             if (notify) value.notify = notify;
             if (minutes !== null) value.expires_after_minutes = minutes;
             if (role) value.approver_role = role;
@@ -99,8 +104,11 @@ if (typeof mateActions !== 'undefined') {
     /** One line for the agent's panel: "Off", or "2 tools · inbox · notifies". */
     function summary(toolConfig) {
         const s = read(toolConfig);
-        if (!s.tools.length) return 'Off';
-        const parts = [s.tools.length === 1 ? '1 tool' : `${s.tools.length} tools`];
+        const ruled = Object.keys(s.rules || {}).filter((t) => !s.tools.includes(t));
+        const count = s.tools.length + ruled.length;
+        if (!count) return 'Off';
+        const parts = [count === 1 ? '1 tool' : `${count} tools`];
+        if (s.rules) parts.push('with rules');
         parts.push({ chat: 'the chat decides', inbox: 'an administrator decides', either: 'chat or administrator' }[s.approver]);
         if (s.approverRole) parts.push(`${s.approverRole} decides too`);
         if (s.notify) parts.push(`tells ${s.notify.type}`);
@@ -174,6 +182,7 @@ if (typeof mateActions !== 'undefined') {
         }
         const result = write(current.toolConfig, {
             tools: toolNames(el('approvalSettingsTools').value),
+            rules: read(current.toolConfig).rules,
             approver: el('approvalSettingsApprover').value,
             approverRole: el('approvalSettingsRole').value,
             notify,

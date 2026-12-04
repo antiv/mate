@@ -10,7 +10,7 @@ const settings = require(path.join(__dirname, '..', '..', '..', 'static', 'js', 
 
 test('both forms are read, and what does not validate gets defaults', () => {
     assert.deepEqual(settings.read({ require_confirmation: ['a', 'b'] }),
-        { tools: ['a', 'b'], approver: 'chat', notify: null, expires: null, approverRole: '' });
+        { tools: ['a', 'b'], rules: null, approver: 'chat', notify: null, expires: null, approverRole: '' });
     assert.deepEqual(settings.read({ require_confirmation: 'a' }).tools, ['a']);
     const full = settings.read({ require_confirmation: {
         tools: ['a'], approver: 'inbox', expires_after_minutes: 30,
@@ -80,4 +80,18 @@ test('a deciding role is written, read back, and not a platform role', () => {
     const alone = settings.write({}, { tools: ['a'], approver: 'chat', approverRole: 'finance', notify: null, expires: '' });
     assert.deepEqual(alone.toolConfig.require_confirmation, { tools: ['a'], approver: 'chat', approver_role: 'finance' });
     assert.match(settings.summary(alone.toolConfig), /finance decides too/);
+});
+
+test('rules on arguments are kept as they are', () => {
+    const rules = { issue_refund: [{ when: 'amount > 100', then: 'ask' }] };
+    const toolConfig = { require_confirmation: { tools: ['a'], rules, approver: 'inbox' } };
+    assert.deepEqual(settings.read(toolConfig).rules, rules);
+    // As the dialog saves: what it read, with what was typed
+    const out = settings.write(toolConfig, { tools: ['a', 'b'], rules: settings.read(toolConfig).rules, approver: 'chat' });
+    assert.deepEqual(out.toolConfig.require_confirmation, { tools: ['a', 'b'], approver: 'chat', rules });
+    // Rules alone are settings too: no tools typed doesn't turn them off
+    const only = settings.write({}, { tools: [], rules, approver: 'chat' });
+    assert.deepEqual(only.toolConfig.require_confirmation, { tools: [], approver: 'chat', rules });
+    assert.equal(settings.summary(only.toolConfig), '1 tool · with rules · the chat decides');
+    assert.equal(settings.summary(toolConfig), '2 tools · with rules · an administrator decides');
 });

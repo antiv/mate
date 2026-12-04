@@ -108,7 +108,7 @@ split the same way. A hardcoded graph agent can't be changed.
 - `tool_config: {"require_confirmation": ["tool_name", ...]}` makes the named
   tools, an MCP server's too, ask first: the invocation pauses
   and waits for user approval before executing the tool. The object form also
-  says who approves and who is told: see
+  says who approves and who is told, and can hold rules on a call's arguments: see
   [Who approves, and who is told](tools-and-mcp.md#who-approves-and-who-is-told).
 - `RESUMABILITY_ENABLED=true` (env, ADK runtime) makes the App resumable so paused/failed
   invocations can be resumed from the last event.
