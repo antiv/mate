@@ -778,12 +778,13 @@ class TestConvertedTemplates(unittest.TestCase):
     def test_static_pages_have_no_inline_code(self):
         # A static page cannot carry the response's nonce, so it may have no inline script at all
         import re
-        page = os.path.join(os.path.dirname(self._TEMPLATES), "static", "wizard-demo.html")
-        with open(page, encoding="utf-8") as f:
-            html = f.read()
-        self.assertEqual(re.findall(r"\son[a-z]+\s*=", html), [])
-        for tag in re.findall(r"<script\b[^>]*>", html):
-            self.assertIn("src=", tag)
+        pages = sorted(Path(self._TEMPLATES).parent.joinpath("static").rglob("*.html"))
+        self.assertIn("mystery-demo.html", [page.name for page in pages])
+        for page in pages:
+            html = page.read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"\son[a-z]+\s*=", html), [], page.name)
+            for tag in re.findall(r"<script\b[^>]*>", html):
+                self.assertIn("src=", tag, page.name)
 
     def test_no_javascript_urls(self):
         for name in self.CONVERTED:
