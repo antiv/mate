@@ -4225,10 +4225,10 @@ class TestCopyToWorkspace(_TwoWorkspaces):
         self.assertIn("ws-a-project", page)
 
 
-class TestMoveToWorkspace(_TwoWorkspaces):
-    """Move to workspace (#495, step 2): an owner or admin of both workspaces moves a root
-    agent's tree to the other one under its own names. No key goes along, and the
-    conversations stay in the workspace it left."""
+class _MoveFixture(_TwoWorkspaces):
+    """B's agents with keys, a version, a trigger, a credential and an ADK conversation,
+    and bob an admin of both workspaces, for the moves to workspace A. The agent server's
+    part is mocked."""
 
     SECRET = "sk-zz-source-secret-0123456789"
     SUB = "zz_ws_b_sub"
@@ -4301,6 +4301,13 @@ class TestMoveToWorkspace(_TwoWorkspaces):
             return session.query(AgentConfig.project_id).filter_by(name=name).scalar()
         finally:
             session.close()
+
+
+
+class TestMoveToWorkspace(_MoveFixture):
+    """Move to workspace (#495, step 2): an owner or admin of both workspaces moves a root
+    agent's tree to the other one under its own names. No key goes along, and the
+    conversations stay in the workspace it left."""
 
     def test_an_admin_of_both_moves_the_tree_without_its_keys(self):
         preview = self.bob.get(f"/dashboard/api/agents/{B_ROOT}/move-to-workspace",
@@ -4528,6 +4535,165 @@ class TestMoveToWorkspace(_TwoWorkspaces):
         # A's members hold user: no note for it
         self.assertNotIn("agent role user", notes)
         self.assertIn("#approvals", notes)
+
+
+class TestMoveProjectToWorkspace(_MoveFixture):
+    """Move a project to workspace (#498, section 2): its agents and memory blocks go to a
+    new project of the same name in the other workspace, by the rules of a moved tree.
+    The project stays behind with what can't leave: file-search stores, widget keys,
+    integrations, its budget and alert rules."""
+
+    def _url(self, project_id: Optional[int] = None) -> str:
+        return f"/dashboard/api/projects/{project_id or self.ids['project_b']}/move-to-workspace"
+
+    def _projects_in(self, workspace_id: int) -> List[str]:
+        session = self.Session()
+        try:
+            return sorted(n for (n,) in session.query(Project.name).filter_by(workspace_id=workspace_id))
+        finally:
+            session.close()
+
+    def test_an_admin_of_both_moves_the_project_without_its_keys(self):
+        project_b = self.ids["project_b"]
+        session = self.Session()
+        project_name = session.get(Project, project_b).name
+        session.add_all([
+            RateLimitConfig(scope="project", scope_id=str(project_b), tokens_per_day=1, workspace_id=B),
+            AlertRule(name=f"{B_MARKER}-project-rule", scope="project", scope_id=str(project_b),
+                      condition_type="budget_threshold", destination_type="http", workspace_id=B),
+        ])
+        session.commit()
+        session.close()
+        in_a_before = self._projects_in(A)
+
+        preview = self.bob.get(self._url(), params={"target_workspace_id": A})
+        self.assertEqual(preview.status_code, 200, preview.text)
+        data = preview.json()
+        self.assertEqual(data["blocked"], [])
+        self.assertEqual(data["agents"], [B_ROOT, self.SUB])
+        self.assertEqual((data["memory_blocks_moved"], data["file_search_stores_left"]), (1, [B_MARKER]))
+        self.assertTrue(data["project_budget_left"])
+        self.assertEqual(data["project_alert_rules_left"], [f"{B_MARKER}-project-rule"])
+        self.assertNotIn(self.SECRET, preview.text)
+        # The preview changes nothing
+        self.assertEqual(self._projects_in(A), in_a_before)
+        self.assertEqual(self.Session().query(AgentMove).count(), 0)
+
+        response = self.bob.post(self._url(), json={"target_workspace_id": A})
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertNotIn(self.SECRET, response.text)
+        new_project = result["target_project_id"]
+        archive = result["conversations_archived_as"][B_ROOT]
+        self.rename_artifacts.assert_called_once_with(result["archive_names"])
+        self.assertTrue(result["reloaded"])
+
+        session = self.Session()
+        try:
+            self.assertEqual(session.get(Project, new_project).workspace_id, A)
+            self.assertEqual(session.get(Project, new_project).name, project_name)
+            # The project stays in B, emptied of its agents and memory blocks
+            self.assertEqual(session.get(Project, project_b).workspace_id, B)
+            moved = {a.name: a for a in session.query(AgentConfig).filter(
+                AgentConfig.name.in_([B_ROOT, self.SUB]))}
+            self.assertEqual({a.project_id for a in moved.values()}, {new_project})
+            self.assertIsNone(moved[B_ROOT].model_api_key)
+            self.assertNotIn(self.SECRET, moved[B_ROOT].mcp_servers_config)
+            snapshot = session.query(AgentConfigVersion).filter_by(agent_config_id=moved[B_ROOT].id).one().get_snapshot()
+            self.assertNotIn(self.SECRET, json.dumps(snapshot))
+            self.assertEqual(snapshot["project_id"], new_project)
+            self.assertEqual(session.query(MemoryBlock.project_id).filter_by(label=f"{B_MARKER}-block").scalar(),
+                             new_project)
+            trigger = session.query(AgentTrigger).filter_by(agent_name=B_ROOT).one()
+            self.assertEqual((trigger.project_id, trigger.is_enabled, trigger.webhook_path),
+                             (new_project, False, None))
+            # What can't leave B stays with the old project
+            self.assertEqual(session.query(FileSearchStore.project_id).scalar(), project_b)
+            key = session.query(WidgetApiKey).filter_by(api_key="wk_b").one()
+            self.assertEqual((key.project_id, key.is_active, key.agent_name), (project_b, False, archive))
+            self.assertEqual(session.query(RateLimitConfig.workspace_id).filter_by(
+                scope="project", scope_id=str(project_b)).scalar(), B)
+            self.assertEqual(session.query(AlertRule.workspace_id).filter_by(
+                scope="project", scope_id=str(project_b)).scalar(), B)
+            self.assertEqual(session.execute(text("SELECT app_name FROM sessions")).scalar(), archive)
+            entries = session.query(AuditLog).filter_by(action="project.move_to_workspace").all()
+            self.assertEqual({e.workspace_id for e in entries}, {A, B})
+        finally:
+            session.close()
+
+        # The old project's budget no longer counts the agents' use: it has none
+        self.assertEqual(token_usage_service.get_token_usage_service().get_project_tokens_since(
+            project_b, datetime.now(timezone.utc) - timedelta(days=1)), 0)
+        # B's admins still read the conversation, A's don't
+        in_a = TestClient(auth_server.app, cookies=_signed_in(BOB, A))
+        self.assertNotIn(B_MARKER, in_a.get("/dashboard/api/sessions").text)
+        self.assertIn(B_ROOT, in_a.get("/dashboard/api/agents").text)
+
+    def test_the_target_workspace_is_asked_for_its_keys(self):
+        # Before the move the agents are B's; the notes ask the target workspace
+        from shared.utils.provider_keys import _workspace_of
+        from shared.utils.utils import ModelContext
+        session = self.Session()
+        try:
+            self.assertEqual(_workspace_of(session, ModelContext(agent_name=B_ROOT)), B)
+            self.assertEqual(_workspace_of(session, ModelContext(agent_name=B_ROOT, workspace_id=A)), A)
+        finally:
+            session.close()
+
+    def test_what_is_in_the_way_is_listed_and_nothing_moves(self):
+        session = self.Session()
+        project_name = session.get(Project, self.ids["project_b"]).name
+        session.add(Project(name=project_name, workspace_id=A))
+        session.query(ApprovalRequest).update({"status": "pending"})
+        session.commit()
+        session.close()
+        in_a_before = self._projects_in(A)
+
+        response = self.bob.post(self._url(), json={"target_workspace_id": A})
+        self.assertEqual(response.status_code, 409, response.text)
+        blocked = " | ".join(response.json()["blocked"])
+        self.assertIn(f"The target workspace has a project named {project_name}", blocked)
+        self.assertIn(f"approval request(s) of {B_ROOT} still wait", blocked)
+        self.assertEqual(self._projects_in(A), in_a_before)
+        self.assertEqual(self._project_of(B_ROOT), self.ids["project_b"])
+        self.assertEqual(self.Session().query(AgentMove).count(), 0)
+        self.rename_artifacts.assert_not_called()
+
+    def test_an_empty_project_moves(self):
+        session = self.Session()
+        empty = Project(name=f"{B_MARKER}-empty", workspace_id=B)
+        session.add(empty)
+        session.commit()
+        empty_id = empty.id
+        session.close()
+        response = self.bob.post(self._url(empty_id), json={"target_workspace_id": A})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["agents"], [])
+        self.assertIn(f"{B_MARKER}-empty", self._projects_in(A))
+
+    def test_only_an_owner_or_admin_of_both_may(self):
+        # Its own workspace, none, or one that doesn't exist
+        for target in (B, 999):
+            self.assertEqual(self.bob.post(self._url(), json={"target_workspace_id": target}).status_code, 404)
+        self.assertEqual(self.bob.post(self._url(), json={}).status_code, 400)
+        # Another workspace's project is not found
+        self.assertEqual(self.bob.post(self._url(self.ids["project_a"]),
+                                       json={"target_workspace_id": A}).status_code, 404)
+        # A member of A, not its admin
+        session = self.Session()
+        session.query(WorkspaceMember).filter_by(workspace_id=A, user_id=BOB).update({"role": "member"})
+        session.commit()
+        session.close()
+        self.assertEqual(self.bob.post(self._url(), json={"target_workspace_id": A}).status_code, 404)
+        self.assertEqual(self.bob.get(self._url(), params={"target_workspace_id": A}).status_code, 404)
+        # A member of B, admin of A
+        session = self.Session()
+        session.query(WorkspaceMember).filter_by(workspace_id=A, user_id=BOB).update({"role": "admin"})
+        session.query(WorkspaceMember).filter_by(workspace_id=B, user_id=BOB).update({"role": "member"})
+        session.commit()
+        session.close()
+        self.assertIn(self.bob.post(self._url(), json={"target_workspace_id": A}).status_code, (403, 404))
+        self.assertEqual(self._project_of(B_ROOT), self.ids["project_b"])
 
 
 if __name__ == "__main__":

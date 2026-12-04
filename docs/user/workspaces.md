@@ -68,7 +68,8 @@ workspace.
 Someone who is an owner or admin of two workspaces can copy or move an agent from one
 to the other: **Copy to workspace** or **Move to workspace** on the agent's row on
 **Agents**. No key goes along, and a moved agent's conversations stay in the workspace
-it left (see [Agents](agents.md#history-copies-and-moving-agents)).
+it left (see [Agents](agents.md#history-copies-and-moving-agents)). **Manage Projects**
+moves a whole project the same way.
 
 ## The Workspaces page
 

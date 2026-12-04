@@ -62,6 +62,11 @@
                                         <button type="button" aria-label="Edit project" title="Edit project" data-click="startEditProject" data-args='[{{ project.id|tojson }}]' class="m-btn m-btn-ghost m-btn-icon">
                                             <i class="fas fa-edit" aria-hidden="true"></i>
                                         </button>
+                                        {% if workspace_targets %}
+                                        <button type="button" aria-label="Move project to another workspace" title="Move to workspace" data-click="showMoveProjectModal" data-args='[{{ project.id|tojson }}]' class="m-btn m-btn-ghost m-btn-icon">
+                                            <i class="fas fa-truck-moving" aria-hidden="true"></i>
+                                        </button>
+                                        {% endif %}
                                         <button type="button" aria-label="Delete project" title="Delete project" data-click="deleteProject" data-args='[{{ project.id|tojson }}]' class="m-btn m-btn-ghost m-btn-danger m-btn-icon">
                                             <i class="fas fa-trash" aria-hidden="true"></i>
                                         </button>

@@ -29,10 +29,14 @@ What a move does:
   keys and integrations left there name the archive too, so nothing the source keeps
   answers to the name the target now owns;
 - usage, guardrail and audit logs keep the source's workspace_id.
+
+move_project() moves every agent of a project this way, to a new project of the same
+name in the target workspace, with the project's memory blocks. The project stays in
+the source with what can't leave it.
 """
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy import func, inspect, or_, text
 from sqlalchemy.orm import Session
@@ -43,7 +47,8 @@ from .config_secrets import agent_without_secrets, without_secrets
 from .models import (
     AgentConfig, AgentConfigVersion, AgentFileSearchStore, AgentMove, AgentTrigger, AlertRule,
     ApprovalRequest, ChannelIntegration, FileSearchStore, LangGraphSession, Project,
-    RateLimitConfig, TestCase, WidgetApiKey, WorkspaceMember, parse_roles,
+    MemoryBlock, MemoryBlockVersion, RateLimitConfig, TestCase, WidgetApiKey, WizardSession, Workspace,
+    WorkspaceMember, parse_roles,
 )
 from .platform_only import (
     CODE_EXECUTOR, FEATURE_CODE, FEATURE_SERVER_CREDENTIALS, HARDCODED, SERVER_CREDENTIALS,
@@ -77,7 +82,7 @@ def agent_tree(project_agents: List[Any], root_name: str) -> List[str]:
     return tree_order
 
 
-def target_notes(session: Session, configs: List[Dict[str, Any]], target_project_id: int,
+def target_notes(session: Session, configs: List[Dict[str, Any]], target_project_id: Optional[int],
                  target_workspace: int, platform_admin: bool) -> List[str]:
     """What the target workspace lacks for these agent configs to run there: a platform
     feature a platform administrator takes along that it hasn't enabled, and a key for
@@ -102,7 +107,7 @@ def target_notes(session: Session, configs: List[Dict[str, Any]], target_project
         model = (config.get("model_name") or "").strip()
         if not model or config.get("model_base_url"):
             continue  # an endpoint of its own: its key is listed to enter
-        context = ModelContext(agent_name=name, project_id=target_project_id)
+        context = ModelContext(agent_name=name, project_id=target_project_id, workspace_id=target_workspace)
         try:
             group = group_of(model)
             if group is not None:
@@ -120,8 +125,9 @@ def archive_name(agent_name: str, move_id: int) -> str:
 
 
 def _blocked(session: Session, agents: List[AgentConfig], names: List[str], source_workspace: int,
-             configs: Dict[str, Dict[str, Any]], platform_admin: bool) -> List[str]:
-    """What is in the way of moving the tree, one line each; empty when nothing is."""
+             configs: Dict[str, Dict[str, Any]], platform_admin: bool, scope: str = "tree") -> List[str]:
+    """What is in the way of moving the agents, one line each; empty when nothing is.
+    scope names what they are: a tree, or a project."""
     from .approval_service import PENDING
 
     blocked: List[str] = []
@@ -130,12 +136,13 @@ def _blocked(session: Session, agents: List[AgentConfig], names: List[str], sour
         outside = [p for p in agent.get_parent_agents() if p not in tree]
         if outside:
             blocked.append(f"{agent.name} is also a sub-agent of {', '.join(outside)}, "
-                           f"outside the tree")
-    for child in session.query(AgentConfig).filter(
-            AgentConfig.name.notin_(names), or_(*(may_name_as_parent(n) for n in names))):
+                           f"outside the {scope}")
+    children = session.query(AgentConfig).filter(
+        AgentConfig.name.notin_(names), or_(*(may_name_as_parent(n) for n in names))).all() if names else []
+    for child in children:
         parents = [p for p in child.get_parent_agents() if p in tree]
         if parents:
-            blocked.append(f"{child.name}, outside the tree, is a sub-agent of {', '.join(parents)}")
+            blocked.append(f"{child.name}, outside the {scope}, is a sub-agent of {', '.join(parents)}")
 
     # Graphs across the tree's edge: one in it naming an agent outside, or one of the
     # source workspace outside it naming an agent in it (the rule of #493)
@@ -148,13 +155,13 @@ def _blocked(session: Session, agents: List[AgentConfig], names: List[str], sour
     for name, found in named.items():
         outside = [n for n in found if n in existing]
         if outside:
-            blocked.append(f"{name}'s graph names {', '.join(outside)}, outside the tree")
+            blocked.append(f"{name}'s graph names {', '.join(outside)}, outside the {scope}")
     for other in session.query(AgentConfig).join(Project, AgentConfig.project_id == Project.id).filter(
             Project.workspace_id == source_workspace, AgentConfig.name.notin_(names),
             AgentConfig.planner_config.isnot(None)):
         inside = [n for n in graph_node_names(other.planner_config) if n in tree]
         if inside:
-            blocked.append(f"{other.name}'s graph, outside the tree, names {', '.join(inside)}")
+            blocked.append(f"{other.name}'s graph, outside the {scope}, names {', '.join(inside)}")
 
     for agent_name, count in session.query(ApprovalRequest.agent_name, func.count(ApprovalRequest.id)).filter(
             ApprovalRequest.agent_name.in_(names), ApprovalRequest.status == PENDING).group_by(
@@ -206,6 +213,8 @@ def _role_notes(session: Session, agents: List[AgentConfig], target_workspace: i
 
 def _conversations(session: Session, names: List[str]) -> int:
     """How many sessions the agents have, on both runtimes."""
+    if not names:
+        return 0
     count = session.query(func.count(LangGraphSession.id)).filter(
         LangGraphSession.app_name.in_(names)).scalar() or 0
     if "sessions" in set(inspect(session.connection()).get_table_names()):
@@ -235,7 +244,19 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
     project_agents = session.query(AgentConfig).filter(AgentConfig.project_id == source_project).all()
     names = agent_tree(project_agents, root.name)
     by_name = {agent.name: agent for agent in project_agents}
-    agents = [by_name[name] for name in names]
+    return _move_agents(session, [by_name[name] for name in names], source_project, source_workspace,
+                        target_project_id, target_workspace, platform_admin=platform_admin,
+                        moved_by=moved_by, apply=apply)
+
+
+def _move_agents(session: Session, agents: List[AgentConfig], source_project: int, source_workspace: int,
+                 target_project_id: Optional[int], target_workspace: int, *, platform_admin: bool,
+                 moved_by: Optional[str], apply: bool, scope: str = "tree",
+                 new_project: Optional[Callable[[], int]] = None) -> Dict[str, Any]:
+    """move_tree() for any set of one project's agents: a tree, or a whole project
+    (move_project). A project move's target project doesn't exist yet: new_project
+    makes it, once nothing is in the way and all is counted, and returns its id."""
+    names = [agent.name for agent in agents]
 
     # Each agent as it will be: without its keys, in the target project
     configs: Dict[str, Dict[str, Any]] = {}
@@ -248,7 +269,7 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
         if removed:
             to_enter[agent.name] = removed
 
-    blocked = _blocked(session, agents, names, source_workspace, configs, platform_admin)
+    blocked = _blocked(session, agents, names, source_workspace, configs, platform_admin, scope)
     notes = (target_notes(session, list(configs.values()), target_project_id, target_workspace,
                           platform_admin)
              + _role_notes(session, agents, target_workspace))
@@ -300,6 +321,8 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
     }
     if not apply or blocked:
         return result
+    if new_project is not None:
+        target_project_id = result["target_project_id"] = new_project()
 
     versions = 0
     for agent in agents:
@@ -354,4 +377,78 @@ def move_tree(session: Session, root_name: str, target_project_id: int, *, platf
                 if move_conversations(session, name, archive)}
     result.update(versions_cleaned=versions, conversations_archived_as=archives,
                   archive_names=archive_names)
+    return result
+
+
+def move_project(session: Session, project_id: int, target_workspace: int, *, platform_admin: bool,
+                 moved_by: Optional[str] = None, apply: bool = False) -> Dict[str, Any]:
+    """What moving a project to another workspace does, and with apply, does it in the
+    caller's transaction, unless something is in the way ("blocked"). The caller has
+    checked that both workspaces are the caller's to change, and commits.
+
+    A project of the same name, description and template is made in the target
+    workspace. Every agent of the project goes to it by the rules of a moved tree
+    (_move_agents), and so do the memory blocks. The project itself stays in the source
+    workspace, with what can't leave it: its file-search stores (a remote store answers
+    to the source's key), widget keys and integrations, and its budgets and alert
+    rules, which count the agents of the project and now count none. Logs keep pointing
+    at it. {"error", "status_code"} for a project that can't be moved at all."""
+    project = session.get(Project, project_id)
+    if project is None:
+        return {"error": "Project not found", "status_code": 404}
+    source_workspace = project.workspace_id
+    if session.get(Workspace, target_workspace) is None or target_workspace == source_workspace:
+        return {"error": "The target must be another workspace", "status_code": 400}
+
+    project_agents = session.query(AgentConfig).filter(
+        AgentConfig.project_id == project_id).order_by(AgentConfig.name).all()
+    names: List[str] = []
+    for root in (a for a in project_agents if not a.get_parent_agents()):
+        names.extend(n for n in agent_tree(project_agents, root.name) if n not in names)
+    # One no root reaches has a parent elsewhere: _blocked lists it
+    names.extend(a.name for a in project_agents if a.name not in names)
+    by_name = {agent.name: agent for agent in project_agents}
+
+    extra_blocked: List[str] = []
+    if session.query(Project.id).filter(Project.workspace_id == target_workspace,
+                                        Project.name == project.name).first():
+        extra_blocked.append(f"The target workspace has a project named {project.name}: "
+                             f"rename one of them first")
+    if session.query(WizardSession.id).filter(WizardSession.trial_project_id == project_id).first():
+        extra_blocked.append(f"{project.name} is a trial project of the Agent Builder Wizard")
+
+    def make_target() -> int:
+        target = Project(name=project.name, description=project.description,
+                         template_id=project.template_id, template_version=project.template_version,
+                         template_prefix=project.template_prefix, workspace_id=target_workspace)
+        session.add(target)
+        session.flush()
+        return target.id
+
+    apply = apply and not extra_blocked
+    result = _move_agents(session, [by_name[n] for n in names], project_id, source_workspace,
+                          None, target_workspace, platform_admin=platform_admin, moved_by=moved_by,
+                          apply=apply, scope="project", new_project=make_target)
+    result["blocked"] = extra_blocked + result["blocked"]
+
+    blocks = session.query(MemoryBlock).filter(MemoryBlock.project_id == project_id).all()
+    stores = session.query(FileSearchStore.display_name).filter(
+        FileSearchStore.project_id == project_id).order_by(FileSearchStore.display_name).all()
+    project_budgets = session.query(func.count(RateLimitConfig.id)).filter(
+        RateLimitConfig.scope == "project", RateLimitConfig.scope_id == str(project_id)).scalar() or 0
+    project_rules = session.query(AlertRule.name).filter(
+        AlertRule.scope == "project", AlertRule.scope_id == str(project_id)).order_by(AlertRule.name).all()
+    result.update(
+        project={"id": project_id, "name": project.name},
+        memory_blocks_moved=len(blocks),
+        file_search_stores_left=[name for (name,) in stores],
+        project_budget_left=bool(project_budgets),
+        project_alert_rules_left=[name for (name,) in project_rules],
+    )
+    if not apply or result["blocked"]:
+        return result
+    for block in blocks:
+        block.project_id = result["target_project_id"]
+    session.query(MemoryBlockVersion).filter(MemoryBlockVersion.project_id == project_id).update(
+        {MemoryBlockVersion.project_id: result["target_project_id"]}, synchronize_session=False)
     return result

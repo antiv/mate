@@ -7,6 +7,7 @@
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
 mateActions.allow('filterAgents', 'hideCloneAgentModal', 'hideCopyWorkspaceModal', 'hideImportModal',
                   'hideMoveWorkspaceModal', 'loadMovePreview', 'openInstructionModal', 'showImportModal',
+                  'showMoveProjectModal',
                   'submitCloneAgent', 'submitCopyWorkspace', 'submitMoveWorkspace', 'updateClonePreview',
                   'updateCloneSuffix', 'updateCopyPreview', 'updateCopyProjects', 'updateCopySuffix',
                   'updateMoveProjects');
@@ -205,25 +206,58 @@ async function submitCopyWorkspace() {
     }
 }
 
-// --- Move agent tree to another workspace (#495) ------------------------
+// --- Move to another workspace: an agent tree (#495) or a project (#498) ---
 
-let moveAgentRootName = null;
+// What the dialog moves: {kind: 'agent', name} or {kind: 'project', id, name}
+let moveSubject = null;
 let moveDone = false;
 
+// The other workspaces the caller is an owner or admin of, with or without projects
+function workspaceTargets() {
+    const el = document.getElementById('workspace-targets-json');
+    try {
+        return el ? JSON.parse(el.textContent || '[]') : [];
+    } catch (e) {
+        return [];
+    }
+}
+
 function showMoveWorkspaceModal(rootName) {
-    moveAgentRootName = rootName;
+    openMoveDialog({ kind: 'agent', name: rootName });
+}
+
+function showMoveProjectModal(projectId) {
+    const project = (window.projects || []).find(p => p.id === projectId);
+    if (!project) {
+        showNotification('Project not found', 'error');
+        return;
+    }
+    mateDialog.close('projectModal');
+    openMoveDialog({ kind: 'project', id: project.id, name: project.name });
+}
+
+function openMoveDialog(subject) {
+    moveSubject = subject;
     moveDone = false;
+    const project = subject.kind === 'project';
+    document.getElementById('moveWorkspaceTitle').textContent =
+        project ? 'Move project to workspace' : 'Move to workspace';
+    document.getElementById('moveWorkspaceHintAgent').hidden = project;
+    document.getElementById('moveWorkspaceHintProject').hidden = !project;
+    document.getElementById(project ? 'moveWorkspaceProjectLabel' : 'moveWorkspaceRootLabel')
+        .textContent = subject.name;
+    document.getElementById('moveTargetProjectField').hidden = project;
+    document.getElementById('moveMemoryBlocksField').hidden = project;
     document.getElementById('moveTargetWorkspace').replaceChildren(
-        ...copyTargets().map(w => new Option(w.name, w.id)));
-    document.getElementById('moveWorkspaceRootLabel').textContent = rootName;
+        ...(project ? workspaceTargets() : copyTargets()).map(w => new Option(w.name, w.id)));
     document.getElementById('moveWorkspaceForm').hidden = false;
     document.getElementById('moveWorkspaceResult').hidden = true;
     document.getElementById('moveWorkspaceSubmit').hidden = false;
     document.getElementById('moveWorkspaceCancel').textContent = 'Cancel';
     updateMoveProjects();
     mateDialog.open('moveWorkspaceModal', { onClose: () => {
-        moveAgentRootName = null;
-        // The tree has left this workspace's list
+        moveSubject = null;
+        // What moved has left this workspace's list
         if (moveDone) window.location.reload();
     } });
 }
@@ -233,11 +267,24 @@ function hideMoveWorkspaceModal() {
 }
 
 function updateMoveProjects() {
-    const workspaceId = document.getElementById('moveTargetWorkspace').value;
-    const workspace = copyTargets().find(w => String(w.id) === workspaceId);
-    document.getElementById('moveTargetProject').replaceChildren(
-        ...(workspace ? workspace.projects : []).map(p => new Option(p.name, p.id)));
+    if (moveSubject && moveSubject.kind === 'agent') {
+        const workspaceId = document.getElementById('moveTargetWorkspace').value;
+        const workspace = copyTargets().find(w => String(w.id) === workspaceId);
+        document.getElementById('moveTargetProject').replaceChildren(
+            ...(workspace ? workspace.projects : []).map(p => new Option(p.name, p.id)));
+    }
     loadMovePreview();
+}
+
+// Where the move goes, as the routes take it: {url, field, value}
+function moveRequest() {
+    if (!moveSubject) return null;
+    if (moveSubject.kind === 'project') {
+        return { url: `/dashboard/api/projects/${encodeURIComponent(moveSubject.id)}/move-to-workspace`,
+                 field: 'target_workspace_id', value: document.getElementById('moveTargetWorkspace').value };
+    }
+    return { url: `/dashboard/api/agents/${encodeURIComponent(moveSubject.name)}/move-to-workspace`,
+             field: 'target_project_id', value: document.getElementById('moveTargetProject').value };
 }
 
 // What a move does, as the preview and the result both list it
@@ -253,6 +300,13 @@ function moveSections(data) {
         ...(data.rate_limits_left || []).map(n => `Budget of ${n}`),
         ...(data.alert_rules_left || []).map(n => `Alert rule ${n}`),
     ];
+    if (data.project) {
+        stays.unshift(`The project ${data.project.name} itself, without its agents and memory blocks`);
+        stays.push(
+            ...(data.file_search_stores_left || []).map(s => `File-search store ${s}`),
+            ...(data.project_budget_left ? [`The project's budget`] : []),
+            ...(data.project_alert_rules_left || []).map(n => `Alert rule ${n}`));
+    }
     if (data.conversations_kept) {
         stays.unshift(`${data.conversations_kept} conversation(s), with the files saved in them`);
     }
@@ -265,9 +319,16 @@ function moveSections(data) {
 
 function moveSummary(data, done) {
     const p = document.createElement('p');
-    p.textContent = `${done ? 'Moved' : 'Moves'} ${data.agents.length} agent(s): ${data.agents.join(', ')}, `
-        + `with ${data.test_cases_moved} test case(s) and ${data.triggers_moved} trigger(s) (disabled)`
-        + (done ? `, ${data.memory_blocks_copied} memory block(s) copied.` : '.');
+    const agents = data.agents.length ? `: ${data.agents.join(', ')}` : '';
+    const along = `${data.test_cases_moved} test case(s) and ${data.triggers_moved} trigger(s) (disabled)`;
+    if (data.project) {
+        p.textContent = `${done ? 'Moved' : 'Moves'} ${data.agents.length} agent(s)${agents}, `
+            + `${data.memory_blocks_moved} memory block(s), ${along} to a new project `
+            + `${data.project.name} there.`;
+    } else {
+        p.textContent = `${done ? 'Moved' : 'Moves'} ${data.agents.length} agent(s)${agents}, with ${along}`
+            + (done ? `, ${data.memory_blocks_copied} memory block(s) copied.` : '.');
+    }
     return p;
 }
 
@@ -292,19 +353,20 @@ function renderMovePreview(data) {
 }
 
 async function loadMovePreview() {
-    const targetId = document.getElementById('moveTargetProject').value;
     const preview = document.getElementById('moveWorkspacePreview');
     const submit = document.getElementById('moveWorkspaceSubmit');
     submit.disabled = true;
     preview.replaceChildren();
-    if (!moveAgentRootName || !targetId) return;
-    const root = moveAgentRootName;
+    const request = moveRequest();
+    if (!request || !request.value) return;
+    const subject = moveSubject;
     try {
-        const resp = await fetch(`/dashboard/api/agents/${encodeURIComponent(root)}/move-to-workspace`
-            + `?target_project_id=${encodeURIComponent(targetId)}`, { credentials: 'same-origin' });
+        const resp = await fetch(`${request.url}?${request.field}=${encodeURIComponent(request.value)}`,
+                                 { credentials: 'same-origin' });
         const data = await resp.json();
         // A later choice has asked again in the meantime
-        if (root !== moveAgentRootName || targetId !== document.getElementById('moveTargetProject').value) return;
+        const now = moveRequest();
+        if (subject !== moveSubject || !now || now.value !== request.value) return;
         if (!resp.ok) {
             showNotification(data.detail || 'Could not check the move', 'error');
             return;
@@ -316,23 +378,24 @@ async function loadMovePreview() {
 }
 
 async function submitMoveWorkspace() {
-    const targetId = document.getElementById('moveTargetProject').value;
-    if (!moveAgentRootName || !targetId) {
-        showNotification('Workspace and project are required', 'error');
+    const request = moveRequest();
+    if (!request || !request.value) {
+        showNotification(moveSubject && moveSubject.kind === 'project'
+            ? 'A workspace is required' : 'Workspace and project are required', 'error');
         return;
     }
     const submit = document.getElementById('moveWorkspaceSubmit');
     submit.disabled = true;
+    const body = { [request.field]: parseInt(request.value, 10) };
+    if (moveSubject.kind === 'agent') {
+        body.include_memory_blocks = document.getElementById('moveMemoryBlocks').checked;
+    }
     try {
-        const resp = await fetch(
-            `/dashboard/api/agents/${encodeURIComponent(moveAgentRootName)}/move-to-workspace`, {
+        const resp = await fetch(request.url, {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                target_project_id: parseInt(targetId, 10),
-                include_memory_blocks: document.getElementById('moveMemoryBlocks').checked,
-            }),
+            body: JSON.stringify(body),
         });
         const data = await resp.json();
         if (resp.status === 409) {

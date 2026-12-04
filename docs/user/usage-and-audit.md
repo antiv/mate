@@ -142,7 +142,8 @@ What is recorded:
 
 - agents created, changed, cloned, deleted and rolled back to an earlier version
 - an agent copied or moved to another workspace (`agent.copy_to_workspace`,
-  `agent.move_to_workspace`), in the log of both workspaces
+  `agent.move_to_workspace`), or a project moved (`project.move_to_workspace`), in the
+  log of both workspaces
 - the AI disclosure being switched off or back on
 - an agent falling back to its fallback model
 - users and projects created, changed and deleted

@@ -511,11 +511,30 @@ Every path that makes agent names keeps to the same rules:
   - Logs keep their `workspace_id`. Budgets and alert rules keep theirs and are
     listed, as are the agent roles, the approver role and the approvals' Slack
     channel the target workspace lacks (`target_notes`, shared with the copy).
+    `target_notes` asks for keys with `ModelContext(workspace_id=...)`, which
+    `provider_keys._workspace_of` reads before the agent's or project's own
+    workspace: the agents are still the source's when it runs.
   - Right after the commit the agent server reloads every agent:
     `initialized_agents` is process-wide. The result's `reloaded` is false when it
     didn't confirm, and the dialog asks for a restart. Then memory blocks are copied
     when asked (a failure is reported in `memory_blocks_error`, the move stands), and
     the audit entry `agent.move_to_workspace` is written once per workspace.
+    `_commit_move()` holds the part both moves share.
+- **Moving a project** (`GET`/`POST /dashboard/api/projects/{id}/move-to-workspace`,
+  `agent_move.move_project`) takes `target_workspace_id`, which must be one of
+  `workspace_targets()`: another workspace the caller is an owner or admin of, every
+  one for a platform administrator. The project is checked with
+  `_require_in_workspace` (404). The project row doesn't move, because what hangs on
+  its id has to stay in the source: file-search stores (the source's key), widget
+  keys, channel integrations, project-scope budgets and alert rules (which count the
+  project's agents and now count none), and the logs' `project_id`. A new project
+  with the same name, description and template fields is made in the target, made
+  by `_move_agents`'s `new_project` once the plan is counted and nothing is in the
+  way. Every agent of the project goes to it by the rules above (`scope="project"`
+  in the blocked lines), and `memory_blocks` and `memory_block_versions` get its id.
+  Also in the way: a project of that name in the target (names are unique per
+  workspace) and a `wizard_sessions.trial_project_id` naming the project. The audit
+  entry is `project.move_to_workspace`, in both workspaces.
 - **A rollback** brings back the version's name, `parent_agents` and `project_id`, so
   it checks them as a save does: the project with `_require_in_workspace` (404), the
   name and parents with `_check_agent_names` (409, 400). A version from before a

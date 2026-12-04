@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **304** routes. 37 have no docstring and so no summary here.
+Every HTTP route declared in the code: **306** routes. 37 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 281 routes.
+Port 8000. Everything a browser or an external client talks to. 283 routes.
 
 ### Authentication
 
@@ -285,6 +285,8 @@ Web interface pages for system management.
 | `POST` | `/dashboard/api/projects` | Create a project in the current workspace | shared/utils/dashboard/dashboard_server.py · create_project_api |
 | `DELETE` | `/dashboard/api/projects/{project_id}` | Delete a project of the current workspace | shared/utils/dashboard/dashboard_server.py · delete_project_api |
 | `PUT` | `/dashboard/api/projects/{project_id}` | Update a project of the current workspace | shared/utils/dashboard/dashboard_server.py · update_project_api |
+| `GET` | `/dashboard/api/projects/{project_id}/move-to-workspace` | What moving a project and its agents to another workspace would do, and what is in the way ("blocked") | shared/utils/dashboard/dashboard_server.py · preview_project_move |
+| `POST` | `/dashboard/api/projects/{project_id}/move-to-workspace` | Move a project's agents and memory blocks to a new project of the same name in another workspace the caller is an owner or admin of, without their keys (#498) | shared/utils/dashboard/dashboard_server.py · move_project_to_workspace |
 
 ### Dashboard - Rate Limits
 
