@@ -127,7 +127,7 @@ class TestOnAdk(_Patched, _Database):
                  if c.name == approval_service.CONFIRMATION_CALL_NAME]
         self.assertEqual(len(asked), 1)
         self.assertEqual(asked[0].args["originalFunctionCall"]["name"], "delegate_subtasks")
-        self.assertIn("issue_refund", asked[0].args["toolConfirmation"]["hint"])
+        self.assertIn("Subtask 'refund' wants to run this", asked[0].args["toolConfirmation"]["hint"])
         self.assertEqual(REFUNDED, [])
         (row,) = self.rows()
         self.assertEqual((row.agent_name, row.tool_name, row.get_tool_args(), row.status),

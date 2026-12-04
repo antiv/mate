@@ -94,8 +94,9 @@ a tool the parent may run only after a person approves needs it in the subagent 
 A subagent has nobody to ask, so it stops there and the tool doesn't run. The
 delegation then asks for the parent, as for any call of the parent's own:
 
-- In a chat, the person chatting gets one card for the whole delegation. Its text
-  names each call a subtask stopped at, with its arguments. Where the agent's
+- In a chat, the person chatting gets one card for the whole delegation. It shows the
+  tool the subtask wanted, such as `issue_refund`, with that call's arguments, and
+  says which subtask asks. Where the agent's
   `approver` sends requests to the **Approvals** page, or nobody is chatting, the
   request waits there. It is listed under the tool the subtask wanted, such as
   `issue_refund`, with that call's arguments. When several calls wait, they are

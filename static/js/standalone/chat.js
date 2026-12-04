@@ -325,12 +325,23 @@
     var conf = args.toolConfirmation || args.tool_confirmation || {};
     var s = UI_STRINGS[currentLang] || UI_STRINGS.en;
     var en = UI_STRINGS.en;
+    // A delegation asks for its sub-agents' calls (payload.mateDelegated): the card names
+    // those, as the approvals inbox does, not the delegation's own arguments
+    var toolName = orig.name || "tool", shownArgs = orig.args || {};
+    var delegated = orig.name === "delegate_subtasks" && conf.payload && conf.payload.mateDelegated;
+    if (Array.isArray(delegated) && delegated.length) {
+      toolName = delegated.map(function (c) { return c.tool; })
+        .filter(function (n, i, all) { return all.indexOf(n) === i; }).join(", ");
+      shownArgs = delegated.length === 1 ? (delegated[0].arguments || {}) : delegated.map(function (c) {
+        return { subtask: c.task, tool: c.tool, arguments: c.arguments };
+      });
+    }
     var argsJson = "";
-    try { argsJson = JSON.stringify(orig.args || {}); } catch (e) { argsJson = ""; }
+    try { argsJson = JSON.stringify(shownArgs); } catch (e) { argsJson = ""; }
     if (argsJson.length > 220) argsJson = argsJson.slice(0, 220) + "…";
     var html = '<div class="mate-confirm-card" data-fc-id="' + esc(fc.id) + '" style="border:1px solid #f59e0b;border-radius:12px;padding:12px;background:#fffbeb">';
     html += '<div style="font-size:12px;color:#b45309;font-weight:700">⚠ ' + esc(s.confirmTitle || en.confirmTitle) + '</div>';
-    html += '<div style="font-weight:600;margin-top:4px;color:#0f172a;font-family:monospace;font-size:13px">' + esc(orig.name || "tool") + '</div>';
+    html += '<div style="font-weight:600;margin-top:4px;color:#0f172a;font-family:monospace;font-size:13px">' + esc(toolName) + '</div>';
     // ADK's own hint, for a tool without one, tells a client how to answer, not a person what is asked
     if (conf.hint && !/responding with a FunctionResponse/.test(conf.hint)) html += '<div style="font-size:13px;color:#475569;margin-top:2px">' + esc(conf.hint) + '</div>';
     if (argsJson && argsJson !== "{}") html += '<div style="font-size:12px;color:#64748b;margin-top:4px;font-family:monospace;word-break:break-all">' + esc(argsJson) + '</div>';

@@ -86,7 +86,7 @@ object (`shared/utils/approval_config.py`):
 `delegate_subtasks` (`shared/utils/tools/subagent_delegation_tool.py`) asks once for
 every call its subtasks stopped at, as a confirmation of its own call:
 
-- **The request:** the confirmation's payload has `mateDelegated`: each call's subtask, tool, arguments and the tools the subtask asked for. The hint lists them. `parse_confirmation_call` records the row under the subtasks' tool and arguments, not the delegation's; a single call's arguments as they are, several as a list. It reads `mateDelegated` only for `delegate_subtasks`, so another tool's payload can't name calls it doesn't run.
+- **The request:** the confirmation's payload has `mateDelegated`: each call's subtask, tool, arguments and the tools the subtask asked for. The hint names the subtasks that ask. The chat cards (`_confirmationCardHtml` in `static/js/widget/chat.js` and `static/js/standalone/chat.js`) show those calls in place of the delegation's own, as the inbox does. `parse_confirmation_call` records the row under the subtasks' tool and arguments, not the delegation's; a single call's arguments as they are, several as a list. It reads `mateDelegated` only for `delegate_subtasks`, so another tool's payload can't name calls it doesn't run.
 - **The wait:** the results of the subtasks are kept in the parent's session state under `mate_delegation:<call id>`, so the decision doesn't run them again.
   - On ADK, the tool calls `tool_context.request_confirmation` and returns `awaiting_approval`. ADK calls it again with `tool_confirmation` once answered.
   - On the LangGraph runtime, it pauses through `hitl.wait_for_decision`. The tool node runs again from its start when resumed, and finds the results in the state, which the executor saved with the pause. Its key there comes from the call's arguments, as the stand-in tool context has no call id.
@@ -435,7 +435,8 @@ run it is the root of:
 `shared/test/test_delegation_approvals.py` covers a sub-agent's request on both
 runtimes: the parent waiting, the row under the sub-agent's call, approval running
 the call once without running the subtasks again, rejection, and a forged session
-state that changes nothing.
+state that changes nothing. `shared/test/js/confirmation_card.test.js` checks both chat
+cards: a delegation's card names its sub-agents' calls, and no other tool's does.
 
 `shared/test/test_approvals_a2a.py` runs an A2A call with a real ADK runner, the plugin
 and the `/a2a/` routes: the task in `input-required` with its row, the inbox approving

@@ -534,8 +534,11 @@ def _pending_calls(results: List[Dict[str, Any]], tasks: List[SubtaskSpec]) -> L
 
 
 def _hint(calls: List[Dict[str, Any]]) -> str:
-    lines = [f"- subtask '{c['task']}': {c['tool']} {json.dumps(c['arguments'], default=str)}" for c in calls]
-    return "Delegated subtasks want to run tools that need approval:\n" + "\n".join(lines)
+    """Which subtasks ask; the card and the inbox show the calls themselves."""
+    tasks = ", ".join(f"'{task}'" for task in dict.fromkeys(c["task"] for c in calls))
+    if len(calls) == 1:
+        return f"Subtask {tasks} wants to run this. It runs only if you approve."
+    return f"Subtasks {tasks} want to run these {len(calls)} calls. They run only if you approve, all or none."
 
 
 def _asked_calls(tool_context: Any) -> List[Dict[str, Any]]:
