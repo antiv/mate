@@ -29,9 +29,12 @@ UNASKED_RUN = "_mate_run_unasked"
 
 
 def _ruled(tool: BaseTool, rules: List[Rule], listed: bool, agent_name: str) -> BaseTool:
-    """The tool, deciding each call by its rules: refused, asked, or run."""
-    original = tool.run_async
-    tool._require_confirmation = False
+    """The tool, deciding each call by its rules: refused, asked, or run. A tool already
+    decided so (a toolset that lists the same objects each time, as ADK's SkillToolset
+    does) is wrapped again around its own run_async, not around the earlier wrapper."""
+    original = getattr(tool, UNASKED_RUN, None) or tool.run_async
+    if hasattr(tool, "_require_confirmation"):
+        tool._require_confirmation = False
 
     async def run_async(*, args: Dict[str, Any], tool_context: Any) -> Any:
         decision = decide(rules, args, listed)
@@ -75,6 +78,10 @@ def _asking(tool: Any, agent_name: str, rules: Optional[List[Rule]] = None, list
     elif hasattr(tool, "_require_confirmation"):
         tool._require_confirmation = True
         return tool
+    # Another tool that runs here (run_skill_script): asked on every call, as a rule would
+    elif isinstance(tool, BaseTool) and type(tool).run_async is not BaseTool.run_async:
+        logger.info(f"Tool {name} requires user confirmation (agent {agent_name})")
+        return _ruled(tool, [], True, agent_name)
     logger.error(f"Tool {name} of agent {agent_name} is left out: it is in require_confirmation, "
                  f"and a {type(tool).__name__} can't ask")
     return None

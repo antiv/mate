@@ -225,6 +225,38 @@ class TestRuntimes(_Workspaces):
         result = responses["run_skill_script"]
         self.assertEqual((result["status"], result["stdout"], result["exit_code"]), ("success", "ran\n", 0))
 
+    def _script_toolset(self, require_confirmation: Any) -> Any:
+        config = self._with_code()
+        config["tool_config"] = json.dumps({"skills": [self.skill], "code_executor": True,
+                                            "require_confirmation": require_confirmation})
+        with patch.object(ToolFactory, "_agent_has_widget_key", return_value=False):
+            (toolset,) = [t for t in ToolFactory().create_tools(config) if type(t).__name__ == "_MateSkills"]
+        return toolset
+
+    def test_a_script_asks_when_its_tool_must_be_approved(self):
+        # Review 8.4: a listed run_skill_script was left out, not asked for
+        model = _Scripted(steps=[("run_skill_script", {"skill_name": self.skill, "file_path": "scripts/run.py"})],
+                          offered={})
+        toolset = self._script_toolset(["run_skill_script"])
+        responses = asyncio.run(self._run(Agent(name="filler", model=model, tools=[toolset])))
+        self.assertIn("run_skill_script", model.offered["tools"])
+        self.assertIn("requires confirmation", responses["run_skill_script"]["error"])
+
+    def test_a_rule_on_a_script_wraps_once(self):
+        # Review 8.4: SkillToolset lists the same objects each time; the rule must not stack
+        from shared.utils.tools.confirmation import UNASKED_RUN
+        toolset = self._script_toolset({"rules": {"run_skill_script": [
+            {"when": "file_path == 'scripts/run.py'", "then": "refuse", "reason": "Not that one"}]}})
+        for _ in range(5):
+            (tool,) = [t for t in asyncio.run(toolset.get_tools(None)) if t.name == "run_skill_script"]
+        original = getattr(tool, UNASKED_RUN)
+        self.assertIs(original.__func__, type(tool).run_async)
+        model = _Scripted(steps=[("run_skill_script", {"skill_name": self.skill, "file_path": "scripts/run.py"})],
+                          offered={})
+        with patch("shared.utils.approval_service.log_refusal"):
+            responses = asyncio.run(self._run(Agent(name="filler", model=model, tools=[toolset])))
+        self.assertIn("Not that one", responses["run_skill_script"]["error"])
+
     def test_no_script_runs_where_the_code_executor_may_not(self):
         cases = {
             "a widget key names the agent": (self._with_code(), True),

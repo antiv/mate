@@ -567,12 +567,27 @@ def _pending_calls(results: List[Dict[str, Any]], tasks: List[SubtaskSpec]) -> L
             for call in r.get("needs_approval") or []]
 
 
-def _hint(calls: List[Dict[str, Any]]) -> str:
-    """Which subtasks ask; the card and the inbox show the calls themselves."""
+def _hint(calls: List[Dict[str, Any]], parent_config: Optional[Dict[str, Any]] = None) -> str:
+    """Which subtasks ask, and the reason of any rule of the parent's require_confirmation
+    that made a call ask (the subtasks have the parent's); the card and the inbox show
+    the calls themselves. The reasons are worked out here, not read from the subtask's
+    events."""
     tasks = ", ".join(f"'{task}'" for task in dict.fromkeys(c["task"] for c in calls))
     if len(calls) == 1:
-        return f"Subtask {tasks} wants to run this. It runs only if you approve."
-    return f"Subtasks {tasks} want to run these {len(calls)} calls. They run only if you approve, all or none."
+        text = f"Subtask {tasks} wants to run this. It runs only if you approve."
+    else:
+        text = f"Subtasks {tasks} want to run these {len(calls)} calls. They run only if you approve, all or none."
+    from ..approval_config import parse
+    from ..approval_rules import ask_hint, decide
+    approvals = parse((parent_config or {}).get("tool_config"))
+    reasons = []
+    for call in calls:
+        rules = approvals.rules.get(call.get("tool"))
+        if rules and isinstance(call.get("arguments"), dict):
+            decision = decide(rules, call["arguments"], listed=call.get("tool") in approvals.tools)
+            if decision.rule is not None:
+                reasons.append(ask_hint(call["tool"], decision))
+    return " ".join([text, *dict.fromkeys(reasons)])[:2000]
 
 
 def _asked_calls(tool_context: Any) -> Optional[List[Dict[str, Any]]]:
@@ -814,7 +829,7 @@ class SubagentDelegator:
     async def _ask_and_finish(self, entry: Dict[str, Any], tool_context: Any, key: str) -> Dict[str, Any]:
         """Ask for the parent, once for every call the subtasks stopped at; finish with the decision."""
         pending = entry["pending"]
-        hint = _hint(pending)
+        hint = _hint(pending, self.parent_config)
         if _is_adk_context(tool_context):
             # The run waits; ADK calls the delegation again with the decision
             tool_context.request_confirmation(hint=hint, payload={DELEGATED_KEY: pending})
