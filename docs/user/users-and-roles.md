@@ -43,7 +43,9 @@ Everyone else sees the Work Room and their own usage. People with a role in
 `ALLOWED_API_ROLES` (by default `admin` and `developer`), in the workspace they work
 in, also get **Personal Tokens**
 in the account menu, for the OpenAI-compatible API and the agents' MCP servers; see
-[Personal access tokens](personal-access-tokens.md).
+[Personal access tokens](personal-access-tokens.md). Everyone has **Connected apps** in
+the account menu, for the apps signed in as them; see
+[Connected apps](connected-apps.md).
 
 ### Platform administrators and workspace administrators
 

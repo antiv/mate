@@ -614,6 +614,9 @@
                         <i class="fas fa-key" aria-hidden="true"></i>Personal Tokens
                     </a>
                     {% endif %}
+                    <a href="#" data-click="showAppsModal" data-args='["$event"]' class="mate-menu-item">
+                        <i class="fas fa-laptop" aria-hidden="true"></i>Connected apps
+                    </a>
                     {% if ws_switcher %}
                     <a href="#" data-click="leaveWorkspace" data-args='["$event"]' class="mate-menu-item">
                         <i class="fas fa-door-open" aria-hidden="true"></i>Leave this workspace
@@ -920,8 +923,46 @@
         </div>
     </div>
 
+    <!-- Connected apps: the apps signed in as this person (docs/user/connected-apps.md) -->
+    <div id="appsModal" class="m-dialog-backdrop" hidden>
+        <div class="m-dialog m-dialog-lg pat-dialog" role="dialog" aria-modal="true" aria-labelledby="appsModalTitle">
+            <div class="m-dialog-head">
+                <h3 id="appsModalTitle" class="m-dialog-title">
+                    <i class="fas fa-laptop m-tone-accent" aria-hidden="true"></i> Connected apps
+                </h3>
+                <button aria-label="Close" type="button" data-click="closeAppsModal" class="m-btn m-btn-ghost m-btn-icon">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="m-dialog-body m-stack">
+                <div class="m-notice">
+                    <i class="fas fa-info-circle" aria-hidden="true"></i>
+                    <p>Apps you allowed to sign in as you, such as MATE Desktop. Each can do what you can, in all your workspaces, until you sign it out here.</p>
+                </div>
+                <div class="m-card m-table-wrap">
+                    <table class="m-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Device</th>
+                                <th scope="col">App</th>
+                                <th scope="col">Signed in</th>
+                                <th scope="col">Last used</th>
+                                <th scope="col" class="is-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="appsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="m-dialog-foot">
+                <button type="button" data-click="closeAppsModal" class="m-btn m-btn-secondary">Close</button>
+            </div>
+        </div>
+    </div>
+
     <script nonce="{{ request.state.csp_nonce }}">
         mateActions.allow('controlAdkServer', 'toggleTheme', 'toggleUserMenu', 'showTokensModal',
+                          'showAppsModal', 'closeAppsModal', 'signOutApp',
                           'confirmLogout', 'closeMobileSidebar', 'toggleSidebar', 'closeTokensModal',
                           'generateToken', 'copyGeneratedToken', 'revokeToken', 'extendToken',
                           'handleVisualBuilderNav', 'switchWorkspace', 'leaveWorkspace');
@@ -1446,6 +1487,67 @@
                 showNotification('Error extending token', 'error');
                 select.value = '';
             }
+        }
+
+        // ---------- Connected apps ----------
+
+        async function showAppsModal(event) {
+            if (event) event.preventDefault();
+            const dropdown = document.getElementById('userMenuDropdown');
+            if (dropdown) dropdown.hidden = true;
+            mateDialog.open('appsModal');
+            await loadConnectedApps();
+        }
+
+        function closeAppsModal() {
+            mateDialog.close('appsModal');
+        }
+
+        async function loadConnectedApps() {
+            const tbody = document.getElementById('appsTableBody');
+            const note = (text, tone) => `<tr class="m-table-empty"><td colspan="5"${tone ? ` class="${tone}"` : ''}>${text}</td></tr>`;
+            tbody.innerHTML = note('<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading apps...');
+            try {
+                const data = await apiCall('/dashboard/api/apps');
+                if (!data || !Array.isArray(data.apps)) {
+                    tbody.innerHTML = note('Failed to load apps.', 'm-tone-danger');
+                    return;
+                }
+                if (data.apps.length === 0) {
+                    tbody.innerHTML = note('No app is signed in as you.');
+                    return;
+                }
+                tbody.innerHTML = data.apps.map(a => `
+                    <tr>
+                        <td class="m-cell-strong pat-name" title="${esc(a.device_name)}">${esc(a.device_name)}</td>
+                        <td class="m-mono">${esc(a.client_id)}</td>
+                        <td>${formatTokenDate(a.created_at)}</td>
+                        <td>${formatTokenDate(a.last_used_at)}</td>
+                        <td class="is-right">
+                            <button type="button" data-click="signOutApp" data-args="${mateActions.attr([a.id, a.device_name])}" class="m-btn m-btn-ghost m-btn-danger m-btn-sm">
+                                <i class="fas fa-sign-out-alt" aria-hidden="true"></i> Sign out
+                            </button>
+                        </td>
+                    </tr>`).join('');
+            } catch (err) {
+                tbody.innerHTML = note('Error fetching apps.', 'm-tone-danger');
+            }
+        }
+
+        async function signOutApp(appId, deviceName) {
+            const confirmed = await showConfirm(`Sign out "${deviceName}"?\nThe app loses access straight away and has to be signed in again.`, 'Sign out app', 'Sign out', 'Cancel', 'danger');
+            if (!confirmed) return;
+            try {
+                const res = await apiCall(`/dashboard/api/apps/${appId}`, 'DELETE');
+                if (res && res.success) {
+                    showNotification(`"${deviceName}" is signed out.`);
+                } else {
+                    showNotification((res && res.detail) || 'Failed to sign the app out', 'error');
+                }
+            } catch (err) {
+                showNotification('Error signing the app out', 'error');
+            }
+            await loadConnectedApps();
         }
 
         function copyGeneratedToken() {
