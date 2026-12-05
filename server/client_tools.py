@@ -50,6 +50,8 @@ MAX_RESULT_BYTES = 256 * 1024
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")
 
 ACTION_RESULT = "client_tool.result"
+# What a function response through the proxy may hold
+RESPONSE_FIELDS = {"id", "name", "response"}
 
 
 class ClientToolsRefused(Exception):
@@ -103,11 +105,52 @@ def _function_response(part: Any) -> Optional[Dict[str, Any]]:
 
 
 def _tool_results(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """The message's function responses other than an approval card's answer."""
+    """
+    The message's function responses other than an approval card's answer, after
+    checking every one: it has only id, name and response (FunctionResponse's parts
+    would reach the model past the guardrails). An approval card's answer is only
+    {"confirmed": true or false}: the runtime resumes a paused call by its id, not its
+    name, so anything more could be a tool's result under that name.
+    """
     message = run_field(payload, "new_message")
     parts = message.get("parts") if isinstance(message, dict) else None
-    return [response for response in map(_function_response, parts or [])
-            if response is not None and response.get("name") != CONFIRMATION]
+    results = []
+    for response in map(_function_response, parts or []):
+        if response is None:
+            continue
+        if not set(response) <= RESPONSE_FIELDS:
+            raise ClientToolsRefused(400, "A function response has only id, name and response")
+        if response.get("name") == CONFIRMATION:
+            answer = response.get("response")
+            if not (isinstance(answer, dict) and set(answer) == {"confirmed"}
+                    and isinstance(answer["confirmed"], bool)):
+                raise ClientToolsRefused(400, 'An approval\'s answer is {"confirmed": true or false}')
+            continue
+        results.append(response)
+    return results
+
+
+def a2a_carries_function_response(body: bytes) -> bool:
+    """Whether an A2A request holds a data part the runtime would read as a function
+    response (its metadata's adk_type): a client tool's result or an approval's answer
+    that would get past prepare_run."""
+    try:
+        payload = json.loads(body or b"{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return False
+    stack = [payload]
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            metadata = value.get("metadata")
+            if isinstance(metadata, dict) and any(
+                    isinstance(k, str) and k.endswith("type") and v in ("function_response", "functionResponse")
+                    for k, v in metadata.items()):
+                return True
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+    return False
 
 
 def agent_allows(app_name: Any) -> bool:

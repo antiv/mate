@@ -207,12 +207,23 @@ answers 400, or 413 for a result.
   id, the session and the outcome (`returned`, `error`, `blocked` or `redacted`), never
   the arguments or the result.
 
+**What a function response may hold.** Through the proxy, every `function_response`
+part has only `id`, `name` and `response`, so nothing such as FunctionResponse's `parts`
+reaches the model past the guardrails. An approval card's answer
+(`adk_request_confirmation`) is exactly `{"confirmed": true}` or
+`{"confirmed": false}`: the runtime resumes a paused call by its `id`, whatever the
+name, so anything more could be a tool's result under that name. Past either rule the
+request answers 400.
+
 **How the server keeps them to that** (`server/client_tools.py`). Both runtimes take
 client tools from `mate_client_tools` in the run request's `custom_metadata`, which the
 OpenAI API sets itself. The proxy removes that key from every run request it forwards
 (`/run` and `/run_sse`, either spelling of `custom_metadata`), and sets it only from
-`client_tools`, after the checks above. An answer to an approval card
-(`adk_request_confirmation`) is no tool result and isn't checked. A result's message is
+`client_tools`, after the checks above. The other ways a function response could reach
+a paused run are closed: an A2A message with a data part the runtime reads as a function
+response answers 400, and a session can't be made with `events` by anyone but an
+administrator (403). On LangGraph the builder also leaves out client tools for an agent
+that takes none (`takes_client_tools`). A result's message is
 forwarded under one spelling (`new_message`), so neither runtime reads an unguarded
 copy, and a request whose two spellings differ answers 400. On ADK the agent has
 `ClientToolset` (`shared/utils/tools/client_toolset.py`) when it is exposed as a model

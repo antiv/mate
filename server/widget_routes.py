@@ -1292,7 +1292,8 @@ async def get_widget_artifact_proxy(
     # land on a different route there
     if any(seg in ("", ".", "..") for seg in segments):
         raise HTTPException(status_code=400, detail="Invalid artifact path")
-    owner = _artifact_owner(request, app_name, user_id)
+    # An app token or a single sign-on user's roles are database reads: off the event loop
+    owner = await asyncio.to_thread(_artifact_owner, request, app_name, user_id)
 
     app_q, user_q, session_q, file_q, version_q = (
         quote(seg, safe="") for seg in (app_name, owner, session_id, filename, version_id))

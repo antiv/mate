@@ -68,6 +68,6 @@ Signing out from within the app ends its access the same way.
 Each sign-in is recorded in the audit log as `app.sign_in`, and each sign-out as
 `app.revoke`, with the device and app names. See [Usage and audit](usage-and-audit.md).
 
-An app is signed out on its own when its sign-in is used twice, which happens when a
-copy of it is used somewhere else. The audit log then records `app.revoke` with the
-reason, and the app has to be signed in again.
+An app is signed out on its own when one of its earlier sign-in tokens is used again,
+which happens when a copy of it is used somewhere else. The audit log then records
+`app.revoke` with the reason, and the app has to be signed in again.

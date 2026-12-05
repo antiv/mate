@@ -45,6 +45,9 @@ REFRESH_PREFIX = "mate_rt_"
 CODE_SECONDS = 120
 ACCESS_SECONDS = 3600
 REFRESH_DAYS = 30
+# The refresh token just replaced, used again within this, is the same app refreshing
+# twice at once: refused, but the app stays signed in
+REUSE_GRACE_SECONDS = 10
 # last_used_at is written at most this often per app
 LAST_USED_SECONDS = 60
 
@@ -159,10 +162,12 @@ def create_code(user_id: str, client_id: str, device_name: str, redirect_uri: st
         session.close()
 
 
-def _new_tokens(now: datetime) -> Tuple[Dict[str, Any], Dict[str, Any]]:
-    """Fresh tokens: the token endpoint's answer, and the row's columns for them."""
+def _new_tokens(now: datetime, family: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Fresh tokens: the token endpoint's answer, and the row's columns for them. The
+    refresh token is mate_rt_<family>.<secret>: family is the sign-in's, and is the same
+    in every refresh token it is given."""
     access = ACCESS_PREFIX + secrets.token_urlsafe(32)
-    refresh_token = REFRESH_PREFIX + secrets.token_urlsafe(32)
+    refresh_token = f"{REFRESH_PREFIX}{family}.{secrets.token_urlsafe(32)}"
     columns = {"access_hash": _hash(access), "access_expires_at": now + timedelta(seconds=ACCESS_SECONDS),
                "refresh_hash": _hash(refresh_token), "refresh_expires_at": now + timedelta(days=REFRESH_DAYS)}
     return ({"access_token": access, "token_type": "Bearer", "expires_in": ACCESS_SECONDS,
@@ -201,8 +206,9 @@ def exchange_code(code: str, client_id: str, redirect_uri: str, code_verifier: s
             raise AppAuthError("invalid_grant", "The user may not sign in")
         # Apps whose refresh token expired
         session.query(AppToken).filter(AppToken.refresh_expires_at < now).delete(synchronize_session=False)
-        answer, columns = _new_tokens(now)
-        token = AppToken(**granted, **columns, created_at=now, last_used_at=now)
+        family = secrets.token_urlsafe(16)
+        answer, columns = _new_tokens(now, family)
+        token = AppToken(**granted, **columns, refresh_family=family, created_at=now, last_used_at=now)
         session.add(token)
         session.commit()
         return {**answer, **granted, "app_id": token.id}
@@ -210,23 +216,41 @@ def exchange_code(code: str, client_id: str, redirect_uri: str, code_verifier: s
         session.close()
 
 
-def refresh(refresh_token: str, client_id: str) -> Dict[str, Any]:
-    """New tokens for a refresh token, which stops working. One already replaced, used
-    again, deletes the app's row: the app signs in again."""
+def _family_of(refresh_token: Any) -> Optional[str]:
+    """The sign-in a refresh token names, or None for one that isn't a refresh token."""
     if not isinstance(refresh_token, str) or not refresh_token.startswith(REFRESH_PREFIX):
+        return None
+    family, dot, secret = refresh_token[len(REFRESH_PREFIX):].partition(".")
+    return family if family and dot and secret else None
+
+
+def refresh(refresh_token: str, client_id: str) -> Dict[str, Any]:
+    """
+    New tokens for a refresh token, which stops working. Any refresh token the sign-in
+    was given before, used again, deletes the app's row: the app signs in again, and so
+    does whoever had a copy of one. Only the one just replaced, within REUSE_GRACE_SECONDS,
+    is refused without that: the same app refreshing twice at once.
+    """
+    family = _family_of(refresh_token)
+    if family is None:
         raise AppAuthError("invalid_grant", "The refresh token is not valid")
     hashed = _hash(refresh_token)
     now = _now()
     session = _session()
     try:
-        row = session.query(AppToken).filter_by(refresh_hash=hashed).first()
+        row = session.query(AppToken).filter_by(refresh_family=family).first()
         if row is None:
-            reused = session.query(AppToken).filter_by(previous_refresh_hash=hashed).first()
-            if reused is not None:
-                app = _described(reused)
+            raise AppAuthError("invalid_grant", "The refresh token is not valid")
+        if not secrets.compare_digest(hashed, row.refresh_hash):
+            just_replaced = (row.previous_refresh_hash is not None
+                             and secrets.compare_digest(hashed, row.previous_refresh_hash)
+                             and row.refreshed_at is not None
+                             and _naive(row.refreshed_at) > now - timedelta(seconds=REUSE_GRACE_SECONDS))
+            if not just_replaced:
+                app = _described(row)
                 logger.warning("A replaced refresh token of app %s (%s) was used again: signed out",
                                app["app_id"], app["user_id"])
-                session.delete(reused)
+                session.delete(row)
                 session.commit()
                 audit(app["user_id"], audit_service.ACTION_APP_REVOKE, app, {"reason": "refresh token reused"})
             raise AppAuthError("invalid_grant", "The refresh token is not valid")
@@ -234,10 +258,11 @@ def refresh(refresh_token: str, client_id: str) -> Dict[str, Any]:
             raise AppAuthError("invalid_grant", "The refresh token is not valid")
         if not user_allowed(session, row.user_id):
             raise AppAuthError("invalid_grant", "The user may not sign in")
-        tokens, columns = _new_tokens(now)
+        tokens, columns = _new_tokens(now, family)
         # Only if no other refresh replaced it meanwhile
         changed = session.query(AppToken).filter_by(id=row.id, refresh_hash=hashed).update(
-            {**columns, "previous_refresh_hash": hashed, "last_used_at": now}, synchronize_session=False)
+            {**columns, "previous_refresh_hash": hashed, "refreshed_at": now, "last_used_at": now},
+            synchronize_session=False)
         if changed != 1:
             session.rollback()
             raise AppAuthError("invalid_grant", "The refresh token is not valid")

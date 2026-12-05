@@ -105,7 +105,12 @@ def revoke_auth_token_delete(request: Request, username: str = Depends(get_auth_
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Bearer "):
         token = auth_header[7:]
-        revoke_token(token)
+        if token.startswith(auth.APP_TOKEN_PREFIX):
+            # An app's token signs the app out, as POST /auth/app/revoke does
+            from server import app_tokens
+            app_tokens.revoke(token, request=request)
+        else:
+            revoke_token(token)
         return {"message": "Token revoked successfully"}
     return {"message": "No token to revoke"}
 
@@ -127,7 +132,15 @@ def logout(request: Request, request_raw: bytes = Depends(raw_body)) -> JSONResp
         pass
 
     auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
+    app_token = auth_header.startswith("Bearer " + auth.APP_TOKEN_PREFIX)
+    if app_token:
+        # An app signs out: its tokens, never the built-in account's sign-in
+        from server import app_tokens
+        token = auth_header[7:]
+        username = username or app_tokens.user_of_access(token)
+        logger.debug("Logout: signing an app out")
+        app_tokens.revoke(token, request=request)
+    elif auth_header.startswith("Bearer "):
         token = auth_header[7:]
         logger.debug("Logout: revoking bearer token")
         revoke_token(token)
@@ -162,7 +175,7 @@ def logout(request: Request, request_raw: bytes = Depends(raw_body)) -> JSONResp
     except Exception:
         pass
 
-    if not username:
+    if not username and not app_token:
         if token or auth_header.startswith("Bearer "):
             logger.debug("Logout: fallback - marking configured credentials as logged out")
             logout_basic_auth(auth.AUTH_USERNAME, auth.AUTH_PASSWORD)

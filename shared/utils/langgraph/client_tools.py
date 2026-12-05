@@ -30,6 +30,19 @@ CLIENT_TOOL_INTERRUPT_KEY = "clientToolCall"
 CLIENT_TOOL_RESULTS_KEY = "results"
 
 
+def takes_client_tools(config: Dict[str, Any]) -> bool:
+    """Whether a root agent takes client tools: exposed as a model (the OpenAI API), or
+    with "client_tools": true in its tool_config (/run_sse), as on ADK."""
+    if config.get("expose_as_model"):
+        return True
+    tool_config = config.get("tool_config")
+    try:
+        tool_config = json.loads(tool_config) if isinstance(tool_config, str) else tool_config
+    except ValueError:
+        return False
+    return isinstance(tool_config, dict) and tool_config.get("client_tools") is True
+
+
 def client_tools_key(declarations: Optional[List[Dict[str, Any]]]) -> str:
     """
     Cache key for a set of client tool declarations.

@@ -25,7 +25,7 @@ from typing import Any, Dict, Optional
 from urllib.parse import parse_qs, quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from server import app_tokens
@@ -107,7 +107,7 @@ def _signed_in(request: Request) -> Optional[str]:
 
 
 @router.get(AUTHORIZE_PATH, include_in_schema=False)
-def authorize_page(request: Request):
+def authorize_page(request: Request) -> Response:
     """Where an app sends the person: sign in, then allow or deny the app."""
     session = _session(request)
     if session is None:
@@ -140,7 +140,7 @@ def authorize_page(request: Request):
 
 
 @router.post(AUTHORIZE_PATH, include_in_schema=False)
-def authorize_answer(request: Request, request_raw: bytes = Depends(raw_body)):
+def authorize_answer(request: Request, request_raw: bytes = Depends(raw_body)) -> Response:
     """Allow: back to the app with a code. Deny: back with access_denied."""
     session = _session(request)
     pending = session.get(SESSION_KEY) if session is not None else None
@@ -175,7 +175,7 @@ def _params(request: Request, request_raw: bytes) -> Dict[str, Any]:
 
 
 @router.post("/auth/app/token")
-def app_token(request: Request, request_raw: bytes = Depends(raw_body)):
+def app_token(request: Request, request_raw: bytes = Depends(raw_body)) -> JSONResponse:
     """
     Tokens for an app. grant_type=authorization_code with code, redirect_uri, client_id
     and code_verifier; or grant_type=refresh_token with refresh_token and client_id.
@@ -204,7 +204,7 @@ def app_token(request: Request, request_raw: bytes = Depends(raw_body)):
 
 
 @router.post("/auth/app/revoke")
-def app_revoke(request: Request, request_raw: bytes = Depends(raw_body)):
+def app_revoke(request: Request, request_raw: bytes = Depends(raw_body)) -> JSONResponse:
     """The app signs out: token is its access or refresh token. Always 200 (RFC 7009)."""
     try:
         params = _params(request, request_raw)
@@ -218,7 +218,7 @@ def app_revoke(request: Request, request_raw: bytes = Depends(raw_body)):
 
 
 @dashboard_router.get("")
-def list_connected_apps(ctx: RequestContext = Depends(get_api_request_context)):
+def list_connected_apps(ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """The caller's signed-in apps: device, app, when signed in and last used. An app is
     the person's, not a workspace's, so every one is listed."""
     try:
@@ -229,7 +229,7 @@ def list_connected_apps(ctx: RequestContext = Depends(get_api_request_context)):
 
 @dashboard_router.delete("/{app_id}")
 def sign_out_connected_app(app_id: int, request: Request,
-                           ctx: RequestContext = Depends(get_api_request_context)):
+                           ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Signs one of the caller's apps out; 404 for an id that is not theirs."""
     try:
         signed_out = app_tokens.sign_out(ctx.user_id, app_id, request=request)
