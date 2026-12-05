@@ -1,6 +1,6 @@
 ---
 title: "Content-Security-Policy"
-summary: What the CSP allows, how to move from report-only to enforce, and how to add a host.
+summary: What the CSP allows, its modes, how to read its violations, and how to add a host.
 audience: dev
 order: 44
 covers:
@@ -41,9 +41,12 @@ URLs) do not run at all. Every page is converted to work that way.
 
 | `CSP_MODE` | Header sent |
 |---|---|
-| `report-only` (default) | the policy as `Content-Security-Policy-Report-Only`: violations are logged, nothing is blocked |
-| `enforce` | the policy as `Content-Security-Policy` |
+| `enforce` (default) | the policy as `Content-Security-Policy`: the browser blocks what it doesn't allow, and reports it |
+| `report-only` | the policy as `Content-Security-Policy-Report-Only`: violations are reported, nothing is blocked |
 | `off` | none |
+
+A value it doesn't know is `enforce`, so a typo doesn't turn blocking off.
+Before 2.3 the default was `report-only`.
 
 Pages a library renders get the nonce on their inline scripts too
 (`nonce_inline_scripts()`, used for the admin Swagger UI at `/admin-docs` and for the
@@ -220,8 +223,8 @@ hash of the new file and compare it with the npm package's own. Two things have 
 
 ## Violation reports
 
-In report-only mode the browser blocks nothing. It reports what it would have
-blocked to `/csp-report`, and the server logs each distinct violation once, as a warning:
+The browser reports what it blocked, or in report-only mode what it would have
+blocked, to `/csp-report`, and the server logs each distinct violation once, as a warning:
 
 ```
 WARNING [server.csp] CSP violation: script-src-elem blocked 'https://cdn.example.com/lib.js' on /dashboard/agents
@@ -238,9 +241,10 @@ so its input is treated as hostile:
   hide real ones for one window at most, not until a restart.
 
 An inline handler is logged as `script-src-attr blocked 'inline'`, and an
-inline script without the nonce as `script-src-elem blocked 'inline'`. Once the
-log stays quiet in normal use, set `CSP_MODE=enforce`. If a page breaks under
-`enforce`, `CSP_MODE=report-only` turns blocking off again while it is fixed.
+inline script without the nonce as `script-src-elem blocked 'inline'`. If a
+page breaks, its violation is in the log: add the host to `CSP_EXTRA_SOURCES`
+if the page is right to load from it, or set `CSP_MODE=report-only` to turn
+blocking off while the page is fixed.
 
 ## The widget
 
@@ -269,7 +273,7 @@ the same sites as the widget key's origin check (`WIDGET_ORIGIN_STRICT`):
 reads the embedding page from the `Referer` header, which a page can withhold
 (`referrerpolicy="no-referrer"`), and a request without one is let through.
 The browser enforces `frame-ancestors` whatever the page sends. So with
-`CSP_MODE=enforce` and `WIDGET_ORIGIN_STRICT=true`, a site that is not on the
+`CSP_MODE=enforce` (the default) and `WIDGET_ORIGIN_STRICT=true`, a site that is not on the
 allowlist cannot frame the widget even when it hides its referrer.
 
 ## The agent wizard

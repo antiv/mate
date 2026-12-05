@@ -112,7 +112,7 @@ The same applies to everything posted on GitHub: PR descriptions, issues, commen
 | `OAUTH_ALLOWED_DOMAINS` / `OAUTH_ALLOWED_EMAILS` | Restrict who may sign in via SSO (unset = anyone with a provider account) |
 | `TOKEN_TTL_HOURS` | Bearer token lifetime, default 24 |
 | `WIDGET_ORIGIN_STRICT` | Enforce (vs. only log) a widget key's origin allowlist |
-| `CSP_MODE` | Content-Security-Policy: `report-only` (default), `enforce` or `off` |
+| `CSP_MODE` | Content-Security-Policy: `enforce` (default), `report-only` or `off` |
 | `CSP_EXTRA_SOURCES` | Extra hosts the CSP allows for scripts, styles, fonts, connections and frames |
 | `BROWSER_ALLOW_PRIVATE_NETWORK` | Let the server-side browser load private/loopback addresses (blocked by default) |
 | `OUTBOUND_ALLOW_PRIVATE_NETWORK` | Let workspaces other than Default reach private/loopback addresses from webhooks, MCP servers and model endpoints (blocked by default) |

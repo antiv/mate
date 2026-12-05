@@ -288,7 +288,7 @@ app.add_middleware(
     same_site="lax",
 )
 
-# Content-Security-Policy on HTML responses (Report-Only unless CSP_MODE=enforce)
+# Content-Security-Policy on HTML responses (enforced unless CSP_MODE says otherwise)
 from server.csp import add_csp_header, report_router as csp_report_router
 app.middleware("http")(add_csp_header)
 

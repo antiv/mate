@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before upgrading,** check whether the installation serves scripts, styles, fonts or frames of its own from a host that `CSP_EXTRA_SOURCES` doesn't list: for example a custom template, or an analytics script added to a page. The browser now blocks them. Add the hosts to `CSP_EXTRA_SOURCES`, or set `CSP_MODE=report-only` to keep the earlier behaviour while you do. An installation that runs MATE's pages unchanged needs to do nothing.
+
+### Changed
+
+- **The Content-Security-Policy is enforced by default** (#498) - `CSP_MODE` defaults to `enforce`, so the browser blocks a script without the response's nonce, an inline handler, and a script, style, font, connection or frame from a host the policy doesn't list. Every page of MATE's has run under `enforce` in the browser tests since 2.2. `CSP_MODE=report-only` still only reports, and `off` sends no policy. A value `CSP_MODE` doesn't know is now `enforce`, not `report-only`. See `docs/dev/content-security-policy.md`
+
 ### Added
 
 - **Online eval results and alerts** (#498): under **Online Evals** on the Evals page, an agent's score per day over the last 30 days, beside the share of its answers rated helpful in the widget and the Work Room. Also shown: how many conversations were scored, skipped or failed, and the ten scored lowest, with the criteria not met, the last question and the conversation's ratings. From each, **Open** shows the conversation, **Add to evals** starts a test case from its last question, and **Suggest a fix** proposes an instruction from the whole conversation and the criteria not met (`GET /dashboard/api/evals/agent/{name}/online/results`; `online_eval_id` on `improve/propose` and `improve/apply`). A new alert condition, **Online eval score drops** (`online_eval_score`), fires when the average score over a window is below a percentage, over at least 5 conversations. See `docs/user/evals.md` and `docs/user/alerts.md`
