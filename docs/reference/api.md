@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **318** routes. 38 have no docstring and so no summary here.
+Every HTTP route declared in the code: **320** routes. 38 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 295 routes.
+Port 8000. Everything a browser or an external client talks to. 297 routes.
 
 ### Authentication
 
@@ -32,6 +32,13 @@ Bearer token generation and management endpoints.
 | `POST` | `/auth/revoke` | Revoke a Bearer token | server/auth_routes.py · revoke_auth_token |
 | `DELETE` | `/auth/token` | Revoke the current Bearer token | server/auth_routes.py · revoke_auth_token_delete |
 | `POST` | `/auth/token` | Generate a Bearer token for authenticated users | server/auth_routes.py · generate_auth_token |
+
+### Authentication - Apps
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `POST` | `/auth/app/revoke` | The app signs out: token is its access or refresh token | server/app_auth_routes.py · app_revoke |
+| `POST` | `/auth/app/token` | Tokens for an app | server/app_auth_routes.py · app_token |
 
 ### Browser
 

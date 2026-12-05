@@ -134,7 +134,7 @@ def _record_refusal(session, token_id: int) -> None:
 def get_pat_user(request: Request) -> User:
     """
     FastAPI dependency to authenticate requests using:
-    1. Personal Access Token (PAT) in Authorization Bearer header
+    1. Personal Access Token (PAT) or an app's access token in Authorization Bearer header
     2. Session tokens for local dashboard/widget requests
     3. Basic auth for admin/testing
     
@@ -160,8 +160,21 @@ def get_pat_user(request: Request) -> User:
         if auth_header.startswith("Bearer "):
             token = auth_header[7:].strip()
             
-            # Check if it's an in-memory session token first (for dashboard UI calls)
-            if verify_token(token):
+            # An app's access token (server/app_tokens.py): its person, in the workspace
+            # the request names, as on the dashboard
+            if token.startswith(auth.APP_TOKEN_PREFIX):
+                app_user = auth._app_user(request)
+                if not app_user:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid or expired app token",
+                        headers={"WWW-Authenticate": "Bearer"}
+                    )
+                user_record = session.query(User).filter_by(user_id=app_user).first()
+                if not user_record:  # the built-in account, with no row yet
+                    user_record = User(user_id=app_user, roles='["admin"]')
+            # Check if it's an in-memory session token (for dashboard UI calls)
+            elif verify_token(token):
                 # Return a virtual admin user or lookup auth.AUTH_USERNAME in DB
                 user_record = session.query(User).filter_by(user_id=auth.AUTH_USERNAME).first()
                 if not user_record:

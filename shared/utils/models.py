@@ -1353,6 +1353,58 @@ class PersonalAccessToken(Base):
         }
 
 
+class AppAuthorizationCode(Base):
+    """A code the browser hands a signed-in app on its loopback address (V063), exchanged
+    once with the PKCE verifier (server/app_tokens.py). Only its hash is kept."""
+
+    __tablename__ = 'app_authorization_codes'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code_hash = Column(String(64), unique=True, nullable=False)
+    user_id = Column(String(255), nullable=False)
+    client_id = Column(String(64), nullable=False)
+    device_name = Column(String(100), nullable=False)
+    redirect_uri = Column(String(255), nullable=False)
+    code_challenge = Column(String(128), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+
+class AppToken(Base):
+    """An app signed in as a person (V063): its access and refresh tokens, as SHA-256
+    hashes. A refresh replaces both and keeps the old refresh hash, so a refresh token
+    used twice is told (server/app_tokens.py). No foreign key: the user is checked on
+    every use, and deleting a user deletes their rows."""
+
+    __tablename__ = 'app_tokens'
+    __table_args__ = (
+        Index('idx_app_tokens_user_id', 'user_id'),
+        Index('idx_app_tokens_previous_refresh_hash', 'previous_refresh_hash'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(String(255), nullable=False)
+    client_id = Column(String(64), nullable=False)
+    device_name = Column(String(100), nullable=False)
+    access_hash = Column(String(64), unique=True, nullable=False)
+    access_expires_at = Column(DateTime, nullable=False)
+    refresh_hash = Column(String(64), unique=True, nullable=False)
+    refresh_expires_at = Column(DateTime, nullable=False)
+    previous_refresh_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
+
+    def to_dict(self) -> dict:
+        """What the person's Connected apps list shows: no hash."""
+        return {
+            'id': self.id,
+            'client_id': self.client_id,
+            'device_name': self.device_name,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'last_used_at': self.last_used_at.isoformat() if self.last_used_at else None,
+        }
+
+
 class RateLimitConfig(Base):
     """Model for rate limit and budget configuration per user, agent, or project."""
 

@@ -114,7 +114,8 @@ class DashboardAuthzMiddleware(BaseHTTPMiddleware):
         from server.auth import get_dashboard_auth_user
         from server.request_context import context_for
 
-        actor = get_dashboard_auth_user(request)
+        # An app's token is looked up in the database: off the event loop
+        actor = await asyncio.to_thread(get_dashboard_auth_user, request)
         if not actor:
             # Nobody signed in: the route's own dependency answers 401 or redirects
             return await call_next(request)

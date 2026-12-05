@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Allow an app - MATE</title>
+    <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+    <link rel="stylesheet" href="/static/css/redesign.css?v=4">
+    <script nonce="{{ request.state.csp_nonce }}">
+        (function() {
+            let theme = null;
+            try { theme = localStorage.getItem('theme'); } catch (e) { /* storage blocked */ }
+            if ((theme || 'dark') === 'dark') document.documentElement.classList.add('dark');
+        })();
+    </script>
+    <link rel="stylesheet" href="/static/css/login.css?v=1">
+</head>
+<body>
+    <div class="login-card">
+        <div class="login-head">
+            <img src="/static/logo.png" alt="MATE Logo" class="login-logo">
+            {% if error %}
+            <h1 class="login-title">Can't sign in the app</h1>
+            {% else %}
+            <h1 class="login-title">Allow an app?</h1>
+            {% endif %}
+        </div>
+
+        {% if error %}
+        <div class="login-error" role="alert" data-testid="app-authorize-error">{{ error }}</div>
+        {% else %}
+        <p class="login-subtitle">
+            <strong>{{ pending.device_name }}</strong> ({{ pending.client_id }}) wants to use MATE as
+            <strong>{{ user_id }}</strong>.
+        </p>
+        <p class="login-subtitle">
+            It can do what you can on the dashboard and with your agents, in your workspaces,
+            until you sign it out under Connected apps in your user menu.
+        </p>
+        <form method="post" action="/auth/app/authorize" class="login-form">
+            <input type="hidden" name="nonce" value="{{ pending.nonce }}">
+            <div class="login-submit">
+                <button type="submit" name="decision" value="allow" class="login-btn">Allow</button>
+            </div>
+            <div class="login-submit">
+                <button type="submit" name="decision" value="deny" class="social-btn">Deny</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</body>
+</html>

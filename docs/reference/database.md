@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**45** tables defined in `shared/utils/models.py`; migrations are at **V062**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**47** tables defined in `shared/utils/models.py`; migrations are at **V063**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -80,6 +80,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V060 | approval a2a task | ✓ | ✓ | ✓ |
 | V061 | approval matched rule | ✓ | ✓ | ✓ |
 | V062 | skills | ✓ | ✓ | ✓ |
+| V063 | app tokens | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -686,6 +687,40 @@ Model `PersonalAccessToken`. Model for user Personal Access Tokens (PATs).
 | `expires_at` | `DateTime` | — | — | — |
 | `last_refused_at` | `DateTime` | — | — | A request with the token after it expired: the last one, and how many, counted at most once a minute (server/pat_auth.py), for the token_refused alert |
 | `refused_count` | `Integer` | not null | `0` | — |
+
+## `app_authorization_codes`
+
+Model `AppAuthorizationCode`. A code the browser hands a signed-in app on its loopback address (V063), exchanged once with the PKCE verifier (server/app_tokens.py).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `code_hash` | `String(64)` | unique, not null | — | — |
+| `user_id` | `String(255)` | not null | — | — |
+| `client_id` | `String(64)` | not null | — | — |
+| `device_name` | `String(100)` | not null | — | — |
+| `redirect_uri` | `String(255)` | not null | — | — |
+| `code_challenge` | `String(128)` | not null | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `expires_at` | `DateTime` | not null | — | — |
+
+## `app_tokens`
+
+Model `AppToken`. An app signed in as a person (V063): its access and refresh tokens, as SHA-256 hashes.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `user_id` | `String(255)` | not null | — | — |
+| `client_id` | `String(64)` | not null | — | — |
+| `device_name` | `String(100)` | not null | — | — |
+| `access_hash` | `String(64)` | unique, not null | — | — |
+| `access_expires_at` | `DateTime` | not null | — | — |
+| `refresh_hash` | `String(64)` | unique, not null | — | — |
+| `refresh_expires_at` | `DateTime` | not null | — | — |
+| `previous_refresh_hash` | `String(64)` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `last_used_at` | `DateTime` | — | — | — |
 
 ## `rate_limit_config`
 
