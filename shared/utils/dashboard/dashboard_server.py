@@ -8830,6 +8830,61 @@ class DashboardServer:
                 logger.info("Agent '%s' reload after suggested fix deferred: %s", name, reload_e)
             return {"success": True, "agent_name": name, "fields": fields, "memory_blocks": block_versions}
 
+        @self.app.get("/dashboard/api/evals/agent/{agent_name}/online", tags=["Dashboard - Evals"])
+        def get_online_eval_settings(agent_name: str, ctx: RequestContext = Depends(get_request_context)):
+            """The agent's online eval settings (tool_config.online_evals), or null, and
+            whether EVAL_JUDGE_MODEL gives a judge when the settings name none."""
+            from shared.utils.online_evals import SETTINGS_KEY
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=503, detail="Database not available")
+            try:
+                config = _agent_row(session, agent_name, ctx.workspace_id)
+                tool_config = json.loads(config.tool_config or "{}")
+            except (json.JSONDecodeError, TypeError):
+                tool_config = {}
+            finally:
+                session.close()
+            settings = tool_config.get(SETTINGS_KEY) if isinstance(tool_config, dict) else None
+            return {"settings": settings if isinstance(settings, dict) else None,
+                    "default_judge": bool(os.environ.get("EVAL_JUDGE_MODEL"))}
+
+        @self.app.put("/dashboard/api/evals/agent/{agent_name}/online", tags=["Dashboard - Evals"])
+        def put_online_eval_settings(agent_name: str, request: Request,
+                                     ctx: RequestContext = Depends(get_request_context),
+                                     request_raw: bytes = Depends(raw_body)):
+            """Store the agent's online eval settings in its tool_config: a new config
+            version and an agent.update audit entry, as any edit of the agent."""
+            from shared.utils.online_evals import SETTINGS_KEY, validated
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=503, detail="Database not available")
+            try:
+                # Another workspace's agent is a 404 whatever the body says
+                config = _agent_row(session, agent_name, ctx.workspace_id)
+                config_id, name = config.id, config.name
+                try:
+                    tool_config = json.loads(config.tool_config or "{}")
+                except (json.JSONDecodeError, TypeError):
+                    raise HTTPException(status_code=409, detail="The agent's tool_config is not valid JSON")
+            finally:
+                session.close()
+            try:
+                settings = validated(json.loads(request_raw or b"null"))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                raise HTTPException(status_code=400, detail="The body must be JSON")
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            if not isinstance(tool_config, dict):
+                raise HTTPException(status_code=409, detail="The agent's tool_config is not an object")
+            tool_config[SETTINGS_KEY] = settings
+            if not self._update_agent_config(config_id, {"tool_config": tool_config}, changed_by=ctx.user_id):
+                raise HTTPException(status_code=500, detail="Failed to update the agent")
+            audit_service.log(ctx.user_id, audit_service.ACTION_AGENT_UPDATE, audit_service.RESOURCE_AGENT,
+                              resource_id=name, details={"config_id": config_id, "fields": ["tool_config"],
+                                                         "via": "online_evals"}, request=request)
+            return {"success": True, "settings": settings}
+
         @self.app.post("/dashboard/api/evals", tags=["Dashboard - Evals"])
         def create_test_case(request: Request, ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Create a new test case."""

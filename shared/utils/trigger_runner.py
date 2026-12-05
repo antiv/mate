@@ -281,6 +281,27 @@ class TriggerRunner:
         except Exception as exc:
             logger.warning("Could not register alert evaluation job: %s", exc)
 
+    def register_online_evals(self, read_events) -> None:
+        """Register the pass that scores a sample of agents' finished conversations
+        (shared/utils/online_evals.py). read_events(session_id, agent_name) gives a
+        session's events from either runtime; the dashboard server has it."""
+        try:
+            from apscheduler.triggers.interval import IntervalTrigger
+            from .online_evals import PASS_SECONDS, run_pass
+            with self._scheduler_lock:
+                if not self._scheduler:
+                    return
+                self._scheduler.add_job(
+                    lambda: run_pass(read_events),
+                    trigger=IntervalTrigger(seconds=PASS_SECONDS),
+                    id="online_evals",
+                    replace_existing=True,
+                    max_instances=1,
+                )
+            logger.info("TriggerRunner: registered online evals every %ss", PASS_SECONDS)
+        except Exception as exc:
+            logger.warning("Could not register online evals: %s", exc)
+
     def _register_wizard_cleanup(self) -> None:
         """Register a daily job that removes expired Agent Builder Wizard trial agents."""
         if os.getenv("WIZARD_CLEANUP_ENABLED", "true").lower() not in ("1", "true", "yes"):

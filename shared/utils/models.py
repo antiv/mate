@@ -1598,6 +1598,40 @@ class EvalResult(Base):
         }
 
 
+class OnlineEvalScore(Base):
+    """A judge's score of one of an agent's real conversations (online evals, V066).
+
+    One row per agent and session, made before the judge is called, so two processes
+    never score a conversation twice. See shared/utils/online_evals.py.
+    """
+
+    __tablename__ = 'online_eval_scores'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    agent_name = Column(String(255), nullable=False)
+    session_id = Column(String(255), nullable=False)
+    user_id = Column(String(255), nullable=True)
+    # pending | scored | skipped | error
+    status = Column(String(20), nullable=False, default='pending')
+    # The share of the criteria met, 0.0-1.0; NULL unless scored
+    score = Column(Float, nullable=True)
+    # JSON: {"criteria": [{"criterion", "met", "reasoning"}], "reasoning"}
+    details = Column(Text, nullable=True)
+    error = Column(Text, nullable=True)
+    judge_model = Column(String(255), nullable=True)
+    conversation_ended_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    scored_at = Column(DateTime, nullable=True)
+    # The agent's project and workspace when the row was written, as on the other logs
+    project_id = Column(Integer, nullable=True)
+    workspace_id = Column(Integer, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint('agent_name', 'session_id', name='uq_online_eval_agent_session'),
+        Index('ix_online_eval_agent_created', 'agent_name', 'created_at'),
+    )
+
+
 class AgentTrigger(Base):
     """Autonomous trigger for an agent: cron, webhook, file_watch, or event_bus."""
 

@@ -7,6 +7,7 @@ covers:
   - shared/utils/eval_runner.py
   - shared/utils/eval_agent_runner.py
   - shared/utils/agent_improver.py
+  - shared/utils/online_evals.py
   - shared/utils/dashboard/dashboard_server.py::*eval*
   - shared/utils/guardrails/hallucination.py
 ---
@@ -197,6 +198,74 @@ The model is `EVAL_IMPROVE_MODEL`, falling back to `EVAL_JUDGE_MODEL` (LiteLLM
 format). Checking a suggestion calls the agent twice per active test case, and
 `llm_judge` cases also call the judge.
 
+## Online Evals
+
+`shared/utils/online_evals.py` has a judge score a sample of an agent's real
+conversations against criteria, in the background.
+
+**Settings** are in the agent's `tool_config` under `online_evals`:
+
+```json
+{"online_evals": {"enabled": true, "criteria": ["Answers only from the documents"],
+                  "share": 0.1, "daily_cap": 50, "judge_model": "openai/gpt-4o-mini"}}
+```
+
+- **Limits** (`validated()`):
+  - 1 to 10 criteria of at most 500 characters;
+  - `share` above 0 and at most 1;
+  - `daily_cap` from 1 to 1000;
+  - `judge_model` optional.
+- **Invalid or disabled** settings are off.
+- **Why `tool_config`.** The tool factory ignores the key. The settings get a config
+  version, and go with copies, moves, exports and templates like `require_confirmation`.
+- **`GET`/`PUT /dashboard/api/evals/agent/{name}/online`** read and write them. A `PUT`
+  is an edit of the agent through `_update_agent_config`: a new version, and an
+  `agent.update` audit entry with `"via": "online_evals"`.
+
+**The pass.** `run_pass()` runs on the trigger runner's scheduler every
+`PASS_SECONDS` (300). `auth_server.py` registers it with the dashboard's
+`_get_session_events`, which reads a session from either runtime. For each enabled
+agent:
+
+1. **Due.** The sessions in `agent_responses` (origin other than `eval`) that qualify:
+   - their last response started more than `IDLE` (30 minutes) ago;
+   - and less than `LOOKBACK` (24 hours) ago;
+   - with no row in `online_eval_scores` yet;
+   - and `sampled()`: a SHA-256 of the session id against `share`, so every pass and
+     process decides alike.
+2. **The day's room.** The agent's rows since UTC midnight count against `daily_cap`.
+   A pass judges at most `PER_PASS` (20) conversations over all agents.
+3. **Claim.** A `pending` row is inserted. The unique `(agent_name, session_id)` makes
+   a second process skip it. A process that stops mid-judge leaves the row `pending`.
+4. **Judge.** The judge is the settings' `judge_model`, else `EVAL_JUDGE_MODEL`. It runs
+   through `provider_keys.completion()` with the agent's context, so it uses the
+   workspace's key.
+   - `aside_refusal()` refuses a judge outside an Own-servers-only group's servers, and
+     the row is `skipped` with the reason.
+   - The transcript is the sessions' visible text as `User:`/`Agent:` turns: no
+     partial events and no thoughts, at most its last `MAX_TRANSCRIPT` (20,000)
+     characters. It goes between `<conversation>` markers, as data.
+   - The judge answers `met` and a reason per criterion. The score is the share of
+     criteria met. A reply with another number of criteria is an `error`.
+5. **Record.** The row gets its status, `score` and `details` (per criterion:
+   `criterion`, `met`, `reasoning`, and the overall `reasoning`). The judge's tokens go
+   to `token_usage_logs` under the scored agent, with `user_id` `online_eval` and
+   `request_id` `online_eval_<row id>`. So they are priced, and count toward the
+   agent's and the workspace's budgets.
+
+### `online_eval_scores` (V066)
+
+| Column | Notes |
+|---|---|
+| `agent_name`, `session_id` | unique together |
+| `user_id` | the session's user, from `agent_responses` |
+| `status` | `pending`, `scored`, `skipped` or `error` |
+| `score` | share of criteria met, NULL unless scored |
+| `details` | JSON verdict per criterion |
+| `error` | why it was skipped or failed |
+| `judge_model`, `conversation_ended_at`, `created_at`, `scored_at` | |
+| `project_id`, `workspace_id` | the agent's, when the row was written |
+
 ## Regression Alerts
 
 After each full suite run (`POST /dashboard/api/evals/version/{version_id}/run`), the server:
@@ -250,6 +319,8 @@ All endpoints take the dashboard's sign-in (the session cookie, a bearer token o
 | `GET` | `/dashboard/api/evals/playground/agents` | Agents the Playground can compare |
 | `GET` | `/dashboard/api/evals/playground/agent/{name}` | An agent's versions and settings for the Playground |
 | `POST` | `/dashboard/api/evals/playground/run` | Run one prompt on two or three variants ([user guide](../user/evals.md#playground)) |
+| `GET` | `/dashboard/api/evals/agent/{name}/online` | The agent's online eval settings, and whether `EVAL_JUDGE_MODEL` is set |
+| `PUT` | `/dashboard/api/evals/agent/{name}/online` | Store them: a new config version and an audit entry |
 | `POST` | `/dashboard/api/evals/improve/apply` | Replace the instruction and block values; body: `{agent_name, instruction, base_instruction}`, optional `blocks` / `base_blocks` and `test_case_id` / `feedback_id` |
 
 ### Create Test Case

@@ -68,6 +68,7 @@ set it.
 | A conversation's title in the Work Room | `TITLE_GEN_MODEL` | The title is its first words |
 | Summary of a long conversation | `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | The root agent's own model |
 | An eval judged by a model | the case's judge, or `EVAL_JUDGE_MODEL` | The case is skipped |
+| Online evals: real conversations scored | the agent's judge model, or `EVAL_JUDGE_MODEL` | Nothing is scored. Off unless turned on for the agent ([Evals](evals.md#score-real-conversations)) |
 | Suggesting a fix to the instruction | `EVAL_IMPROVE_MODEL` | Refused |
 | The hallucination guardrail | the guardrail's model | See [Guardrails](guardrails.md) |
 

@@ -11,6 +11,7 @@ covers:
   - shared/utils/eval_playground.py
   - static/js/evals-playground.js
   - shared/utils/feedback_service.py
+  - shared/utils/online_evals.py
   - shared/utils/dashboard/dashboard_server.py::*eval*
 ---
 
@@ -119,6 +120,43 @@ the agent's workspace, as the judge does.
 Only the instruction and the memory blocks you ticked can change. Tools, model and
 roles are never touched. If someone edited the instruction in the meantime, Apply is
 refused and you start again from the current text.
+
+## Score real conversations
+
+Test cases check the questions someone wrote down. **Online Evals**, at the bottom of
+the Suites tab, has a judge score the conversations an agent actually has.
+
+1. Pick the agent.
+2. Tick **Score this agent's conversations**.
+3. Write the **criteria**, one per line, such as *Answers only from the documents* or
+   *Promises no refund*. The judge decides for each one whether the agent met it, and
+   the conversation's score is the share of criteria met.
+4. Set the **share of conversations** to score and **at most per day**.
+5. Name a **judge model**, or leave it empty for `EVAL_JUDGE_MODEL`.
+6. **Save**. The settings are saved as a new version of the agent, which you can roll
+   back from **History**, and they go with the agent when it is copied, moved or
+   exported.
+
+**What gets scored**
+- A conversation is scored once it is finished: 30 minutes after its last answer
+  started. Only conversations that finished in the last 24 hours are scored, so
+  turning this on doesn't go through old history.
+- Each conversation is scored once. If it goes on later, the new turns are not scored.
+- Test runs are never scored.
+- Which conversations are in the share is decided by the conversation, not by chance
+  on each check. A conversation stays in or out.
+- The scoring runs in the background, every 5 minutes, and never slows a reply.
+
+**What leaves the server.** The whole conversation, up to its last 20,000 characters,
+goes to the judge model on the key of the agent's workspace. Widget visitors'
+conversations included. For an agent on a model group with **Own servers only**, a
+judge outside your servers is not called, and the conversation is marked skipped.
+
+**What it costs.** Each judged conversation is one call to the judge. It is on the
+Usage page under the agent, as user `online_eval`, and counts toward the workspace's
+and the agent's budgets.
+
+The page doesn't show the scores yet.
 
 ## Playground
 
