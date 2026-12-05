@@ -17,11 +17,18 @@ it is loaded; it is never run as code:
 
 A call's outcome is the strictest of its tool's rules (decide): refuse, then ask, then
 run. A rule that can't be told true or false asks, whatever its outcome: a field it
-names is missing, or a value has the wrong type. A tool also listed in "tools" asks when
-no rule matches; otherwise it runs.
+names is missing, or a value has the wrong type, or is NaN or infinite. A tool also
+listed in "tools" asks when no rule matches; otherwise it runs.
+
+Text is compared ignoring case, surrounding space, invisible format characters and
+look-alike forms (NFKC: fullwidth "ＲＵ" is "ru"); < and > compare it as it is. A text
+looked for "in" a field that holds a list asks when no item equals it but an item
+contains it: such a field is often a string or a list of strings.
 """
 
 import ast
+import math
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -168,23 +175,39 @@ def _kind(value: Any) -> str:
     if isinstance(value, bool):
         return "bool"
     if isinstance(value, (int, float)):
-        return "number"
+        # NaN and infinity compare false with everything: a rule on them is undecided
+        return "number" if math.isfinite(value) else "other"
     if isinstance(value, str):
         return "string"
     return "other"
 
 
-def _compare(op: str, left: Any, right: Any) -> bool:
+def _text(value: Any) -> Any:
+    """A string as rules compare it: look-alike forms folded (NFKC), invisible format
+    characters dropped, case ignored and surrounding space trimmed. Other values as
+    they are."""
+    if not isinstance(value, str):
+        return value
+    folded = unicodedata.normalize("NFKC", value)
+    return "".join(c for c in folded if unicodedata.category(c) != "Cf").casefold().strip()
+
+
+def _compare(op: str, left: Any, right: Any, right_is_field: bool = False) -> bool:
     if op in ("in", "not in"):
         if isinstance(right, str):
             if not isinstance(left, str):
                 raise _Undecided("only a string is looked for in a string")
-            found = left in right
+            found = _text(left) in _text(right)
         elif isinstance(right, list):
             kinds = {_kind(item) for item in right}
             if _kind(left) not in kinds or _kind(left) == "other":
                 raise _Undecided("the value is not of the list's type")
-            found = any(_kind(item) == _kind(left) and item == left for item in right)
+            found = any(_kind(item) == _kind(left) and _text(item) == _text(left) for item in right)
+            if (not found and right_is_field and isinstance(left, str)
+                    and any(isinstance(item, str) and _text(left) in _text(item) for item in right)):
+                # A field that may be a string or a list of them: a part of an item may
+                # be what the rule looks for
+                raise _Undecided("the field is a list, and an item holds the text")
         else:
             raise _Undecided("the right of 'in' is not a list or a string")
         return found if op == "in" else not found
@@ -192,9 +215,9 @@ def _compare(op: str, left: Any, right: Any) -> bool:
     if kind == "other" or kind != _kind(right):
         raise _Undecided("the values are of different types")
     if op == "==":
-        return left == right
+        return _text(left) == _text(right)
     if op == "!=":
-        return left != right
+        return _text(left) != _text(right)
     if kind not in ("number", "string"):
         raise _Undecided(f"'{op}' compares numbers or strings")
     return {"<": left < right, "<=": left <= right, ">": left > right, ">=": left >= right}[op]
@@ -210,7 +233,8 @@ def evaluate(node: Node, args: Dict[str, Any]) -> bool:
     if kind == "not":
         return not evaluate(node[1], args)
     if kind == "compare":
-        return _compare(node[1], _value(node[2], args), _value(node[3], args))
+        return _compare(node[1], _value(node[2], args), _value(node[3], args),
+                        right_is_field=node[3][0] == "field")
     value = _value(node, args)
     if not isinstance(value, bool):
         raise _Undecided(f"{'.'.join(node[1])} is not true or false")

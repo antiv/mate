@@ -115,6 +115,41 @@ class TestDecide(unittest.TestCase):
             self.assertEqual(decide([rule], {"amount": 0}).outcome, ASK, raw)
 
 
+class TestShapedArguments(unittest.TestCase):
+    """Arguments shaped to get past a rule (security review 8.4): case, look-alike and
+    invisible characters, NaN, and a list where the rule expects a string."""
+
+    def test_text_ignores_case_space_and_look_alikes(self):
+        block = [read_rule({"when": "country == 'RU'", "then": "refuse"}),
+                 read_rule({"when": "'DROP' in query", "then": "refuse"})]
+        for args in ({"country": "ru", "query": "select 1"}, {"country": "RU ", "query": "select 1"},
+                     {"country": "\uff32\uff35", "query": "select 1"},       # fullwidth
+                     {"country": "R\u200bU", "query": "select 1"},             # zero-width space
+                     {"country": "DE", "query": "drop table x"}, {"country": "DE", "query": "\uff24ROP table x"}):
+            with self.subTest(args):
+                self.assertEqual(decide(block, args).outcome, REFUSE)
+        self.assertEqual(decide(block, {"country": "DE", "query": "select 1"}).outcome, RUN)
+        # An allowlist reads the same text the same way
+        self.assertEqual(decide(REFUND_RULES[1:], {"currency": "eur"}).outcome, RUN)
+        self.assertTrue(holds("name < 'b'", {"name": "a"}))
+
+    def test_nan_and_infinity_ask(self):
+        for amount in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(amount):
+                decision = decide(REFUND_RULES[:1], {"amount": amount})
+                self.assertEqual(decision.outcome, ASK)
+                self.assertIn("different types", decision.why)
+
+    def test_a_list_where_a_string_was_meant_asks(self):
+        rule = [read_rule({"when": "'@rival.com' in to", "then": "refuse"})]
+        self.assertEqual(decide(rule, {"to": "ceo@rival.com"}).outcome, REFUSE)
+        self.assertEqual(decide(rule, {"to": ["ceo@rival.com"]}).outcome, ASK)
+        self.assertEqual(decide(rule, {"to": ["@rival.com"]}).outcome, REFUSE)
+        self.assertEqual(decide(rule, {"to": ["a@ours.com"]}).outcome, RUN)
+        # A literal list is a list: membership, as written
+        self.assertEqual(decide(REFUND_RULES[1:], {"currency": "EURO"}).outcome, REFUSE)
+
+
 class TestInRequireConfirmation(unittest.TestCase):
 
     RULES = {"issue_refund": [{"when": "amount > 100", "then": "ask"},

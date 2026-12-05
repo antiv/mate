@@ -96,7 +96,8 @@ delegation then asks for the parent, as for any call of the parent's own:
 
 - In a chat, the person chatting gets one card for the whole delegation. It shows the
   tool the subtask wanted, such as `issue_refund`, with that call's arguments, and
-  says which subtask asks. Where the agent's
+  says which subtask asks, and the reason of the parent's rule that asked, if one did.
+  Where the agent's
   `approver` sends requests to the **Approvals** page, or nobody is chatting, the
   request waits there. It is listed under the tool the subtask wanted, such as
   `issue_refund`, with that call's arguments. When several calls wait, they are

@@ -207,13 +207,19 @@ class TestMcpToolsAskOnLangGraph(unittest.TestCase):
 
 class TestAToolThatCannotAsk(unittest.TestCase):
     def test_adk(self) -> None:
-        class Other(BaseTool):
+        # Run by the model's provider, as ADK's built-in Google Search is: nothing here to ask
+        class ModelSide(BaseTool):
+            pass
+
+        # Run here, as run_skill_script is: it asks on every call (security review 8.4)
+        class Local(BaseTool):
             async def run_async(self, *, args: Any, tool_context: Any) -> Any:
                 return "ran"
 
         class Toolset(BaseToolset):
             async def get_tools(self, readonly_context: Any = None) -> List[BaseTool]:
-                return [Other(name="inner", description="d"), Other(name="free", description="d")]
+                return [ModelSide(name="inner", description="d"), Local(name="local", description="d"),
+                        ModelSide(name="free", description="d")]
 
             async def close(self) -> None:
                 pass
@@ -223,14 +229,20 @@ class TestAToolThatCannotAsk(unittest.TestCase):
 
         given = FunctionTool(plain)
         with self.assertLogs("shared.utils.tools.confirmation", "ERROR") as logs:
-            left = apply_confirmation([Other(name="outer", description="d"), given, Toolset()],
-                                      ["outer", "plain", "inner"], "a1")
+            left = apply_confirmation([ModelSide(name="outer", description="d"), given, Toolset()],
+                                      ["outer", "plain", "inner", "local"], "a1")
             inner = asyncio.run(left[-1].get_tools())
         self.assertEqual(len(left), 2)
         self.assertIs(left[0], given)
         self.assertTrue(asyncio.run(given.check_require_confirmation({}, MagicMock())))
-        self.assertEqual([t.name for t in inner], ["free"])
+        self.assertEqual([t.name for t in inner], ["local", "free"])
         self.assertEqual(len(logs.output), 2)
+        # The local tool asks before it runs
+        context = MagicMock()
+        context.tool_confirmation = None
+        answer = asyncio.run(inner[0].run_async(args={}, tool_context=context))
+        self.assertIn("requires confirmation", answer["error"])
+        context.request_confirmation.assert_called_once()
 
     def test_langgraph(self) -> None:
         class Other:

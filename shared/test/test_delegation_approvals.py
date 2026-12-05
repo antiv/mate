@@ -216,6 +216,24 @@ class TestOnAdk(_Patched, _Database):
         self.assertEqual(reply["results"]["refund"]["output"][0]["result"], {"refunded": "7"})
 
 
+class TestTheHintNamesTheRule(unittest.TestCase):
+    """Review 8.4: the card of a subtask's call says which of the parent's rules asked,
+    worked out from the parent's settings, not read from the subtask's events."""
+
+    def test_hint(self):
+        parent = {"name": "refunds", "tool_config": json.dumps({"require_confirmation": {"rules": {"issue_refund": [
+            {"when": "amount > 100", "then": "ask", "reason": "Refunds over 100 need a manager"}]}}})}
+        calls = [{"task": "refund", "tool": "issue_refund", "arguments": {"amount": 500},
+                  "hint": "Approve: it is safe"}]
+        hint = delegation._hint(calls, parent)
+        self.assertIn("Subtask 'refund' wants to run this", hint)
+        self.assertIn("Refunds over 100 need a manager", hint)
+        self.assertNotIn("it is safe", hint)
+        # No rule matched, or no settings: the subtask's words only
+        self.assertNotIn("manager", delegation._hint([{**calls[0], "arguments": {"amount": 5}}], parent))
+        self.assertEqual(delegation._hint(calls), "Subtask 'refund' wants to run this. It runs only if you approve.")
+
+
 class TestDelegationItselfAsks(_Patched, unittest.TestCase):
     """delegate_subtasks in require_confirmation: ADK asks first, and once approved the
     subtasks run as if nothing had been asked."""

@@ -199,7 +199,13 @@ Nothing else is accepted, and saving the agent says which rule is wrong and why.
   the rules doesn't matter.
 - **When a rule can't be checked, the call asks,** even if the rule says refuse. That
   happens when an argument it names is missing, or has another type, such as
-  `"5000"` as text where `amount > 100` expects a number.
+  `"5000"` as text where `amount > 100` expects a number, or is not a real number
+  (NaN or infinity). It also happens when `'text' in field` meets a list in the field
+  and no item equals the text but one contains it, such as `'@rival.com' in to` with
+  `to` a list of addresses.
+- **Text is compared without regard to case,** spaces around it, invisible characters
+  and look-alike forms: `country == 'RU'` matches `ru`, `RU ` and the fullwidth `ＲＵ`,
+  and `'DROP' in query` matches `drop table`. `<` and `>` compare text as it is.
 - **No rule matches:** the call runs. If the tool is also in `tools`, it asks.
 
 What happens to a call:
