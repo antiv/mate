@@ -399,6 +399,7 @@ def service_worker():
 
 # ---------- Include routers ----------
 from server.auth_routes import router as auth_router
+from server.app_auth_routes import router as app_auth_router
 from server.oauth_routes import router as oauth_router
 from server.proxy_routes import router as proxy_router
 from server.browser_routes import router as browser_router
@@ -423,6 +424,7 @@ from server.workspace_model_routes import router as workspace_model_router
 configure_widget_proxy(ADK_HOST, ADK_PORT)
 
 app.include_router(auth_router)
+app.include_router(app_auth_router)
 app.include_router(oauth_router)
 app.include_router(openai_router)
 app.include_router(widget_router)

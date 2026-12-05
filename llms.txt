@@ -50,6 +50,7 @@ The links below are the documentation in the repository, as Markdown. Each page 
 - [LangGraph runtime](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/langgraph-runtime.md): Run the agent server on LangGraph instead of ADK: how it works, what is supported, what differs.
 - [Writing a tool](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/writing-a-tool.md): Add a built-in tool: the module, its registration in the tool factory, the dashboard switch, tests and docs.
 - [Authentication and access control](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/auth-and-access.md): Every way a caller proves who they are, and the separate layers that decide what they may do.
+- [Signing in from an app](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/app-sign-in.md): How a desktop or other native app signs a person in through the browser, with a code and PKCE, and what its tokens may do.
 - [Single sign-on setup](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/sso-setup.md): Set up Google and GitHub sign-in, restrict who may sign in, and secure sessions.
 - [Content-Security-Policy](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/content-security-policy.md): What the CSP allows, how to move from report-only to enforce, and how to add a host.
 - [Dashboard components](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/dashboard-components.md): The m- classes, the shared table and the dialog helper that new dashboard pages are built from.

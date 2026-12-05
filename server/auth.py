@@ -6,7 +6,8 @@ bearer tokens, and extracting authenticated users from requests.
 
 Priority order for dashboard routes:
   1. Encrypted session cookie (OAuth users and basic-auth sessions)
-  2. Bearer token in Authorization header
+  2. Bearer token in Authorization header: an app's access token (server/app_tokens.py),
+     which is its person, or a token of POST /auth/token, which is the administrator
   3. HTTP Basic credentials in Authorization header
   4. auth_token cookie (legacy JS-set cookie)
 """
@@ -14,6 +15,7 @@ Priority order for dashboard routes:
 import logging
 import base64
 import secrets
+from typing import Optional
 from urllib.parse import quote
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials, HTTPBearer, HTTPAuthorizationCredentials
@@ -57,6 +59,30 @@ def _get_session_user(request: Request):
     except Exception:
         pass
     return None
+
+
+# The prefix of an app's access token (server/app_tokens.ACCESS_PREFIX)
+APP_TOKEN_PREFIX = "mate_at_"
+_NOT_READ = object()
+
+
+def _app_user(request: Request) -> Optional[str]:
+    """The person whose app sent this request's Bearer access token, or None. Read from
+    the database once a request: the authorization middleware, the route's dependency
+    and the role check all ask."""
+    headers = getattr(request, "headers", None)
+    header = headers.get("Authorization", "") if headers is not None else ""
+    if not header.startswith("Bearer " + APP_TOKEN_PREFIX):
+        return None
+    user = getattr(request.state, "app_user", _NOT_READ)
+    if user is _NOT_READ:
+        from server.app_tokens import AppAuthError, user_of_access
+        try:
+            user = user_of_access(header[7:].strip())
+        except AppAuthError:
+            user = None
+        request.state.app_user = user
+    return user
 
 
 def _oauth_user_has_admin_role(user_id: str) -> bool:
@@ -114,7 +140,15 @@ def get_user_role(request: Request) -> str:
     Admin = Basic auth, Bearer token, OAuth with AUTH_USERNAME identity,
             or OAuth user who has the 'admin' role in the database.
     User  = OAuth user without admin role.
+
+    An app's access token is its person: admin only for AUTH_USERNAME or a user
+    with the admin role.
     """
+    if _get_session_user(request) is None:
+        app_user = _app_user(request)
+        if app_user:
+            from server.app_tokens import is_admin
+            return "admin" if is_admin(app_user) else "user"
     if _is_session_oauth_user(request):
         return "user"
     return "admin"
@@ -164,8 +198,11 @@ def get_auth_user(request: Request):
 
     auth_header = request.headers.get("Authorization", "")
 
-    # 2. Bearer token
+    # 2. Bearer token: an app's, or the administrator's
     if auth_header.startswith("Bearer "):
+        app_user = _app_user(request)
+        if app_user:
+            return app_user
         token = auth_header[7:]
         if verify_token(token):
             return AUTH_USERNAME
@@ -222,8 +259,11 @@ def get_dashboard_auth_user(request: Request):
 
     auth_header = request.headers.get("Authorization", "")
 
-    # 2. Bearer token
+    # 2. Bearer token: an app's, or the administrator's
     if auth_header.startswith("Bearer "):
+        app_user = _app_user(request)
+        if app_user:
+            return app_user
         token = auth_header[7:]
         if verify_token(token):
             return AUTH_USERNAME

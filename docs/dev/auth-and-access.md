@@ -39,12 +39,14 @@ API, the agent server behind the proxy, and the agent itself.
 | Single sign-on user | Signed session cookie, set after Google or GitHub login | `server/oauth_routes.py` |
 | Script or service | Bearer token from `POST /auth/token` | `shared/utils/auth_utils.py` |
 | OpenAI-compatible client | Personal access token (`mate_pat_...`) | `server/pat_auth.py` |
+| An app signed in as a person | Access token (`mate_at_...`) from the browser sign-in, see [Signing in from an app](app-sign-in.md) | `server/app_tokens.py` |
 | Website visitor | Widget key (`wk_...`) in `X-Widget-Key` | `server/widget_routes.py` |
 | Webhook sender | Trigger fire key, optionally an HMAC signature | see [Trigger engine](trigger-engine.md) |
 | Slack | Slack's request signature | `server/slack_routes.py` |
 
 For dashboard routes, `get_dashboard_auth_user` tries, in order: the session cookie,
-a bearer token, Basic credentials, then the legacy `auth_token` cookie. It returns
+a bearer token (an app's access token, else a token of `POST /auth/token`), Basic
+credentials, then the legacy `auth_token` cookie. It returns
 the identity or `None`; it never triggers the browser's Basic-auth dialog.
 
 ### Bearer tokens
@@ -97,7 +99,9 @@ work in the workspace `X-MATE-Workspace` names, or the caller's default (see
 
 `get_user_role` returns `admin` or `user`:
 
-- Basic auth and bearer tokens are always `admin`.
+- Basic auth and bearer tokens of `POST /auth/token` are always `admin`.
+- An app's access token is its person: `admin` for `AUTH_USERNAME` or a user with
+  the `admin` role, else `user` ([Signing in from an app](app-sign-in.md)).
 - A single sign-on session is `admin` when its provider-verified user id or email
   equals `AUTH_USERNAME`, or when its `users` row has the `admin` role. The display
   name is deliberately not accepted, since the account holder can set it freely.

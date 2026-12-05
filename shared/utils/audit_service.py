@@ -124,6 +124,11 @@ ACTION_MODEL_GROUP_DELETE = "model_group.delete"
 # The group's agents' eval suites run on a changed list before it is saved
 ACTION_MODEL_GROUP_EVALS = "model_group.evals_run"
 
+# An app signed in as a person, or signed out (server/app_tokens.py)
+RESOURCE_APP = "app"
+ACTION_APP_SIGN_IN = "app.sign_in"
+ACTION_APP_REVOKE = "app.revoke"
+
 
 def _client_ip(request: Any) -> Optional[str]:
     """Extract client IP from a FastAPI Request.
