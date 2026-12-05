@@ -440,6 +440,28 @@ class TestDashboardInBrowser(unittest.TestCase):
         page.keyboard.press("Escape")
         self.assertEqual(self.problems, [])
 
+    def test_generate_a_skill(self) -> None:
+        # The model's draft, as the route answers it once checked
+        skill_md = "---\nname: returns\ndescription: Answer questions about returns.\n---\nRead references/policy.md."
+        check = {"ok": True, "name": "returns", "description": "Answer questions about returns.",
+                 "skill_md": skill_md, "files": {"references/policy.md": '<img src=x data-injected> 30 days.'},
+                 "errors": [], "notes": ["Written by the model from your description."]}
+        page = self._open("phone", "dark")
+        page.route("**/dashboard/api/skills/generate", lambda route: route.fulfill(json={"check": check, "model": "m"}))
+        page.goto(self.mate.url + "/dashboard/skills")
+        page.get_by_role("button", name="Generate").first.click()
+        page.fill("#skillRequest", "Answer questions about our returns.")
+        page.click("#skillGenerateButton")
+        page.locator("#skillReview").wait_for()
+        self.assertIn("references/policy.md", page.inner_text("#skillContent"))
+        self.assertIn("Written by", page.inner_text("#skillNotes"))
+        self.assertEqual(page.locator("[data-injected]").count(), 0)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.click("#skillBack")
+        self.assertEqual(page.input_value("#skillText"), skill_md)
+        page.keyboard.press("Escape")
+        self.assertEqual(self.problems, [])
+
     def test_agent_configuration_fields(self) -> None:
         page = self._open("phone", "dark")
         page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")

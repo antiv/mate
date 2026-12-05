@@ -6,6 +6,7 @@
  * skill whole as the server checked it, with its errors and notes. Only the review
  * saves, and only what it showed. Versions opens an earlier save in the editor.
  * Add from catalog lists the skills MATE ships; one goes straight to the review.
+ * Generate has a model draft a skill from a description; the draft goes to the review.
  */
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
@@ -13,7 +14,8 @@ mateActions.allow('SkillsPage.openNew', 'SkillsPage.openEdit', 'SkillsPage.close
                   'SkillsPage.selectFile', 'SkillsPage.removeFile', 'SkillsPage.addFile', 'SkillsPage.editText',
                   'SkillsPage.review', 'SkillsPage.backToEdit', 'SkillsPage.save', 'SkillsPage.remove',
                   'SkillsPage.openVersions', 'SkillsPage.closeVersions', 'SkillsPage.openVersion',
-                  'SkillsPage.openCatalog', 'SkillsPage.closeCatalog', 'SkillsPage.useCatalog');
+                  'SkillsPage.openCatalog', 'SkillsPage.closeCatalog', 'SkillsPage.useCatalog',
+                  'SkillsPage.openGenerate', 'SkillsPage.closeGenerate', 'SkillsPage.generate');
 const SkillsPage = (function () {
     'use strict';
 
@@ -346,6 +348,50 @@ const SkillsPage = (function () {
         review();
     }
 
+    // ── Generate ─────────────────────────────────────────────
+
+    function openGenerate() {
+        _generateError('');
+        mateDialog.open('skillGenerateDialog', { focus: 'skillRequest' });
+    }
+
+    function closeGenerate() {
+        mateDialog.close('skillGenerateDialog');
+    }
+
+    async function generate() {
+        const text = document.getElementById('skillRequest').value.trim();
+        if (!text) {
+            _generateError('Say what the skill should do.');
+            return;
+        }
+        if (busy) return;
+        busy = true;
+        const button = document.getElementById('skillGenerateButton');
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        _generateError('');
+        try {
+            const data = await _json(`${API}/generate`, 'POST', { request: text });
+            closeGenerate();
+            // A new skill: edit the draft, or save it from the review
+            _openEditor({ id: null, skill_md: data.check.skill_md, files: data.check.files }, 'Add a generated skill');
+            _showReview(data.check);
+        } catch (err) {
+            _generateError(`Could not generate the skill: ${err.message}`);
+        } finally {
+            busy = false;
+            button.disabled = false;
+            button.removeAttribute('aria-busy');
+        }
+    }
+
+    function _generateError(message) {
+        const el = document.getElementById('skillGenerateError');
+        el.textContent = message;
+        el.hidden = !message;
+    }
+
     // ── Helpers ──────────────────────────────────────────────
 
     async function _json(url, method = 'GET', body) {
@@ -385,7 +431,7 @@ const SkillsPage = (function () {
 
     return { openNew, openEdit, closeDialog, readZip, selectFile, removeFile, addFile, editText, review,
              backToEdit, save, remove, openVersions, closeVersions, openVersion, openCatalog, closeCatalog,
-             useCatalog };
+             useCatalog, openGenerate, closeGenerate, generate };
 })();
 // A top-level const is not on window, where csp-actions.js looks names up
 window.SkillsPage = SkillsPage;

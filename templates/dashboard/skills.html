@@ -11,6 +11,9 @@
             <p class="m-page-subtitle">Instructions and reference files in the Agent Skills format (a SKILL.md and its folder), kept for this workspace</p>
         </div>
         <div class="m-row">
+            <button type="button" data-click="SkillsPage.openGenerate" class="m-btn m-btn-secondary">
+                <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Generate
+            </button>
             <button type="button" data-click="SkillsPage.openCatalog" class="m-btn m-btn-secondary">
                 <i class="fas fa-book" aria-hidden="true"></i>Add from catalog
             </button>
@@ -113,6 +116,41 @@
     </div>
 </div>
 
+<!-- A model drafts a skill from its description; the draft goes to the review -->
+<div id="skillGenerateDialog" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog" role="dialog" aria-modal="true" aria-labelledby="skillGenerateTitle">
+        <div class="m-dialog-head">
+            <h3 id="skillGenerateTitle" class="m-dialog-title">Generate a skill</h3>
+            <button type="button" aria-label="Close" data-click="SkillsPage.closeGenerate" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="skillRequest">What should the skill do?</label>
+                <textarea id="skillRequest" rows="7" maxlength="4000" class="m-input" {% if not generator_model %}disabled{% endif %}
+                    placeholder="Answer questions about our return policy: 30 days, unused items, receipt needed. When to send the customer to a person..."></textarea>
+                {% if generator_model %}
+                <p class="m-hint">Your description goes to <code class="m-code">{{ generator_model }}</code>, on this workspace's key.
+                    It writes a SKILL.md and any reference files; you review the draft before saving it.</p>
+                {% else %}
+                <p class="m-hint">Set <code class="m-code">SKILL_GENERATOR_MODEL</code> (or <code class="m-code">EVAL_IMPROVE_MODEL</code>)
+                    on the server to generate skills.</p>
+                {% endif %}
+            </div>
+            <p id="skillGenerateError" class="m-error" role="alert" hidden></p>
+        </div>
+        <div class="m-dialog-foot">
+            <span class="m-spacer"></span>
+            <button type="button" data-click="SkillsPage.closeGenerate" class="m-btn m-btn-ghost">Cancel</button>
+            <button type="button" id="skillGenerateButton" data-click="SkillsPage.generate" class="m-btn m-btn-primary"
+                {% if not generator_model %}disabled{% endif %}>
+                <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Generate
+            </button>
+        </div>
+    </div>
+</div>
+
 <!-- A skill's saves: open one in the editor to save it again -->
 <div id="skillVersionsDialog" class="m-dialog-backdrop" hidden>
     <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="skillVersionsTitle">
@@ -129,5 +167,5 @@
     </div>
 </div>
 
-<script src="/static/js/skills-page.js?v=2"></script>
+<script src="/static/js/skills-page.js?v=3"></script>
 {% endblock %}

@@ -9819,6 +9819,7 @@ class DashboardServer:
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
             from shared.utils import skills
+            from shared.utils.skill_generator import generator_model
             return self.templates.TemplateResponse(request, "dashboard/skills.html", {
                 "request": request,
                 "page_title": "Skills",
@@ -9828,6 +9829,7 @@ class DashboardServer:
                            "total_kb": skills.MAX_TOTAL_BYTES // 1024,
                            "files": skills.MAX_FILES,
                            "zip_mb": skills.MAX_ZIP_BYTES // (1024 * 1024)},
+                "generator_model": generator_model(),
                 "is_admin": True,
             })
 
@@ -10257,6 +10259,32 @@ class DashboardServer:
             checked = skills.check(skill_md, files)
             checked.notes = notes + checked.notes
             return {"check": checked.as_dict()}
+
+        @self.app.post("/dashboard/api/skills/generate", tags=["Dashboard - Skills"])
+        def generate_skill(ctx: RequestContext = Depends(get_request_context),
+                           request_raw: bytes = Depends(raw_body)):
+            """A draft skill from what it should do (`request`), written by the generator
+            model on the workspace's key, and checked. Saves nothing: the page shows it
+            in the editor and the review, and a person saves it."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            from shared.utils.skill_generator import GenerateError, generate
+            try:
+                body = json.loads(request_raw)
+            except (ValueError, TypeError):
+                raise HTTPException(status_code=400, detail="The body must be JSON")
+            if not isinstance(body, dict) or not isinstance(body.get("request"), str):
+                raise HTTPException(status_code=400, detail="Say what the skill should do in request")
+            try:
+                draft = generate(body["request"], ctx.workspace_id)
+            except GenerateError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            checked = skills.check(draft["skill_md"], draft["files"])
+            checked.notes = ([f"Written by {draft['model']} from your description: check that it does what you "
+                              "asked, and nothing else."]
+                             + [f"The model gave {path}, which was left out: a generated skill has only "
+                                "SKILL.md and references/" for path in draft["left_out"]] + checked.notes)
+            return {"check": checked.as_dict(), "model": draft["model"]}
 
         @self.app.post("/dashboard/api/skills", tags=["Dashboard - Skills"])
         def create_skill(request: Request, ctx: RequestContext = Depends(get_request_context),

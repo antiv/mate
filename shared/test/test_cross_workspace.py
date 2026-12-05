@@ -230,6 +230,7 @@ COVERED_BY_TEST: Dict[Route, str] = {
     ("POST", "/dashboard/api/skills"): "test_a_skill_is_saved_in_the_current_workspace",
     ("POST", "/dashboard/api/skills/check"): "test_checking_a_skill_reads_no_workspace",
     ("POST", "/dashboard/api/skills/read-zip"): "test_checking_a_skill_reads_no_workspace",
+    ("POST", "/dashboard/api/skills/generate"): "test_a_skill_is_generated_on_the_current_workspaces_key",
     **{route: "test_every_body_naming_a_row_of_b_is_a_404" for route in BODIES_NAMING_B},
 }
 
@@ -684,6 +685,22 @@ class TestLogsAndOperations(_TwoWorkspaces):
             self.assertEqual([r.status_code for r in answers], [200, 200], path)
             self.assertEqual(answers[0].json(), answers[1].json(), path)
             self.assertFalse(any(m in answers[0].text for m in B_MARKERS), path)
+
+    def test_a_skill_is_generated_on_the_current_workspaces_key(self):
+        reply = MagicMock()
+        reply.choices[0].message.content = json.dumps(
+            {"skill_md": "---\nname: tidy\ndescription: Tidy text.\n---\nTidy it.", "files": {}})
+        for workspace_id in (A, B):
+            with patch.dict(os.environ, {"SKILL_GENERATOR_MODEL": "openai/gpt-test"}), \
+                    patch("shared.utils.provider_keys.completion", return_value=reply) as completion:
+                response = self.client.post("/dashboard/api/skills/generate", headers=_platform_admin(workspace_id),
+                                            json={"request": "Tidy text."})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(completion.call_args.args[0].workspace_id, workspace_id)
+            self.assertFalse(any(m in response.text for m in B_MARKERS))
+        session = self.Session()
+        self.assertEqual(session.query(Skill).filter_by(name="tidy").count(), 0)
+        session.close()
 
     def test_a_token_acts_in_the_current_workspace(self):
         with patch("shared.utils.audit_service.log"):

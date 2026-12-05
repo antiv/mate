@@ -79,6 +79,10 @@ For an agent on a group with **Own servers only**, MATE leaves out each of these
 when its model would leave. See [What else MATE sends a conversation
 to](model-groups.md#what-else-mate-sends-a-conversation-to).
 
+**Generate** on the [Skills](skills.md#generate-a-skill) page sends the description you
+type, and nothing else, to `SKILL_GENERATOR_MODEL`, else `EVAL_IMPROVE_MODEL` or
+`EVAL_JUDGE_MODEL`, on the workspace's key. With none of them set, it is off.
+
 ## Tools
 
 A tool sends what the agent gives it to where the tool works. An agent without the tool
