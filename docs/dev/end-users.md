@@ -7,6 +7,7 @@ covers:
   - shared/utils/end_users.py
   - server/end_users.py
   - shared/sql/migrations/sqlite/V065__token_usage_end_user.sql
+  - shared/utils/dashboard/dashboard_server.py::_get_end_user_stats
 ---
 
 # Counting end users
@@ -85,4 +86,22 @@ dropped. Rows for refused runs and errors have no tag.
 Migration V065 adds `token_usage_logs.end_user` (`VARCHAR(40)`) on all three databases.
 Rows from before it, and from runs without a tag, have NULL.
 
-Tests: `shared/test/test_end_users.py`.
+## The counts
+
+`_get_end_user_stats` in `shared/utils/dashboard/dashboard_server.py` counts the
+distinct tags of the period's successful rows, in the same scope as the rest of
+`_get_usage_stats`: the workspace, and a member's own runs. It gives `end_users` in
+`GET /dashboard/api/stats` and on the Usage page:
+
+```json
+{"total": 3, "by_ip": 1,
+ "per_agent": [{"agent": "support", "end_users": 3, "by_ip": 1}]}
+```
+
+- **`by_ip`** counts the `ip:` tags.
+- **Over several days,** an address counts once for each day it came, because each day
+  has its own key.
+- **`per_agent`** goes by the row's `agent_name`, the agent that answered. A person
+  whose run a root agent handed to a sub-agent counts for both.
+
+Tests: `shared/test/test_end_users.py` and `shared/test/test_end_user_stats.py`.

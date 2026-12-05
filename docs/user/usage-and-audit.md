@@ -57,7 +57,8 @@ Choose a period at the top. The **Analytics** view shows:
 | Figure | Meaning |
 |---|---|
 | **Total Requests**, **Prompt Tokens**, **Response Tokens** | Volume. Tokens are what model providers bill for. |
-| **Unique Users**, **Active Agents** | How many different people and agents were involved. |
+| **Unique Users**, **Active Agents** | How many different MATE users and agents were involved. |
+| **End Users** | How many people the runs were for, including an app's own users and widget visitors. See [End users](#end-users). |
 | **Satisfaction** | The share of thumbs-up among answers that were rated. Unrated answers do not count. |
 | **Response Latency** | How long answers took: p50 is the typical answer, p95 the slow ones. |
 | **Tokens per Conversation** | The median size of a conversation. |
@@ -105,6 +106,48 @@ call cost suggests.
 - An agent with fewer than 10 rated answers shows the figure in grey: one rating
   more or less moves it a lot. An agent with no helpful answer shows
   **no helpful answers**.
+
+### End users
+
+An app that calls MATE with one token for all its users counts as one MATE user
+under **Unique Users**. **End Users** counts the people behind it. **End Users by
+Agent** lists them per agent, with how many were counted by IP address.
+
+Each run is counted by the first of these that it has:
+
+1. **The user the app names.** On the OpenAI API, in the `user` field or the
+   `X-MATE-End-User` header. On `/run_sse` and the widget, in the `X-MATE-End-User`
+   header. The same name from two different apps counts as two people.
+2. **What MATE knows.** The person signed in to the dashboard, the Work Room or an app
+   such as MATE Desktop. The `user_id` a server sends on `/run_sse`. A widget
+   visitor's id, which the widget keeps in the visitor's browser. A call to the OpenAI
+   API that names no user counts as the token's owner.
+3. **The visitor's IP address**, when nothing else is there. An address counts once
+   a day: someone who comes back on three days counts three times over a week. Behind
+   a reverse proxy, the server needs `TRUSTED_PROXY_HOSTS` set to the proxy's address.
+   Without it, every visitor has the proxy's address and they all count as one.
+
+MATE never keeps the name or the address itself. It keeps only a code made from it
+with a secret key of the server, enough to tell two people apart. The day's key for
+addresses is deleted the next day. The name only counts people. It doesn't sign
+anyone in or give them any access.
+
+Not counted: scheduled and webhook runs, Slack, A2A, voice, evals, and usage from
+before 2.3.
+
+For example, an app that sends each of its customers' ids as `user`:
+
+```bash
+curl https://mate.example.com/v1/chat/completions \
+  -H "Authorization: Bearer $MATE_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "support_bot", "user": "customer-1842",
+       "messages": [{"role": "user", "content": "Where is my order?"}]}'
+```
+
+The counts follow the page: the period, the workspace, and for a member who isn't an
+admin, their own runs only. They are also in `GET /dashboard/api/stats` as
+`end_users`: `total`, `by_ip` and `per_agent`.
 
 ### Which traffic you are looking at
 

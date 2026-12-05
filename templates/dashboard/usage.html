@@ -51,6 +51,11 @@
             <strong id="responseTokens">{{ "{:,}".format(stats.total_response_tokens) }}</strong><span>Response Tokens</span></div>
         <div class="m-card m-stat"><i class="fas fa-users m-tone-accent" aria-hidden="true"></i>
             <strong id="uniqueUsers">{{ stats.unique_users }}</strong><span>Unique Users</span></div>
+        {% if stats.end_users %}
+        <div class="m-card m-stat" title="The people the runs were for: the users an app names, widget visitors, and the people signed in. A visitor counted by IP address counts once a day."><i class="fas fa-user-friends m-tone-accent" aria-hidden="true"></i>
+            <strong id="endUsers">{{ "{:,}".format(stats.end_users.total) }}</strong><span>End Users</span>
+            <small id="endUsersByIp">{{ "{:,}".format(stats.end_users.by_ip) }} by IP address</small></div>
+        {% endif %}
         <div class="m-card m-stat"><i class="fas fa-robot m-tone-accent" aria-hidden="true"></i>
             <strong id="activeAgents">{{ stats.unique_agents }}</strong><span>Active Agents</span></div>
     </div>
@@ -127,6 +132,31 @@
         </section>
         {% endfor %}
     </div>
+    {% endif %}
+
+    {% if stats.end_users and stats.end_users.per_agent %}
+    <section class="m-card" aria-label="End Users by Agent">
+        <div class="m-card-body m-row"><h3 class="m-section-title">End Users by Agent</h3><span class="m-spacer"></span>
+            <span class="m-hint">An address counts once a day{% if is_admin %} · <a href="/dashboard/docs?page=user/usage-and-audit.md#end-users" class="m-link">how they are counted</a>{% endif %}</span></div>
+        <div class="m-table-wrap m-table-tall">
+            <table class="m-table" id="endUsersByAgent">
+                <thead><tr>
+                    <th scope="col">Agent</th>
+                    <th scope="col" class="is-right">End users</th>
+                    <th scope="col" class="is-right">By IP address</th>
+                </tr></thead>
+                <tbody>
+                    {% for row in stats.end_users.per_agent %}
+                    <tr>
+                        <td class="m-cell-strong">{{ row.agent }}</td>
+                        <td class="is-right">{{ "{:,}".format(row.end_users) }}</td>
+                        <td class="is-right{% if not row.by_ip %} m-muted{% endif %}">{{ "{:,}".format(row.by_ip) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
     {% endif %}
 
     {% if stats.satisfaction and stats.satisfaction.per_agent %}

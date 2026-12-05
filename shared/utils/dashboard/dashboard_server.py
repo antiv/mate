@@ -339,6 +339,13 @@ class DashboardServer:
                 logger.warning(f"Cost stats failed: {e}")
                 session.rollback()
                 result['cost'] = None
+            try:
+                result['end_users'] = self._get_end_user_stats(session, start_date, end_date, user_id,
+                                                                workspace_id)
+            except Exception as e:
+                logger.warning(f"End-user stats failed: {e}")
+                session.rollback()
+                result['end_users'] = None
             return result
         except Exception as e:
             print(f"Error getting usage stats: {e}")
@@ -479,6 +486,37 @@ class DashboardServer:
         """
         return cls.ORIGIN_FILTERS.get((origin or '').strip().lower(),
                                       cls.INTERACTIVE_ORIGINS)
+
+    def _get_end_user_stats(self, session, start_date, end_date,
+                            user_id: Optional[str] = None,
+                            workspace_id: Optional[int] = None) -> Dict[str, Any]:
+        """How many people the period's successful calls were for, in all and per agent,
+        and how many of them were counted by IP address.
+
+        A row's end_user is an HMAC tag (shared/utils/end_users.py). An IP's key is made
+        each day, so an address counts once a day: over several days it counts once for
+        each day it came. Rows without a tag are not counted.
+        """
+        from sqlalchemy import case, func
+
+        log = self.TokenUsageLog
+        by_ip = func.count(func.distinct(case((log.end_user.like('ip:%'), log.end_user))))
+        people = func.count(func.distinct(log.end_user))
+        in_period = (log.status == 'SUCCESS', log.timestamp >= start_date, log.timestamp <= end_date,
+                     log.end_user.isnot(None))
+        if user_id is not None:
+            in_period += (log.user_id == user_id,)
+        in_period += rows_of(log, workspace_id)
+
+        total, total_by_ip = session.query(people, by_ip).filter(*in_period).one()
+        per_agent = (session.query(log.agent_name, people, by_ip).filter(*in_period)
+                     .group_by(log.agent_name).order_by(people.desc(), log.agent_name).all())
+        return {
+            "total": int(total or 0),
+            "by_ip": int(total_by_ip or 0),
+            "per_agent": [{"agent": agent or "unknown", "end_users": int(n or 0), "by_ip": int(ip or 0)}
+                          for agent, n, ip in per_agent],
+        }
 
     def _get_cost_stats(self, session, start_date, end_date,
                         user_id: Optional[str] = None,
