@@ -10,7 +10,8 @@ while the runtime uses the other.
 
 from typing import Any, Dict, Optional
 
-_CAMEL = {"app_name": "appName", "user_id": "userId", "session_id": "sessionId"}
+_CAMEL = {"app_name": "appName", "user_id": "userId", "session_id": "sessionId",
+          "new_message": "newMessage"}
 
 
 class ConflictingFieldError(ValueError):

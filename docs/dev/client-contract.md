@@ -5,6 +5,7 @@ audience: dev
 order: 43
 covers:
   - server/client_routes.py
+  - server/client_tools.py
   - shared/version.py
   - shared/test/test_client_contract.py
 ---
@@ -28,7 +29,7 @@ GET /api/client/info
 needs no sign-in, and answers:
 
 ```json
-{"server": "mate", "version": "2.2.2", "contract": 1, "features": ["app_sign_in"]}
+{"server": "mate", "version": "2.2.2", "contract": 1, "features": ["app_sign_in", "client_tools"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -37,7 +38,8 @@ needs no sign-in, and answers:
   previous contract would break on. A new route or a new field doesn't raise it.
 - `features` lists what a client can't assume of every server of this contract. A
   server older than a feature doesn't list it, so check the list, not the version.
-  `app_sign_in` is [signing in from an app](app-sign-in.md).
+  `app_sign_in` is [signing in from an app](app-sign-in.md), and `client_tools` is
+  [client tools](#client-tools) on `/run_sse`.
 
 A server that answers 404 here predates the contract (2.2 and older).
 
@@ -153,6 +155,66 @@ GET /api/widget/artifacts/{agent}/{user_id}/{session_id}/{file name}/{version}
 
 which answers the agent server's JSON: the file is in `inlineData` (`mimeType`, `data`
 in base64).
+
+## Client tools
+
+A client can offer the agent tools it runs itself, on the person's computer: reading a
+file they allowed, or a local MCP server. Each run request declares them:
+
+```json
+{"app_name": "desktop_assistant_root", "user_id": "...", "session_id": "...",
+ "new_message": {"role": "user", "parts": [{"text": "Summarize notes.md"}]},
+ "client_tools": [{"name": "read_file", "description": "Read a file the person allowed",
+                   "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}]}
+```
+
+1. The agent's model is offered them beside the agent's own tools. Only the root agent
+   gets them, and the agent's own tool wins a name clash.
+2. A call to one pauses the run. The event has a `functionCall` with the call's `id`,
+   `name` and `args`, and its `id` is in the event's `longRunningToolIds`. The server
+   doesn't run it.
+3. The client runs the tool and sends the result on `/run_sse` as a `function_response`
+   with the call's `id` and the tool's `name`, declaring its tools again:
+
+   ```json
+   {"new_message": {"role": "user", "parts": [{"function_response": {
+       "id": "<the call's id>", "name": "read_file", "response": {"content": "..."}}}]},
+    "client_tools": [...]}
+   ```
+
+   The run resumes. A tool that failed answers `{"error": "..."}`. Several calls in one
+   turn are answered together, one part each.
+
+**Which agents.** A root agent whose `tool_config` has `"client_tools": true`; the
+Desktop Assistant template has it. A request with `client_tools` to any other agent
+answers 403. The widget never passes client tools.
+
+**Limits.** At most 64 tools, each at most 16 KB as JSON, named with 1 to 64 letters,
+digits, `_`, `.` or `-` (starting with a letter or `_`), no name twice. A result is at
+most 256 KB, and names a tool the same request declares. Past a limit the request
+answers 400, or 413 for a result.
+
+**What the server does with a result.**
+
+- It goes through the agent's input guardrails, as a message does. A guardrail that
+  blocks it replaces the result with `{"error": "I cannot process this request.
+  Guardrail triggered: ..."}`; one that redacts it gives the agent `{"result": "<the
+  redacted text>"}`. The run goes on either way, and the guardrail log has the trigger.
+- The audit log has `client_tool.result` on the agent, with the tool's name, the call's
+  id, the session and the outcome (`returned`, `error`, `blocked` or `redacted`), never
+  the arguments or the result.
+
+**How the server keeps them to that** (`server/client_tools.py`). Both runtimes take
+client tools from `mate_client_tools` in the run request's `custom_metadata`, which the
+OpenAI API sets itself. The proxy removes that key from every run request it forwards
+(`/run` and `/run_sse`, either spelling of `custom_metadata`), and sets it only from
+`client_tools`, after the checks above. An answer to an approval card
+(`adk_request_confirmation`) is no tool result and isn't checked. A result's message is
+forwarded under one spelling (`new_message`), so neither runtime reads an unguarded
+copy, and a request whose two spellings differ answers 400. On ADK the agent has
+`ClientToolset` (`shared/utils/tools/client_toolset.py`) when it is exposed as a model
+or has the setting; LangGraph builds the tools a request declares
+(`shared/utils/langgraph/client_tools.py`).
 
 ## Approvals
 

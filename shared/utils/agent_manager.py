@@ -25,6 +25,15 @@ from .workspaces import agent_workspace
 logger = logging.getLogger(__name__)
 
 
+def _takes_client_tools(tool_config: Any) -> bool:
+    """Whether a tool_config has "client_tools": true (server/client_tools.py)."""
+    try:
+        config = json.loads(tool_config) if isinstance(tool_config, str) else tool_config
+    except ValueError:
+        return False
+    return isinstance(config, dict) and config.get('client_tools') is True
+
+
 def json_schema_to_pydantic_model(schema: dict, model_name: str) -> Type[BaseModel]:
     """
     Convert a JSON schema to a Pydantic model dynamically.
@@ -437,10 +446,12 @@ class AgentManager:
             tools = tool_factory.create_tools(config)
             logger.info(f"Created {len(tools)} tools for agent {agent_name}")
 
-            # A root agent exposed as an OpenAI model may additionally be handed
-            # tools by whoever is calling it, declared per request. Only the root
-            # gets them: a sub-agent must never hold more than its parent.
-            if config.get('expose_as_model') and not config.get('parent_agents'):
+            # A root agent exposed as an OpenAI model, or one whose tool_config has
+            # "client_tools": true (/run_sse, server/client_tools.py), may additionally
+            # be handed tools by whoever is calling it, declared per request. Only the
+            # root gets them: a sub-agent must never hold more than its parent.
+            if ((config.get('expose_as_model') or _takes_client_tools(config.get('tool_config')))
+                    and not config.get('parent_agents')):
                 try:
                     from .tools.client_toolset import ClientToolset
                     reserved = {getattr(t, 'name', None) or getattr(t, '__name__', None)

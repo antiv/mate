@@ -263,6 +263,7 @@ class TestClientInfo(_ClientContract):
         self.assertEqual(body["version"], VERSION)
         self.assertEqual(body["contract"], 1)
         self.assertIn("app_sign_in", body["features"])
+        self.assertIn("client_tools", body["features"])
 
     def test_the_version_is_the_newest_release(self):
         # Cutting a release names it in CHANGELOG.md and in shared/version.py
@@ -288,11 +289,9 @@ HISTORY = {"id": SESSION_ID, "appName": AGENT, "userId": MEMBER, "state": {},
 ARTIFACT = {"inlineData": {"mimeType": "image/png", "data": "aGVsbG8="}}
 
 
-class TestDesktopClient(_ClientContract):
-    """
-    MATE Desktop (#498, 9.3): the routes of docs/dev/client-contract.md, as a member of
-    the workspace who signed the app in. Each test pins what the app depends on.
-    """
+class _DesktopClient(_ClientContract):
+    """A member of the workspace who signed MATE Desktop in, with an agent server that
+    keeps one session of theirs."""
 
     def setUp(self):
         super().setUp()
@@ -370,6 +369,19 @@ class TestDesktopClient(_ClientContract):
 
     def _headers(self, workspace: str = "1") -> dict:
         return {"Authorization": f"Bearer {self.tokens['access_token']}", "X-MATE-Workspace": workspace}
+
+    def _run(self, **body):
+        """POST /run_sse as the person, in their session; body adds or replaces fields."""
+        return self.client.post("/run_sse", headers=self._headers(), json={
+            "app_name": AGENT, "user_id": MEMBER, "session_id": SESSION_ID,
+            "new_message": {"role": "user", "parts": [{"text": "Hi"}]}, "streaming": True, **body})
+
+
+class TestDesktopClient(_DesktopClient):
+    """
+    MATE Desktop (#498, 9.3): the routes of docs/dev/client-contract.md, as a member of
+    the workspace who signed the app in. Each test pins what the app depends on.
+    """
 
     # Signing in
 
@@ -528,6 +540,34 @@ class TestDesktopClient(_ClientContract):
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(resp.json(), {"requests": [], "events": None})
 
+    # Client tools
+
+    def test_client_tools(self):
+        session = database_client.get_database_client().get_session()
+        session.query(AgentConfig).filter_by(name=AGENT).update(
+            {"tool_config": json.dumps({"client_tools": True})})
+        session.commit()
+        session.close()
+        read_file = {"name": "read_file", "description": "Read a file the person allowed",
+                     "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
+                                    "required": ["path"]}}
+        asked = self._run(client_tools=[read_file])
+        self.assertEqual(asked.status_code, 200, asked.text)
+        self.assertEqual(self._runs()[0]["custom_metadata"], {"mate_client_tools": [read_file]})
+
+        # The agent called read_file: the result, with the tools declared again
+        answer = {"role": "user", "parts": [{"function_response": {
+            "id": "call-7", "name": "read_file", "response": {"content": "Dear Ana"}}}]}
+        answered = self._run(client_tools=[read_file], new_message=answer)
+        self.assertEqual(answered.status_code, 200, answered.text)
+        resumed = self._runs()[1]
+        self.assertEqual(resumed["new_message"], answer)
+        self.assertEqual(resumed["custom_metadata"], {"mate_client_tools": [read_file]})
+
+    def test_client_tools_on_an_agent_that_takes_none(self):
+        resp = self._run(client_tools=[{"name": "read_file"}])
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(self._runs(), [])
 
 if __name__ == "__main__":
     unittest.main()
