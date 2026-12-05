@@ -674,7 +674,9 @@ The agent server trusts whatever user id it is given, so the proxy enforces it. 
 a non-admin, `_non_admin_refusal` allows only:
 
 - `list-apps`
-- paths under `apps/<app>/users/<id>/` where `<id>` is the caller's own
+- paths under `apps/<app>/users/<id>/` where `<id>` is the caller's own, without
+  `events` in the body: a session made with events would hold tool results and replies
+  that no check saw
 - `a2a/<agent>/...`, an agent's A2A endpoint and card, when the caller may use the
   agent: `caller_access` for its workspace and its `allowed_for_roles`
   (`roles_allow`), checked here since A2A runs the agent under an id of its own
@@ -684,7 +686,10 @@ a non-admin, `_non_admin_refusal` allows only:
   (`server/run_body.py`). The rate-limit middleware reads `appName` and `userId` the
   same way and answers `400` to a body whose spellings disagree.
 
-Everything else the agent server offers is admin-only. The `/run_live` WebSocket
+Everything else the agent server offers is admin-only. For every caller, a `run` or
+`run_sse` body goes through `server/client_tools.py` (client tools and the function
+responses a message may carry), and an A2A message that carries a function response is
+refused; see [A client's contract](client-contract.md#client-tools). The `/run_live` WebSocket
 applies the same rule, and builds the agent server's query with `urlencode`, so a
 `session_id` cannot add a second `user_id`.
 

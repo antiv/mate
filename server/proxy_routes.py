@@ -77,7 +77,10 @@ def _non_admin_refusal(path: str, identity: str, body: Optional[bytes]) -> Optio
         return None
     match = _USER_PATH.match(path)
     if match:
-        return None if match.group(1) == identity else "not your user id"
+        if match.group(1) != identity:
+            return "not your user id"
+        # A session made with events would hold tool results and replies no check saw
+        return "events in a session request" if _has_events(body) else None
     if path in _RUN_PATHS:
         try:
             payload = json.loads(body or b"{}")
@@ -92,6 +95,14 @@ def _non_admin_refusal(path: str, identity: str, body: Optional[bytes]) -> Optio
             return "conflicting user ids"
         return None if user_id == identity else "not your user id"
     return "admin only"
+
+def _has_events(body: Optional[bytes]) -> bool:
+    try:
+        payload = json.loads(body or b"{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return False
+    return isinstance(payload, dict) and bool(payload.get("events"))
+
 
 def _app_name(path: str, body: Optional[bytes]) -> Optional[str]:
     """The agent a request _non_admin_refusal let through runs or reads, if any."""
@@ -442,6 +453,12 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
         if refusal:
             logger.warning("Proxy refused %s %s for %s: %s", request.method, path, username, refusal)
             raise HTTPException(status_code=403, detail="Not allowed")
+
+    if _A2A_PATH.match(path) and body:
+        from server.client_tools import a2a_carries_function_response
+        if a2a_carries_function_response(body):
+            # A tool's result or an approval's answer goes through /run_sse's checks
+            raise HTTPException(status_code=400, detail="An A2A message can't carry a function response")
 
     if path in _RUN_PATHS and request.method == "POST" and body:
         # The only way client tools reach the agent server (server/client_tools.py)

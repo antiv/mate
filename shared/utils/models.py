@@ -1372,14 +1372,16 @@ class AppAuthorizationCode(Base):
 
 class AppToken(Base):
     """An app signed in as a person (V063): its access and refresh tokens, as SHA-256
-    hashes. A refresh replaces both and keeps the old refresh hash, so a refresh token
-    used twice is told (server/app_tokens.py). No foreign key: the user is checked on
-    every use, and deleting a user deletes their rows."""
+    hashes. A refresh replaces both. Every refresh token of one sign-in carries its
+    refresh_family (V064), so one replaced before, used again, is told
+    (server/app_tokens.py). No foreign key: the user is checked on every use, and
+    deleting a user deletes their rows."""
 
     __tablename__ = 'app_tokens'
     __table_args__ = (
         Index('idx_app_tokens_user_id', 'user_id'),
         Index('idx_app_tokens_previous_refresh_hash', 'previous_refresh_hash'),
+        Index('uq_app_tokens_refresh_family', 'refresh_family', unique=True),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
@@ -1393,6 +1395,9 @@ class AppToken(Base):
     previous_refresh_hash = Column(String(64), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     last_used_at = Column(DateTime, nullable=True)
+    # The sign-in's id in its refresh tokens (V064); NULL for one made before
+    refresh_family = Column(String(64), nullable=True)
+    refreshed_at = Column(DateTime, nullable=True)  # when the refresh token was last replaced
 
     def to_dict(self) -> dict:
         """What the person's Connected apps list shows: no hash. Times in UTC, marked so."""

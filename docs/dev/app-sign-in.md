@@ -87,10 +87,12 @@ to one app: any client that follows the steps below can sign in.
 
    The answer has a new access token and a new refresh token, and the old ones stop
    working. A refresh token lasts 30 days, so an app used at least once a month stays
-   signed in.
+   signed in. An app refreshes once at a time: see [Refusals](#refusals).
 
 7. To sign out, the app sends `POST /auth/app/revoke` with `token=` either of its
-   tokens. The answer is always 200 (RFC 7009).
+   tokens. The answer is always 200 (RFC 7009). `DELETE /auth/token` and
+   `POST /auth/logout` with the access token sign it out the same way; `/auth/logout`
+   then leaves the built-in account's sign-in alone.
 
 The person sees and signs out their apps under **Connected apps** in the user menu
 ([Connected apps](../user/connected-apps.md)):
@@ -139,7 +141,7 @@ Migration V063 adds two tables. Both keep SHA-256 hashes only.
 | Table | Holds |
 |---|---|
 | `app_authorization_codes` | a code: its person, `client_id`, `device_name`, `redirect_uri`, challenge, expiry |
-| `app_tokens` | one row per signed-in app: `access_hash` and `refresh_hash` with their expiries, `previous_refresh_hash`, `created_at`, `last_used_at` |
+| `app_tokens` | one row per signed-in app: `access_hash` and `refresh_hash` with their expiries, `previous_refresh_hash`, `refresh_family` and `refreshed_at` (V064), `created_at`, `last_used_at` |
 
 - `last_used_at` is written at most once a minute.
 - Codes past their expiry are deleted when a new code is made. Rows whose refresh token
@@ -148,12 +150,17 @@ Migration V063 adds two tables. Both keep SHA-256 hashes only.
 
 ## Refusals
 
-- **A refresh token used twice.** A refresh is a compare-and-set on `refresh_hash`, so
-  of two refreshes with one token, only one succeeds. A refresh token that was already
-  replaced matches `previous_refresh_hash`. Its row is deleted, since one of the two
-  holders is not the app, and the audit log records `app.revoke` with
-  `"reason": "refresh token reused"`. Only the token just before the current one is
-  recognized; an older one is simply invalid. An app that lost the answer to a refresh
+- **A refresh token used again.** A refresh token is `mate_rt_<family>.<secret>`. The
+  family is a random id given at the sign-in and kept in `refresh_family`, the same in
+  every refresh token of that sign-in. A refresh is a compare-and-set on
+  `refresh_hash`, so of two refreshes with one token, only one succeeds. A token of the
+  family that is not the current one, however many refreshes ago it was replaced, means
+  someone else holds a copy: the row is deleted, and the audit log records `app.revoke`
+  with `"reason": "refresh token reused"`. The one exception is the token just replaced
+  (`previous_refresh_hash`) within `REUSE_GRACE_SECONDS` (10) of the refresh
+  (`refreshed_at`): the same app refreshing twice at once. That one is refused, and the
+  app stays signed in with the tokens the other request got. An app that lost the
+  answer to a refresh signs in again. A sign-in made before V064 has no family, and
   signs in again.
 - **A person who may no longer sign in.** Every use checks the person
   (`user_allowed`): the built-in account, or a `users` row that is not `pending`.

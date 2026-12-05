@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**47** tables defined in `shared/utils/models.py`; migrations are at **V063**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**47** tables defined in `shared/utils/models.py`; migrations are at **V064**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -81,6 +81,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V061 | approval matched rule | ✓ | ✓ | ✓ |
 | V062 | skills | ✓ | ✓ | ✓ |
 | V063 | app tokens | ✓ | ✓ | ✓ |
+| V064 | app token family | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -721,6 +722,8 @@ Model `AppToken`. An app signed in as a person (V063): its access and refresh to
 | `previous_refresh_hash` | `String(64)` | — | — | — |
 | `created_at` | `DateTime` | not null | `(computed)` | — |
 | `last_used_at` | `DateTime` | — | — | — |
+| `refresh_family` | `String(64)` | — | — | The sign-in's id in its refresh tokens (V064); NULL for one made before |
+| `refreshed_at` | `DateTime` | — | — | when the refresh token was last replaced |
 
 ## `rate_limit_config`
 

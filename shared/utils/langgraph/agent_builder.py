@@ -373,6 +373,11 @@ class AgentBuilder:
         """
         app_name = root_config["name"]
         _require_llm(root_config)
+        from shared.utils.langgraph.client_tools import takes_client_tools
+        if client_tools and not takes_client_tools(root_config):
+            # The proxy refuses them already (server/client_tools.py); this is the runtime's own check
+            logger.warning("Client tools for '%s' left out: the agent doesn't take them", app_name)
+            client_tools = None
 
         # Collect the whole tree (children may themselves have children)
         tree: Dict[str, Dict[str, Any]] = {}

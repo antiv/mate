@@ -237,14 +237,67 @@ class TestTheRefresh(_AppSignIn):
         self.assertEqual(self.client.get("/v1/models", headers=bearer(second)).status_code, 200)
         self.assertEqual(self.refresh(second["refresh_token"], client_id="other-app").status_code, 400)
 
+    def _age_refresh(self, seconds: int = 60) -> None:
+        """As if the last refresh was seconds ago, past REUSE_GRACE_SECONDS."""
+        session = self.Session()
+        session.query(AppToken).update(
+            {"refreshed_at": datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=seconds)})
+        session.commit()
+        session.close()
+
+    def _signed_out_for_reuse(self) -> bool:
+        return not self.rows(AppToken) and any(
+            a.action == "app.revoke" and a.details and "reused" in str(a.details) for a in self.rows(AuditLog))
+
     def test_a_replaced_refresh_token_used_again_signs_the_app_out(self):
         first = self.sign_in(ALICE)
         second = self.refresh(first["refresh_token"]).json()
+        self._age_refresh()
         self.assertEqual(self.refresh(first["refresh_token"]).status_code, 400)
-        self.assertEqual(self.rows(AppToken), [])
+        self.assertTrue(self._signed_out_for_reuse())
         self.assertEqual(self.refresh(second["refresh_token"]).status_code, 400)
-        self.assertTrue(any(a.action == "app.revoke" and a.details and "reused" in str(a.details)
-                            for a in self.rows(AuditLog)))
+
+    def test_any_earlier_refresh_token_signs_the_app_out(self):
+        # A copy refreshed twice: the app's own token is two replacements old
+        first = self.sign_in(ALICE)
+        second = self.refresh(first["refresh_token"]).json()
+        third = self.refresh(second["refresh_token"]).json()
+        self.assertEqual(self.refresh(first["refresh_token"]).status_code, 400)
+        self.assertTrue(self._signed_out_for_reuse())
+        self.assertEqual(self.refresh(third["refresh_token"]).status_code, 400)
+
+    def test_the_same_app_refreshing_twice_at_once(self):
+        first = self.sign_in(ALICE)
+        second = self.refresh(first["refresh_token"]).json()
+        # The other request, a moment later: refused, and the app stays signed in
+        self.assertEqual(self.refresh(first["refresh_token"]).status_code, 400)
+        self.assertEqual(len(self.rows(AppToken)), 1)
+        self.assertEqual(self.refresh(second["refresh_token"]).status_code, 200)
+
+    def test_every_refresh_token_of_a_sign_in_names_it(self):
+        first = self.sign_in(ALICE)
+        second = self.refresh(first["refresh_token"]).json()
+        family = first["refresh_token"][len("mate_rt_"):].split(".")[0]
+        self.assertTrue(second["refresh_token"].startswith(f"mate_rt_{family}."))
+        self.assertNotEqual(family, self.sign_in(ALICE)["refresh_token"][len("mate_rt_"):].split(".")[0])
+
+    def test_a_refresh_token_without_a_sign_in(self):
+        self.sign_in(ALICE)
+        for token in ("mate_rt_nofamily", "mate_rt_unknown.secret", "mate_rt_.x", "x"):
+            self.assertEqual(self.refresh(token).status_code, 400, token)
+        self.assertEqual(len(self.rows(AppToken)), 1)
+
+    def test_signing_out_with_the_other_routes(self):
+        # DELETE /auth/token and /auth/logout with an app's token sign the app out
+        for method, path in (("DELETE", "/auth/token"), ("POST", "/auth/logout")):
+            tokens = self.sign_in(ALICE)
+            bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
+            with patch("server.auth_routes.logout_basic_auth") as logout_basic:
+                self.assertEqual(self.client.request(method, path, headers=bearer).status_code, 200)
+            self.assertEqual(self.rows(AppToken), [], path)
+            self.assertEqual(self.client.get("/v1/models", headers=bearer).status_code, 401)
+            # Never the built-in account's sign-in
+            logout_basic.assert_not_called()
 
     def test_an_expired_access_token(self):
         tokens = self.sign_in(ALICE)
