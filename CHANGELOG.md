@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Before upgrading,** check whether the installation serves scripts, styles, fonts or frames of its own from a host that `CSP_EXTRA_SOURCES` doesn't list: for example a custom template, or an analytics script added to a page. The browser now blocks them. Add the hosts to `CSP_EXTRA_SOURCES`, or set `CSP_MODE=report-only` to keep the earlier behaviour while you do. An installation that runs MATE's pages unchanged needs to do nothing.
+## [2.3.0] - 2026-12-05
+
+**Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image. The first start adds V059–V067: new tables and columns, and `agent_responses.origin` grows to 80 characters. No existing row changes.
+
+- **The Content-Security-Policy is enforced.** An installation that serves scripts, styles, fonts or frames of its own from a host that `CSP_EXTRA_SOURCES` doesn't list, such as a custom template or an analytics script added to a page, adds the host there, or sets `CSP_MODE=report-only` to keep the earlier behaviour while it does. An installation that runs MATE's pages unchanged needs to do nothing.
+- **A graph agent's `retry_config`** applies to each node without a policy of its own, and a failed node is retried in place. A graph is no longer run again from the start when a node fails.
+- **A client that answers a paused call through the proxy** sends a function response with only `id`, `name` and `response`, and an approval's answer as `{"confirmed": true}` or `false`. Anything else is refused with 400.
+- **A dynamic sub-agent's tool that needs approval** asks a person, in the chat or on the **Approvals** page, and the parent's run waits. Before, the parent could call the tool itself.
 
 ### Changed
 

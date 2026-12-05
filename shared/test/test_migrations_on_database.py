@@ -26,8 +26,8 @@ from shared.utils import models
 from shared.utils.migration_system import MigrationSystem
 
 URL = os.getenv("MATE_MIGRATIONS_URL")
-# The last migration of the last release (2.1.0), from which an installation upgrades
-RELEASED = 52
+# The last migration of the last release (2.3.0), from which an installation upgrades
+RELEASED = 67
 
 
 class TestMigrationsOnDatabase(unittest.TestCase):
