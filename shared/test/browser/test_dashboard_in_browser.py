@@ -471,6 +471,13 @@ class TestDashboardInBrowser(unittest.TestCase):
         page.check("#agentImageTools")
         self.assertTrue(page.is_visible("#agentImageModelContainer"))
         self.assertIn('"image_tools"', page.input_value("#agentToolConfig"))
+        # Client tools (#498): true in the JSON, and the hint while ticked
+        self.assertFalse(page.is_visible("#agentClientToolsHint"))
+        page.check("#agentClientTools")
+        self.assertTrue(page.is_visible("#agentClientToolsHint"))
+        self.assertIs(json.loads(page.input_value("#agentToolConfig")).get("client_tools"), True)
+        page.uncheck("#agentClientTools")
+        self.assertNotIn("client_tools", json.loads(page.input_value("#agentToolConfig")))
         page.select_option("#agentPlannerType", "BuiltInPlanner")
         self.assertTrue(page.is_visible("#agentThinkingModeContainer"))
         self.assertEqual(self.problems + page.evaluate(LOOK), [])

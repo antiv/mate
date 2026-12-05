@@ -8,6 +8,7 @@ covers:
   - static/js/approval-settings.js
   - templates/dashboard/modals/config_modals.html
   - static/js/agent-tools.js
+  - server/client_tools.py
   - shared/utils/tools/tool_factory.py
   - shared/utils/tools/mcp_tools.py
   - shared/utils/config_secrets.py
@@ -45,6 +46,7 @@ only be adjusted there. In the Visual Builder they are in a dialog.
 | **Subagent Delegation** | Split a task and hand the parts to temporary helper agents that run in parallel. | Nothing. Limits and the helpers' model are set in the JSON. |
 | **CV Tools** | Work with CVs stored in Google Drive. | The Google service account. Set by a platform administrator, and only in a workspace allowed the server's credentials (Default always). |
 | **Skills** | Load the instructions of the workspace's [skills](skills.md) ticked here when a request fits one, and read their reference files. | Skills on the **Skills** page. |
+| **Client Tools** | Use the tools an app such as MATE Desktop runs on the person's own computer, such as reading a file they allowed. See [Tools an app runs on your computer](#tools-an-app-runs-on-your-computer). | A root agent, and an app [signed in](connected-apps.md) as the person. |
 | Documentation (`docs`) | Search and read MATE's own documentation. Admins get every section, anyone else the user guides. See [Help in the dashboard](help.md). | Nothing. There is no checkbox; add `"docs": true` in the JSON. |
 
 The [tool reference](../reference/tools.md) lists every key the JSON accepts.
@@ -59,6 +61,28 @@ without any configuration. Profiles are shown on the **Users** page.
 >
 > An agent with the code executor also runs the scripts of its
 > [skills](skills.md#scripts).
+
+## Tools an app runs on your computer
+
+With **Client Tools** ticked, an app such as MATE Desktop can offer the agent tools it
+runs itself, on the person's computer: reading a file in a folder they allowed, or a
+local MCP server they set up. The app sends the tools with each message, and the agent
+sees them beside its own.
+
+- **The app runs them, not the server.** When the agent calls one, the app runs it,
+  usually after asking the person, and sends back the result. The agent then goes on.
+- **Only on the agent you tick.** Root agents only: a sub-agent never gets them. The
+  chat widget on a website never passes them. The **Desktop Assistant** template has
+  them ticked.
+- **What comes back is checked.** A result goes through the agent's
+  [guardrails](guardrails.md) like a message. A guardrail that blocks it gives the
+  agent an error in its place, and one that redacts it gives the redacted text.
+- **What the audit log keeps.** Each result is recorded as `client_tool.result`, with
+  the tool's name and whether it returned, failed, or was blocked or redacted. What the
+  file or tool returned is not kept there. See [Usage and audit](usage-and-audit.md).
+
+Tools a client sends on the [OpenAI-compatible API](personal-access-tokens.md), such as
+a coding assistant's, work on an agent exposed as a model, with or without this box.
 
 ## Ask before a tool runs
 

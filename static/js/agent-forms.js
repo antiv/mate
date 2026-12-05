@@ -102,6 +102,9 @@ function updateToolConfigSummary(prefix) {
     if (parsed.code_executor) {
         tools.push('code_executor');
     }
+    if (parsed.client_tools === true) {
+        tools.push('client_tools');
+    }
     if (Array.isArray(parsed.skills) && parsed.skills.length) {
         tools.push(`skills(${parsed.skills.join(', ')})`);
     }
@@ -450,7 +453,7 @@ function clearJsonField(prefix, fieldSuffix) {
 }
 
 function resetToolConfig(prefix) {
-    const ids = ['GoogleDrive', 'CvTools', 'ImageTools', 'MemoryBlocks', 'CreateAgent', 'CodeExecutor', 'ImageDataExtraction', 'Shop', 'SubagentDelegation'];
+    const ids = ['GoogleDrive', 'CvTools', 'ImageTools', 'MemoryBlocks', 'CreateAgent', 'CodeExecutor', 'ImageDataExtraction', 'Shop', 'SubagentDelegation', 'ClientTools'];
     ids.forEach(id => {
         const checkbox = document.getElementById(prefix + id);
         if (checkbox) {
@@ -461,6 +464,8 @@ function resetToolConfig(prefix) {
     if (shopHint) shopHint.hidden = true;
     const saHint = document.getElementById(prefix + 'SubagentDelegationHint');
     if (saHint) saHint.hidden = true;
+    const ctHint = document.getElementById(prefix + 'ClientToolsHint');
+    if (ctHint) ctHint.hidden = true;
     const imageModelContainer = document.getElementById(prefix + 'ImageModelContainer');
     if (imageModelContainer) {
         imageModelContainer.hidden = true;
