@@ -98,8 +98,12 @@ split the same way. A hardcoded graph agent can't be changed.
 ```
 
 - `retry_config` in any agent's `planner_config` applies to that agent node
-  (llm or graph).
-- `node_retry` (graph agents) applies per sub-agent/router node.
+  (llm or graph). On a graph agent, every node without its own retry policy takes
+  it. A failed node is retried on its own, while the other nodes keep running. When
+  its attempts are spent, the graph fails and is not run again from the start.
+- `node_retry` (graph agents) applies per sub-agent/router node, and replaces the
+  graph's `retry_config` for that node. A node that is itself a workflow agent
+  (graph or loop) gets it too.
 - Note: broad `try/except` inside tools masks failures and disables framework
   retries — let exceptions propagate from tools that should be retried.
 

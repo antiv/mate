@@ -289,6 +289,33 @@ class TestNewAgentTypes(unittest.TestCase):
 
     @patch('shared.utils.tools.tool_factory.ToolFactory')
     @patch('shared.utils.utils.create_model')
+    def test_node_retry_on_a_workflow_node(self, mock_create_model, mock_tool_factory):
+        """A node that is itself a workflow gets node_retry too.
+
+        ADK freezes a workflow's retry_config, so the graph takes a copy carrying it:
+        the workflow itself, which other graphs may use, keeps none.
+        """
+        mock_tool_factory.return_value.create_tools.return_value = []
+        from google.adk.workflow import START, Node, Workflow
+
+        inner = Workflow(name='inner_flow', edges=[(START, Node(name='step'))])
+        config = {
+            'name': 'outer_graph', 'type': 'graph', 'description': '', 'instruction': '',
+            'model_name': 'test-model', 'mcp_command': None, 'mcp_args': None, 'mcp_env': None,
+            'tool_config': None, 'max_iterations': None, 'allowed_for_roles': [],
+            'planner_config': json.dumps({'edges': [['START', 'inner_flow']],
+                                          'node_retry': {'inner_flow': {'max_attempts': 3}}}),
+        }
+        result = self.agent_manager._initialize_agent(config, [inner])
+
+        nodes = [n for n in result.graph.nodes if n.name == 'inner_flow']
+        self.assertEqual(len(nodes), 1)
+        self.assertEqual(nodes[0].retry_config.max_attempts, 3)
+        self.assertEqual([a for a in result.sub_agents if a.name == 'inner_flow'], [nodes[0]])
+        self.assertIsNone(inner.retry_config)
+
+    @patch('shared.utils.tools.tool_factory.ToolFactory')
+    @patch('shared.utils.utils.create_model')
     def test_llm_agent_retry_config(self, mock_create_model, mock_tool_factory):
         """Test retry_config on llm agents via planner_config."""
         mock_tool_factory.return_value.create_tools.return_value = []

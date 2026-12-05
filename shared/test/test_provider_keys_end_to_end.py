@@ -206,8 +206,11 @@ class TestPhase4EndToEnd(_TwoWorkspaces):
         self.responses.append(refused.text)
         self.provider.echo_key = False
         self.assertEqual(refused.status_code, 500)
-        # The provider's error is logged and answered with the key masked
-        self.assertIn("Invalid API key: ••••1234", "\n".join(self.log_lines))
+        # The provider's error is logged and answered without the key: masked by MATE,
+        # or already replaced by litellm, which redacts it on some paths
+        logged = "\n".join(self.log_lines)
+        self.assertTrue(any(f"Invalid API key: {shown}" in logged and f"Invalid API key: {shown}" in refused.text
+                            for shown in ("••••1234", "REDACTED")), refused.text)
 
         # 6. Without the key the workspace makes no call: the platform's isn't used
         self._ok(owner.delete("/dashboard/api/workspace-models/keys/openrouter"))
