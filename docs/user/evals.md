@@ -156,7 +156,26 @@ judge outside your servers is not called, and the conversation is marked skipped
 Usage page under the agent, as user `online_eval`, and counts toward the workspace's
 and the agent's budgets.
 
-The page doesn't show the scores yet.
+**Results.** Below the settings:
+- **Score per day** over the last 30 days. Beside it is the share of answers rated helpful
+  in the widget and the Work Room, so you can compare what the judge says with what
+  people say.
+- How many conversations were scored, skipped or failed, and the reason for the last
+  one skipped or failed, such as no judge model set.
+- **Scored lowest**: the ten conversations with the lowest scores. Each shows:
+  - the criteria not met, with the judge's reason on hover;
+  - the last question;
+  - the conversation's thumbs up and down.
+
+  From each:
+  - **Open** shows the conversation.
+  - **Add to evals** opens a test case with its last question. Write the answer the agent
+    should have given.
+  - **Suggest a fix** has a model propose a change to the instruction. It is given the
+    whole conversation and the criteria not met.
+
+To hear about a drop, add an [alert rule](alerts.md#what-a-rule-can-watch) **Online
+eval score drops**.
 
 ## Playground
 

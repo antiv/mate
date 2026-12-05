@@ -27,6 +27,7 @@ in **Control Room → Alerts**.
 | **Agent errors** | Failed requests reach a count within a time window. | **Threshold (count)** and **Window (minutes)** |
 | **Guardrail hits** | Guardrail hits reach a count within a time window. | the same |
 | **Fallback model used** | Requests answered by an agent's [fallback model](fallback-model.md) reach a count within a time window. | the same |
+| **Online eval score drops** | The average [online eval](evals.md#score-real-conversations) score of the conversations scored in a time window is below a percentage, over at least 5 of them. | **Average score below (%)** and **Window (minutes)** |
 | **Personal access token expiring** | Tokens used in the last 30 days expire within the days you set. Each token is reported once for its expiry; [extending](personal-access-tokens.md#extend-a-token) it makes the new expiry count again. | **Threshold (tokens)** and **Expiring within (days)** |
 | **Expired personal access token used** | Tokens that have expired were still sent within the time window: a client is failing with 401. | **Threshold (tokens)** and **Window (minutes)** |
 | **Budget threshold** | Token use or spend in dollars reaches a percentage of a budget. | **Budget in** tokens or US dollars, **Threshold (% of budget)**, the **Period** (hour, day or month; day or month for dollars) and optionally a limit |
@@ -125,6 +126,8 @@ destination, **Disable** (or **Enable**) pauses the rule without deleting it, th
 - **Guardrail hits**, on the agent behind a public widget: someone may be probing it.
 - **Fallback model used**, scope Whole workspace, 10 in 15 minutes: a provider is failing and
   the fallback is carrying the load.
+- **Online eval score drops**, on an agent with online evals, below 70% over 1440 minutes:
+  its answers got worse, often after a change to its instruction or model.
 - **Personal access token expiring**, scope Whole workspace, 1 token within 7 days: a client's
   token is about to stop working; extend it in time.
 - **Expired personal access token used**, scope Whole workspace, 1 token in 60 minutes: a

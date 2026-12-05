@@ -22,6 +22,7 @@ const AlertPage = (function () {
         budget_threshold: 'Budget threshold',
         guardrail_count: 'Guardrail hits',
         model_fallback_count: 'Fallback model used',
+        online_eval_score: 'Online eval score drops',
         token_expiring: 'Personal access token expiring',
         token_refused: 'Expired personal access token used',
     };
@@ -87,6 +88,9 @@ const AlertPage = (function () {
         if (rule.condition_type === 'token_expiring') {
             return `${esc(c.threshold ?? 1)} token(s) in use expiring within ${esc(c.days ?? 7)} days`;
         }
+        if (rule.condition_type === 'online_eval_score') {
+            return `average below ${esc(c.threshold_pct ?? 70)}% over ${esc(c.window_minutes ?? 1440)} min`;
+        }
         if (rule.condition_type === 'token_refused') {
             return `${esc(c.threshold ?? 1)} expired token(s) sent in ${esc(c.window_minutes ?? 60)} min`;
         }
@@ -129,7 +133,10 @@ const AlertPage = (function () {
         document.getElementById('budgetFields').hidden = !isBudget;
         document.getElementById('countFields').hidden = isBudget;
         const isToken = TOKEN_CONDITIONS.includes(condition);
-        document.getElementById('formThresholdLabel').textContent = isToken ? 'Threshold (tokens)' : 'Threshold (count)';
+        const isScore = condition === 'online_eval_score';
+        document.getElementById('formThresholdLabel').textContent =
+            isScore ? 'Average score below (%)' : isToken ? 'Threshold (tokens)' : 'Threshold (count)';
+        document.getElementById('formThreshold').max = isScore ? '100' : '';
         document.getElementById('formWindowLabel').textContent =
             condition === 'token_expiring' ? 'Expiring within (days)' : 'Window (minutes)';
         const scope = document.getElementById('formScope');
@@ -185,9 +192,10 @@ const AlertPage = (function () {
 
         const c = rule.condition_config || {};
         const isToken = TOKEN_CONDITIONS.includes(rule.condition_type);
-        document.getElementById('formThreshold').value = c.threshold ?? (isToken ? 1 : 5);
+        const isScore = rule.condition_type === 'online_eval_score';
+        document.getElementById('formThreshold').value = isScore ? (c.threshold_pct ?? 70) : (c.threshold ?? (isToken ? 1 : 5));
         document.getElementById('formWindow').value = rule.condition_type === 'token_expiring'
-            ? (c.days ?? 7) : (c.window_minutes ?? (isToken ? 60 : 15));
+            ? (c.days ?? 7) : (c.window_minutes ?? (isToken ? 60 : isScore ? 1440 : 15));
         document.getElementById('formThresholdPct').value = c.threshold_pct ?? 90;
         document.getElementById('formBudgetUnit').value = c.unit === 'usd' ? 'usd' : 'tokens';
         onBudgetUnitChange();
@@ -226,6 +234,11 @@ const AlertPage = (function () {
             } else if (limit) {
                 conditionConfig.token_limit = parseInt(limit, 10);
             }
+        } else if (conditionType === 'online_eval_score') {
+            conditionConfig = {
+                threshold_pct: parseFloat(document.getElementById('formThreshold').value),
+                window_minutes: parseInt(document.getElementById('formWindow').value, 10),
+            };
         } else if (conditionType === 'token_expiring') {
             conditionConfig = {
                 threshold: parseInt(document.getElementById('formThreshold').value, 10),

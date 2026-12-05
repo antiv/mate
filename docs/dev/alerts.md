@@ -35,6 +35,7 @@ database queries and outbound HTTP.
 | `guardrail_count` | `{"threshold": 10, "window_minutes": 60, "guardrail_type": null, "action_taken": null}` | `guardrail_logs` |
 | `budget_threshold` | `{"threshold_pct": 90, "period": "day", "token_limit": null}` | token or dollar sums vs. the budget |
 | `model_fallback_count` | `{"threshold": 5, "window_minutes": 15}` | `audit_logs` rows with `action='agent.model_fallback'` |
+| `online_eval_score` | `{"threshold_pct": 70, "window_minutes": 1440, "min_scored": 5}` | the average `score` of `online_eval_scores` rows with `status='scored'` and `scored_at` in the window, in percent |
 | `token_expiring` | `{"threshold": 1, "days": 7}` | `personal_access_tokens` used within `TOKEN_IN_USE_DAYS` (30) that expire within `days` |
 | `token_refused` | `{"threshold": 1, "window_minutes": 60}` | `personal_access_tokens` still expired whose `last_refused_at` is in the window |
 
@@ -51,6 +52,14 @@ the message. The row's `include_sub_agents` is not applied to alerts. A database
 (`get_spend_since` returns `None`) makes the measurement `None`, so the rule does not fire.
 
 RBAC denials are recorded as `ACCESS_DENIED`, not `ERROR`, so they never trip an error rule.
+
+`online_eval_score` fires on a drop. Its measurement carries `below: true`, so `_crossed()`
+fires it when the value is under the threshold. Every other condition fires at or
+above. With fewer than `min_scored` scored conversations in the window, the
+measurement is `None` and the rule doesn't fire. Agent and project scopes filter on
+`agent_name`, user scope on the session's `user_id`. The route refuses a
+`threshold_pct` that isn't a number above 0 and at most 100. The event is
+`online_eval_alert`.
 
 `agent_error_count` cannot separate failures the fallback model covered: on ADK the
 primary's failure is an `ERROR` row before the fallback runs, and on LangGraph the

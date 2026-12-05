@@ -148,6 +148,33 @@ def transcript_of(events: List[Dict[str, Any]]) -> str:
     return transcript
 
 
+def last_exchange(events: List[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str]]:
+    """The conversation's last user turn and what the agent answered it."""
+    from .feedback_service import _event_texts
+    question: Optional[str] = None
+    answer: List[str] = []
+    for event in events or []:
+        if event.get("partial"):
+            continue
+        text = "\n".join(_event_texts(event)).strip()
+        if not text:
+            continue
+        if event.get("author") == "user":
+            question, answer = text, []
+        else:
+            answer.append(text)
+    return question, "\n\n".join(answer) or None
+
+
+def failed_criteria(details: Optional[str]) -> List[Dict[str, Any]]:
+    """The criteria a scored conversation didn't meet, with the judge's reasons."""
+    try:
+        parsed = json.loads(details or "{}")
+    except (json.JSONDecodeError, TypeError):
+        return []
+    return [c for c in parsed.get("criteria") or [] if isinstance(c, dict) and not c.get("met")]
+
+
 def _parse_verdict(content: str, count: int) -> Tuple[float, Dict[str, Any]]:
     """The score (the share of criteria met) and details from the judge's reply."""
     content = content.strip()
@@ -302,3 +329,75 @@ def run_pass(read_events: Callable[[str, str], Optional[List[Dict[str, Any]]]],
         return judged
     finally:
         session.close()
+
+
+LOWEST = 10
+
+
+def results(session: Any, agent_name: str, workspace_id: Optional[int], days: int,
+            read_events: Callable[[str, str], Optional[List[Dict[str, Any]]]],
+            now: Optional[datetime] = None) -> Dict[str, Any]:
+    """What the Evals page shows for an agent's online evals over the last `days`:
+    the average score per UTC day beside the day's ratings, the conversations scored
+    lowest, and how many were scored, skipped or failed. Blocking."""
+    from sqlalchemy import case
+    from .feedback_service import of_workspace
+    from .models import ResponseFeedback
+    from .workspaces import rows_of
+    now = (now or datetime.now(timezone.utc)).replace(tzinfo=None)
+    since = (now - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = (OnlineEvalScore.agent_name == agent_name, OnlineEvalScore.created_at >= since,
+            *rows_of(OnlineEvalScore, workspace_id))
+
+    day = func.date(OnlineEvalScore.scored_at)
+    scores = {str(d): (avg, n) for d, avg, n in session.query(
+        day, func.avg(OnlineEvalScore.score), func.count(OnlineEvalScore.id))
+        .filter(*rows, OnlineEvalScore.status == SCORED).group_by(day).all()}
+    rated_day = func.date(ResponseFeedback.created_at)
+    ratings = {str(d): (int(up or 0), int(down or 0)) for d, up, down in session.query(
+        rated_day, func.sum(case((ResponseFeedback.rating == "up", 1), else_=0)),
+        func.sum(case((ResponseFeedback.rating == "down", 1), else_=0)))
+        .filter(ResponseFeedback.agent_name == agent_name, ResponseFeedback.created_at >= since,
+                *of_workspace(workspace_id)).group_by(rated_day).all()}
+    daily = []
+    for i in range(days):
+        key = (since + timedelta(days=i)).date().isoformat()
+        avg, n = scores.get(key, (None, 0))
+        up, down = ratings.get(key, (0, 0))
+        daily.append({"date": key, "avg_score": round(float(avg), 3) if avg is not None else None,
+                      "scored": int(n or 0), "helpful": up, "not_helpful": down})
+
+    counts = dict(session.query(OnlineEvalScore.status, func.count(OnlineEvalScore.id))
+                  .filter(*rows).group_by(OnlineEvalScore.status).all())
+    last_problem = (session.query(OnlineEvalScore.status, OnlineEvalScore.error, OnlineEvalScore.created_at)
+                    .filter(*rows, OnlineEvalScore.status.in_([SKIPPED, ERROR]))
+                    .order_by(OnlineEvalScore.created_at.desc()).first())
+
+    lowest = []
+    for row in (session.query(OnlineEvalScore).filter(*rows, OnlineEvalScore.status == SCORED)
+                .order_by(OnlineEvalScore.score.asc(), OnlineEvalScore.scored_at.desc()).limit(LOWEST)):
+        question, answer = last_exchange(read_events(row.session_id, row.agent_name) or [])
+        up, down = session.query(
+            func.sum(case((ResponseFeedback.rating == "up", 1), else_=0)),
+            func.sum(case((ResponseFeedback.rating == "down", 1), else_=0))).filter(
+            ResponseFeedback.session_id == row.session_id, ResponseFeedback.agent_name == agent_name,
+            *of_workspace(workspace_id)).one()
+        try:
+            reasoning = json.loads(row.details or "{}").get("reasoning")
+        except (json.JSONDecodeError, TypeError, AttributeError):
+            reasoning = None
+        lowest.append({
+            "id": row.id, "session_id": row.session_id, "user_id": row.user_id,
+            "score": row.score, "judge_model": row.judge_model, "reasoning": reasoning,
+            "ended_at": row.conversation_ended_at.isoformat() if row.conversation_ended_at else None,
+            "failed": failed_criteria(row.details),
+            "question": question, "answer": answer, "available": question is not None,
+            "helpful": int(up or 0), "not_helpful": int(down or 0),
+        })
+    return {
+        "daily": daily, "lowest": lowest,
+        "counts": {status: int(counts.get(status, 0)) for status in (SCORED, SKIPPED, ERROR, PENDING)},
+        "last_problem": ({"status": last_problem[0], "error": last_problem[1],
+                          "at": last_problem[2].isoformat() if last_problem[2] else None}
+                         if last_problem else None),
+    }

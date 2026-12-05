@@ -7,7 +7,7 @@
  */
 
 // Handlers this page's markup calls through data-click and friends (csp-actions.js)
-mateActions.allow('addRatedToEvals', 'applyImprove', 'checkImprove', 'closeAddModal', 'closeImprove',
+mateActions.allow('addOnlineToEvals', 'addRatedToEvals', 'applyImprove', 'checkImprove', 'closeAddModal', 'closeImprove',
                   'closeRunModal', 'closeRunSuiteModal', 'deleteTestCase', 'editTestCase',
                   'improveEdited', 'loadOnlineSettings', 'loadRatedDown', 'openImprove', 'openRunModal',
                   'resuggestImprove', 'runSuite', 'saveOnlineSettings', 'saveTestCase', 'selectAgent', 'showAddModal',
@@ -217,6 +217,7 @@ function renderChart(history) {
 // ── Add / Edit modal ──────────────────────────────────────────────────────────
 
 function resetRatedSource() {
+    document.getElementById('tcModalRatedAnswerLabel').firstChild.textContent = 'Answer that was rated down ';
     document.getElementById('tcModalSourceFeedback').value = '';
     document.getElementById('tcModalRatedAnswer').textContent = '';
     document.getElementById('tcModalRatedAnswerRow').hidden = true;
@@ -745,9 +746,116 @@ async function loadOnlineSettings() {
             ? 'Without a judge model, EVAL_JUDGE_MODEL judges.'
             : 'EVAL_JUDGE_MODEL is not set: name a judge model, or no conversation is scored.';
         form.hidden = false;
+        loadOnlineResults(agent);
     } catch (e) {
         console.error('loadOnlineSettings error', e);
     }
+}
+
+let _onlineLowest = [];
+let _onlineChart = null;
+
+async function loadOnlineResults(agent) {
+    const box = document.getElementById('oeResults');
+    try {
+        const data = await apiCall(`/dashboard/api/evals/agent/${encodeURIComponent(agent)}/online/results`);
+        if (data.detail) { box.hidden = true; return; }
+        const c = data.counts || {};
+        document.getElementById('oeCounts').textContent =
+            `${c.scored || 0} scored · ${c.skipped || 0} skipped · ${c.error || 0} failed`;
+        const problem = document.getElementById('oeProblem');
+        problem.hidden = !data.last_problem;
+        if (data.last_problem) {
+            problem.textContent = `Last ${data.last_problem.status === 'error' ? 'failure' : 'skip'}: ${data.last_problem.error || ''}`;
+        }
+        _drawOnlineChart(data.daily || []);
+        _onlineLowest = data.lowest || [];
+        _renderOnlineLowest(agent);
+        box.hidden = false;
+    } catch (e) {
+        console.error('loadOnlineResults error', e);
+    }
+}
+
+function _drawOnlineChart(daily) {
+    const colors = typeof getChartColors === 'function' ? getChartColors() : { primary: '#3b82f6', text: '#6b7280' };
+    if (_onlineChart) { _onlineChart.destroy(); _onlineChart = null; }
+    const helpful = daily.map(d => (d.helpful + d.not_helpful) ? d.helpful / (d.helpful + d.not_helpful) : null);
+    _onlineChart = new Chart(document.getElementById('oeChart').getContext('2d'), {
+        type: 'line',
+        data: {
+            labels: daily.map(d => new Date(d.date).toLocaleDateString()),
+            datasets: [
+                { label: 'Avg score', data: daily.map(d => d.avg_score), spanGaps: true, tension: 0.3, pointRadius: 3,
+                  borderColor: colors.primary || '#3b82f6', backgroundColor: (colors.primary || '#3b82f6') + '33', fill: true },
+                { label: 'Rated helpful', data: helpful, spanGaps: true, tension: 0.3, pointRadius: 3, borderDash: [4, 4],
+                  borderColor: colors.secondary || '#10b981', backgroundColor: (colors.secondary || '#10b981') + '33', fill: false },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { min: 0, max: 1, ticks: { color: colors.text || '#6b7280', callback: v => (v * 100).toFixed(0) + '%' },
+                     grid: { color: colors.grid || '#e5e7eb' } },
+                x: { ticks: { color: colors.text || '#6b7280' }, grid: { color: colors.grid || '#e5e7eb' } },
+            },
+            plugins: {
+                legend: { labels: { color: colors.text || '#6b7280', font: { size: 11 } } },
+                tooltip: { callbacks: { label: ctx => {
+                    const d = daily[ctx.dataIndex];
+                    return ctx.datasetIndex === 0
+                        ? `Avg score: ${(ctx.parsed.y * 100).toFixed(0)}% (${d.scored} scored)`
+                        : `Rated helpful: ${(ctx.parsed.y * 100).toFixed(0)}% (${d.helpful} of ${d.helpful + d.not_helpful})`;
+                } } },
+            },
+        },
+    });
+}
+
+function _renderOnlineLowest(agent) {
+    const tbody = document.getElementById('oeLowestBody');
+    if (!_onlineLowest.length) {
+        tbody.innerHTML = '<tr class="m-table-empty"><td colspan="6">No conversation scored yet.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = _onlineLowest.map((r, i) => {
+        const failed = r.failed.length
+            ? r.failed.map(f => `<div title="${escHtml(f.reasoning || '')}">${escHtml(truncate(f.criterion, 60))}</div>`).join('')
+            : '<span class="m-muted">all met</span>';
+        const question = r.available ? escHtml(truncate(r.question, 80)) : '<span class="m-muted"><em>session no longer available</em></span>';
+        const ratings = (r.helpful || r.not_helpful)
+            ? `<span class="m-tone-success">${escHtml(r.helpful)}</span> / <span class="m-tone-danger">${escHtml(r.not_helpful)}</span>`
+            : '<span class="m-muted">—</span>';
+        const params = new URLSearchParams({ session_id: r.session_id, app_name: agent, user_id: r.user_id || '' });
+        let actions = `<a class="m-btn m-btn-ghost m-btn-sm" href="/dashboard/sessions?${params}"><i class="fas fa-comments" aria-hidden="true"></i>Open</a>`;
+        if (r.available) {
+            actions += ` <button type="button" data-click="addOnlineToEvals" data-args="[${i}]" class="m-btn m-btn-primary m-btn-sm"><i class="fas fa-plus" aria-hidden="true"></i>Add to evals</button>`
+                + ` <button type="button" data-click="openImprove" data-args="${mateActions.attr([{online_eval_id: r.id}])}" class="m-btn m-btn-ghost m-btn-sm" title="Suggest a fix"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>Suggest a fix</button>`;
+        }
+        return `
+            <tr>
+                <td class="is-top m-cell-nowrap">${r.ended_at ? escHtml(new Date(r.ended_at + 'Z').toLocaleString()) : '—'}</td>
+                <td class="is-top is-center" title="${escHtml(r.reasoning || '')}">${scoreBadge(r.score)}</td>
+                <td class="is-top">${failed}</td>
+                <td class="is-top">${question}</td>
+                <td class="is-top is-center">${ratings}</td>
+                <td class="is-top is-right m-cell-nowrap">${actions}</td>
+            </tr>`;
+    }).join('');
+}
+
+function addOnlineToEvals(index) {
+    const r = _onlineLowest[index];
+    if (!r) return;
+    showAddModal();
+    document.getElementById('tcModalAgent').value = document.getElementById('oeAgent').value;
+    document.getElementById('tcModalInput').value = r.question || '';
+    document.getElementById('tcModalMethod').value = 'llm_judge';
+    document.getElementById('tcModalRatedAnswerLabel').firstChild.textContent = 'Answer in the scored conversation ';
+    document.getElementById('tcModalRatedAnswer').textContent = r.answer || '(no answer recorded)';
+    document.getElementById('tcModalRatedAnswerRow').hidden = false;
+    document.getElementById('tcModalExpected').focus();
 }
 
 async function saveOnlineSettings() {

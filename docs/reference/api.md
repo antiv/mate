@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **327** routes. 38 have no docstring and so no summary here.
+Every HTTP route declared in the code: **328** routes. 38 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 304 routes.
+Port 8000. Everything a browser or an external client talks to. 305 routes.
 
 ### Authentication
 
@@ -144,6 +144,7 @@ Documentation pages and search, served from the docs/ folder.
 | `GET` | `/dashboard/api/evals/agent/{agent_name}/history` | Score history per version for Chart.js: [{version_number, version_id, avg_score, pass_rate, run_at}] | shared/utils/dashboard/dashboard_server.py · get_eval_history |
 | `GET` | `/dashboard/api/evals/agent/{agent_name}/online` | The agent's online eval settings (tool_config.online_evals), or null, and whether EVAL_JUDGE_MODEL gives a judge when the settings name none | shared/utils/dashboard/dashboard_server.py · get_online_eval_settings |
 | `PUT` | `/dashboard/api/evals/agent/{agent_name}/online` | Store the agent's online eval settings in its tool_config: a new config version and an agent.update audit entry, as any edit of the agent | shared/utils/dashboard/dashboard_server.py · put_online_eval_settings |
+| `GET` | `/dashboard/api/evals/agent/{agent_name}/online/results` | The agent's online eval scores: the average per day beside the day's ratings, the conversations scored lowest with their last exchange, and how many were scored, skipped or failed | shared/utils/dashboard/dashboard_server.py · get_online_eval_results |
 | `GET` | `/dashboard/api/evals/agent/{agent_name}/versions-list` | Return available config versions for an agent — used to populate the run modal dropdown | shared/utils/dashboard/dashboard_server.py · list_agent_versions_for_eval |
 | `GET` | `/dashboard/api/evals/feedback` | Responses rated thumbs-down, with the question and answer resolved from the session, so one can be turned into a test case | shared/utils/dashboard/dashboard_server.py · list_rated_down_responses |
 | `POST` | `/dashboard/api/evals/improve/apply` | Replace the agent's instruction and block values with the reviewed ones: a new config version and a version per block, an audit entry naming what prompted it and every block ver | shared/utils/dashboard/dashboard_server.py · apply_improvement |
