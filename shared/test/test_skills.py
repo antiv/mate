@@ -328,5 +328,59 @@ class TestRoutes(_Database, unittest.TestCase):
             self.assertEqual(response.status_code, 400)
 
 
+
+class TestCatalog(_Database, unittest.TestCase):
+    """The skills MATE ships (6.5): each passes the checks, and the page gets a copy to
+    review; saving it is create_skill, as for any skill."""
+
+    def test_every_catalog_skill_is_ours_and_checks_clean(self):
+        items = skills.catalog()
+        self.assertEqual([i["name"] for i in items],
+                         ["meeting-notes", "serbian-writing", "sql-review", "support-replies", "writing-style"])
+        for item in items:
+            with self.subTest(item["name"]):
+                checked = skills.check(item["skill_md"], item["files"])
+                self.assertEqual((checked.errors, checked.notes), ([], []))
+                self.assertEqual(item["license"], "Apache-2.0")
+                # The folder is named as the skill
+                self.assertTrue((skills.CATALOG_DIR / item["name"] / "SKILL.md").is_file())
+                # Every file SKILL.md names is in the skill
+                for path in ("references/", "assets/"):
+                    for word in item["skill_md"].split("`"):
+                        if word.startswith(path):
+                            self.assertIn(word, item["files"])
+
+    def test_a_folder_that_doesnt_check_is_left_out(self):
+        import tempfile
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        (root / "good").mkdir()
+        (root / "good" / "SKILL.md").write_text(skill_md(name="good"))
+        (root / "good" / "references").mkdir()
+        (root / "good" / "references" / "a.md").write_text("A")
+        (root / "bad").mkdir()
+        (root / "bad" / "SKILL.md").write_text("no frontmatter")
+        (root / "empty").mkdir()
+        with self.assertLogs("shared.utils.skills", "ERROR"):
+            items = skills.catalog(root)
+        self.assertEqual([(i["name"], i["files"]) for i in items], [("good", {"references/a.md": "A"})])
+        self.assertEqual(skills.catalog(root / "nowhere"), [])
+
+    def test_the_page_gets_the_catalog_marked(self):
+        self._save(skill_md(name="sql-review"))
+        response = self.client.get("/dashboard/api/skills/catalog")
+        self.assertEqual(response.status_code, 200, response.text)
+        marked = {i["name"]: i["in_workspace"] for i in response.json()["skills"]}
+        self.assertTrue(marked.pop("sql-review"))
+        self.assertFalse(any(marked.values()))
+        item = next(i for i in response.json()["skills"] if i["name"] == "meeting-notes")
+        # Saved as it came, it is a new skill of the workspace
+        created = self.client.post("/dashboard/api/skills", json={"skill_md": item["skill_md"], "files": item["files"]})
+        self.assertEqual(created.status_code, 200, created.text)
+        self.assertEqual(created.json()["skill"]["files"], item["files"])
+
+        self.admin = False
+        self.assertEqual(self.client.get("/dashboard/api/skills/catalog").status_code, 403)
+
 if __name__ == "__main__":
     unittest.main()

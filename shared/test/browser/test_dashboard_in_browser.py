@@ -423,6 +423,23 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertLessEqual(cards.count(), every)
         self.assertEqual(self.problems + page.evaluate(LOOK), [])
 
+    def test_skill_from_the_catalog(self) -> None:
+        page = self._open("desktop", "light")
+        page.goto(self.mate.url + "/dashboard/skills")
+        page.get_by_role("button", name="Add from catalog").click()
+        page.get_by_role("button", name="Review meeting-notes").click()
+        page.locator("#skillReview").wait_for()
+        self.assertIn("assets/minutes-template.md", page.inner_text("#skillContent"))
+        self.assertTrue(page.is_enabled("#skillSave"))
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.click("#skillSave")
+        page.locator("#skillsTable", has_text="meeting-notes").wait_for()
+        page.get_by_role("button", name="Add from catalog").click()
+        page.locator("#skillCatalogTable", has_text="In this workspace").wait_for()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.keyboard.press("Escape")
+        self.assertEqual(self.problems, [])
+
     def test_agent_configuration_fields(self) -> None:
         page = self._open("phone", "dark")
         page.goto(self.mate.url + f"/dashboard/agents/{self.mate.agent}")

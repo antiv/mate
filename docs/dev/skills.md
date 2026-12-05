@@ -1,6 +1,6 @@
 ---
 title: Skills
-summary: How a workspace's skills are checked against the Agent Skills format and MATE's limits, read from a zip, stored with their versions, and given to agents on both runtimes.
+summary: How a workspace's skills are checked against the Agent Skills format and MATE's limits, read from a zip or the catalog, stored with their versions, and given to agents on both runtimes.
 audience: dev
 order: 66
 covers:
@@ -10,6 +10,7 @@ covers:
   - shared/sql/migrations/*/V062__skills.sql
   - shared/utils/tools/skill_tools.py
   - shared/utils/agent_move.py::_move_agents
+  - templates/skill_catalog/**
 ---
 
 # Skills
@@ -236,6 +237,25 @@ Who calls them:
 `_audit_skills_added` logs `skill.create` with `{name, version: 1, how}` for each
 added id, after the commit, and takes `added_ids` out of the result. The tests are in
 `shared/test/test_skill_carry.py`.
+
+## The catalog
+
+`templates/skill_catalog/<name>/` holds the skills MATE ships, each a folder as the
+format has it: `SKILL.md`, and `references/`, `assets/` or `scripts/`.
+
+- `skills.catalog(root=CATALOG_DIR)` reads each folder with a `SKILL.md`, runs
+  `check` on it, and returns it whole: `{name, description, license, skill_md,
+  files}`. A folder that doesn't check is left out, with an error logged.
+- `GET /dashboard/api/skills/catalog` returns the list, each with `in_workspace`:
+  whether the caller's workspace has a skill of that name. It saves nothing.
+- The page puts a skill into the editor as a new skill and runs the review, so it is
+  saved by `POST /dashboard/api/skills` and `create_skill`, checked again, as any
+  other skill.
+
+To add a skill to the catalog, add its folder. `test_skills.TestCatalog` fails on a
+skill that has an error or a note from `check`, isn't `Apache-2.0`, or names a
+`references/` or `assets/` file in backticks that it doesn't have. Ship only skills
+we wrote or whose license lets us.
 
 ## The page
 

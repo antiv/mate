@@ -10,9 +10,14 @@
             <h2 class="m-page-title">Skills</h2>
             <p class="m-page-subtitle">Instructions and reference files in the Agent Skills format (a SKILL.md and its folder), kept for this workspace</p>
         </div>
-        <button type="button" data-click="SkillsPage.openNew" class="m-btn m-btn-primary">
-            <i class="fas fa-plus" aria-hidden="true"></i>Add skill
-        </button>
+        <div class="m-row">
+            <button type="button" data-click="SkillsPage.openCatalog" class="m-btn m-btn-secondary">
+                <i class="fas fa-book" aria-hidden="true"></i>Add from catalog
+            </button>
+            <button type="button" data-click="SkillsPage.openNew" class="m-btn m-btn-primary">
+                <i class="fas fa-plus" aria-hidden="true"></i>Add skill
+            </button>
+        </div>
     </div>
 
     <div id="skillsTable"></div>
@@ -91,6 +96,23 @@
     </div>
 </div>
 
+<!-- The skills MATE ships: one goes to the editor's review, and is saved from there -->
+<div id="skillCatalogDialog" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="skillCatalogTitle">
+        <div class="m-dialog-head">
+            <h3 id="skillCatalogTitle" class="m-dialog-title">Add from catalog</h3>
+            <button type="button" aria-label="Close" data-click="SkillsPage.closeCatalog" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <p class="m-hint">Skills that come with MATE. <strong>Review</strong> shows one whole; saving it adds a copy to this
+                workspace, which you can then edit like any other skill.</p>
+            <div id="skillCatalogTable"></div>
+        </div>
+    </div>
+</div>
+
 <!-- A skill's saves: open one in the editor to save it again -->
 <div id="skillVersionsDialog" class="m-dialog-backdrop" hidden>
     <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="skillVersionsTitle">
@@ -107,5 +129,5 @@
     </div>
 </div>
 
-<script src="/static/js/skills-page.js?v=1"></script>
+<script src="/static/js/skills-page.js?v=2"></script>
 {% endblock %}
