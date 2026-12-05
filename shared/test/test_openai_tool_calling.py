@@ -198,7 +198,7 @@ class TestClientToolRoundTrip(StubRuntimeCase):
         }]]
         response = self._post([{"role": "user", "content": "hi"}])
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("custom_metadata", RECEIVED["run_sse"][0])
+        self.assertNotIn("mate_client_tools", RECEIVED["run_sse"][0].get("custom_metadata", {}))
         self.assertEqual(response.json()["choices"][0]["message"]["content"], "hello")
 
     def test_a_call_to_a_caller_tool_comes_back_as_tool_calls(self):

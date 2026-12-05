@@ -55,7 +55,8 @@ not an LLM.
 - **The client's system prompt** is passed along as context with the opening
   message. It does not replace the agent's configured instruction.
 - **The user** is the owner of the token. Role checks, usage logs and rate limits
-  apply to that user. One chat-completions request counts as one request against the
+  apply to that user. The usage log also tags each row with the user the app named,
+  so their number can be counted (see [Counting end users](end-users.md)). One chat-completions request counts as one request against the
   per-minute limit, even when it fans out into several model calls.
 
 ### Tool calling

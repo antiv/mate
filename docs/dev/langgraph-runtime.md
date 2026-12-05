@@ -115,7 +115,7 @@ Unlike ADK, an agent that appears under multiple parents is a single node (no
 - Sessions (DB-persisted, multi-turn memory), artifacts, streaming SSE
 - RBAC (incl. audit + ACCESS_DENIED token logging), guardrails (block/redact,
   input + output, logged to `guardrail_logs`), user-profile injection
-- Token usage tracking (`token_usage_logs`, same fields)
+- Token usage tracking (`token_usage_logs`, same fields, `end_user` included)
 - Human-in-the-loop `require_confirmation` (approve/reject round-trip)
 - Evals against a stored version and "Check against suite" (see [Evals](evals.md))
 - `output_schema`, `input_schema` and `include_contents`, as on ADK (below)

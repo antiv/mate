@@ -603,6 +603,11 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
         },
         "streaming": True,
     }
+    # The visitor, else the IP, on the usage log (shared/utils/end_users.py)
+    from server.end_users import end_user_tag
+    from shared.utils.end_users import stamp
+    visitor = scoped_user if isinstance(user_id, str) and user_id.strip() not in ("", "anonymous") else None
+    stamp(adk_payload, await asyncio.to_thread(end_user_tag, request, f"widget_{wk.id}", visitor))
 
     target_url = f"http://{ADK_HOST}:{ADK_PORT}/run_sse"
     headers = {

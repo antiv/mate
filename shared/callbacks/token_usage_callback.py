@@ -238,6 +238,7 @@ def log_token_usage_callback(
             "tool_use_tokens": usage.tool_use_prompt_token_count or 0,
             "is_fallback": is_fallback,
             "model_group": group_call.group if group_call else None,
+            "end_user": _end_user(callback_context),
         }
         
         # Save to database
@@ -329,6 +330,15 @@ def log_token_usage_callback(
             logger.debug("Tracing span end skipped: %s", e)
     
     return None  # Continue with normal processing
+
+
+def _end_user(callback_context: CallbackContext) -> Optional[str]:
+    """The run's end-user tag, put on its RunConfig by the auth server."""
+    from ..utils.end_users import of_metadata
+    try:
+        return of_metadata(getattr(callback_context.run_config, "custom_metadata", None))
+    except Exception:
+        return None
 
 
 def _get_invocation_id(callback_context: CallbackContext) -> Optional[str]:

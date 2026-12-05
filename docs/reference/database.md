@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**47** tables defined in `shared/utils/models.py`; migrations are at **V064**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**47** tables defined in `shared/utils/models.py`; migrations are at **V065**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -82,6 +82,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V062 | skills | ✓ | ✓ | ✓ |
 | V063 | app tokens | ✓ | ✓ | ✓ |
 | V064 | app token family | ✓ | ✓ | ✓ |
+| V065 | token usage end user | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -123,6 +124,7 @@ Model `TokenUsageLog`. Model for token usage logs.
 | `model_group` | `String(40)` | — | — | The agent's model group when it names one; model_name is the model that answered (V054) |
 | `project_id` | `Integer` | — | — | The agent's project when the row was written; kept when the agent is renamed, moved or deleted (V044, shared/utils/log_projects.py) |
 | `workspace_id` | `Integer` | — | — | That project's workspace, copied the same way (V046) |
+| `end_user` | `String(40)` | — | — | Who the run was for, as an HMAC tag: "id:..." or "ip:..." (V065, shared/utils/end_users.py) |
 
 ## `model_prices`
 
