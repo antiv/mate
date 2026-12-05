@@ -579,7 +579,7 @@ class AgentBuilder:
         factory_config["tool_config"] = json.dumps(tool_config) if tool_config else None
 
         raw_tools = get_tool_factory().create_tools(factory_config)
-        tools = adapt_tools(raw_tools + skill_tools.langgraph_skill_tools(skills))
+        tools = adapt_tools(raw_tools + skill_tools.langgraph_skill_tools(skills, config))
         tools.extend(await create_mcp_tools(mcp_config, agent_name=app_name,
                                             project_id=config.get("project_id")))
         return apply_confirmation_wrapping(tools, approvals.tools, agent_name=app_name, rules=approvals.rules)

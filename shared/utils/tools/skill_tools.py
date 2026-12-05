@@ -13,12 +13,22 @@ read from the skills table (shared/utils/skills.py) when the agent is built.
 
 What MATE leaves out of a skill (6.3): the frontmatter keeps only name, description,
 license and compatibility, so allowed-tools pre-approves nothing, adk_additional_tools
-adds nothing and adk_inject_state puts no session state into the text. Scripts can be
-read, never run: run_skill_script is not offered.
+adds nothing and adk_inject_state puts no session state into the text.
+
+Scripts can be read by any agent, and run (run_skill_script) only by an agent that has
+the code executor and may use it (ToolFactory.code_executor_allowed: its workspace has
+the platform's code feature, and no widget key names it). They run as the code
+executor's code does, with its timeout and output caps, in a folder holding the
+skill's files, without the server's environment. That is not a sandbox: a script
+can still read and write whatever the server's user can.
 """
 
 import json
 import logging
+import os
+import sys
+import tempfile
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -26,7 +36,9 @@ logger = logging.getLogger(__name__)
 KEY = "skills"
 # What an agent is offered of ADK's SkillToolset; run_skill_script is left out
 OFFERED = ["list_skills", "load_skill", "load_skill_resource"]
+SCRIPT_TOOL = "run_skill_script"
 _FOLDERS = ("references", "assets", "scripts")
+_INTERPRETERS = {"py": sys.executable, "sh": "bash", "bash": "bash"}
 
 
 def skill_names(tool_config: Any) -> List[str]:
@@ -59,6 +71,64 @@ def validate(tool_config: Any) -> List[str]:
     if not isinstance(raw, list) or not all(isinstance(name, str) and name.strip() for name in raw):
         return ["skills must be a list of skill names"]
     return []
+
+
+def scripts_allowed(config: Dict[str, Any]) -> bool:
+    """Whether the agent may run its skills' scripts: it has the code executor in its
+    tool_config, and code_executor_allowed lets it run code."""
+    tool_config = config.get("tool_config")
+    if isinstance(tool_config, str):
+        try:
+            tool_config = json.loads(tool_config) if tool_config.strip() else {}
+        except (TypeError, ValueError):
+            return False
+    if not isinstance(tool_config, dict) or tool_config.get("code_executor") in (None, False):
+        return False
+    from .tool_factory import ToolFactory
+    return ToolFactory.code_executor_allowed(config)
+
+
+def _script_env(home: str) -> Dict[str, str]:
+    """What a script's process gets of the environment: enough to find its interpreter,
+    none of the server's keys."""
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": home, "TMPDIR": home,
+           "PYTHONDONTWRITEBYTECODE": "1"}
+    for name in ("LANG", "LC_ALL", "SYSTEMROOT"):
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    return env
+
+
+def run_script(skill: Any, file_path: str, argv: List[str], timeout: int, agent_name: str = "unknown") -> Dict[str, Any]:
+    """Runs one of the skill's scripts, scripts/<name>.py, .sh or .bash, with argv after
+    it. The skill's files are written to a new folder, the script's working folder,
+    which is removed afterwards."""
+    rest = file_path[len("scripts/"):] if file_path.startswith("scripts/") else file_path
+    script = skill.resources.scripts.get(rest)
+    if script is None:
+        return {"error": f"The skill {skill.name} has no script {file_path}. Its scripts: "
+                         f"{', '.join('scripts/' + p for p in skill.resources.scripts) or 'none'}."}
+    interpreter = _INTERPRETERS.get(rest.rsplit(".", 1)[-1].lower() if "." in rest else "")
+    if interpreter is None:
+        return {"error": f"{file_path} can't be run: a script ends in .py, .sh or .bash."}
+    from .code_executor_tools import run_capped
+
+    with tempfile.TemporaryDirectory(prefix="mate_skill_") as tmp:
+        root = (Path(tmp) / skill.name).resolve()
+        for folder, files in (("references", skill.resources.references),
+                              ("assets", skill.resources.assets), ("scripts", skill.resources.scripts)):
+            for path, content in files.items():
+                target = (root / folder / path).resolve()
+                if not target.is_relative_to(root):
+                    return {"error": f"The skill {skill.name} has a file outside its folder: {folder}/{path}."}
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if isinstance(content, bytes):
+                    target.write_bytes(content)
+                else:
+                    target.write_text(str(content), encoding="utf-8")
+        logger.info("Agent %s runs %s of skill %s", agent_name, file_path, skill.name)
+        return run_capped([interpreter, f"scripts/{rest}", *[str(a) for a in argv]], timeout,
+                          cwd=str(root), env=_script_env(tmp))
 
 
 def _adk_skill(row: Any) -> Any:
@@ -128,21 +198,55 @@ def create_skill_tools_from_config(config: Dict[str, Any]) -> List[Any]:
     skills = load_agent_skills(skill_names(config.get("tool_config")), config.get("project_id"), agent_name)
     if not skills:
         return []
-    from google.adk.tools.skill_toolset import SkillDiscoveryMode, SkillToolset
+    import asyncio
 
-    class _NoScripts(SkillToolset):
-        # ADK would tell the model scripts run when the agent has a code executor,
-        # though run_skill_script is filtered out; here they never do
+    from google.adk.tools.skill_toolset import (
+        RunSkillScriptTool, SkillDiscoveryMode, SkillToolset, _build_script_cli_args,
+    )
+    from .code_executor_tools import configured_timeout
+
+    scripts = any(skill.resources.scripts for skill in skills) and scripts_allowed(config)
+    timeout = configured_timeout(config.get("tool_config"))
+
+    class _MateSkills(SkillToolset):
+        # ADK offers scripts whenever the agent has an ADK code executor; here, only
+        # when MATE's code executor rules let this agent run code
         def _offers_script_tool(self, context: Any) -> bool:
-            return False
+            return scripts
 
-    logger.info("Agent %s has %d skill(s): %s", agent_name, len(skills), ", ".join(s.name for s in skills))
-    return [_NoScripts(skills, tool_filter=list(OFFERED), discovery_mode=SkillDiscoveryMode.LAZY)]
+    class _RunScript(RunSkillScriptTool):
+        # ADK's declaration and checks, MATE's way of running (run_script)
+        async def run_async(self, *, args: Dict[str, Any], tool_context: Any) -> Any:
+            skill = self._toolset._get_skill(args.get("skill_name") or "")
+            if skill is None:
+                return {"error": f"There is no skill named {args.get('skill_name')}. Call list_skills for the names.",
+                        "error_code": "SKILL_NOT_FOUND"}
+            script_args, short_options, positional = (args.get("args"), args.get("short_options"),
+                                                      args.get("positional_args"))
+            if (script_args is not None and not isinstance(script_args, (dict, list))
+                    or short_options is not None and not isinstance(short_options, dict)
+                    or positional is not None and not isinstance(positional, list)
+                    or isinstance(script_args, list) and (short_options or positional)):
+                return {"error": "args is an object or a list of strings, short_options an object and "
+                                 "positional_args a list; with args a list, give neither of the others.",
+                        "error_code": "INVALID_ARGUMENTS"}
+            argv = _build_script_cli_args(script_args, short_options, positional)
+            return await asyncio.to_thread(run_script, skill, args.get("file_path") or "", argv, timeout,
+                                           agent_name)
+
+    logger.info("Agent %s has %d skill(s)%s: %s", agent_name, len(skills), " with scripts" if scripts else "",
+                ", ".join(s.name for s in skills))
+    toolset = _MateSkills(skills, tool_filter=list(OFFERED) + ([SCRIPT_TOOL] if scripts else []),
+                          discovery_mode=SkillDiscoveryMode.LAZY)
+    toolset._tools = [_RunScript(toolset) if isinstance(tool, RunSkillScriptTool) else tool
+                      for tool in toolset._tools]
+    return [toolset]
 
 
-def langgraph_skill_tools(skills: List[Any]) -> List[Any]:
+def langgraph_skill_tools(skills: List[Any], config: Optional[Dict[str, Any]] = None) -> List[Any]:
     """list_skills, load_skill and load_skill_resource over these skills, as plain
-    functions for the LangGraph runtime; [] when there are none."""
+    functions for the LangGraph runtime, and run_skill_script when the agent of config
+    may run scripts (scripts_allowed); [] when there are none."""
     if not skills:
         return []
     by_name = {skill.name: skill for skill in skills}
@@ -177,4 +281,22 @@ def langgraph_skill_tools(skills: List[Any]) -> List[Any]:
             return {"error": f"The skill {skill_name} has no file {file_path}."}
         return {"skill_name": skill.name, "file_path": file_path, "content": str(found)}
 
-    return [list_skills, load_skill, load_skill_resource]
+    tools = [list_skills, load_skill, load_skill_resource]
+    if config and any(skill.resources.scripts for skill in skills) and scripts_allowed(config):
+        from .code_executor_tools import configured_timeout
+        timeout = configured_timeout(config.get("tool_config"))
+        agent_name = config.get("name", "unknown")
+
+        def run_skill_script(skill_name: str, file_path: str, args: Optional[List[str]] = None) -> Dict[str, Any]:
+            """Run one of a loaded skill's scripts, such as scripts/fill.py, when its
+            instructions say to. args are the script's command-line arguments, each a
+            string. Answers with the script's stdout, stderr and exit_code."""
+            skill = by_name.get(skill_name)
+            if skill is None:
+                return {"error": f"There is no skill named {skill_name}. Call list_skills for the names."}
+            if args is not None and not isinstance(args, list):
+                return {"error": "args is a list of strings."}
+            return run_script(skill, file_path or "", args or [], timeout, agent_name)
+
+        tools.append(run_skill_script)
+    return tools

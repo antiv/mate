@@ -7,7 +7,8 @@ A skill follows the Agent Skills format (agentskills.io) as ADK reads it:
     SKILL.md            YAML frontmatter (name, description, ...) and instructions
     references/...      more instructions the agent may read
     assets/...          templates, schemas, examples
-    scripts/...         code; kept as text here, never run by this module
+    scripts/...         code; kept as text here, run only by an agent with the code
+                        executor (tools/skill_tools.py)
 
 A skill from elsewhere is text that steers an agent, so it is checked (check) and
 shown whole before it is saved, and limited in size and in files. Only text is kept:
@@ -181,7 +182,7 @@ def check(skill_md: Any, files: Any = None) -> Checked:
     if total > MAX_TOTAL_BYTES:
         checked.errors.append(f"the files are larger than {MAX_TOTAL_BYTES // 1024} KB together")
     if any(path.startswith("scripts/") for path in checked.files):
-        checked.notes.append("scripts/ is kept as text; no agent runs a skill's scripts.")
+        checked.notes.append("scripts/ runs only on an agent that has the code executor; other agents can read the scripts, not run them.")
     return checked
 
 

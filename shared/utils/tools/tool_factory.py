@@ -252,22 +252,31 @@ class ToolFactory:
         without touching the agent, so an inactive key is still exposure waiting to
         happen. Delete the key, or set MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET=true.
         """
+        if not self.code_executor_allowed(config):
+            return []
+        from .code_executor_tools import create_code_executor_tools_from_config
+        return create_code_executor_tools_from_config(config)
+
+    @classmethod
+    def code_executor_allowed(cls, config: Dict[str, Any]) -> bool:
+        """Whether this agent may run code on the host: its workspace has FEATURE_CODE
+        and no widget key names it. The code executor and a skill's scripts
+        (skill_tools.scripts_allowed) both ask."""
         agent_name = config.get('name')
         if not may_use(FEATURE_CODE, agent_name, config.get('project_id')):
             logger.error(
                 "Refusing code_executor for agent '%s': a platform administrator hasn't "
                 "enabled code for its workspace (shared/utils/platform_only.py).", agent_name)
-            return []
-        if agent_name and self._agent_has_widget_key(agent_name):
+            return False
+        if agent_name and cls._agent_has_widget_key(agent_name):
             logger.error(
                 "Refusing code_executor for agent '%s': it has a widget API key, which "
                 "would give anonymous visitors shell access to the host. Delete the "
                 "widget key or set MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET=true to override.",
                 agent_name,
             )
-            return []
-        from .code_executor_tools import create_code_executor_tools_from_config
-        return create_code_executor_tools_from_config(config)
+            return False
+        return True
 
     @staticmethod
     def _agent_has_widget_key(agent_name: str) -> bool:

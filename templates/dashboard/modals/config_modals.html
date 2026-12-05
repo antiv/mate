@@ -80,7 +80,8 @@
                         <span class="m-label"><i class="fas fa-book-open m-tone-accent" aria-hidden="true"></i> Skills</span>
                         <div id="{{ id_prefix }}Skills" class="m-stack cfg-tight" role="group" aria-label="Skills"></div>
                         <p class="m-hint">Skills from the <a href="/dashboard/skills" class="m-link">Skills</a> page. The agent
-                            sees their names and descriptions, and loads one when it needs it.</p>
+                            sees their names and descriptions, and loads one when it needs it. It runs a skill's
+                            scripts only if it also has the code executor.</p>
                     </div>
                     <div class="m-stack cfg-tight">
                         {{ json_head(id_prefix, 'ToolConfig', 'Manual JSON') }}

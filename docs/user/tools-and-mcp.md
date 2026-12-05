@@ -56,6 +56,9 @@ without any configuration. Profiles are shown on the **Users** page.
 > the server with the server's permissions. MATE refuses to load it on an agent that
 > has a widget key, because anyone visiting the site could then run commands on your
 > host.
+>
+> An agent with the code executor also runs the scripts of its
+> [skills](skills.md#scripts).
 
 ## Ask before a tool runs
 

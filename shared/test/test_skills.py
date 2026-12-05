@@ -79,7 +79,7 @@ class TestCheck(unittest.TestCase):
         self.assertEqual(checked.errors, [])
         notes = " ".join(checked.notes)
         for said in ("allowed-tools is ignored", "adk_inject_state is ignored", "adk_additional_tools is ignored",
-                     "author", "no agent runs a skill's scripts"):
+                     "author", "runs only on an agent that has the code executor"):
             self.assertIn(said, notes)
 
     def test_a_file_stays_in_the_skills_folders(self):

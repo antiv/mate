@@ -24,26 +24,47 @@ DEFAULT_TIMEOUT_SECONDS = 30
 MAX_TIMEOUT_SECONDS = 120
 
 
-def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
-    """
-    Create code executor tools from agent config.
-    tool_config example: {"code_executor": true}
-    or with options:     {"code_executor": {"timeout": 60}}
-    """
-    tool_config = config.get("tool_config")
-    timeout = DEFAULT_TIMEOUT_SECONDS
-
+def configured_timeout(tool_config: Any) -> int:
+    """The agent's timeout for code it runs: {"code_executor": {"timeout": 60}}, at most
+    MAX_TIMEOUT_SECONDS; DEFAULT_TIMEOUT_SECONDS otherwise."""
     if isinstance(tool_config, str):
         import json
         try:
             tool_config = json.loads(tool_config)
         except Exception:
             tool_config = {}
-
+    timeout = DEFAULT_TIMEOUT_SECONDS
     if isinstance(tool_config, dict):
         ce_cfg = tool_config.get("code_executor", {})
         if isinstance(ce_cfg, dict):
             timeout = min(ce_cfg.get("timeout", DEFAULT_TIMEOUT_SECONDS), MAX_TIMEOUT_SECONDS)
+    return timeout
+
+
+def run_capped(argv: List[str], timeout: int, cwd: Optional[str] = None,
+               env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Runs argv (no shell) with the executor's timeout and output caps, and answers
+    as execute_python_code does."""
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=cwd, env=env)
+    except subprocess.TimeoutExpired:
+        return {"status": "error", "stdout": "", "stderr": f"Execution timed out after {timeout} seconds.",
+                "exit_code": -1, "timed_out": True}
+    except Exception as e:
+        logger.error(f"Code execution failed: {e}")
+        return {"status": "error", "error_message": str(e), "exit_code": -1, "timed_out": False}
+    return {"status": "success", "stdout": (result.stdout or "")[:MAX_OUTPUT_CHARS],
+            "stderr": (result.stderr or "")[:MAX_OUTPUT_CHARS], "exit_code": result.returncode,
+            "timed_out": False}
+
+
+def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
+    """
+    Create code executor tools from agent config.
+    tool_config example: {"code_executor": true}
+    or with options:     {"code_executor": {"timeout": 60}}
+    """
+    timeout = configured_timeout(config.get("tool_config"))
 
     def execute_python_code(
         code: str,
