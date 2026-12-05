@@ -463,7 +463,7 @@ class AgentManager:
             
             # Create agent based on type
             if agent_type in ['graph']:
-                from google.adk.workflow import START, Edge, FunctionNode
+                from google.adk.workflow import START, Edge, FunctionNode, Workflow
 
                 # Resolve edges from planner_config
                 edges_config = None
@@ -562,7 +562,15 @@ class AgentManager:
                         if retry_config is None:
                             continue
                         try:
-                            resolve_node(node_name).retry_config = retry_config
+                            target = resolve_node(node_name)
+                            if isinstance(target, Workflow):
+                                # A workflow's retry_config is frozen: the graph takes a copy carrying it
+                                target_copy = target.model_copy(update={'retry_config': retry_config})
+                                for key in [k for k, v in subagent_map.items() if v is target] or [node_name]:
+                                    subagent_map[key] = target_copy
+                                sub_agents = [target_copy if a is target else a for a in sub_agents or []]
+                            else:
+                                target.retry_config = retry_config
                             logger.info(f"Applied retry_config to node {node_name} (graph agent {agent_name})")
                         except ValueError as e:
                             logger.warning(f"Cannot apply retry_config: {e}")
