@@ -24,6 +24,7 @@ import logging
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
@@ -490,3 +491,31 @@ def carried_notes(carried: Optional[Dict[str, Any]]) -> List[str]:
     if carried.get("missing"):
         notes.append(f"No skill named {', '.join(carried['missing'])} was found to bring along")
     return notes
+
+
+# The catalog (#498, 6.5): skills MATE ships, one folder each, as on disk in the Agent
+# Skills format. The Skills page offers a copy, which goes through the same review and
+# create_skill as any other skill.
+
+CATALOG_DIR = Path(__file__).resolve().parents[2] / "templates" / "skill_catalog"
+
+
+def catalog(root: Path = CATALOG_DIR) -> List[Dict[str, Any]]:
+    """The catalog's skills, whole and checked, by folder name. A folder that doesn't
+    check is left out, with an error logged."""
+    items: List[Dict[str, Any]] = []
+    folders = sorted(p for p in root.iterdir() if (p / "SKILL.md").is_file()) if root.is_dir() else []
+    for folder in folders:
+        files = {}
+        for sub in FOLDERS:
+            if (folder / sub).is_dir():
+                for path in sorted((folder / sub).rglob("*")):
+                    if path.is_file():
+                        files[path.relative_to(folder).as_posix()] = path.read_text(encoding="utf-8")
+        checked = check((folder / "SKILL.md").read_text(encoding="utf-8"), files)
+        if checked.errors:
+            logger.error("Catalog skill %s left out: %s", folder.name, "; ".join(checked.errors))
+            continue
+        items.append({"name": checked.name, "description": checked.description, "license": checked.license,
+                      "skill_md": checked.skill_md, "files": checked.files})
+    return items

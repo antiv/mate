@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **316** routes. 38 have no docstring and so no summary here.
+Every HTTP route declared in the code: **317** routes. 38 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 293 routes.
+Port 8000. Everything a browser or an external client talks to. 294 routes.
 
 ### Authentication
 
@@ -337,6 +337,7 @@ ADK server control API endpoints (start, stop, restart).
 |---|---|---|---|
 | `GET` | `/dashboard/api/skills` | The workspace's skills, without their text | shared/utils/dashboard/dashboard_server.py · list_skills |
 | `POST` | `/dashboard/api/skills` | Save a new skill of the workspace | shared/utils/dashboard/dashboard_server.py · create_skill |
+| `GET` | `/dashboard/api/skills/catalog` | The skills MATE ships, whole, each marked when the workspace has a skill of its name | shared/utils/dashboard/dashboard_server.py · skill_catalog |
 | `POST` | `/dashboard/api/skills/check` | A skill as it would be saved: its fields, errors and notes | shared/utils/dashboard/dashboard_server.py · check_skill |
 | `POST` | `/dashboard/api/skills/read-zip` | A skill's folder from a zip, checked | shared/utils/dashboard/dashboard_server.py · read_skill_zip |
 | `DELETE` | `/dashboard/api/skills/{skill_id}` | Delete a skill and its versions | shared/utils/dashboard/dashboard_server.py · delete_skill |

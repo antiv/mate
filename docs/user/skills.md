@@ -1,6 +1,6 @@
 ---
 title: Skills
-summary: Keep Agent Skills (a SKILL.md and its folder) for the workspace: paste or upload one, read all of it before saving, edit it, and go back to an earlier version.
+summary: Keep Agent Skills (a SKILL.md and its folder) for the workspace: paste or upload one, or add one from MATE's catalog, read all of it before saving, edit it, and go back to an earlier version.
 audience: user
 order: 38
 covers:
@@ -60,6 +60,26 @@ The review also lists:
 - **Errors**, in red. **Save** stays off until there are none. Click
   **Back to editing** to fix them.
 - **Notes**, in yellow: what MATE leaves out or doesn't use. See below.
+
+## Add from the catalog
+
+MATE comes with a few skills of its own:
+
+| Skill | For |
+|---|---|
+| `writing-style` | Texts in the company's house style. Its `references/style-guide.md` is a starting point: edit it to match your company. |
+| `support-replies` | Replies to customers: answer first, every question answered, no promises the agent can't see are allowed, and when to hand it to a person. |
+| `meeting-notes` | Minutes from a meeting's text: summary, decisions, action items with owner and date, open questions. |
+| `sql-review` | Reviews SQL queries and migrations for correctness, safety and performance, with fixes. |
+| `serbian-writing` | Writing and correcting Serbian, in Latin or Cyrillic, by the rules of the Pravopis. |
+
+1. Click **Add from catalog**.
+2. Click **Review** on a skill. It opens in the review, whole.
+3. Click **Save**. The workspace now has its own copy, at version 1.
+
+Edit the copy as any other skill; MATE's updates to the catalog don't change it. A
+skill the workspace already has, by name, shows **In this workspace** in the catalog.
+The catalog's skills are under the Apache-2.0 license, as MATE is.
 
 ## What a zip may hold
 

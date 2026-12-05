@@ -10208,6 +10208,22 @@ class DashboardServer:
             finally:
                 session.close()
 
+        @self.app.get("/dashboard/api/skills/catalog", tags=["Dashboard - Skills"])
+        def skill_catalog(ctx: RequestContext = Depends(get_request_context)):
+            """The skills MATE ships, whole, each marked when the workspace has a skill of
+            its name. Saves nothing: the page puts one in the editor to be reviewed."""
+            _require_skill_admin(ctx)
+            from shared.utils import skills
+            from shared.utils.models import Skill
+            items = skills.catalog()
+            session = _skills_db()
+            try:
+                names = {name for (name,) in session.query(Skill.name).filter(
+                    Skill.workspace_id == ctx.workspace_id)}
+            finally:
+                session.close()
+            return {"skills": [{**item, "in_workspace": item["name"] in names} for item in items]}
+
         @self.app.get("/dashboard/api/skills/{skill_id}", tags=["Dashboard - Skills"])
         def get_skill(skill_id: int, ctx: RequestContext = Depends(get_request_context)):
             """A skill with its SKILL.md and files."""

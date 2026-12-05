@@ -5,13 +5,15 @@
  * edit (paste a SKILL.md, upload a zip, edit any file), then review, which shows the
  * skill whole as the server checked it, with its errors and notes. Only the review
  * saves, and only what it showed. Versions opens an earlier save in the editor.
+ * Add from catalog lists the skills MATE ships; one goes straight to the review.
  */
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
 mateActions.allow('SkillsPage.openNew', 'SkillsPage.openEdit', 'SkillsPage.closeDialog', 'SkillsPage.readZip',
                   'SkillsPage.selectFile', 'SkillsPage.removeFile', 'SkillsPage.addFile', 'SkillsPage.editText',
                   'SkillsPage.review', 'SkillsPage.backToEdit', 'SkillsPage.save', 'SkillsPage.remove',
-                  'SkillsPage.openVersions', 'SkillsPage.closeVersions', 'SkillsPage.openVersion');
+                  'SkillsPage.openVersions', 'SkillsPage.closeVersions', 'SkillsPage.openVersion',
+                  'SkillsPage.openCatalog', 'SkillsPage.closeCatalog', 'SkillsPage.useCatalog');
 const SkillsPage = (function () {
     'use strict';
 
@@ -21,6 +23,8 @@ const SkillsPage = (function () {
 
     let table = null;
     let versionsTable = null;
+    let catalogTable = null;
+    let catalog = [];           // the catalog's skills, whole
     const skills = new Map();   // id -> the skill as the list shows it
     let versions = [];          // the open skill's versions
     // The skill being edited: id null for a new one
@@ -58,6 +62,21 @@ const SkillsPage = (function () {
                 { key: 'saved_at', label: 'Saved', render: (v) => esc(_when(v.saved_at)) },
                 { label: 'Actions', align: 'right', render: (v) => `<button type="button" data-click="SkillsPage.openVersion"
                     data-args="${mateActions.attr([v.version])}" class="m-btn m-btn-ghost m-btn-sm">Open in editor</button>` },
+            ],
+        });
+        catalogTable = new MateTable(document.getElementById('skillCatalogTable'), {
+            noun: ['skill', 'skills'],
+            label: 'Catalog',
+            empty: 'The catalog is empty.',
+            sort: { key: 'name', dir: 'asc' },
+            columns: [
+                { key: 'name', label: 'Name', className: 'm-cell-strong m-mono' },
+                { key: 'description', label: 'Description', render: (c) => `<span class="m-cell-clip" title="${esc(c.description)}">${esc(c.description)}</span>` },
+                { key: 'license', label: 'License', searchable: false },
+                { label: 'Actions', align: 'right', render: (c) => (c.in_workspace
+                    ? '<span class="m-badge">In this workspace</span>'
+                    : `<button type="button" data-click="SkillsPage.useCatalog" data-args="${mateActions.attr([c.name])}"
+                        class="m-btn m-btn-ghost m-btn-sm" aria-label="${esc(`Review ${c.name}`)}">Review</button>`) },
             ],
         });
         load();
@@ -301,6 +320,32 @@ const SkillsPage = (function () {
         _openEditor({ id: s.id, skill_md: v.skill_md, files: v.files }, `Edit ${s.name} from version ${v.version}`);
     }
 
+    // ── Catalog ──────────────────────────────────────────────
+
+    async function openCatalog() {
+        catalogTable.setRows([]);
+        mateDialog.open('skillCatalogDialog');
+        try {
+            catalog = (await _json(`${API}/catalog`)).skills || [];
+            catalogTable.setRows(catalog);
+        } catch (err) {
+            catalogTable.setError(err.message);
+        }
+    }
+
+    function closeCatalog() {
+        mateDialog.close('skillCatalogDialog');
+    }
+
+    function useCatalog(name) {
+        const c = catalog.find((x) => x.name === name);
+        if (!c) return;
+        closeCatalog();
+        // A new skill: the review shows it whole, and Save adds it
+        _openEditor({ id: null, skill_md: c.skill_md, files: c.files }, `Add ${c.name} from the catalog`);
+        review();
+    }
+
     // ── Helpers ──────────────────────────────────────────────
 
     async function _json(url, method = 'GET', body) {
@@ -339,7 +384,8 @@ const SkillsPage = (function () {
     document.addEventListener('DOMContentLoaded', init);
 
     return { openNew, openEdit, closeDialog, readZip, selectFile, removeFile, addFile, editText, review,
-             backToEdit, save, remove, openVersions, closeVersions, openVersion };
+             backToEdit, save, remove, openVersions, closeVersions, openVersion, openCatalog, closeCatalog,
+             useCatalog };
 })();
 // A top-level const is not on window, where csp-actions.js looks names up
 window.SkillsPage = SkillsPage;
