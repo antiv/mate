@@ -10,7 +10,7 @@ generated: true
 
 # Configuration reference
 
-Every environment variable the code reads: **147** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
+Every environment variable the code reads: **148** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
 
 | Variable | Default | Description | Read in |
 |---|---|---|---|
@@ -124,6 +124,7 @@ Every environment variable the code reads: **147** in total. Descriptions come f
 | `SECRET_KEY` | — | Signs the encrypted session cookie; set in production! | `auth_server.py` |
 | `SESSION_DB_URL` | `sqlite+aiosqlite:///standalone_session.db` | Session store URL (standalone builds) | `standalone_server.py` |
 | `SESSION_SECURE_COOKIE` | `false` | Set to true behind TLS in production | `auth_server.py` |
+| `SKILL_GENERATOR_MODEL` | — | Model that drafts a skill from its description (Generate on the Skills page); falls back to EVAL_IMPROVE_MODEL | `shared/utils/skill_generator.py` |
 | `SMTP_FROM` | `(computed)` | From address (defaults to SMTP_USER) | `shared/utils/notify.py`, `shared/utils/shop_service.py` |
 | `SMTP_HOST` | — | SMTP server for alert and trigger emails; empty disables sending | `server/invitation_routes.py`, `shared/utils/notify.py`, `shared/utils/shop_service.py` +1 more |
 | `SMTP_PASS` | — | SMTP login password | `shared/utils/notify.py`, `shared/utils/shop_service.py` |

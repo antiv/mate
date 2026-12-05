@@ -44,7 +44,7 @@ class Mate:
             "AUTH_USERNAME": USERNAME, "AUTH_PASSWORD": PASSWORD, "SECRET_KEY": "browser-tests",
             "CSP_MODE": "enforce", "ALLOWED_ORIGINS": self.url, "LITELLM_LOCAL_MODEL_COST_MAP": "True",
             "OPENROUTER_API_KEY": "stand-in", "OPENROUTER_BASE_URL": model, "OPENROUTER_API_BASE": model,
-            "GEMINI_MODEL": MODEL, "TITLE_GEN_MODEL": MODEL,
+            "GEMINI_MODEL": MODEL, "TITLE_GEN_MODEL": MODEL, "SKILL_GENERATOR_MODEL": MODEL,
         })
         self._run(env, "model")
         self._run(env, "auth")

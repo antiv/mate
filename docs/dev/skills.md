@@ -1,6 +1,6 @@
 ---
 title: Skills
-summary: How a workspace's skills are checked against the Agent Skills format and MATE's limits, read from a zip or the catalog, stored with their versions, and given to agents on both runtimes.
+summary: How a workspace's skills are checked against the Agent Skills format and MATE's limits, read from a zip or the catalog or drafted by a model, stored with their versions, and given to agents on both runtimes.
 audience: dev
 order: 66
 covers:
@@ -11,6 +11,7 @@ covers:
   - shared/utils/tools/skill_tools.py
   - shared/utils/agent_move.py::_move_agents
   - templates/skill_catalog/**
+  - shared/utils/skill_generator.py
 ---
 
 # Skills
@@ -256,6 +257,29 @@ To add a skill to the catalog, add its folder. `test_skills.TestCatalog` fails o
 skill that has an error or a note from `check`, isn't `Apache-2.0`, or names a
 `references/` or `assets/` file in backticks that it doesn't have. Ship only skills
 we wrote or whose license lets us.
+
+## The generator
+
+`shared/utils/skill_generator.py` drafts a skill from a person's description (6.6).
+
+- `generator_model()` is `SKILL_GENERATOR_MODEL`, else `agent_improver.improve_model()`
+  (`EVAL_IMPROVE_MODEL`, `EVAL_JUDGE_MODEL`), else None.
+- `generate(request, workspace_id)` puts the request, at most 4000 characters, between
+  `<request>` markers in `PROMPT`. It calls `provider_keys.completion` with
+  `ModelContext(workspace_id=...)`, so the workspace's key is used, and parses the
+  JSON reply. It keeps `skill_md` and the text files under `references/`, and lists
+  any other path in `left_out`.
+- A failing call raises `GenerateError` with the exception's type only, not its
+  text, which can hold a key or an address.
+
+`POST /dashboard/api/skills/generate` is admin-only and saves nothing. It runs `check`
+on the draft and answers like `/check`, with two kinds of note first: who wrote it,
+and each path left out. The page opens the draft as a new skill in the review. Saving
+it is `create_skill`, as for any skill.
+
+The model's own-servers check (`aside_refusal`) doesn't apply: no conversation goes
+to the model, only the admin's text. No agent tool calls `generate`, so a
+conversation can't make a skill.
 
 ## The page
 

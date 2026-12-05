@@ -1,6 +1,6 @@
 ---
 title: Skills
-summary: Keep Agent Skills (a SKILL.md and its folder) for the workspace: paste or upload one, or add one from MATE's catalog, read all of it before saving, edit it, and go back to an earlier version.
+summary: Keep Agent Skills (a SKILL.md and its folder) for the workspace: paste or upload one, add one from MATE's catalog or have a model draft one, read all of it before saving, edit it, and go back to an earlier version.
 audience: user
 order: 38
 covers:
@@ -80,6 +80,30 @@ MATE comes with a few skills of its own:
 Edit the copy as any other skill; MATE's updates to the catalog don't change it. A
 skill the workspace already has, by name, shows **In this workspace** in the catalog.
 The catalog's skills are under the Apache-2.0 license, as MATE is.
+
+## Generate a skill
+
+A model can draft a skill from what you want it to do.
+
+1. Click **Generate**.
+2. Under **What should the skill do?**, describe the task, the rules the agent should
+   follow and what it should do when something is missing. The more you say, the
+   less you edit afterwards.
+3. Click **Generate**. The draft, a `SKILL.md` and any `references/` files, opens in
+   the review.
+4. Read all of it. Click **Back to editing** to change it, then **Review**; or click
+   **Save**.
+
+Nothing is saved until you click **Save**. The draft never has scripts: a script file
+the model gives is left out, with a note.
+
+The model is the one set in `SKILL_GENERATOR_MODEL` on the server, else
+`EVAL_IMPROVE_MODEL` or `EVAL_JUDGE_MODEL`, and it is called on this workspace's key.
+The dialog names it. With none set, **Generate** is off. Only your description goes to
+the model.
+
+Agents can't generate skills: it is a button on this page, not a tool. A skill steers
+every agent that uses it, so a person writes or accepts each one.
 
 ## What a zip may hold
 
