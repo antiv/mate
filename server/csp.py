@@ -6,10 +6,10 @@ data to one, or frame the dashboard (#124). MATE's pages get the *strict*
 policy: inline <script> blocks run only with this response's nonce, and inline
 on*= handlers not at all. That is what stops an injected script.
 
-CSP_MODE=report-only (the default) sends it as
-Content-Security-Policy-Report-Only, so nothing is blocked while violations are
-collected. CSP_MODE=enforce enforces it. Browsers post violations to
-/csp-report, which logs each distinct one once.
+CSP_MODE=enforce (the default) enforces it. CSP_MODE=report-only sends it as
+Content-Security-Policy-Report-Only instead, so nothing is blocked while
+violations are collected. Browsers post violations to /csp-report, which logs
+each distinct one once.
 
 The *legacy* policy, with 'unsafe-inline' for scripts, is left only for ADK's
 dev UI, whose markup is not ours (see _needs_eval).
@@ -75,9 +75,12 @@ _SOURCE_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*://)?(?:\*\.)?[A-Za-z0-9.-]+(?::\
 
 
 def csp_mode() -> str:
-    """'report-only' (default), 'enforce' or 'off', from CSP_MODE."""
-    mode = os.getenv("CSP_MODE", "report-only").strip().lower()
-    return mode if mode in ("report-only", "enforce", "off") else "report-only"
+    """'enforce' (default), 'report-only' or 'off', from CSP_MODE.
+
+    A value it doesn't know is the default: a typo must not turn blocking off.
+    """
+    mode = os.getenv("CSP_MODE", "enforce").strip().lower()
+    return mode if mode in ("report-only", "enforce", "off") else "enforce"
 
 
 def header_name() -> Optional[str]:

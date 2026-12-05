@@ -343,7 +343,7 @@ LLAMAFILE_BASE_URL=http://localhost:8080/v1
 MCP_EXPOSED_AGENTS=agent1,agent2      # expose agents as MCP servers
 RATE_LIMIT_ENABLED=true               # enforce rate limits and budgets
 ALERTS_ENABLED=true                   # evaluate alert rules
-CSP_MODE=enforce                      # report-only (default), enforce or off
+CSP_EXTRA_SOURCES=https://cdn.example.com  # hosts your own pages load from (the CSP is enforced)
 OTEL_TRACING_ENABLED=true
 AUDIT_RETENTION_DAYS=365
 ```

@@ -48,7 +48,7 @@ Every environment variable the code reads: **148** in total. Descriptions come f
 | `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | — | — | `shared/utils/utils.py` |
 | `CREDENTIAL_SERVICE` | `database` | database or in_memory; any other value means database | `adk_main.py` |
 | `CSP_EXTRA_SOURCES` | — | Extra hosts for scripts, styles, fonts, connections and frames, e.g. https://cdn.example.com (comma separated). | `server/csp.py` |
-| `CSP_MODE` | `report-only` | Content-Security-Policy: report-only (log violations, block nothing), enforce, or off. See docs/dev/content-security-policy.md. | `server/csp.py` |
+| `CSP_MODE` | `enforce` | Content-Security-Policy: enforce (the default), report-only (log violations, block nothing), or off. See docs/dev/content-security-policy.md. | `server/csp.py` |
 | `DB_AUTO_CREATE_TABLES` | `true` | Create missing tables at startup | `shared/utils/database_client.py` |
 | `DB_CONNECT_RETRIES` | `5` | connection attempts at startup, 3s apart, for a database that starts after the app | `shared/utils/database_client.py` |
 | `DB_HOST` | `localhost` | default localhost | `shared/utils/settings.py` |

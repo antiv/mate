@@ -27,7 +27,7 @@ It doesn't touch your `.env`, database or running server. `server.py` copies the
 working tree to a temporary folder, uncommitted changes too, and starts there, on free
 ports:
 
-- the dashboard, with `CSP_MODE=enforce` and an empty SQLite database;
+- the dashboard, with an empty SQLite database and the Content-Security-Policy enforced, as it is by default;
 - the agent server, on ADK;
 - a stand-in for OpenRouter (`stand_in_model.py`), which always gives the same answer.
 

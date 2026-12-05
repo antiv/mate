@@ -42,7 +42,7 @@ class Mate:
             "PYTHON_DOTENV_DISABLED": "1", "DB_TYPE": "sqlite", "DB_PATH": os.path.join(self.dir, "mate.db"),
             "ADK_HOST": "127.0.0.1", "ADK_PORT": str(self.ports["agents"]),
             "AUTH_USERNAME": USERNAME, "AUTH_PASSWORD": PASSWORD, "SECRET_KEY": "browser-tests",
-            "CSP_MODE": "enforce", "ALLOWED_ORIGINS": self.url, "LITELLM_LOCAL_MODEL_COST_MAP": "True",
+            "ALLOWED_ORIGINS": self.url, "LITELLM_LOCAL_MODEL_COST_MAP": "True",
             "OPENROUTER_API_KEY": "stand-in", "OPENROUTER_BASE_URL": model, "OPENROUTER_API_BASE": model,
             "GEMINI_MODEL": MODEL, "TITLE_GEN_MODEL": MODEL, "SKILL_GENERATOR_MODEL": MODEL,
         })

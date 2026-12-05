@@ -3,8 +3,9 @@
 Tests for the Content-Security-Policy (#124).
 
 The policy limits where scripts, styles and connections may come from, so an
-injected script cannot load code from another host or send data to one. It
-ships as Report-Only, with violations posted to /csp-report.
+injected script cannot load code from another host or send data to one. It is
+enforced unless CSP_MODE says otherwise, and violations are posted to
+/csp-report.
 
 The widget chat page is the one page other sites frame, so its frame-ancestors
 come from the widget key's origin allowlist. That list is written by whoever
@@ -199,7 +200,7 @@ class TestStrictPolicy(unittest.TestCase):
                 r = client.get(path)
                 page_nonce = r.text.split('nonce="')[1].split('"')[0]
                 self.assertIn(f"'nonce-{page_nonce}'",
-                              _directives(r.headers[csp.CSP_REPORT_ONLY_HEADER])["script-src"], path)
+                              _directives(r.headers[csp.CSP_HEADER])["script-src"], path)
                 nonces.add(page_nonce)
         self.assertEqual(len(nonces), 4, "each response gets its own nonce")
         for nonce in nonces:
@@ -207,19 +208,19 @@ class TestStrictPolicy(unittest.TestCase):
 
     def test_a_policy_without_a_request_still_gets_a_nonce(self):
         r = _app().get("/own")
-        script_src = _directives(r.headers[csp.CSP_REPORT_ONLY_HEADER])["script-src"]
+        script_src = _directives(r.headers[csp.CSP_HEADER])["script-src"]
         self.assertTrue(any(s.startswith("'nonce-") for s in script_src))
         self.assertNotIn("'unsafe-inline'", script_src)
 
 
 class TestMiddleware(unittest.TestCase):
 
-    def test_report_only_by_default(self):
+    def test_enforced_by_default(self):
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop("CSP_MODE", None)
             r = _app().get("/page")
-        self.assertIn(csp.CSP_REPORT_ONLY_HEADER, r.headers)
-        self.assertNotIn(csp.CSP_HEADER, r.headers)
+        self.assertIn(csp.CSP_HEADER, r.headers)
+        self.assertNotIn(csp.CSP_REPORT_ONLY_HEADER, r.headers)
 
     def test_enforce_enforces_the_strict_policy(self):
         # Every page is off inline handlers, so nothing needs 'unsafe-inline'
@@ -255,10 +256,13 @@ class TestMiddleware(unittest.TestCase):
         self.assertNotIn(csp.CSP_HEADER, r.headers)
         self.assertNotIn(csp.CSP_REPORT_ONLY_HEADER, r.headers)
 
-    def test_an_unknown_mode_falls_back_to_report_only(self):
-        with patch.dict(os.environ, {"CSP_MODE": "enforced"}):
-            r = _app().get("/page")
-        self.assertIn(csp.CSP_REPORT_ONLY_HEADER, r.headers)
+    def test_an_unknown_mode_is_enforced(self):
+        # A typo must not turn blocking off
+        for mode in ("enforced", "report_only", "none"):
+            with patch.dict(os.environ, {"CSP_MODE": mode}):
+                r = _app().get("/page")
+            self.assertIn(csp.CSP_HEADER, r.headers, mode)
+            self.assertNotIn(csp.CSP_REPORT_ONLY_HEADER, r.headers, mode)
 
     def test_only_adks_dev_ui_may_eval(self):
         app = FastAPI()
@@ -274,26 +278,27 @@ class TestMiddleware(unittest.TestCase):
 
         client = TestClient(app)
         with patch.dict(os.environ, {"ADK_DEV_UI": "false"}):
-            policy = client.get("/dev-ui/").headers[csp.CSP_REPORT_ONLY_HEADER]
+            policy = client.get("/dev-ui/").headers[csp.CSP_HEADER]
         self.assertNotIn("'unsafe-eval'", _directives(policy)["script-src"],
                          "no eval when the dev UI is not served")
         with patch.dict(os.environ, {"ADK_DEV_UI": "true"}):
-            policy = client.get("/dev-ui/").headers[csp.CSP_REPORT_ONLY_HEADER]
+            policy = client.get("/dev-ui/").headers[csp.CSP_HEADER]
         self.assertIn("'unsafe-eval'", _directives(policy)["script-src"])
         # ADK's markup is not ours to put nonces on: it keeps the legacy policy
         self.assertIn("'unsafe-inline'", _directives(policy)["script-src"])
-        policy = client.get("/dev-uix").headers[csp.CSP_REPORT_ONLY_HEADER]
+        policy = client.get("/dev-uix").headers[csp.CSP_HEADER]
         self.assertNotIn("'unsafe-eval'", _directives(policy)["script-src"])
-        policy = _app().get("/page").headers[csp.CSP_REPORT_ONLY_HEADER]
+        policy = _app().get("/page").headers[csp.CSP_HEADER]
         self.assertNotIn("'unsafe-eval'", _directives(policy)["script-src"])
 
     def test_only_html_gets_a_policy(self):
         r = _app().get("/data")
+        self.assertNotIn(csp.CSP_HEADER, r.headers)
         self.assertNotIn(csp.CSP_REPORT_ONLY_HEADER, r.headers)
 
     def test_a_page_with_its_own_policy_keeps_it(self):
         r = _app().get("/own")
-        self.assertEqual(_directives(r.headers[csp.CSP_REPORT_ONLY_HEADER])["frame-ancestors"], ["*"])
+        self.assertEqual(_directives(r.headers[csp.CSP_HEADER])["frame-ancestors"], ["*"])
 
 
 class TestLibraryPages(unittest.TestCase):
@@ -485,7 +490,7 @@ class TestWidgetChatPage(unittest.TestCase):
                 "/widget/chat?key=wk", headers={"Referer": referer})
 
     def _ancestors(self, response):
-        return _directives(response.headers[csp.CSP_REPORT_ONLY_HEADER])["frame-ancestors"]
+        return _directives(response.headers[csp.CSP_HEADER])["frame-ancestors"]
 
     def test_frame_ancestors_follow_the_allowlist_when_strict(self):
         r = self._get(["https://shop.example.com"])
@@ -493,7 +498,7 @@ class TestWidgetChatPage(unittest.TestCase):
         self.assertEqual(self._ancestors(r), ["'self'", "https://shop.example.com"])
         # The rest is the dashboard's policy
         self.assertIn("https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js",
-                      _directives(r.headers[csp.CSP_REPORT_ONLY_HEADER])["script-src"])
+                      _directives(r.headers[csp.CSP_HEADER])["script-src"])
 
     def test_without_strict_origins_any_site_may_frame_it(self):
         self.assertEqual(self._ancestors(self._get(["https://shop.example.com"], strict=False)), ["*"])
@@ -525,7 +530,7 @@ class TestWizardPage(unittest.TestCase):
                 "/wizard/embed?partner=p1", headers={"Referer": referer})
 
     def _ancestors(self, response):
-        return _directives(response.headers[csp.CSP_REPORT_ONLY_HEADER])["frame-ancestors"]
+        return _directives(response.headers[csp.CSP_HEADER])["frame-ancestors"]
 
     def test_frame_ancestors_follow_the_partners_allowlist(self):
         r = self._get(["https://partner.example"])
@@ -533,7 +538,7 @@ class TestWizardPage(unittest.TestCase):
         self.assertEqual(self._ancestors(r), ["'self'", "https://partner.example"])
         # The page's inline scripts, if any, carry the nonce of the policy sent
         self.assertTrue(any(v.startswith("'nonce-")
-                            for v in _directives(r.headers[csp.CSP_REPORT_ONLY_HEADER])["script-src"]))
+                            for v in _directives(r.headers[csp.CSP_HEADER])["script-src"]))
 
     def test_without_an_allowlist_any_site_may_frame_it(self):
         self.assertEqual(self._ancestors(self._get([])), ["*"])
