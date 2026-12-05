@@ -64,8 +64,9 @@ Choose a period at the top. The **Analytics** view shows:
 | **Tokens per Conversation** | The median size of a conversation. |
 
 Below are what the period cost (see [Cost](#cost)), a daily trend, the split between
-prompt and response tokens, the busiest agents, activity by hour, satisfaction per
-agent, and a per-agent table with average response time and success rate.
+prompt and response tokens, the busiest agents, activity by hour, where the runs came
+from (see [Where runs came from](#where-runs-came-from)), satisfaction per agent, and a
+per-agent table with average response time and success rate.
 
 The logs name the model that answered. For an agent on a
 [model group](model-groups.md), the group is under it.
@@ -149,22 +150,41 @@ The counts follow the page: the period, the workspace, and for a member who isn'
 admin, their own runs only. They are also in `GET /dashboard/api/stats` as
 `end_users`: `total`, `by_ip` and `per_agent`.
 
+### Where runs came from
+
+**By Origin** lists the period's model calls, tokens and cost by where the run came in:
+
+| Origin | Runs |
+|---|---|
+| **Chat** | The dashboard and the Work Room, and scripts that call `/run_sse` |
+| **App: *name*** | An app signed in as someone, such as **App: mate-desktop** for MATE Desktop. The name is the app's own, as **Connected apps** shows it. |
+| **OpenAI API** | Calls of `/v1/chat/completions` |
+| **Widget** | The chat widget on a website |
+| **Triggers**, **Slack**, **Evals**, **MCP**, **A2A** | Scheduled and webhook runs, Slack, test runs and the online judge, an agent's MCP server, A2A calls |
+| **Not recorded** | Usage from before 2.3 |
+
+Like the rest of the page, it follows the period and the workspace, and for a member
+who isn't an admin, their own runs only. It is also in `GET /dashboard/api/stats` as
+`by_origin`. In **Raw Data**, each call's origin is under its user.
+
 ### Which traffic you are looking at
 
 Latency is only meaningful for comparable traffic, so it has its own selector:
 
 | Selection | Covers |
 |---|---|
-| **Interactive** | People chatting in the dashboard or widget, and calls through the API. The default. |
-| **Chat**, **API**, **Slack** | Each of those on its own. |
+| **Interactive** | People chatting in the dashboard, an app or the widget, and calls through the API. The default. |
+| **Chat**, **API**, **Widget**, **Slack** | Each of those on its own. |
+| **Apps** | Every connected app, such as MATE Desktop. |
 | **Triggers** | Scheduled and webhook runs. |
 | **Evals** | Test runs. |
 | **MCP** | Calls of an agent's MCP server. |
+| **A2A** | Calls from other agents over A2A. |
 | **All** | Everything. |
 
 ### Individual requests
 
-The **Raw Data** view lists every model call with its time, user, agent, model, token
+The **Raw Data** view lists every model call with its time, user and origin, agent, model, token
 counts, cost and status, the newest first, for the period you choose and as many to a
 page as the page-size menu says; the browser remembers both. Click a request id for the
 details. This is where to look when one person

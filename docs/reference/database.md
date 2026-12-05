@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**48** tables defined in `shared/utils/models.py`; migrations are at **V066**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**48** tables defined in `shared/utils/models.py`; migrations are at **V067**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -84,6 +84,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V064 | app token family | ✓ | ✓ | ✓ |
 | V065 | token usage end user | ✓ | ✓ | ✓ |
 | V066 | online eval scores | ✓ | ✓ | ✓ |
+| V067 | run origin | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -126,6 +127,7 @@ Model `TokenUsageLog`. Model for token usage logs.
 | `project_id` | `Integer` | — | — | The agent's project when the row was written; kept when the agent is renamed, moved or deleted (V044, shared/utils/log_projects.py) |
 | `workspace_id` | `Integer` | — | — | That project's workspace, copied the same way (V046) |
 | `end_user` | `String(40)` | — | — | Who the run was for, as an HMAC tag: "id:..." or "ip:..." (V065, shared/utils/end_users.py) |
+| `origin` | `String(80)` | — | — | Where the run came from: chat, api, widget, app:<client id>, trigger, ... (V067, shared/utils/response_metrics.run_origin) |
 
 ## `model_prices`
 
@@ -887,7 +889,7 @@ Model `AgentResponse`. One row per agent invocation: how long the whole response
 | `session_id` | `String(255)` | — | — | — |
 | `user_id` | `String(255)` | — | — | — |
 | `agent_name` | `String(255)` | — | — | — |
-| `origin` | `String(20)` | not null | `'chat'` | chat \| api \| trigger \| slack \| eval \| mcp \| a2a — see resolve_origin() |
+| `origin` | `String(80)` | not null | `'chat'` | chat \| api \| widget \| app:<client id> \| trigger \| slack \| eval \| mcp \| a2a — see run_origin() |
 | `started_at` | `DateTime` | not null | — | — |
 | `duration_ms` | `Integer` | — | — | — |
 | `status` | `String(50)` | not null | `'SUCCESS'` | — |

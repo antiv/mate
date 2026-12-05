@@ -104,6 +104,7 @@ class TokenUsageService:
                     logger.warning(f"Could not price the call: {e}")
             
             from .log_projects import scope_of_agent
+            from .response_metrics import current_run_origin, resolve_origin
 
             # Create TokenUsageLog instance
             token_log = TokenUsageLog(
@@ -122,6 +123,9 @@ class TokenUsageService:
                 is_fallback=bool(token_data.get('is_fallback')),
                 model_group=token_data.get('model_group'),
                 end_user=token_data.get('end_user'),
+                # The run being served set it; a call outside a run is classified by its ids
+                origin=token_data.get('origin') or current_run_origin()
+                or resolve_origin(token_data.get('user_id'), token_data.get('session_id')),
                 **scope_of_agent(session, token_data.get('agent_name')),
             )
             

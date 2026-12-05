@@ -464,10 +464,13 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
         # The only way client tools reach the agent server (server/client_tools.py)
         from server.client_tools import ClientToolsRefused, prepare_run
         from server.end_users import stamp_run
+        from server.run_origin import stamp_run_origin
         try:
             body = await asyncio.to_thread(prepare_run, body, username, request)
             # Who the run is for, on the usage log (shared/utils/end_users.py)
             body = await asyncio.to_thread(stamp_run, body, username, request)
+            # And where it came from (shared/utils/response_metrics.py)
+            body = await asyncio.to_thread(stamp_run_origin, body, request)
         except ClientToolsRefused as e:
             raise HTTPException(status_code=e.status_code, detail=e.detail)
         except ConflictingFieldError:

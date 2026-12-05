@@ -123,6 +123,9 @@ class TokenUsageLog(Base):
     workspace_id = Column(Integer, nullable=True)
     # Who the run was for, as an HMAC tag: "id:..." or "ip:..." (V065, shared/utils/end_users.py)
     end_user = Column(String(40), nullable=True)
+    # Where the run came from: chat, api, widget, app:<client id>, trigger, ... (V067,
+    # shared/utils/response_metrics.run_origin)
+    origin = Column(String(80), nullable=True)
     
     def to_dict(self) -> dict:
         """Convert model instance to dictionary."""
@@ -143,6 +146,7 @@ class TokenUsageLog(Base):
             'cost_usd': self.cost_usd,
             'is_fallback': bool(self.is_fallback),
             'model_group': self.model_group,
+            'origin': self.origin,
         }
 
 
@@ -1763,8 +1767,8 @@ class AgentResponse(Base):
     session_id = Column(String(255), nullable=True)
     user_id = Column(String(255), nullable=True)
     agent_name = Column(String(255), nullable=True)
-    # chat | api | trigger | slack | eval | mcp | a2a — see resolve_origin()
-    origin = Column(String(20), nullable=False, default='chat')
+    # chat | api | widget | app:<client id> | trigger | slack | eval | mcp | a2a — see run_origin()
+    origin = Column(String(80), nullable=False, default='chat')
     started_at = Column(DateTime, nullable=False)
     duration_ms = Column(Integer, nullable=True)
     status = Column(String(50), nullable=False, default='SUCCESS')

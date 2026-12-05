@@ -274,6 +274,13 @@ def refresh(refresh_token: str, client_id: str) -> Dict[str, Any]:
 
 def user_of_access(token: str) -> Optional[str]:
     """The person an unexpired access token is for, while they may sign in; else None."""
+    access = access_of(token)
+    return access[0] if access else None
+
+
+def access_of(token: str) -> Optional[Tuple[str, str]]:
+    """The person and the app's client id of an unexpired access token, while the person
+    may sign in; else None."""
     if not isinstance(token, str) or not token.startswith(ACCESS_PREFIX):
         return None
     now = _now()
@@ -285,7 +292,7 @@ def user_of_access(token: str) -> Optional[str]:
         if row.last_used_at is None or _naive(row.last_used_at) < now - timedelta(seconds=LAST_USED_SECONDS):
             row.last_used_at = now
             session.commit()
-        return row.user_id
+        return row.user_id, row.client_id
     finally:
         session.close()
 

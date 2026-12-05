@@ -32,10 +32,12 @@ from server.openai_translate import (build_runtime_turns, consumed_index,
                                      CONVERSATION_ID_HEADER, END_USER_HEADER,
                                      end_user_of, has_image_parts)
 from server.end_users import end_user_tag
+from server.run_origin import origin_of
 from server.pat_auth import get_pat_user, pat_workspace
 from server.widget_routes import model_supports_vision
 from shared.utils.database_client import get_database_client
 from shared.utils.end_users import stamp
+from shared.utils.response_metrics import stamp as stamp_origin
 from shared.utils.model_groups import answering_model
 from shared.utils.models import AgentConfig, Project, User
 from shared.utils.rate_limit_service import get_rate_limit_service
@@ -314,7 +316,8 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
                           turns: List[Dict[str, Any]],
                           client_tools: List[Dict[str, Any]],
                           completion_id: str,
-                          end_user: Optional[str] = None) -> AsyncGenerator[Dict[str, Any], None]:
+                          end_user: Optional[str] = None,
+                          origin: str = "api") -> AsyncGenerator[Dict[str, Any], None]:
     """Drive the runtime and yield OpenAI chunk dicts."""
     base = f"http://{ADK_HOST}:{ADK_PORT}"
     client_tool_names = {tool["name"] for tool in client_tools}
@@ -337,6 +340,7 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
             if client_tools:
                 payload["custom_metadata"] = {CLIENT_TOOL_METADATA_KEY: client_tools}
             stamp(payload, end_user)
+            stamp_origin(payload, origin)
 
             outcome: Dict[str, Any] = {}
             async for kind, value in _stream_turn(client, payload, client_tool_names,
@@ -417,8 +421,10 @@ async def chat_completions(
     completion_id = f"chatcmpl-{hashlib.md5(f'{session_id}_{time.time()}'.encode()).hexdigest()[:12]}"
     # Who the run is for, on the usage log: the named user, else the token's (shared/utils/end_users.py)
     tag = await run_in_threadpool(end_user_tag, request, user.user_id, user.user_id, end_user)
+    # Where it came from: a connected app's, else the API (shared/utils/response_metrics.py)
+    origin = await run_in_threadpool(origin_of, request, "api")
     chunks = _run_completion(agent_name, user.user_id, session_id, turns,
-                             client_tools, completion_id, tag)
+                             client_tools, completion_id, tag, origin)
 
     if body.stream:
         async def sse() -> AsyncGenerator[bytes, None]:

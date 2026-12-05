@@ -346,6 +346,13 @@ class DashboardServer:
                 logger.warning(f"End-user stats failed: {e}")
                 session.rollback()
                 result['end_users'] = None
+            try:
+                result['by_origin'] = self._get_origin_stats(session, start_date, end_date, user_id,
+                                                              workspace_id)
+            except Exception as e:
+                logger.warning(f"Origin stats failed: {e}")
+                session.rollback()
+                result['by_origin'] = None
             return result
         except Exception as e:
             print(f"Error getting usage stats: {e}")
@@ -461,21 +468,34 @@ class DashboardServer:
 
     # Latency a customer would recognise: what someone waited on, not what a
     # scheduled job took. The rest stays in the table and is reachable by filter.
-    INTERACTIVE_ORIGINS = ('chat', 'api')
+    # 'app' stands for every connected app's origin, app:<client id>.
+    INTERACTIVE_ORIGINS = ('chat', 'api', 'widget', 'app')
 
     # What the latency panel's dropdown offers. 'interactive' is the default because
     # it answers "how long did a person wait"; the others are for diagnosing
     # background work that would otherwise be invisible.
     ORIGIN_FILTERS = {
-        'interactive': ('chat', 'api'),
+        'interactive': INTERACTIVE_ORIGINS,
         'chat': ('chat',),
         'api': ('api',),
+        'widget': ('widget',),
+        'app': ('app',),
         'trigger': ('trigger',),
         'slack': ('slack',),
         'eval': ('eval',),
         'mcp': ('mcp',),
-        'all': ('chat', 'api', 'trigger', 'slack', 'eval', 'mcp'),
+        'a2a': ('a2a',),
+        'all': ('chat', 'api', 'widget', 'app', 'trigger', 'slack', 'eval', 'mcp', 'a2a'),
     }
+
+    @staticmethod
+    def _origin_in(column, origins: tuple):
+        """A filter on an origin column: 'app' covers every app:<client id>."""
+        from sqlalchemy import or_
+        plain = [o for o in origins if o != 'app']
+        if 'app' not in origins:
+            return column.in_(plain)
+        return or_(column.in_(plain), column.like('app:%'))
 
     @classmethod
     def resolve_origins(cls, origin: Optional[str]) -> tuple:
@@ -517,6 +537,26 @@ class DashboardServer:
             "per_agent": [{"agent": agent or "unknown", "end_users": int(n or 0), "by_ip": int(ip or 0)}
                           for agent, n, ip in per_agent],
         }
+
+    def _get_origin_stats(self, session, start_date, end_date,
+                          user_id: Optional[str] = None,
+                          workspace_id: Optional[int] = None) -> List[Dict[str, Any]]:
+        """The period's successful calls by where their run came from (V067,
+        shared/utils/response_metrics.run_origin): calls, tokens and cost. Rows written
+        before origins were recorded are None."""
+        from sqlalchemy import func
+
+        log = self.TokenUsageLog
+        tokens = func.sum(func.coalesce(log.prompt_tokens, 0) + func.coalesce(log.response_tokens, 0))
+        in_period = (log.status == 'SUCCESS', log.timestamp >= start_date, log.timestamp <= end_date)
+        if user_id is not None:
+            in_period += (log.user_id == user_id,)
+        in_period += rows_of(log, workspace_id)
+        rows = (session.query(log.origin, func.count(log.id), tokens, func.sum(log.cost_usd))
+                .filter(*in_period).group_by(log.origin).order_by(tokens.desc()).all())
+        return [{"origin": origin, "calls": int(calls or 0), "tokens": int(total or 0),
+                 "cost_usd": float(cost) if cost is not None else None}
+                for origin, calls, total, cost in rows]
 
     def _get_cost_stats(self, session, start_date, end_date,
                         user_id: Optional[str] = None,
@@ -738,7 +778,7 @@ class DashboardServer:
                     AgentResponse.started_at >= start_date,
                     AgentResponse.started_at <= end_date,
                     AgentResponse.duration_ms.isnot(None),
-                    AgentResponse.origin.in_(selected_origins),
+                    self._origin_in(AgentResponse.origin, selected_origins),
                     *mine,
                 ).all() if r[0] is not None
             ]
@@ -749,7 +789,7 @@ class DashboardServer:
                 AgentResponse.started_at >= start_date,
                 AgentResponse.started_at <= end_date,
                 AgentResponse.duration_ms.is_(None),
-                AgentResponse.origin.in_(selected_origins),
+                self._origin_in(AgentResponse.origin, selected_origins),
                 *mine,
             ).scalar() or 0
 
@@ -1638,6 +1678,7 @@ class DashboardServer:
                     'timestamp': log.timestamp.isoformat() if log.timestamp else None,
                     'cost_usd': log.cost_usd,
                     'model_group': log.model_group,
+                    'origin': log.origin,
                     'workspace_id': log.workspace_id,
                 } for log in logs],
                 "total_records": total_count,

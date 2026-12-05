@@ -6,18 +6,35 @@ two of the eight surfaces that invoke an agent go through the auth server's prox
 the widget, the OpenAI-compatible endpoint, MCP, triggers, Slack and evals all open
 their own client straight to the agent process — so the HTTP layer cannot see most
 responses. The runtime sees all of them.
+
+Where a run came from is recorded where the auth server can tell, and guessed only
+where it can't. The auth server puts the surface on the run's custom_metadata under
+METADATA_KEY, in place of anything the caller put there: chat through the proxy, api on
+the OpenAI API, widget, and app:<client id> for a connected app's token. A run without
+it is classified by run_surface (A2A) and then by resolve_origin. The run boundary keeps
+the result in a context variable, so every usage row the run writes carries it.
 """
 
 import logging
+import re
+from contextvars import ContextVar, Token
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from .database_client import get_database_client
 from .models import AgentResponse
 
 logger = logging.getLogger(__name__)
 
-ORIGINS = ('chat', 'api', 'trigger', 'slack', 'eval', 'mcp')
+ORIGINS = ('chat', 'api', 'widget', 'trigger', 'slack', 'eval', 'mcp', 'a2a')
+
+# On a run's custom_metadata, put there by the auth server only
+METADATA_KEY = "mate_origin"
+# What the auth server stamps; an app's client id is server/app_tokens.valid_client_id's
+STAMPED_PATTERN = re.compile(r"(?:chat|api|widget|app:[a-z0-9][a-z0-9-]{0,63})\Z")
+APP_PREFIX = "app:"
+
+_run_origin: ContextVar[Optional[str]] = ContextVar("mate_run_origin", default=None)
 
 # Each internal caller already stamps something distinctive on the run; these are the
 # markers, in one place so they can be tested and kept honest.
@@ -26,10 +43,12 @@ ORIGINS = ('chat', 'api', 'trigger', 'slack', 'eval', 'mcp')
 #   api      server/openai_routes.py:128          session_id="openai_sess_…"
 #   slack    server/slack_routes.py:272           session_id="slack_…"
 #   mcp      shared/utils/mcp/agent_mcp_server.py session_id="mcp_sess_…"
-# A2A carries no marker today and therefore falls under 'chat'.
+#   eval     shared/utils/online_evals.py         user_id="online_eval" (the judge's calls)
+# A2A is told by run_surface, and the auth server's surfaces by METADATA_KEY.
 _USER_ID_ORIGINS = {
     'trigger_runner': 'trigger',
     'eval_runner': 'eval',
+    'online_eval': 'eval',
 }
 _SESSION_PREFIX_ORIGINS = (
     ('openai_sess_', 'api'),
@@ -49,6 +68,36 @@ def resolve_origin(user_id: Optional[str], session_id: Optional[str]) -> str:
     return 'chat'
 
 
+def of_metadata(metadata: Any) -> Optional[str]:
+    """The origin on a run's custom_metadata, when it is one the auth server stamps."""
+    if not isinstance(metadata, dict):
+        return None
+    value = metadata.get(METADATA_KEY)
+    return value if isinstance(value, str) and STAMPED_PATTERN.match(value) else None
+
+
+def run_origin(metadata: Any, user_id: Optional[str], session_id: Optional[str]) -> str:
+    """Where a run came from: what the auth server stamped, else A2A, else the guess."""
+    from .run_surface import current as current_surface
+    return of_metadata(metadata) or current_surface() or resolve_origin(user_id, session_id)
+
+
+def set_run_origin(origin: Optional[str]) -> Token:
+    """At the run boundary: the origin of the usage rows written in this context."""
+    return _run_origin.set(origin)
+
+
+def current_run_origin() -> Optional[str]:
+    """The origin the run being served set, or None outside a run."""
+    return _run_origin.get()
+
+
+def stamp(payload: Dict[str, Any], origin: str) -> None:
+    """Puts the origin on a run request, in place of anything the caller put there."""
+    from .end_users import stamp_metadata
+    stamp_metadata(payload, METADATA_KEY, origin)
+
+
 def _session():
     """A DB session, or None. Never raises — this runs beside a live response."""
     try:
@@ -63,8 +112,9 @@ def _session():
 
 def start_response(invocation_id: str, started_at: Optional[datetime] = None,
                    session_id: Optional[str] = None, user_id: Optional[str] = None,
-                   agent_name: Optional[str] = None) -> bool:
-    """Open a RUNNING row for an invocation.
+                   agent_name: Optional[str] = None, origin: Optional[str] = None) -> bool:
+    """Open a RUNNING row for an invocation. `origin` is run_origin()'s; without it the
+    row's origin is guessed from the ids.
 
     Written up front rather than on completion because ADK does not guarantee the
     after-run hook on a failed invocation — `_run_with_plugins` calls it after the
@@ -83,7 +133,7 @@ def start_response(invocation_id: str, started_at: Optional[datetime] = None,
             user_id=user_id,
             agent_name=agent_name,
             **scope_of_agent(session, agent_name),
-            origin=resolve_origin(user_id, session_id),
+            origin=origin or resolve_origin(user_id, session_id),
             started_at=started_at or datetime.now(timezone.utc),
             duration_ms=None,
             status='RUNNING',

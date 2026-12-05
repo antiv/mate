@@ -40,9 +40,12 @@ async def run_sse_stream(app_name: str, user_id: str, session_id: str,
     started_monotonic = time.monotonic()
     status = "SUCCESS"
     try:
-        from shared.utils.response_metrics import start_response
+        from shared.utils.response_metrics import run_origin, set_run_origin, start_response
+        origin = run_origin(custom_metadata, user_id, session_id)
+        # The run's usage rows carry it: they are written in this generator's context
+        set_run_origin(origin)
         start_response(invocation_id=invocation_id, started_at=datetime.now(timezone.utc),
-                       session_id=session_id, user_id=user_id, agent_name=app_name)
+                       session_id=session_id, user_id=user_id, agent_name=app_name, origin=origin)
     except Exception:
         logger.debug("[LangGraph] opening response metrics failed", exc_info=True)
     try:

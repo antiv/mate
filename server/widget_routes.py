@@ -608,6 +608,9 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
     from shared.utils.end_users import stamp
     visitor = scoped_user if isinstance(user_id, str) and user_id.strip() not in ("", "anonymous") else None
     stamp(adk_payload, await asyncio.to_thread(end_user_tag, request, f"widget_{wk.id}", visitor))
+    # And where it came from (shared/utils/response_metrics.py)
+    from shared.utils.response_metrics import stamp as stamp_origin
+    stamp_origin(adk_payload, "widget")
 
     target_url = f"http://{ADK_HOST}:{ADK_PORT}/run_sse"
     headers = {
