@@ -41,6 +41,10 @@ The app acts as you:
 The app stays signed in as long as it is used at least once every 30 days. When your
 account is set back to waiting, or deleted, the app can no longer sign in.
 
+An app can also offer an agent the tools it runs on your computer, such as reading a
+file you allowed, when the agent has **Client Tools** ticked. See
+[Tools an app runs on your computer](tools-and-mcp.md#tools-an-app-runs-on-your-computer).
+
 ## Seeing and signing out apps
 
 Open the user menu (your initials, top right) and choose **Connected apps**. The list

@@ -12,7 +12,7 @@
 const CHECKBOX_MANAGED_TOOL_KEYS = [
     'google_drive', 'google_calendar', 'browser', 'cv_tools', 'image_tools',
     'memory_blocks', 'create_agent', 'code_executor', 'image_data_extraction', 'shop',
-    'subagent_delegation',
+    'subagent_delegation', 'client_tools',
 ];
 
 function syncToolConfigToJson(prefix = '') {
@@ -100,6 +100,10 @@ function syncToolConfigToJson(prefix = '') {
     const subagentDelegation = document.getElementById(prefix + 'SubagentDelegation');
     if (subagentDelegation && subagentDelegation.checked) {
         config.subagent_delegation = existingSubagentDelegation || true;
+    }
+    const clientTools = document.getElementById(prefix + 'ClientTools');
+    if (clientTools && clientTools.checked) {
+        config.client_tools = true;
     }
 
     // Skills: only once their checkboxes are there, so names are not dropped before they load
@@ -275,6 +279,13 @@ function syncJsonToToolConfig(prefix = '') {
             const saHint = document.getElementById(prefix + 'SubagentDelegationHint');
             if (saHint) saHint.hidden = !config.subagent_delegation;
         }
+        const clientTools = document.getElementById(prefix + 'ClientTools');
+        if (clientTools) {
+            // Only true allows them (server/client_tools.py)
+            clientTools.checked = config.client_tools === true;
+            const ctHint = document.getElementById(prefix + 'ClientToolsHint');
+            if (ctHint) ctHint.hidden = !clientTools.checked;
+        }
         applySkillChoices(prefix, config);
         if (memoryBlocks) {
             memoryBlocks.checked = config.memory_blocks === true ||
@@ -426,7 +437,8 @@ function setupToolListeners(prefix) {
                     prefix + 'CodeExecutor',
                     prefix + 'ImageDataExtraction',
                     prefix + 'Shop',
-                    prefix + 'SubagentDelegation'
+                    prefix + 'SubagentDelegation',
+                    prefix + 'ClientTools'
                 ];
 
                 if (toolCheckboxIds.includes(checkboxId)) {
@@ -444,6 +456,8 @@ function setupToolListeners(prefix) {
                         handleCodeExecutorChange(prefix);
                     } else if (checkboxId === prefix + 'SubagentDelegation') {
                         handleSubagentDelegationChange(prefix);
+                    } else if (checkboxId === prefix + 'ClientTools') {
+                        handleClientToolsChange(prefix);
                     } else {
                         syncToolConfigToJson(prefix);
                     }
@@ -463,7 +477,8 @@ function setupToolListeners(prefix) {
             prefix + 'CodeExecutor',
             prefix + 'ImageDataExtraction',
             prefix + 'Shop',
-            prefix + 'SubagentDelegation'
+            prefix + 'SubagentDelegation',
+            prefix + 'ClientTools'
         ];
 
         toolCheckboxes.forEach(checkboxId => {
@@ -480,6 +495,8 @@ function setupToolListeners(prefix) {
                         handleCodeExecutorChange(prefix);
                     } else if (checkboxId === prefix + 'SubagentDelegation') {
                         handleSubagentDelegationChange(prefix);
+                    } else if (checkboxId === prefix + 'ClientTools') {
+                        handleClientToolsChange(prefix);
                     } else {
                         syncToolConfigToJson(prefix);
                     }
@@ -537,6 +554,15 @@ function handleImageDataExtractionChange(prefix) {
 /**
  * Handle subagent delegation checkbox change
  */
+function handleClientToolsChange(prefix) {
+    const checkbox = document.getElementById(prefix + 'ClientTools');
+    const hint = document.getElementById(prefix + 'ClientToolsHint');
+    if (checkbox && hint) {
+        hint.hidden = !checkbox.checked;
+    }
+    syncToolConfigToJson(prefix);
+}
+
 function handleSubagentDelegationChange(prefix) {
     const checkbox = document.getElementById(prefix + 'SubagentDelegation');
     const hint = document.getElementById(prefix + 'SubagentDelegationHint');
