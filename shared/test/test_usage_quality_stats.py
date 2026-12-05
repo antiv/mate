@@ -243,7 +243,7 @@ class TestQualityStats(unittest.TestCase):
         # So the panel can say which traffic the number describes
         self.assertEqual(self._stats_for("trigger")["latency"]["origins"], ["trigger"])
         self.assertEqual(sorted(self._stats_for("interactive")["latency"]["origins"]),
-                         ["api", "chat"])
+                         ["api", "app", "chat", "widget"])
 
     def test_satisfaction_denominator_ignores_the_filter(self):
         # response_feedback has no origin, and ratings only come from chat surfaces —

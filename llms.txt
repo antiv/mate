@@ -61,6 +61,7 @@ The links below are the documentation in the repository, as Markdown. Each page 
 - [A2A (agent-to-agent)](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/a2a.md): Expose MATE agents over the A2A protocol.
 - [Counting end users](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/end-users.md): How a run's end user reaches the usage log as an HMAC tag, from the OpenAI API, the widget and the proxy, on both runtimes.
 - [Exposed MCP servers](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/mcp-servers.md): The MCP servers MATE serves (images, Google Drive, agents): endpoints, tools and client setup.
+- [Where a run came from](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/run-origin.md): How a run's origin (the dashboard, the widget, the OpenAI API, a connected app, a trigger) is stamped by the auth server and recorded by both runtimes on the usage log and agent responses.
 - [Database and migrations](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/database-and-migrations.md): The three supported databases, how the schema is migrated, and how to add a migration without breaking a dialect.
 - [Trigger engine](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/trigger-engine.md): How triggers are scheduled, authenticated, executed and routed, and where to extend them.
 - [Upgrading from 1.x to 2.0](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/upgrading-to-2.0.md): What to do before, during and after moving a 1.x installation to 2.0, what the first start changes, and how to go back.

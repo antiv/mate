@@ -111,8 +111,9 @@ class TestClientToolsOnRunSse(_DesktopClient):
             "message": "Hi", "client_tools": [READ], "custom_metadata": {"mate_client_tools": [READ]}})
         self.assertEqual(resp.status_code, 200, resp.text)
         run = self._runs()[0]
-        # Only the visitor's end-user tag (shared/utils/end_users.py)
-        self.assertEqual(set(run["custom_metadata"]), {"mate_end_user"})
+        # Only the visitor's end-user tag and the run's origin (shared/utils/end_users.py,
+        # shared/utils/response_metrics.py)
+        self.assertEqual(set(run["custom_metadata"]), {"mate_end_user", "mate_origin"})
         self.assertNotIn("customMetadata", run)
 
     # Limits

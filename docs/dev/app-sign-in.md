@@ -126,7 +126,9 @@ A request with `Authorization: Bearer mate_at_...` is its person:
     check as a personal access token.
 
 `_app_user` in `server/auth.py` looks the token up once per request and keeps the
-answer in `request.state.app_user`. On the dashboard API and the proxy, a session
+answer in `request.state.app_user`, and the app's client id in `request.state.app_client`.
+`app_client()` gives the client id, which marks the app's runs as `app:<client id>` on the
+usage log (see [Where a run came from](run-origin.md)). On the dashboard API and the proxy, a session
 cookie on the same request wins over the token, as it does over any Bearer token. `DashboardAuthzMiddleware` reads the caller
 off the event loop, since an app token is a database lookup.
 

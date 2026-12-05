@@ -161,7 +161,8 @@ const UsagePage = (function () {
                 { key: 'timestamp', label: 'Timestamp', sortable: false, className: 'm-cell-nowrap', render: (l) => esc(formatDateTime(l.timestamp)) },
                 { key: 'request_id', label: 'Request ID', sortable: false, className: 'm-cell-nowrap', render: (l) => `<button type="button" class="m-link m-mono"
                     data-click="UsagePage.showLog" data-args="${mateActions.attr([String(l.id)])}">${esc(String(l.request_id || '').substring(0, 8))}…</button>` },
-                { key: 'user_id', label: 'User ID', sortable: false, render: (l) => esc(l.user_id || EMPTY_VALUE) },
+                { key: 'user_id', label: 'User ID', sortable: false,
+                  render: (l) => esc(l.user_id || EMPTY_VALUE) + (l.origin ? `<span class="m-cell-sub">${esc(l.origin)}</span>` : '') },
                 { key: 'agent_name', label: 'Agent', sortable: false,
                   render: (l) => esc(l.agent_name || EMPTY_VALUE) + (mateScope.label(l) ? `<span class="m-cell-sub">${esc(mateScope.label(l))}</span>` : '') },
                 { key: 'model_name', label: 'Model', sortable: false,
@@ -221,6 +222,7 @@ const UsagePage = (function () {
                 <dt>Request ID</dt><dd class="m-mono">${esc(l.request_id)}</dd>
                 <dt>Session ID</dt><dd class="m-mono">${esc(l.session_id || EMPTY_VALUE)}</dd>
                 <dt>User ID</dt><dd>${esc(l.user_id || EMPTY_VALUE)}</dd>
+                <dt>Origin</dt><dd>${esc(l.origin || EMPTY_VALUE)}</dd>
                 <dt>Agent Name</dt><dd>${esc(l.agent_name || EMPTY_VALUE)}</dd>
                 <dt>Model Name</dt><dd>${esc(l.model_name || EMPTY_VALUE)}${l.model_group ? ` (group/${esc(l.model_group)})` : ''}</dd>
                 <dt>Status</dt><dd>${esc(l.status || EMPTY_VALUE)}</dd>

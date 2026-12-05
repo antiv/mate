@@ -15,7 +15,7 @@ from google.adk.agents.invocation_context import InvocationContext
 from google.adk.plugins.base_plugin import BasePlugin
 from google.genai import types
 
-from ..utils.response_metrics import finish_response, start_response
+from ..utils.response_metrics import finish_response, run_origin, set_run_origin, start_response
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +37,19 @@ class MetricsPlugin(BasePlugin):
             self._started[invocation_id] = time.monotonic()
             session = getattr(invocation_context, 'session', None)
             agent = getattr(invocation_context, 'agent', None)
+            session_id = getattr(session, 'id', None) if session else None
+            user_id = getattr(invocation_context, 'user_id', None)
+            run_config = getattr(invocation_context, 'run_config', None)
+            origin = run_origin(getattr(run_config, 'custom_metadata', None), user_id, session_id)
+            # The run's usage rows carry it: they are written in this run's context
+            set_run_origin(origin)
             start_response(
                 invocation_id=invocation_id,
                 started_at=datetime.now(timezone.utc),
-                session_id=getattr(session, 'id', None) if session else None,
-                user_id=getattr(invocation_context, 'user_id', None),
+                session_id=session_id,
+                user_id=user_id,
                 agent_name=getattr(agent, 'name', None) if agent else None,
+                origin=origin,
             )
         except Exception as e:
             logger.debug("Response timing start skipped: %s", e)

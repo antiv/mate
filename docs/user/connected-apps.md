@@ -63,6 +63,13 @@ don't recognise, or one on a device you no longer have.
 
 Signing out from within the app ends its access the same way.
 
+## On the Usage page
+
+The runs of a signed-in app are on the [Usage](usage-and-audit.md#where-runs-came-from)
+page under **By Origin** as **App: *name***, such as **App: mate-desktop**, and the
+latency selector's **Apps** shows how long its answers took. They count as the
+person's own usage.
+
 ## In the audit log
 
 Each sign-in is recorded in the audit log as `app.sign_in`, and each sign-out as

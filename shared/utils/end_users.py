@@ -135,14 +135,19 @@ def of_metadata(metadata: Any) -> Optional[str]:
 
 
 def stamp(payload: Dict[str, Any], value: Optional[str]) -> None:
-    """Puts the tag on a run request, in place of anything the caller put there, under
-    each spelling of custom_metadata the request uses."""
+    """Puts the tag on a run request, in place of anything the caller put there."""
+    stamp_metadata(payload, METADATA_KEY, value)
+
+
+def stamp_metadata(payload: Dict[str, Any], name: str, value: Optional[str]) -> None:
+    """Sets `name` on a run request's custom_metadata, in place of anything the caller
+    put there, under each spelling of custom_metadata the request uses."""
     keys = [k for k in ("custom_metadata", "customMetadata") if k in payload] or ["custom_metadata"]
     for key in keys:
         metadata = payload.get(key)
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
-        metadata.pop(METADATA_KEY, None)
+        metadata.pop(name, None)
         if value:
-            metadata[METADATA_KEY] = value
+            metadata[name] = value
         if metadata or key in payload:
             payload[key] = metadata

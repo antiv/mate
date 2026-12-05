@@ -76,13 +76,22 @@ def _app_user(request: Request) -> Optional[str]:
         return None
     user = getattr(request.state, "app_user", _NOT_READ)
     if user is _NOT_READ:
-        from server.app_tokens import AppAuthError, user_of_access
+        from server.app_tokens import AppAuthError, access_of
         try:
-            user = user_of_access(header[7:].strip())
+            access = access_of(header[7:].strip())
         except AppAuthError:
-            user = None
+            access = None
+        user, request.state.app_client = access if access else (None, None)
         request.state.app_user = user
     return user
+
+
+def app_client(request: Request) -> Optional[str]:
+    """The client id, such as mate-desktop, of the connected app whose access token
+    this request carries, or None. Blocking, as _app_user is."""
+    if not _app_user(request):
+        return None
+    return getattr(request.state, "app_client", None)
 
 
 def _oauth_user_has_admin_role(user_id: str) -> bool:
