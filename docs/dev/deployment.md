@@ -159,7 +159,7 @@ lets it start all the same.
 | `MATE_SECRET_KEY` | Encrypts the secrets MATE stores; see [Secrets at rest](#secrets-at-rest). Without it they are stored in the clear: the server refuses to start in production, and logs a warning elsewhere. |
 | `DB_TYPE=postgresql` and its connection settings | SQLite is fine for one small installation; use a server database for anything shared. |
 | `ALLOWED_ORIGINS` | The CORS allowlist. The default is localhost. |
-| `TRUSTED_PROXY_HOSTS` | Your reverse proxy's address. The default `*` lets any client spoof `X-Forwarded-*`, and audit logs then record the socket address instead. |
+| `TRUSTED_PROXY_HOSTS` | Your reverse proxy's address. The default `*` lets any client spoof `X-Forwarded-*`, and audit logs then record the socket address instead. Without it, widget visitors counted by IP address all have the proxy's (see [Counting end users](end-users.md)). |
 | `OAUTH_ALLOWED_DOMAINS` or `OAUTH_ALLOWED_EMAILS` | With single sign-on enabled and neither set, anyone with a Google or GitHub account can create a session. |
 | `RATE_LIMIT_ENABLED=true` | Limits and budgets are not applied otherwise. |
 | `WIDGET_ORIGIN_STRICT=true` | A widget key's allowed origins are only logged otherwise. |

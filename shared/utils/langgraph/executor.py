@@ -96,7 +96,8 @@ def _user_event(new_message: Dict[str, Any], invocation_id: str) -> Dict[str, An
 def _log_token_usage(event: Dict[str, Any], app_name: str, user_id: str,
                      session_id: str, model_names: Dict[str, str],
                      fallback_models: Optional[Dict[str, str]] = None,
-                     group_models: Optional[Dict[str, Any]] = None) -> None:
+                     group_models: Optional[Dict[str, Any]] = None,
+                     end_user: Optional[str] = None) -> None:
     author = event.get("author") or app_name
     model_name = model_names.get(author) or model_names.get(app_name)
     fallback = (fallback_models or {}).get(author)
@@ -130,6 +131,7 @@ def _log_token_usage(event: Dict[str, Any], app_name: str, user_id: str,
             response_tokens=usage.get("candidates_token_count"),
             is_fallback=is_fallback,
             model_group=group.group if group is not None else None,
+            end_user=end_user,
         )
     except Exception as e:
         logger.warning(f"Token usage logging failed: {e}")
@@ -296,6 +298,8 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
     store = get_session_store()
     builder = get_agent_builder()
     client_tools = _client_tool_declarations(custom_metadata)
+    from shared.utils.end_users import of_metadata
+    end_user = of_metadata(custom_metadata)
 
     from shared.utils.langgraph.hooks import check_input_guardrails, check_rbac
     rbac_denial = check_rbac(user_id, app_name, session_id=session_id)
@@ -420,7 +424,7 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
                                            run_context.state)
                     store.append_event(session_id, event)
                     _log_token_usage(event, app_name, user_id, session_id, built.model_names,
-                                     built.fallback_models, built.group_models)
+                                     built.fallback_models, built.group_models, end_user)
                 yield event
 
             # A tool node surfaces one pause at a time, so a turn with several

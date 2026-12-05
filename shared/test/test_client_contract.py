@@ -555,7 +555,7 @@ class TestDesktopClient(_DesktopClient):
                                     "required": ["path"]}}
         asked = self._run(client_tools=[read_file])
         self.assertEqual(asked.status_code, 200, asked.text)
-        self.assertEqual(self._runs()[0]["custom_metadata"], {"mate_client_tools": [read_file]})
+        self.assertEqual(self._runs()[0]["custom_metadata"]["mate_client_tools"], [read_file])
 
         # The agent called read_file: the result, with the tools declared again
         answer = {"role": "user", "parts": [{"function_response": {
@@ -564,7 +564,7 @@ class TestDesktopClient(_DesktopClient):
         self.assertEqual(answered.status_code, 200, answered.text)
         resumed = self._runs()[1]
         self.assertEqual(resumed["new_message"], answer)
-        self.assertEqual(resumed["custom_metadata"], {"mate_client_tools": [read_file]})
+        self.assertEqual(resumed["custom_metadata"]["mate_client_tools"], [read_file])
 
     def test_client_tools_on_an_agent_that_takes_none(self):
         resp = self._run(client_tools=[{"name": "read_file"}])

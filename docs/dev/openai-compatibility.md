@@ -52,7 +52,7 @@ MATE maps each conversation onto a persistent agent session, keyed by default on
 
 A client that tracks its own conversations can pin the session explicitly with the `X-MATE-Conversation-Id` header; when present, it alone decides the session. Each request sends only what the runtime has not seen yet; the client's history is not replayed.
 
-An app that calls with one token for all its users should name the user each request is for: in OpenAI's `user` field, or in the `X-MATE-End-User` header when it can't change the request body (the field wins when both are sent). Each of its users then has their own sessions, with or without `X-MATE-Conversation-Id`. The value is only hashed into the session id, not stored, and the token's owner is still the user that roles, usage and rate limits apply to. A request without it keeps the session id it always had.
+An app that calls with one token for all its users should name the user each request is for: in OpenAI's `user` field, or in the `X-MATE-End-User` header when it can't change the request body (the field wins when both are sent). Each of its users then has their own sessions, with or without `X-MATE-Conversation-Id`. The value is hashed into the session id, and into an HMAC tag on the usage log that counts the agent's users (see [Counting end users](end-users.md)). It is never stored itself, and the token's owner is still the user that roles, usage and rate limits apply to. A request without it keeps the session id it always had.
 
 The client's system prompt is passed as context with the opening message without replacing the agent's configured instruction.
 

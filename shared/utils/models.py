@@ -121,6 +121,8 @@ class TokenUsageLog(Base):
     project_id = Column(Integer, nullable=True)
     # That project's workspace, copied the same way (V046)
     workspace_id = Column(Integer, nullable=True)
+    # Who the run was for, as an HMAC tag: "id:..." or "ip:..." (V065, shared/utils/end_users.py)
+    end_user = Column(String(40), nullable=True)
     
     def to_dict(self) -> dict:
         """Convert model instance to dictionary."""

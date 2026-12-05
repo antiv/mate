@@ -31,9 +31,11 @@ from server.openai_translate import (build_runtime_turns, consumed_index,
                                      TextDeltaTracker, CLIENT_TOOL_METADATA_KEY,
                                      CONVERSATION_ID_HEADER, END_USER_HEADER,
                                      end_user_of, has_image_parts)
+from server.end_users import end_user_tag
 from server.pat_auth import get_pat_user, pat_workspace
 from server.widget_routes import model_supports_vision
 from shared.utils.database_client import get_database_client
+from shared.utils.end_users import stamp
 from shared.utils.model_groups import answering_model
 from shared.utils.models import AgentConfig, Project, User
 from shared.utils.rate_limit_service import get_rate_limit_service
@@ -311,7 +313,8 @@ async def _stream_turn(client: httpx.AsyncClient, payload: Dict[str, Any],
 async def _run_completion(agent_name: str, user_id: str, session_id: str,
                           turns: List[Dict[str, Any]],
                           client_tools: List[Dict[str, Any]],
-                          completion_id: str) -> AsyncGenerator[Dict[str, Any], None]:
+                          completion_id: str,
+                          end_user: Optional[str] = None) -> AsyncGenerator[Dict[str, Any], None]:
     """Drive the runtime and yield OpenAI chunk dicts."""
     base = f"http://{ADK_HOST}:{ADK_PORT}"
     client_tool_names = {tool["name"] for tool in client_tools}
@@ -333,6 +336,7 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
             }
             if client_tools:
                 payload["custom_metadata"] = {CLIENT_TOOL_METADATA_KEY: client_tools}
+            stamp(payload, end_user)
 
             outcome: Dict[str, Any] = {}
             async for kind, value in _stream_turn(client, payload, client_tool_names,
@@ -411,8 +415,10 @@ async def chat_completions(
         )
 
     completion_id = f"chatcmpl-{hashlib.md5(f'{session_id}_{time.time()}'.encode()).hexdigest()[:12]}"
+    # Who the run is for, on the usage log: the named user, else the token's (shared/utils/end_users.py)
+    tag = await run_in_threadpool(end_user_tag, request, user.user_id, user.user_id, end_user)
     chunks = _run_completion(agent_name, user.user_id, session_id, turns,
-                             client_tools, completion_id)
+                             client_tools, completion_id, tag)
 
     if body.stream:
         async def sse() -> AsyncGenerator[bytes, None]:

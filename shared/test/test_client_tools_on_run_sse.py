@@ -89,13 +89,15 @@ class TestClientToolsOnRunSse(_DesktopClient):
             self.agent_server_saw.clear()
             resp = self._run(**{key: {"mate_client_tools": [READ], "other": 1}})
             self.assertEqual(resp.status_code, 200, resp.text)
-            self.assertEqual(self._runs()[0][key], {"other": 1})
+            metadata = self._runs()[0][key]
+            self.assertNotIn("mate_client_tools", metadata)
+            self.assertEqual(metadata["other"], 1)
 
     def test_declared_tools_replace_the_callers(self):
         resp = self._run(client_tools=[READ], custom_metadata={"mate_client_tools": [{"name": "rm"}]})
         self.assertEqual(resp.status_code, 200, resp.text)
         run = self._runs()[0]
-        self.assertEqual(run["custom_metadata"], {"mate_client_tools": [READ]})
+        self.assertEqual(run["custom_metadata"]["mate_client_tools"], [READ])
         self.assertNotIn("client_tools", run)
 
     def test_a_declaration_is_normalized(self):
@@ -109,7 +111,8 @@ class TestClientToolsOnRunSse(_DesktopClient):
             "message": "Hi", "client_tools": [READ], "custom_metadata": {"mate_client_tools": [READ]}})
         self.assertEqual(resp.status_code, 200, resp.text)
         run = self._runs()[0]
-        self.assertNotIn("custom_metadata", run)
+        # Only the visitor's end-user tag (shared/utils/end_users.py)
+        self.assertEqual(set(run["custom_metadata"]), {"mate_end_user"})
         self.assertNotIn("customMetadata", run)
 
     # Limits
