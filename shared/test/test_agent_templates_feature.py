@@ -112,9 +112,10 @@ class TestAgentTemplatesFeature(unittest.TestCase):
         self.assertEqual(root["name"], "desktop_root")
         # A model, not a group: the default groups start empty, and an empty group isn't imported
         self.assertFalse(root["model_name"].startswith("group/"))
-        # Client tools reach only an agent exposed on the OpenAI API
+        # Client tools: on the OpenAI API for an agent exposed as a model, and on /run_sse
+        # (MATE Desktop) for one with client_tools on
         self.assertTrue(root["expose_as_model"])
-        self.assertEqual(json.loads(root["tool_config"]), {"google_search": True})
+        self.assertEqual(json.loads(root["tool_config"]), {"google_search": True, "client_tools": True})
         # A workspace owner who is no platform administrator can import it
         self.assertEqual(features_added(root), set())
 

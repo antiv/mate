@@ -90,7 +90,9 @@
                         <div id="{{ id_prefix }}ToolConfigEditor" class="cfg-editor cfg-editor-lg" hidden></div>
                         <p class="m-hint">Available keys: google_search, google_drive, google_calendar, browser,
                             cv_tools, image_tools, memory_blocks, create_agent, custom_functions, code_executor, image_data_extraction,
-                            shop, subagent_delegation, skills.</p>
+                            shop, subagent_delegation, skills, client_tools.</p>
+                        <p class="m-hint">client_tools lets a client such as MATE Desktop offer a root agent the tools it runs
+                            on the person's computer: <code class="m-code">{"client_tools": true}</code>.</p>
                         <p class="m-hint">subagent_delegation enables parallel runtime worker subagents, e.g.
                             <code class="m-code">{"subagent_delegation": true}</code> or <code class="m-code">{"subagent_delegation": {"max_subagents": 4, "timeout_seconds": 60, "default_model": "gemini-2.5-flash"}}</code>.</p>
                         <p class="m-hint">shop (e-commerce) is configured via JSON, e.g.

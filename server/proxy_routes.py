@@ -443,6 +443,16 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
             logger.warning("Proxy refused %s %s for %s: %s", request.method, path, username, refusal)
             raise HTTPException(status_code=403, detail="Not allowed")
 
+    if path in _RUN_PATHS and request.method == "POST" and body:
+        # The only way client tools reach the agent server (server/client_tools.py)
+        from server.client_tools import ClientToolsRefused, prepare_run
+        try:
+            body = await asyncio.to_thread(prepare_run, body, username, request)
+        except ClientToolsRefused as e:
+            raise HTTPException(status_code=e.status_code, detail=e.detail)
+        except ConflictingFieldError:
+            raise HTTPException(status_code=400, detail="Conflicting fields in the run request")
+
     # Intercept run_sse post requests to preprocess attachments and check model capability
     if path == "run_sse" and request.method == "POST" and body:
         try:

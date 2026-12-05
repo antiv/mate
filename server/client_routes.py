@@ -21,7 +21,7 @@ CONTRACT = 1
 
 # What a client can't assume of every server of this contract. A server older than a
 # feature doesn't list it.
-FEATURES = ("app_sign_in",)
+FEATURES = ("app_sign_in", "client_tools")
 
 
 @router.get("/info")
