@@ -151,6 +151,7 @@ request's workspace) for every request under `/dashboard/api/`, reads included. 
 exceptions are two short allowlists in `server/dashboard_authz.py`, for what the Work
 Room and the account menu need: renaming a conversation, rating a reply, reading one's
 own ratings, listing, creating and revoking one's own personal access tokens,
+listing and signing out one's own connected apps (`/dashboard/api/apps`),
 listing and switching one's workspaces, leaving one, accepting an invitation,
 searching one's own conversations (`GET /dashboard/api/workroom/sessions/search`, with an
 agent the caller may use), the command palette's agents and conversations (`GET

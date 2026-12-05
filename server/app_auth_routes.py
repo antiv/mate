@@ -6,6 +6,11 @@ Signing in from an app (#498, MATE Desktop 9.1): the routes of server/app_tokens
     POST /auth/app/token       a code or a refresh token for new tokens
     POST /auth/app/revoke      the app signs out
 
+and Connected apps in the user menu, the person's own apps in every workspace:
+
+    GET    /dashboard/api/apps            list them
+    DELETE /dashboard/api/apps/{app_id}   sign one out
+
 The authorize request is kept in the dashboard session while the person signs in with
 the form or single sign-on, so it comes back whole: /login then returns to
 /auth/app/authorize with nothing in its query. The answer form carries a nonce from the
@@ -19,7 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import parse_qs, quote, urlencode
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
@@ -27,11 +32,13 @@ from server import app_tokens
 from server.app_tokens import AppAuthError
 from server.auth import _get_session_user
 from server.request_body import raw_body
+from server.request_context import RequestContext, get_api_request_context
 from shared.utils import audit_service
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Authentication - Apps"])
+dashboard_router = APIRouter(prefix="/dashboard/api/apps", tags=["Dashboard - Users"])
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent.parent / "templates"))
 
@@ -208,3 +215,26 @@ def app_revoke(request: Request, request_raw: bytes = Depends(raw_body)):
     except AppAuthError as e:
         return _oauth_error(e.error, e.description, 503)
     return JSONResponse({}, headers={"Cache-Control": "no-store"})
+
+
+@dashboard_router.get("")
+def list_connected_apps(ctx: RequestContext = Depends(get_api_request_context)):
+    """The caller's signed-in apps: device, app, when signed in and last used. An app is
+    the person's, not a workspace's, so every one is listed."""
+    try:
+        return {"apps": app_tokens.apps_of(ctx.user_id)}
+    except AppAuthError as e:
+        raise HTTPException(status_code=503, detail=e.description)
+
+
+@dashboard_router.delete("/{app_id}")
+def sign_out_connected_app(app_id: int, request: Request,
+                           ctx: RequestContext = Depends(get_api_request_context)):
+    """Signs one of the caller's apps out; 404 for an id that is not theirs."""
+    try:
+        signed_out = app_tokens.sign_out(ctx.user_id, app_id, request=request)
+    except AppAuthError as e:
+        raise HTTPException(status_code=503, detail=e.description)
+    if not signed_out:
+        raise HTTPException(status_code=404, detail="App not found")
+    return {"success": True}

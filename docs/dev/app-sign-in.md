@@ -8,6 +8,7 @@ covers:
   - server/app_auth_routes.py
   - templates/app_authorize.html
   - server/auth.py::_app_user
+  - server/dashboard_authz.py
 ---
 
 # Signing in from an app
@@ -91,6 +92,18 @@ to one app: any client that follows the steps below can sign in.
 7. To sign out, the app sends `POST /auth/app/revoke` with `token=` either of its
    tokens. The answer is always 200 (RFC 7009).
 
+The person sees and signs out their apps under **Connected apps** in the user menu
+([Connected apps](../user/connected-apps.md)):
+
+- `GET /dashboard/api/apps` lists the caller's own apps, in every workspace, since an
+  app is the person's and not a workspace's;
+- `DELETE /dashboard/api/apps/{app_id}` signs one out. Any other person's id is 404,
+  for a platform administrator too.
+
+`DashboardAuthzMiddleware` allowlists both for non-admins.
+`test_cross_workspace.py` lists the first under `ABOUT_THE_CALLER`, and calls the
+second with an app of the other workspace's user.
+
 ## What the token is
 
 A request with `Authorization: Bearer mate_at_...` is its person:
@@ -127,7 +140,7 @@ Migration V063 adds two tables. Both keep SHA-256 hashes only.
 - `last_used_at` is written at most once a minute.
 - Codes past their expiry are deleted when a new code is made. Rows whose refresh token
   has expired are deleted at the next sign-in.
-- Signing out deletes the row.
+- Signing out deletes the row, whether the app or Connected apps does it.
 
 ## Refusals
 
@@ -147,7 +160,8 @@ Migration V063 adds two tables. Both keep SHA-256 hashes only.
 ## Audit
 
 - `app.sign_in` is written on a code exchange.
-- `app.revoke` is written on a sign-out and on a reused refresh token.
+- `app.revoke` is written on a sign-out, by the app or from Connected apps
+  (`"by": "connected apps"`), and on a reused refresh token.
 
 Both have resource type `app`, the row id, and `user_id`, `client_id` and
 `device_name` in the details. A refresh is not audited.
@@ -162,4 +176,9 @@ Both have resource type `app`, the row id, and `user_id`, `client_id` and
 - rotation and reuse;
 - a member versus an administrator;
 - the workspace header on the proxy and `/v1`;
-- a user who turns pending or is deleted.
+- a user who turns pending or is deleted;
+- Connected apps: only the person's own apps are listed and signed out.
+
+The browser test `test_an_app_signs_in_and_is_signed_out` does the whole flow in
+Chromium under `CSP_MODE=enforce`. The app's side is a loopback listener on a free
+port, and the test signs the app out from the dialog.
