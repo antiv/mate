@@ -1395,13 +1395,17 @@ class AppToken(Base):
     last_used_at = Column(DateTime, nullable=True)
 
     def to_dict(self) -> dict:
-        """What the person's Connected apps list shows: no hash."""
+        """What the person's Connected apps list shows: no hash. Times in UTC, marked so."""
+        def utc(value: Optional[datetime]) -> Optional[str]:
+            if value is None:
+                return None
+            return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
         return {
             'id': self.id,
             'client_id': self.client_id,
             'device_name': self.device_name,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
-            'last_used_at': self.last_used_at.isoformat() if self.last_used_at else None,
+            'created_at': utc(self.created_at),
+            'last_used_at': utc(self.last_used_at),
         }
 
 

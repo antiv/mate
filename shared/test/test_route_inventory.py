@@ -53,6 +53,8 @@ USER_ROUTES = {
     ("PUT", "/dashboard/api/workspaces/current"),
     ("POST", "/dashboard/api/members/leave"),
     ("POST", "/dashboard/api/invitations/accept"),
+    ("GET", "/dashboard/api/apps"),
+    ("DELETE", "/dashboard/api/apps/{app_id}"),
 }
 
 _PARAM = re.compile(r"\{(\w+)(?::(\w+))?\}")

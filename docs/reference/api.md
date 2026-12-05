@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **320** routes. 38 have no docstring and so no summary here.
+Every HTTP route declared in the code: **322** routes. 38 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 297 routes.
+Port 8000. Everything a browser or an external client talks to. 299 routes.
 
 ### Authentication
 
@@ -407,6 +407,8 @@ User management API endpoints.
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `GET` | `/dashboard/api/apps` | The caller's signed-in apps: device, app, when signed in and last used | server/app_auth_routes.py · list_connected_apps |
+| `DELETE` | `/dashboard/api/apps/{app_id}` | Signs one of the caller's apps out; 404 for an id that is not theirs | server/app_auth_routes.py · sign_out_connected_app |
 | `GET` | `/dashboard/api/tokens` | Get all personal access tokens for the logged-in user | shared/utils/dashboard/dashboard_server.py · list_user_tokens |
 | `POST` | `/dashboard/api/tokens` | Create a new personal access token | shared/utils/dashboard/dashboard_server.py · create_user_token |
 | `DELETE` | `/dashboard/api/tokens/{token_id}` | Revoke a personal access token | shared/utils/dashboard/dashboard_server.py · revoke_user_token |

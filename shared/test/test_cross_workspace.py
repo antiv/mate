@@ -61,7 +61,7 @@ from shared.utils import (
 )
 from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
-    AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, ApprovalRequest, AuditLog, Base,
+    AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, AppToken, ApprovalRequest, AuditLog, Base,
     ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, LangGraphSession, MemoryBlock, MemoryBlockVersion,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, Skill, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
@@ -165,6 +165,7 @@ PUT /dashboard/api/workspace-models/groups/{name}
 # administrator are all of them (test_the_switcher_lists_the_caller_s_workspaces)
 ABOUT_THE_CALLER: Set[Route] = _routes("""
 GET /dashboard/api/workspaces
+GET /dashboard/api/apps
 """)
 
 # Writes that name a row in their body, each with a body that names one of workspace
@@ -385,6 +386,12 @@ class _TwoWorkspaces(unittest.TestCase):
             "skill_id": Skill(workspace_id=B, name=f"{B_MARKER}-skill", description=B_MARKER,
                               skill_md=f"---\nname: {B_MARKER}-skill\ndescription: {B_MARKER}\n---\n{B_MARKER}",
                               files="{}"),
+            # bob's signed-in app (server/app_tokens.py): his, in no workspace, and
+            # nobody else's to sign out
+            "app_id": AppToken(user_id=BOB, client_id="mate-desktop", device_name=f"{B_MARKER}-laptop",
+                               access_hash="a" * 64, refresh_hash="r" * 64,
+                               access_expires_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                               refresh_expires_at=datetime.now(timezone.utc).replace(tzinfo=None)),
             # B's own provider key: A never sees it, nor its base URL
             "provider_key_id": WorkspaceProviderKey(workspace_id=B, provider="openrouter",
                                                     api_key=f"sk-{B_MARKER}-key",

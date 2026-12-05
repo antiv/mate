@@ -18,7 +18,8 @@ workspace as a personal access token.
   signs the app out: one of the two holders is not the app.
 - A token is refused while its person has no user row (the built-in account aside) or
   is pending, and deleting the user deletes their tokens.
-- Signing out (POST /auth/app/revoke, Connected apps) deletes the row.
+- Signing out (POST /auth/app/revoke, or Connected apps in the user menu) deletes the
+  row.
 """
 
 import base64
@@ -27,7 +28,7 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
@@ -279,6 +280,34 @@ def revoke(token: str, request: Any = None) -> None:
             session.delete(row)
             session.commit()
             audit(app["user_id"], audit_service.ACTION_APP_REVOKE, app, request=request)
+    finally:
+        session.close()
+
+
+def apps_of(user_id: str) -> List[Dict[str, Any]]:
+    """The person's signed-in apps, last used first, for Connected apps."""
+    session = _session()
+    try:
+        rows = session.query(AppToken).filter_by(user_id=user_id).order_by(
+            AppToken.last_used_at.desc(), AppToken.id.desc()).all()
+        return [row.to_dict() for row in rows]
+    finally:
+        session.close()
+
+
+def sign_out(user_id: str, app_id: int, request: Any = None) -> bool:
+    """Signs one of the person's apps out from Connected apps; False when they have no
+    app of that id."""
+    session = _session()
+    try:
+        row = session.query(AppToken).filter_by(id=app_id, user_id=user_id).first()
+        if row is None:
+            return False
+        app = _described(row)
+        session.delete(row)
+        session.commit()
+        audit(user_id, audit_service.ACTION_APP_REVOKE, app, {"by": "connected apps"}, request=request)
+        return True
     finally:
         session.close()
 

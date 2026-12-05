@@ -53,6 +53,12 @@ class _AppSignIn(_TwoWorkspaces):
                 return httpx.Response(200, json=[A_ROOT, B_ROOT])
             return httpx.Response(200, json={"ok": True})
 
+        # The fixture's app of bob's, for test_cross_workspace.py: these tests sign in their own
+        session = self.Session()
+        session.query(AppToken).delete()
+        session.commit()
+        session.close()
+
         transport = httpx.MockTransport(agent_server)
         real_client = httpx.AsyncClient
         patcher = patch.object(httpx, "AsyncClient",
@@ -328,6 +334,41 @@ class TestTheTokenIsItsPerson(_AppSignIn):
         self.assertEqual(self.client.get("/v1/models", headers=headers).status_code, 401)
         self.assertEqual(self.client.get("/list-apps", headers=headers).status_code, 401)
         self.assertEqual(self.client.get("/dashboard/api/workspaces", headers=headers).status_code, 401)
+
+
+class TestConnectedApps(_AppSignIn):
+
+    def test_the_person_lists_and_signs_out_their_own_apps(self):
+        laptop = self.sign_in(ALICE)
+        self.sign_in(ALICE)
+        bobs = self.sign_in(BOB)
+        alice = self.browser(ALICE)
+        listed = alice.get("/dashboard/api/apps")
+        self.assertEqual(listed.status_code, 200, listed.text)
+        apps = listed.json()["apps"]
+        self.assertEqual(len(apps), 2)
+        self.assertEqual(set(apps[0]), {"id", "client_id", "device_name", "created_at", "last_used_at"})
+        self.assertEqual(apps[0]["device_name"], "Ana's MacBook")
+        self.assertTrue(apps[0]["last_used_at"].endswith("+00:00"))
+        bob_app = next(r.id for r in self.rows(AppToken) if r.user_id == BOB)
+        # Not hers to sign out, whoever asks
+        self.assertEqual(alice.delete(f"/dashboard/api/apps/{bob_app}").status_code, 404)
+        self.assertEqual(self.client.delete(f"/dashboard/api/apps/{bob_app}",
+                                            headers=_platform_admin(B)).status_code, 404)
+        self.assertEqual(self.client.get("/v1/models", headers={
+            "Authorization": f"Bearer {bobs['access_token']}"}).status_code, 200)
+        # Her own
+        own = next(a["id"] for a in apps if a["id"] == min(x["id"] for x in apps))
+        self.assertEqual(alice.delete(f"/dashboard/api/apps/{own}").status_code, 200)
+        self.assertEqual(len(alice.get("/dashboard/api/apps").json()["apps"]), 1)
+        self.assertEqual(self.client.get("/v1/models", headers={
+            "Authorization": f"Bearer {laptop['access_token']}"}).status_code, 401)
+        revoked, = [a for a in self.rows(AuditLog) if a.action == "app.revoke"]
+        self.assertEqual((revoked.actor, revoked.resource_id), (ALICE, str(own)))
+        self.assertIn("connected apps", str(revoked.details))
+
+    def test_signed_out_is_401(self):
+        self.assertEqual(self.browser(None).get("/dashboard/api/apps").status_code, 401)
 
 
 if __name__ == "__main__":

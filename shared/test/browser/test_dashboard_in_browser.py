@@ -614,6 +614,69 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertFalse(dialog.is_visible())
         self.assertEqual(self.problems, [])
 
+    def test_an_app_signs_in_and_is_signed_out(self) -> None:
+        import base64
+        import hashlib
+        import http.server
+        import secrets
+        import threading
+        from urllib.parse import parse_qs, urlencode, urlsplit
+
+        import httpx
+
+        verifier = secrets.token_urlsafe(48)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        # The app's loopback listener
+        reached: List[str] = []
+
+        class Listener(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                reached.append(self.path)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.end_headers()
+                self.wfile.write(b"You can close this tab.")
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+        listener = http.server.HTTPServer(("127.0.0.1", 0), Listener)
+        threading.Thread(target=listener.serve_forever, daemon=True).start()
+        self.addCleanup(listener.shutdown)
+        redirect = f"http://127.0.0.1:{listener.server_port}/callback"
+        page = self._open("desktop", "light")
+        page.goto(self.mate.url + "/auth/app/authorize?" + urlencode({
+            "response_type": "code", "client_id": "mate-desktop", "redirect_uri": redirect,
+            "code_challenge": challenge, "code_challenge_method": "S256", "state": "s1",
+            "device_name": "<b data-injected>Test laptop</b>"}))
+        page.get_by_role("heading", name="Allow an app?").wait_for()
+        self.assertEqual(page.locator("[data-injected]").count(), 0)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.get_by_role("button", name="Allow").click()
+        page.get_by_text("You can close this tab.").wait_for()
+        query = parse_qs(urlsplit(reached[0]).query)
+        self.assertEqual(query["state"], ["s1"])
+        tokens = httpx.post(self.mate.url + "/auth/app/token", data={
+            "grant_type": "authorization_code", "code": query["code"][0], "redirect_uri": redirect,
+            "client_id": "mate-desktop", "code_verifier": verifier}).json()
+        bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
+        self.assertEqual(httpx.get(self.mate.url + "/v1/models", headers=bearer).status_code, 200)
+
+        page.goto(self.mate.url + "/dashboard/overview")
+        page.click("#userMenuButton")
+        page.get_by_role("link", name="Connected apps").click()
+        dialog = page.get_by_role("dialog", name="Connected apps")
+        row = dialog.locator("#appsTableBody tr", has_text="Test laptop")
+        row.wait_for()
+        self.assertEqual(page.locator("[data-injected]").count(), 0)
+        self.assertIn("mate-desktop", row.inner_text())
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        row.get_by_role("button", name="Sign out").click()
+        page.get_by_role("alertdialog", name="Sign out app").get_by_role("button", name="Sign out").click()
+        dialog.get_by_text("No app is signed in as you.").wait_for()
+        self.assertEqual(httpx.get(self.mate.url + "/v1/models", headers=bearer).status_code, 401)
+        self.assertEqual(self.problems, [])
+
     def test_live_browser_dialog(self) -> None:
         # The server's browser is Playwright on the server: the test answers for its socket
         sent: List[str] = []

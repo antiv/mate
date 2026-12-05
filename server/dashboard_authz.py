@@ -46,6 +46,8 @@ USER_WRITABLE_PATHS = [
     re.compile(r"^/dashboard/api/feedback/?$"),
     re.compile(r"^/dashboard/api/tokens/?$"),
     re.compile(r"^/dashboard/api/tokens/\d+/?$"),
+    # Connected apps: signing out one of the caller's own apps (server/app_auth_routes.py)
+    re.compile(r"^/dashboard/api/apps/\d+/?$"),
     # A member whose agent role decides an agent's approval requests decides them; the
     # handler keeps them to those (approval_service.decider_filters)
     re.compile(r"^/dashboard/api/approvals/\d+/decide/?$"),
@@ -66,6 +68,8 @@ USER_READABLE_PATHS = [
     re.compile(r"^/dashboard/api/workspaces/?$"),
     re.compile(r"^/dashboard/api/tokens/?$"),
     re.compile(r"^/dashboard/api/usage/logs/?$"),
+    # Connected apps: the caller's own signed-in apps
+    re.compile(r"^/dashboard/api/apps/?$"),
 ]
 
 
