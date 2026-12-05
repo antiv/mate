@@ -8400,7 +8400,28 @@ class DashboardServer:
                 return {"agent_name": fb.agent_name, "question": question, "answer": answer,
                         "expected": None, "comment": fb.comment, "source": {"feedback_id": fb.id},
                         "blocks_read": blocks_read(events, fb.message_id), "reported": reported}
-            raise HTTPException(status_code=400, detail="test_case_id or feedback_id is required")
+            online_eval_id = body.get("online_eval_id")
+            if isinstance(online_eval_id, int) and not isinstance(online_eval_id, bool):
+                from shared.utils.agent_improver import blocks_read
+                from shared.utils.models import OnlineEvalScore
+                from shared.utils.online_evals import failed_criteria, last_exchange, transcript_of
+                from shared.utils.workspaces import rows_of
+                row = session.query(OnlineEvalScore).filter(
+                    OnlineEvalScore.id == online_eval_id, OnlineEvalScore.status == "scored",
+                    *rows_of(OnlineEvalScore, workspace_id)).first()
+                if not row:
+                    raise HTTPException(status_code=404, detail="Scored conversation not found")
+                events = self._get_session_events(row.session_id, row.agent_name) or []
+                question, answer = last_exchange(events)
+                if not question:
+                    raise HTTPException(status_code=400, detail="The conversation is no longer available")
+                # The whole conversation, and what the judge found wrong with it
+                comment = "The conversation was scored against criteria. Not met:\n" + "\n".join(
+                    f"- {c.get('criterion')}: {c.get('reasoning')}" for c in failed_criteria(row.details))
+                return {"agent_name": row.agent_name, "question": transcript_of(events), "answer": answer,
+                        "expected": None, "comment": comment, "source": {"online_eval_id": row.id},
+                        "blocks_read": blocks_read(events)}
+            raise HTTPException(status_code=400, detail="test_case_id, feedback_id or online_eval_id is required")
 
         def _agent_row(session, agent_name: str, workspace_id: int):
             config = session.query(self.AgentConfig).join(
@@ -8813,7 +8834,8 @@ class DashboardServer:
                                         or f"Failed to update the block '{label}'")
                 block_versions[label] = result.get("version_number")
 
-            source = {k: body[k] for k in ("test_case_id", "feedback_id") if isinstance(body.get(k), int)}
+            source = {k: body[k] for k in ("test_case_id", "feedback_id", "online_eval_id")
+                      if isinstance(body.get(k), int)}
             details = {"config_id": config_id, "fields": fields, "via": "suggested_fix", **source}
             if block_versions:
                 details["memory_blocks"] = block_versions
@@ -8884,6 +8906,23 @@ class DashboardServer:
                               resource_id=name, details={"config_id": config_id, "fields": ["tool_config"],
                                                          "via": "online_evals"}, request=request)
             return {"success": True, "settings": settings}
+
+        @self.app.get("/dashboard/api/evals/agent/{agent_name}/online/results", tags=["Dashboard - Evals"])
+        def get_online_eval_results(agent_name: str, ctx: RequestContext = Depends(get_request_context),
+                                    days: int = Query(30, ge=1, le=366)):
+            """The agent's online eval scores: the average per day beside the day's
+            ratings, the conversations scored lowest with their last exchange, and how
+            many were scored, skipped or failed. Deliberately sync: it reads a session
+            store for each of the lowest."""
+            from shared.utils.online_evals import results
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=503, detail="Database not available")
+            try:
+                _agent_row(session, agent_name, ctx.workspace_id)
+                return results(session, agent_name, ctx.workspace_id, days, self._get_session_events)
+            finally:
+                session.close()
 
         @self.app.post("/dashboard/api/evals", tags=["Dashboard - Evals"])
         def create_test_case(request: Request, ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
@@ -10162,6 +10201,10 @@ class DashboardServer:
                     if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float))
                                               or not math.isfinite(limit) or limit <= 0):
                         raise HTTPException(status_code=400, detail="usd_limit must be a number of dollars above 0")
+                if isinstance(config, dict) and condition_type == 'online_eval_score':
+                    pct = config.get("threshold_pct", 70)
+                    if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not 0 < pct <= 100:
+                        raise HTTPException(status_code=400, detail="threshold_pct must be above 0 and at most 100")
                 fields["condition_config"] = config
             for key in ("cooldown_seconds",):
                 if key in body and body[key] is not None:

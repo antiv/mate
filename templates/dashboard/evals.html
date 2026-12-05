@@ -134,6 +134,28 @@
                     <span id="oeStatus" class="m-hint" role="status"></span>
                 </div>
             </div>
+            <div id="oeResults" class="m-stack" hidden>
+                <div class="m-row">
+                    <h4 class="m-section-title m-grow">Score per day <span class="m-muted">(last 30 days)</span></h4>
+                    <span id="oeCounts" class="m-hint"></span>
+                </div>
+                <p id="oeProblem" class="m-hint m-tone-warning" hidden></p>
+                <div class="m-chart"><canvas id="oeChart" role="img" aria-label="Online eval score and helpful ratings per day"></canvas></div>
+                <h4 class="m-section-title">Scored lowest</h4>
+                <div class="m-table-wrap">
+                    <table class="m-table">
+                        <thead><tr>
+                            <th scope="col">Ended</th>
+                            <th scope="col" class="is-center">Score</th>
+                            <th scope="col">Not met</th>
+                            <th scope="col">Last question</th>
+                            <th scope="col" class="is-center" title="Ratings in the widget or the Work Room on this conversation">Ratings</th>
+                            <th scope="col" class="is-right">Actions</th>
+                        </tr></thead>
+                        <tbody id="oeLowestBody"></tbody>
+                    </table>
+                </div>
+            </div>
         </section>
     </div>
 
@@ -329,5 +351,5 @@
 
 {% block scripts %}
 <script src="/static/js/evals-playground.js?v=4"></script>
-<script src="/static/js/evals-page.js?v=2"></script>
+<script src="/static/js/evals-page.js?v=3"></script>
 {% endblock %}

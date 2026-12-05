@@ -29,7 +29,9 @@ from .workspaces import rows_of
 logger = logging.getLogger(__name__)
 
 CONDITION_TYPES = ('agent_error_count', 'budget_threshold', 'guardrail_count',
-                   'model_fallback_count', 'token_expiring', 'token_refused')
+                   'model_fallback_count', 'online_eval_score', 'token_expiring', 'token_refused')
+# online_eval_score: an average over fewer scored conversations than this says too little
+ONLINE_EVAL_MIN_SCORED = 5
 # Personal access tokens belong to a user of the workspace, not to an agent or a project
 TOKEN_CONDITIONS = ('token_expiring', 'token_refused')
 TOKEN_SCOPES = ('global', 'user')
@@ -229,6 +231,8 @@ class AlertService:
             return self._measure_budget(session, rule, config)
         if rule.condition_type == 'model_fallback_count':
             return self._measure_fallback_count(session, rule, config)
+        if rule.condition_type == 'online_eval_score':
+            return self._measure_online_eval_score(session, rule, config)
         if rule.condition_type == 'token_expiring':
             return self._measure_token_expiring(session, rule, config)
         if rule.condition_type == 'token_refused':
@@ -302,6 +306,34 @@ class AlertService:
                 query = query.filter(AuditLog.resource_id.in_(agent_names))
         return {'value': int(query.scalar() or 0), 'threshold': threshold,
                 'detail': {'window_minutes': window_minutes}}
+
+    def _measure_online_eval_score(self, session, rule: AlertRule,
+                                   config: dict) -> Optional[Dict[str, Any]]:
+        """The average online eval score, in percent, of the conversations scored in the
+        window. None (not measurable) with fewer than min_scored of them. It fires when
+        the average is below the threshold, not at or above it."""
+        from .models import OnlineEvalScore
+
+        window_minutes = int(config.get('window_minutes', 1440))
+        threshold = float(config.get('threshold_pct', 70))
+        min_scored = max(1, int(config.get('min_scored', ONLINE_EVAL_MIN_SCORED)))
+        since = datetime.now(timezone.utc) - timedelta(minutes=window_minutes)
+        query = session.query(func.avg(OnlineEvalScore.score), func.count(OnlineEvalScore.id)).filter(
+            OnlineEvalScore.status == 'scored', OnlineEvalScore.scored_at >= since,
+            *rows_of(OnlineEvalScore, rule.workspace_id))
+        if rule.scope == 'user':
+            query = query.filter(OnlineEvalScore.user_id == rule.scope_id)
+        else:
+            agent_names = self._agent_names_for_scope(session, rule)
+            if agent_names is not None:
+                if not agent_names:
+                    return None
+                query = query.filter(OnlineEvalScore.agent_name.in_(agent_names))
+        average, scored = query.one()
+        if not scored or scored < min_scored:
+            return None
+        return {'value': round(float(average) * 100, 1), 'threshold': threshold, 'below': True,
+                'detail': {'window_minutes': window_minutes, 'scored': int(scored)}}
 
     def _tokens(self, session, rule: AlertRule):
         """The personal access tokens a token rule covers: the workspace's, or one user's
@@ -536,6 +568,11 @@ class AlertService:
                 message = (f"Expired personal access token(s) were sent in the last "
                            f"{detail.get('window_minutes')} minutes: {names}. The clients using them "
                            f"get 401 until the token is extended in Personal Tokens")
+        elif rule.condition_type == 'online_eval_score':
+            event = 'online_eval_alert'
+            message = (f"{subject} averaged {measurement['value']}% on online evals over "
+                       f"{detail.get('scored')} conversations in the last {detail.get('window_minutes')} "
+                       f"minutes, below {measurement['threshold']}%")
         elif rule.condition_type == 'model_fallback_count':
             event = 'model_fallback_alert'
             message = (f"The fallback model answered for {subject} "
@@ -586,7 +623,7 @@ class AlertService:
             if measurement is None:
                 return {'status': 'skipped', 'reason': 'not measurable',
                         'rule_id': rule_id}
-            crossed = measurement['value'] >= measurement['threshold']
+            crossed = _crossed(measurement)
             result = {'status': 'ok', 'rule_id': rule_id, 'would_fire': crossed,
                       'value': measurement['value'], 'threshold': measurement['threshold']}
             if not force:
@@ -622,7 +659,7 @@ class AlertService:
                     if self._in_cooldown(rule):
                         continue
                     measurement = self._measure(session, rule)
-                    if measurement is None or measurement['value'] < measurement['threshold']:
+                    if measurement is None or not _crossed(measurement):
                         continue
                     if not self._fire(session, rule, measurement):
                         continue
@@ -676,6 +713,14 @@ class AlertService:
 
 
 _alert_service: Optional[AlertService] = None
+
+
+def _crossed(measurement: Dict[str, Any]) -> bool:
+    """Whether a measurement fires: at or above its threshold, or below it for a
+    condition that watches for a drop (online_eval_score)."""
+    if measurement.get('below'):
+        return measurement['value'] < measurement['threshold']
+    return measurement['value'] >= measurement['threshold']
 
 
 def get_alert_service() -> AlertService:

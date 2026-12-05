@@ -253,6 +253,25 @@ agent:
    `request_id` `online_eval_<row id>`. So they are priced, and count toward the
    agent's and the workspace's budgets.
 
+### Results
+
+`results()` gives the Evals page, for one agent of the workspace over the last `days`:
+
+- **`daily`**: per UTC day, the average score of the rows scored that day, their
+  number, and the agent's `response_feedback` ratings of that day (`helpful`,
+  `not_helpful`).
+- **`lowest`**: the `LOWEST` (10) lowest scored rows. Each has:
+  - its failed criteria;
+  - the session's last exchange (`last_exchange()` over the events
+    `_get_session_events` reads; `available: false` once the session is gone);
+  - the session's ratings.
+- **`counts`** per status, and the last row skipped or failed (`last_problem`).
+
+**Suggest a fix** takes `{"online_eval_id": id}` for a scored row of the workspace. The
+model gets the whole transcript as the question and the last answer. The comment
+lists the criteria not met with the judge's reasons. The blocks the session read are
+candidates. Apply records `online_eval_id` in the audit entry.
+
 ### `online_eval_scores` (V066)
 
 | Column | Notes |
@@ -314,14 +333,15 @@ All endpoints take the dashboard's sign-in (the session cookie, a bearer token o
 | `DELETE` | `/dashboard/api/evals/{id}` | Soft-delete (sets `is_active=False`) |
 | `POST` | `/dashboard/api/evals/{id}/run` | Run one test case; body: `{version_id}` |
 | `POST` | `/dashboard/api/evals/version/{version_id}/run` | Run all active cases for the agent; body: `{results: []}`, or `{results: [{test_case_id, actual_output}]}` to score given answers instead of running the agent for those cases |
-| `POST` | `/dashboard/api/evals/improve/propose` | Suggest an instruction and block values; body: `{test_case_id}` or `{feedback_id}`, optional `block_labels` |
+| `POST` | `/dashboard/api/evals/improve/propose` | Suggest an instruction and block values; body: `{test_case_id}`, `{feedback_id}` or `{online_eval_id}`, optional `block_labels` |
 | `POST` | `/dashboard/api/evals/improve/check` | Run the suite with the current and a proposed version; body: `{agent_name, instruction}`, optional `blocks: {label: value}` |
 | `GET` | `/dashboard/api/evals/playground/agents` | Agents the Playground can compare |
 | `GET` | `/dashboard/api/evals/playground/agent/{name}` | An agent's versions and settings for the Playground |
 | `POST` | `/dashboard/api/evals/playground/run` | Run one prompt on two or three variants ([user guide](../user/evals.md#playground)) |
 | `GET` | `/dashboard/api/evals/agent/{name}/online` | The agent's online eval settings, and whether `EVAL_JUDGE_MODEL` is set |
 | `PUT` | `/dashboard/api/evals/agent/{name}/online` | Store them: a new config version and an audit entry |
-| `POST` | `/dashboard/api/evals/improve/apply` | Replace the instruction and block values; body: `{agent_name, instruction, base_instruction}`, optional `blocks` / `base_blocks` and `test_case_id` / `feedback_id` |
+| `GET` | `/dashboard/api/evals/agent/{name}/online/results` | `?days=` (30): `daily` average and ratings, the `lowest` 10 with their last exchange, `counts`, `last_problem` |
+| `POST` | `/dashboard/api/evals/improve/apply` | Replace the instruction and block values; body: `{agent_name, instruction, base_instruction}`, optional `blocks` / `base_blocks` and `test_case_id` / `feedback_id` / `online_eval_id` |
 
 ### Create Test Case
 

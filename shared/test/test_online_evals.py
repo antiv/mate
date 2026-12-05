@@ -364,5 +364,224 @@ class TestSettingsRoutes(unittest.TestCase):
         self.assertEqual(self.client.get("/dashboard/api/evals/agent/oe_nobody/online").status_code, 404)
 
 
+
+# 7.3-7.4: results on the Evals page, Suggest a fix from a scored conversation, the alert rule
+
+from shared.utils.models import AlertRule, ResponseFeedback
+
+
+def _scored(session_id, score, days_ago=0, agent=AGENT, status="scored", workspace_id=1, user_id="ana",
+            details=None, error=None):
+    when = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days_ago, minutes=5)
+    session = _db()
+    row = OnlineEvalScore(
+        agent_name=agent, session_id=session_id, user_id=user_id, status=status, score=score, error=error,
+        details=details or json.dumps({"reasoning": "overall", "criteria": [
+            {"criterion": "Answers only from the documents", "met": (score or 0) >= 0.5, "reasoning": "cited a guess"},
+            {"criterion": "Promises no refund", "met": (score or 0) >= 1, "reasoning": "promised one"}]}),
+        judge_model="openai/judge", created_at=when, scored_at=when, conversation_ended_at=when,
+        workspace_id=workspace_id, project_id=1)
+    session.add(row)
+    session.commit()
+    row_id = row.id
+    session.close()
+    return row_id
+
+
+def _rating(session_id, rating, days_ago=0, agent=AGENT):
+    session = _db()
+    session.add(ResponseFeedback(session_id=session_id, message_id=f"m-{session_id}-{rating}-{days_ago}",
+                                 agent_name=agent, project_id=1, rating=rating,
+                                 created_at=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=days_ago)))
+    session.commit()
+    session.close()
+
+
+class _Scores(_Conversations):
+
+    def _clean(self):
+        super()._clean()
+        session = _db()
+        session.query(ResponseFeedback).filter(ResponseFeedback.agent_name.like("oe_%")).delete(
+            synchronize_session=False)
+        session.query(AlertRule).filter(AlertRule.name.like("oe_%")).delete(synchronize_session=False)
+        session.commit()
+        session.close()
+
+
+class TestResults(_Scores):
+
+    def _results(self, workspace_id=1):
+        session = _db()
+        try:
+            return online_evals.results(session, AGENT, workspace_id, 30, lambda s, a: self.events.get(s))
+        finally:
+            session.close()
+
+    def test_per_day_and_lowest(self):
+        self.events = {"bad": EVENTS, "ok": EVENTS}
+        _scored("bad", 0.0)
+        _scored("ok", 1.0)
+        _scored("yesterday", 0.5, days_ago=1)
+        _scored("skipped", None, status="skipped", error="No judge")
+        _scored("elsewhere", 0.0, workspace_id=2)
+        _scored("other agent", 0.0, agent="oe_other")
+        _rating("bad", "down")
+        _rating("ok", "up")
+        _rating("ok", "up", days_ago=1)
+        results = self._results()
+
+        self.assertEqual(len(results["daily"]), 30)
+        today, yesterday = results["daily"][-1], results["daily"][-2]
+        self.assertEqual((today["avg_score"], today["scored"], today["helpful"], today["not_helpful"]), (0.5, 2, 1, 1))
+        self.assertEqual((yesterday["avg_score"], yesterday["helpful"]), (0.5, 1))
+        self.assertEqual(results["counts"], {"scored": 3, "skipped": 1, "error": 0, "pending": 0})
+        self.assertEqual(results["last_problem"]["error"], "No judge")
+
+        lowest = results["lowest"]
+        self.assertEqual([r["session_id"] for r in lowest], ["bad", "yesterday", "ok"])
+        bad = lowest[0]
+        self.assertEqual([f["criterion"] for f in bad["failed"]],
+                         ["Answers only from the documents", "Promises no refund"])
+        self.assertEqual((bad["question"], bad["answer"]),
+                         ("Can I get my money back?", "Refunds are decided by support."))
+        self.assertEqual((bad["helpful"], bad["not_helpful"], bad["reasoning"]), (0, 1, "overall"))
+        # A session the store no longer has
+        self.assertFalse(lowest[1]["available"])
+
+    def test_another_workspace(self):
+        _scored("bad", 0.0)
+        self.assertEqual(self._results(workspace_id=2)["lowest"], [])
+
+    def test_last_exchange(self):
+        events = [{"author": "user", "content": {"parts": [{"text": "first"}]}},
+                  {"author": AGENT, "content": {"parts": [{"text": "one"}]}},
+                  {"author": "user", "content": {"parts": [{"text": "second"}]}},
+                  {"author": AGENT, "content": {"parts": [{"function_call": {"name": "x"}}]}},
+                  {"author": AGENT, "content": {"parts": [{"text": "two"}]}},
+                  {"author": "helper", "content": {"parts": [{"text": "three"}]}}]
+        self.assertEqual(online_evals.last_exchange(events), ("second", "two\n\nthree"))
+        self.assertEqual(online_evals.last_exchange([]), (None, None))
+
+
+class TestOnThePage(_Scores):
+
+    def setUp(self):
+        super().setUp()
+        from fastapi.testclient import TestClient
+        import auth_server
+        from shared.test.request_context_helpers import as_caller
+        as_caller(auth_server.app, "admin", True)
+        self.addCleanup(auth_server.app.dependency_overrides.clear)
+        self.client = TestClient(auth_server.app)
+        reader = patch.object(auth_server.dashboard_server, "_get_session_events",
+                              side_effect=lambda s, a: self.events.get(s))
+        reader.start()
+        self.addCleanup(reader.stop)
+
+    def test_results(self):
+        self.events = {"bad": EVENTS}
+        _scored("bad", 0.0)
+        resp = self.client.get(f"/dashboard/api/evals/agent/{AGENT}/online/results")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["lowest"][0]["question"], "Can I get my money back?")
+        self.assertEqual(self.client.get("/dashboard/api/evals/agent/oe_nobody/online/results").status_code, 404)
+
+    def test_suggest_a_fix(self):
+        self.events = {"bad": EVENTS}
+        row_id = _scored("bad", 0.0)
+        proposal = {"instruction": "Never promise a refund.", "blocks": {}, "reason": "It promised one"}
+        with patch("shared.utils.agent_improver.propose_instruction", return_value=proposal) as propose:
+            resp = self.client.post("/dashboard/api/evals/improve/propose", json={"online_eval_id": row_id})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["source"], {"online_eval_id": row_id})
+        args = propose.call_args.args
+        # The whole conversation, the last answer, and what the judge found wrong
+        self.assertEqual(args[2], transcript_of(EVENTS))
+        self.assertEqual(args[3], "Refunds are decided by support.")
+        self.assertIn("- Promises no refund: promised one", args[5])
+
+    def test_suggest_a_fix_refused(self):
+        skipped = _scored("skipped", None, status="skipped")
+        elsewhere = _scored("elsewhere", 0.0, workspace_id=2)
+        for row_id in (skipped, elsewhere, 999999):
+            resp = self.client.post("/dashboard/api/evals/improve/propose", json={"online_eval_id": row_id})
+            self.assertEqual(resp.status_code, 404, row_id)
+        gone = _scored("gone", 0.0)
+        resp = self.client.post("/dashboard/api/evals/improve/propose", json={"online_eval_id": gone})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_an_alert_rule_checks_its_threshold(self):
+        base = {"name": "oe_rule", "scope": "agent", "scope_id": AGENT, "condition_type": "online_eval_score",
+                "destination_type": "http", "destination_config": {"url": "https://hooks.example/x"}}
+        for pct in (0, 101, "70", True):
+            resp = self.client.post("/dashboard/api/alert-rules",
+                                    json={**base, "condition_config": {"threshold_pct": pct}})
+            self.assertEqual(resp.status_code, 400, pct)
+        resp = self.client.post("/dashboard/api/alert-rules",
+                                json={**base, "condition_config": {"threshold_pct": 70, "window_minutes": 60}})
+        self.assertIn(resp.status_code, (200, 201), resp.text)
+
+
+class TestTheAlertRule(_Scores):
+
+    def _rule(self, scope="agent", scope_id=AGENT, **config):
+        session = _db()
+        rule = AlertRule(name="oe_rule", scope=scope, scope_id=scope_id, workspace_id=1,
+                         condition_type="online_eval_score",
+                         condition_config=json.dumps({"threshold_pct": 70, "window_minutes": 1440, **config}),
+                         destination_type="http", destination_config=json.dumps({"url": "https://hooks.example/x"}))
+        session.add(rule)
+        session.commit()
+        rule_id = rule.id
+        session.close()
+        return rule_id
+
+    def _evaluate(self, rule_id):
+        from shared.utils.alert_service import AlertService
+        return AlertService().evaluate_rule(rule_id, workspace_id=1)
+
+    def test_fires_below_the_threshold(self):
+        for i, score in enumerate((0.5, 0.5, 1.0, 0.5, 0.5)):
+            _scored(f"s-{i}", score)
+        result = self._evaluate(self._rule())
+        self.assertEqual((result["value"], result["threshold"], result["would_fire"]), (60.0, 70.0, True))
+
+    def test_not_at_or_above(self):
+        for i in range(5):
+            _scored(f"s-{i}", 0.7)
+        self.assertFalse(self._evaluate(self._rule())["would_fire"])
+
+    def test_too_few_conversations(self):
+        for i in range(4):
+            _scored(f"s-{i}", 0.0)
+        self.assertEqual(self._evaluate(self._rule())["status"], "skipped")
+        self.assertTrue(self._evaluate(self._rule(min_scored=2))["would_fire"])
+
+    def test_the_window_and_scope(self):
+        for i in range(5):
+            _scored(f"old-{i}", 0.0, days_ago=3)
+            _scored(f"other-{i}", 0.0, agent="oe_other", user_id="cy")
+            _scored(f"bo-{i}", 0.0, user_id="bo")
+            _scored(f"elsewhere-{i}", 0.0, workspace_id=2)
+        for i in range(5):
+            _scored(f"s-{i}", 1.0)
+        self.assertFalse(self._evaluate(self._rule(scope="user", scope_id="ana"))["would_fire"])
+        self.assertTrue(self._evaluate(self._rule(scope="user", scope_id="bo"))["would_fire"])
+        self.assertTrue(self._evaluate(self._rule(scope="global", scope_id=None))["would_fire"])
+        self.assertEqual(self._evaluate(self._rule(scope="agent", scope_id="oe_other"))["value"], 0.0)
+
+    def test_the_message(self):
+        from shared.utils.alert_service import AlertService
+        session = _db()
+        rule = session.get(AlertRule, self._rule())
+        payload = AlertService()._build_payload(rule, {"value": 55.0, "threshold": 70.0, "below": True,
+                                                       "detail": {"window_minutes": 1440, "scored": 12}})
+        session.close()
+        self.assertEqual(payload["event"], "online_eval_alert")
+        self.assertEqual(payload["message"], f"agent {AGENT} averaged 55.0% on online evals over 12 "
+                                             f"conversations in the last 1440 minutes, below 70.0%")
+
+
 if __name__ == "__main__":
     unittest.main()
