@@ -128,6 +128,10 @@ answer in `request.state.app_user`. On the dashboard API and the proxy, a sessio
 cookie on the same request wins over the token, as it does over any Bearer token. `DashboardAuthzMiddleware` reads the caller
 off the event loop, since an app token is a database lookup.
 
+The routes an app uses with the token, and `GET /api/client/info`, which tells whether a
+server has app sign-in (`app_sign_in` in `features`), are in
+[A client's contract](client-contract.md).
+
 ## Storage
 
 Migration V063 adds two tables. Both keep SHA-256 hashes only.

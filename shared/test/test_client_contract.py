@@ -16,15 +16,17 @@ release notes.
 """
 
 import base64
+import hashlib
 import json
 import os
+import re
 import sys
 import unittest
 from unittest.mock import MagicMock, patch
 
 import httpx
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -33,13 +35,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 # auth_server sets OTEL_SDK_DISABLED on import; keep that out of other tests.
 with patch.dict(os.environ):
     import auth_server
-from server import auth
+from server import app_tokens, auth
 from server.pat_auth import verify_pat_hash
-from shared.utils import database_client, rate_limit_service, token_usage_service
+from shared.utils import database_client, rate_limit_service, token_usage_service, user_service
 from shared.utils.auth_utils import revoke_token
 from shared.utils.models import (
-    AgentConfig, Base, PersonalAccessToken, Project, User, WidgetApiKey,
+    AgentConfig, ApprovalRequest, Base, PersonalAccessToken, Project, User, WidgetApiKey,
+    WorkspaceMember,
 )
+from shared.version import VERSION
 
 PAT = "mate_pat_contract_test_token"
 WIDGET_KEY = "wk_contract_test"
@@ -246,6 +250,283 @@ class TestRunSseThroughTheProxy(_ClientContract):
         resp = self._run(_basic(auth.AUTH_USERNAME, "wrong"))
         self.assertEqual(resp.status_code, 401)
         self.assertEqual(self._runs(), [])
+
+
+class TestClientInfo(_ClientContract):
+    """GET /api/client/info: what a client asks before it signs in (#498, 9.3)."""
+
+    def test_info_needs_no_sign_in(self):
+        resp = self.client.get("/api/client/info")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertEqual(body["server"], "mate")
+        self.assertEqual(body["version"], VERSION)
+        self.assertEqual(body["contract"], 1)
+        self.assertIn("app_sign_in", body["features"])
+
+    def test_the_version_is_the_newest_release(self):
+        # Cutting a release names it in CHANGELOG.md and in shared/version.py
+        changelog = os.path.join(os.path.dirname(__file__), "..", "..", "CHANGELOG.md")
+        with open(changelog, encoding="utf-8") as f:
+            newest = re.search(r"^## \[(\d+\.\d+\.\d+)\]", f.read(), re.MULTILINE).group(1)
+        self.assertEqual(VERSION, newest)
+
+
+MEMBER = "ana@corp.com"
+CLIENT_ID = "mate-desktop"
+REDIRECT_URI = "http://127.0.0.1:53682/callback"
+VERIFIER = "contract-test-verifier-" + "v" * 40
+CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
+SESSION_ID = "s-desk"
+SESSIONS_PATH = f"/apps/{AGENT}/users/{MEMBER}/sessions"
+# A session as ADK answers it, with one turn
+HISTORY = {"id": SESSION_ID, "appName": AGENT, "userId": MEMBER, "state": {},
+           "lastUpdateTime": 1764900000.0,
+           "events": [{"invocationId": "inv-1", "author": "user",
+                       "content": {"role": "user", "parts": [{"text": "What is on my calendar today?"}]}},
+                      REPLY]}
+ARTIFACT = {"inlineData": {"mimeType": "image/png", "data": "aGVsbG8="}}
+
+
+class TestDesktopClient(_ClientContract):
+    """
+    MATE Desktop (#498, 9.3): the routes of docs/dev/client-contract.md, as a member of
+    the workspace who signed the app in. Each test pins what the app depends on.
+    """
+
+    def setUp(self):
+        super().setUp()
+        db = database_client.get_database_client()
+        session = db.get_session()
+        session.add(User(user_id=MEMBER, roles='["user"]'))
+        session.flush()
+        # A member, whose agent role decides the agent's approval requests
+        session.query(WorkspaceMember).filter_by(user_id=MEMBER).update(
+            {"role": "member", "agent_roles": '["user", "approver"]'})
+        session.query(AgentConfig).filter_by(name=AGENT).update({
+            "description": "Answers questions", "allowed_for_roles": '["user"]',
+            "tool_config": json.dumps({"require_confirmation": {
+                "tools": ["send_invoice"], "approver_role": "approver"}})})
+        # A scheduled run of the agent waiting on a decision
+        session.add(ApprovalRequest(agent_name=AGENT, app_name=AGENT, user_id="trigger_runner",
+                                    session_id="s-trigger", confirmation_call_id="call-1",
+                                    tool_name="send_invoice", tool_args=json.dumps({"amount": 120}),
+                                    source="trigger", approver_role="approver",
+                                    project_id=1, workspace_id=1))
+        # The agent server's sessions, which the command palette reads
+        session.execute(text(
+            "CREATE TABLE sessions (app_name TEXT, user_id TEXT, id TEXT, state TEXT, "
+            "create_time DATETIME, update_time DATETIME)"))
+        session.execute(text("INSERT INTO sessions VALUES (:a, :u, :s, :st, NULL, '2026-12-05 10:00:00')"),
+                        {"a": AGENT, "u": MEMBER, "s": SESSION_ID, "st": json.dumps({"_title": "Today"})})
+        session.commit()
+        engine = session.get_bind()
+        session.close()
+        for patcher in (patch.object(auth_server.dashboard_server, "db_client", db),
+                        # Services that keep the database client they were built with
+                        patch.object(user_service, "_user_service", None),
+                        patch.object(auth_server.dashboard_server, "_adk_session_engine",
+                                     return_value=engine),
+                        patch("shared.utils.approval_resume.resume_in_background"),
+                        patch.dict(os.environ)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        os.environ.pop("TITLE_GEN_MODEL", None)
+        self.tokens = self._sign_in()
+
+    def _agent_server(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else None
+        self.agent_server_saw.append((request.method, request.url.path, body))
+        path, method = request.url.path, request.method
+        if path == "/run_sse":
+            return httpx.Response(200, content=REPLY_SSE, headers={"content-type": "text/event-stream"})
+        if path == "/list-apps":
+            return httpx.Response(200, json=[AGENT])
+        if path == SESSIONS_PATH and method == "POST":
+            return httpx.Response(200, json={**HISTORY, "id": "s-new", "events": []})
+        if path == SESSIONS_PATH and method == "GET":
+            # ADK lists sessions without their events
+            return httpx.Response(200, json=[{**HISTORY, "events": []}])
+        if path == f"{SESSIONS_PATH}/{SESSION_ID}":
+            if method == "GET":
+                return httpx.Response(200, json=HISTORY)
+            if method == "PATCH":
+                return httpx.Response(200, json=HISTORY)
+            if method == "DELETE":
+                return httpx.Response(204)
+        if path == f"{SESSIONS_PATH}/{SESSION_ID}/artifacts/chart.png/versions/0":
+            return httpx.Response(200, json=ARTIFACT)
+        return httpx.Response(404)
+
+    def _sign_in(self) -> dict:
+        # The browser's part (sign in, Allow) is test_app_sign_in.py's
+        code = app_tokens.create_code(MEMBER, CLIENT_ID, "Ana's laptop", REDIRECT_URI, CHALLENGE)
+        resp = self.client.post("/auth/app/token", data={
+            "grant_type": "authorization_code", "code": code, "client_id": CLIENT_ID,
+            "redirect_uri": REDIRECT_URI, "code_verifier": VERIFIER})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.client.cookies.clear()
+        return resp.json()
+
+    def _headers(self, workspace: str = "1") -> dict:
+        return {"Authorization": f"Bearer {self.tokens['access_token']}", "X-MATE-Workspace": workspace}
+
+    # Signing in
+
+    def test_the_tokens(self):
+        self.assertEqual(set(self.tokens), {"access_token", "token_type", "expires_in", "refresh_token"})
+        self.assertEqual(self.tokens["token_type"], "Bearer")
+        self.assertEqual(self.tokens["expires_in"], 3600)
+        self.assertTrue(self.tokens["access_token"].startswith("mate_at_"))
+        self.assertTrue(self.tokens["refresh_token"].startswith("mate_rt_"))
+
+    def test_a_refresh_gives_both_tokens_anew(self):
+        resp = self.client.post("/auth/app/token", data={
+            "grant_type": "refresh_token", "refresh_token": self.tokens["refresh_token"],
+            "client_id": CLIENT_ID})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        renewed = resp.json()
+        self.assertEqual(set(renewed), set(self.tokens))
+        self.assertNotEqual(renewed["refresh_token"], self.tokens["refresh_token"])
+        self.tokens = renewed
+        self.assertEqual(self.client.get("/api/client/me", headers=self._headers()).status_code, 200)
+
+    def test_signing_out(self):
+        resp = self.client.post("/auth/app/revoke", data={"token": self.tokens["refresh_token"]})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(self.client.get("/api/client/me", headers=self._headers()).status_code, 401)
+
+    # Who and where
+
+    def test_me(self):
+        resp = self.client.get("/api/client/me", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json(), {"user_id": MEMBER, "workspace_id": 1, "workspace_role": "member",
+                                       "is_admin": False, "is_platform_admin": False})
+
+    def test_me_needs_a_sign_in(self):
+        self.assertEqual(self.client.get("/api/client/me").status_code, 401)
+
+    def test_workspaces(self):
+        resp = self.client.get("/dashboard/api/workspaces", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json(), {"current": 1,
+                                       "workspaces": [{"id": 1, "name": "Default", "role": "member"}]})
+
+    def test_a_workspace_that_is_not_theirs(self):
+        resp = self.client.get("/api/client/me", headers=self._headers(workspace="99"))
+        self.assertEqual(resp.status_code, 404)
+
+    # Agents
+
+    def test_list_apps(self):
+        resp = self.client.get("/list-apps", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json(), [AGENT])
+
+    def test_agents_and_recent_sessions(self):
+        resp = self.client.get("/dashboard/api/palette", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        agent = body["agents"][0]
+        self.assertEqual((agent["name"], agent["description"]), (AGENT, "Answers questions"))
+        recent = body["sessions"][0]
+        self.assertEqual((recent["agent"], recent["title"]), (AGENT, "Today"))
+        self.assertIn("updated_at", recent)
+        self.assertTrue(recent["url"].endswith(f"session={SESSION_ID}"))
+
+    # Sessions and history
+
+    def test_sessions(self):
+        created = self.client.post(SESSIONS_PATH, headers=self._headers(), json={})
+        self.assertEqual(created.status_code, 200, created.text)
+        self.assertEqual(created.json()["id"], "s-new")
+
+        listed = self.client.get(SESSIONS_PATH, headers=self._headers())
+        self.assertEqual(listed.status_code, 200, listed.text)
+        self.assertEqual([s["id"] for s in listed.json()], [SESSION_ID])
+
+        history = self.client.get(f"{SESSIONS_PATH}/{SESSION_ID}", headers=self._headers())
+        self.assertEqual(history.status_code, 200, history.text)
+        self.assertEqual(history.json()["events"], HISTORY["events"])
+
+        deleted = self.client.delete(f"{SESSIONS_PATH}/{SESSION_ID}", headers=self._headers())
+        self.assertEqual(deleted.status_code, 204)
+
+    def test_another_persons_sessions_are_refused(self):
+        resp = self.client.get(f"/apps/{AGENT}/users/someone-else/sessions", headers=self._headers())
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(self.agent_server_saw, [])
+
+    def test_a_run_with_an_attachment(self):
+        message = {"role": "user", "parts": [
+            {"text": "What is in this picture?"},
+            {"inline_data": {"mime_type": "image/png", "data": "aGVsbG8="}}]}
+        resp = self.client.post("/run_sse", headers=self._headers(), json={
+            "app_name": AGENT, "user_id": MEMBER, "session_id": SESSION_ID,
+            "new_message": message, "streaming": True})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.content, REPLY_SSE)
+        run = self._runs()[0]
+        self.assertEqual((run["app_name"], run["user_id"], run["session_id"]), (AGENT, MEMBER, SESSION_ID))
+        self.assertEqual(run["new_message"], message)
+
+    def test_a_run_as_another_person_is_refused(self):
+        resp = self.client.post("/run_sse", headers=self._headers(), json={
+            "app_name": AGENT, "user_id": "someone-else", "session_id": SESSION_ID,
+            "new_message": {"role": "user", "parts": [{"text": "Hi"}]}})
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(self._runs(), [])
+
+    def test_a_title(self):
+        resp = self.client.post("/dashboard/api/workroom/title", headers=self._headers(), json={
+            "agent": AGENT, "user_id": MEMBER, "session_id": SESSION_ID})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        # Without TITLE_GEN_MODEL, the first words of the first message
+        self.assertEqual(resp.json(), {"title": "What is on my calendar today?"})
+        patched = [body for method, path, body in self.agent_server_saw if method == "PATCH"]
+        self.assertEqual(patched, [{"stateDelta": {"_title": "What is on my calendar today?"}}])
+
+    def test_an_artifact(self):
+        resp = self.client.get(f"/api/widget/artifacts/{AGENT}/{MEMBER}/{SESSION_ID}/chart.png/0",
+                               headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json(), ARTIFACT)
+
+    # Approvals
+
+    def test_the_approvals_waiting_on_the_person(self):
+        resp = self.client.get("/dashboard/api/approvals?status=pending&inbox=true",
+                               headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertTrue(body["can_decide"])
+        self.assertEqual(body["total"], 1)
+        request = body["requests"][0]
+        self.assertEqual((request["agent_name"], request["tool_name"], request["status"]),
+                         (AGENT, "send_invoice", "pending"))
+        self.assertEqual(request["tool_args"], {"amount": 120})
+
+        decided = self.client.post(f"/dashboard/api/approvals/{request['id']}/decide",
+                                   headers=self._headers(), json={"decision": "approve"})
+        self.assertEqual(decided.status_code, 200, decided.text)
+        self.assertEqual(decided.json()["status"], "approved")
+
+    def test_an_answer_in_the_chat(self):
+        # ADK's confirmation card is answered with a function response on /run_sse
+        answer = {"role": "user", "parts": [{"function_response": {
+            "id": "call-9", "name": "adk_request_confirmation", "response": {"confirmed": True}}}]}
+        resp = self.client.post("/run_sse", headers=self._headers(), json={
+            "app_name": AGENT, "user_id": MEMBER, "session_id": SESSION_ID,
+            "new_message": answer, "streaming": True})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(self._runs()[0]["new_message"], answer)
+
+    def test_what_the_inbox_decided_on_a_chat(self):
+        resp = self.client.get(f"/dashboard/api/approvals/chat?app_name={AGENT}&session_id={SESSION_ID}"
+                               "&calls=call-9", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json(), {"requests": [], "events": None})
 
 
 if __name__ == "__main__":
