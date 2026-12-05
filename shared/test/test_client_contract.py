@@ -17,6 +17,7 @@ release notes.
 
 import base64
 import hashlib
+from datetime import datetime
 import json
 import os
 import re
@@ -264,6 +265,7 @@ class TestClientInfo(_ClientContract):
         self.assertEqual(body["contract"], 1)
         self.assertIn("app_sign_in", body["features"])
         self.assertIn("client_tools", body["features"])
+        self.assertIn("notifications", body["features"])
 
     def test_the_version_is_the_newest_release(self):
         # Cutting a release names it in CHANGELOG.md and in shared/version.py
@@ -568,6 +570,39 @@ class TestDesktopClient(_DesktopClient):
         resp = self._run(client_tools=[{"name": "read_file"}])
         self.assertEqual(resp.status_code, 403)
         self.assertEqual(self._runs(), [])
+
+    # Notifications
+
+    def test_notifications(self):
+        first = self.client.get("/api/client/notifications", headers=self._headers())
+        self.assertEqual(first.status_code, 200, first.text)
+        body = first.json()
+        self.assertEqual(set(body), {"next_since", "approvals", "decisions", "sessions"})
+        (waiting,) = body["approvals"]
+        self.assertEqual((waiting["agent_name"], waiting["tool_name"]), (AGENT, "send_invoice"))
+        self.assertEqual(set(waiting), {"id", "agent_name", "tool_name", "requested_at", "expires_at"})
+        # Without since, only what waits now
+        self.assertEqual((body["decisions"], body["sessions"]), ([], []))
+
+        # A request of the person's own run, decided by someone else
+        session = database_client.get_database_client().get_session()
+        session.add(ApprovalRequest(agent_name=AGENT, app_name=AGENT, user_id=MEMBER, session_id=SESSION_ID,
+                                    confirmation_call_id="call-2", tool_name="send_invoice", status="approved",
+                                    decided_by="boss@corp.com", decided_at=datetime(2026, 12, 5, 10, 30),
+                                    resume_status="resumed", project_id=1, workspace_id=1))
+        session.commit()
+        session.close()
+        later = self.client.get("/api/client/notifications?since=2026-12-05T09:00:00Z", headers=self._headers())
+        self.assertEqual(later.status_code, 200, later.text)
+        body = later.json()
+        (decision,) = body["decisions"]
+        self.assertEqual((decision["session_id"], decision["status"], decision["decided_by"]),
+                         (SESSION_ID, "approved", "boss@corp.com"))
+        self.assertEqual(set(decision), {"id", "agent_name", "tool_name", "session_id", "status",
+                                         "decided_by", "decided_at", "resume_status"})
+        (changed,) = body["sessions"]
+        self.assertEqual((changed["id"], changed["agent"], changed["title"]), (SESSION_ID, AGENT, "Today"))
+        self.assertIn("updated_at", changed)
 
 if __name__ == "__main__":
     unittest.main()

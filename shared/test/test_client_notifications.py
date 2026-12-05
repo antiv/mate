@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""
+GET /api/client/notifications (#498, 9.4): server/client_notifications.py, on the real
+auth server, for a member who signed MATE Desktop in.
+"""
+
+import os
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import text
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from shared.test.test_client_contract import AGENT, MEMBER, SESSION_ID, _DesktopClient
+from shared.utils import database_client
+from shared.utils.models import AgentConfig, ApprovalRequest, Workspace, WorkspaceMember
+
+URL = "/api/client/notifications"
+SINCE = "2026-12-05T09:00:00Z"
+
+
+class TestClientNotifications(_DesktopClient):
+
+    def _db(self):
+        return database_client.get_database_client().get_session()
+
+    def _get(self, since=None, **headers):
+        url = URL + (f"?since={since}" if since else "")
+        return self.client.get(url, headers={**self._headers(), **headers})
+
+    def _request(self, **columns):
+        values = {"agent_name": AGENT, "app_name": AGENT, "user_id": MEMBER, "session_id": SESSION_ID,
+                  "tool_name": "send_invoice", "project_id": 1, "workspace_id": 1, **columns}
+        values.setdefault("confirmation_call_id", f"call-{values['tool_name']}")
+        session = self._db()
+        session.add(ApprovalRequest(**values))
+        session.commit()
+        session.close()
+
+    def _decisions(self, since=SINCE):
+        return [(d["tool_name"], d["status"]) for d in self._get(since).json()["decisions"]]
+
+    # Asking
+
+    def test_a_sign_in_is_needed(self):
+        self.assertEqual(self.client.get(URL).status_code, 401)
+
+    def test_since_must_be_a_time(self):
+        for since in ("yesterday", "2026-13-01", "1764900000"):
+            self.assertEqual(self._get(since).status_code, 400, since)
+
+    def test_a_workspace_that_is_not_theirs(self):
+        self.assertEqual(self._get(**{"X-MATE-Workspace": "99"}).status_code, 404)
+
+    def test_next_since(self):
+        before = datetime.now(timezone.utc)
+        next_since = datetime.fromisoformat(self._get().json()["next_since"])
+        # A few seconds back, so a row written meanwhile is not missed
+        self.assertLess(next_since, before)
+        self.assertGreater(next_since, before - timedelta(seconds=30))
+        self.assertEqual(self._get(next_since.isoformat().replace("+00:00", "Z")).status_code, 200)
+
+    # Approvals waiting on the person
+
+    def test_a_member_whose_roles_decide_nothing(self):
+        session = self._db()
+        session.query(WorkspaceMember).filter_by(user_id=MEMBER).update({"agent_roles": '["user"]'})
+        session.commit()
+        session.close()
+        self.assertEqual(self._get().json()["approvals"], [])
+
+    def test_an_owner_sees_every_waiting_request(self):
+        session = self._db()
+        session.query(WorkspaceMember).filter_by(user_id=MEMBER).update({"role": "owner", "agent_roles": '["user"]'})
+        session.commit()
+        session.close()
+        self._request(user_id="someone", tool_name="refund", source="trigger")
+        self.assertEqual(sorted(a["tool_name"] for a in self._get().json()["approvals"]),
+                         ["refund", "send_invoice"])
+
+    def test_only_waiting_requests_the_inbox_answers(self):
+        # Decided; and one the person's own chat answers
+        self._request(user_id="someone", tool_name="decided", status="approved", source="trigger",
+                      approver_role="approver", decided_at=datetime(2026, 12, 5, 10))
+        self._request(tool_name="own_chat", source="chat", approver_role="approver")
+        self.assertEqual([a["tool_name"] for a in self._get().json()["approvals"]], ["send_invoice"])
+
+    def test_another_workspaces_requests(self):
+        session = self._db()
+        session.add(Workspace(id=2, name="Other", slug="other"))
+        session.flush()
+        session.add(WorkspaceMember(workspace_id=2, user_id=MEMBER, role="owner"))
+        session.commit()
+        session.close()
+        self._request(user_id="someone", tool_name="elsewhere", source="trigger", workspace_id=2)
+        self.assertNotIn("elsewhere", [a["tool_name"] for a in self._get().json()["approvals"]])
+        self.assertEqual([a["tool_name"] for a in self._get(**{"X-MATE-Workspace": "2"}).json()["approvals"]],
+                         ["elsewhere"])
+
+    # Decisions on the person's own runs
+
+    def test_decisions_after_since(self):
+        self._request(tool_name="before", status="rejected", decided_at=datetime(2026, 12, 5, 8))
+        self._request(tool_name="after", status="approved", decided_at=datetime(2026, 12, 5, 10))
+        self._request(tool_name="waiting")
+        self._request(tool_name="not_theirs", user_id="someone", status="approved",
+                      decided_at=datetime(2026, 12, 5, 10))
+        self.assertEqual(self._decisions(), [("after", "approved")])
+        self.assertEqual(self._decisions(since=None), [])
+
+    def test_since_with_an_offset(self):
+        self._request(tool_name="at_ten", status="approved", decided_at=datetime(2026, 12, 5, 10))
+        # 11:30 in UTC+2 is 09:30 UTC
+        self.assertEqual(self._decisions("2026-12-05T11:30:00%2B02:00"), [("at_ten", "approved")])
+        self.assertEqual(self._decisions("2026-12-05T12:30:00%2B02:00"), [])
+        # Without a zone, UTC
+        self.assertEqual(self._decisions("2026-12-05T09:30:00"), [("at_ten", "approved")])
+
+    def test_another_workspaces_decisions(self):
+        self._request(tool_name="elsewhere", status="approved", decided_at=datetime(2026, 12, 5, 10),
+                      workspace_id=2)
+        self.assertEqual(self._decisions(), [])
+
+    # Sessions that changed
+
+    def _session(self, app_name, session_id, updated):
+        session = self._db()
+        session.execute(text("INSERT INTO sessions VALUES (:a, :u, :s, '{}', NULL, :t)"),
+                        {"a": app_name, "u": MEMBER, "s": session_id, "t": updated})
+        session.commit()
+        session.close()
+
+    def test_sessions_after_since(self):
+        self._session(AGENT, "s-old", "2026-12-05 08:00:00")
+        self.assertEqual([s["id"] for s in self._get(SINCE).json()["sessions"]], [SESSION_ID])
+        self.assertEqual([s["id"] for s in self._get("2026-12-05T10:00:01Z").json()["sessions"]], [])
+
+    def test_sessions_with_agents_they_may_not_chat_with(self):
+        session = self._db()
+        session.add(AgentConfig(name="hr_bot", type="llm", model_name="m", project_id=1, disabled=False,
+                                allowed_for_roles='["hr"]'))
+        session.commit()
+        session.close()
+        self._session("hr_bot", "s-hr", "2026-12-05 10:00:00")
+        self.assertEqual([s["id"] for s in self._get(SINCE).json()["sessions"]], [SESSION_ID])
+
+
+if __name__ == "__main__":
+    unittest.main()
