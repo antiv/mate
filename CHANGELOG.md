@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **The Content-Security-Policy is enforced by default** (#498) - `CSP_MODE` defaults to `enforce`, so the browser blocks a script without the response's nonce, an inline handler, and a script, style, font, connection or frame from a host the policy doesn't list. Every page of MATE's has run under `enforce` in the browser tests since 2.2. `CSP_MODE=report-only` still only reports, and `off` sends no policy. A value `CSP_MODE` doesn't know is now `enforce`, not `report-only`. See `docs/dev/content-security-policy.md`
+- **litellm 1.108.17 → 1.108.20** (#498) - the newest releases at least a week old, still below 1.109; google-adk 2.15.1, LangGraph 1.2.24 and mcp 2.3.0 are already the newest that old. LiteLLM's security notices since 1.108.17 are about its proxy server, which MATE doesn't run. Among the fixes: OpenRouter stream chunks that carry only reasoning are no longer dropped, so Claude's thinking signature survives, and an upstream that aborts mid-stream is an error rather than a clean stop, so a half answer isn't kept and a fallback runs. **When upgrading:** reinstall the dependencies (`pip install -r requirements.lock`) or pull the image
 
 ### Added
 
