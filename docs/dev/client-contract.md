@@ -6,6 +6,7 @@ order: 43
 covers:
   - server/client_routes.py
   - server/client_tools.py
+  - server/client_notifications.py
   - shared/version.py
   - shared/test/test_client_contract.py
 ---
@@ -29,7 +30,8 @@ GET /api/client/info
 needs no sign-in, and answers:
 
 ```json
-{"server": "mate", "version": "2.2.2", "contract": 1, "features": ["app_sign_in", "client_tools"]}
+{"server": "mate", "version": "2.2.2", "contract": 1,
+ "features": ["app_sign_in", "client_tools", "notifications"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -38,8 +40,9 @@ needs no sign-in, and answers:
   previous contract would break on. A new route or a new field doesn't raise it.
 - `features` lists what a client can't assume of every server of this contract. A
   server older than a feature doesn't list it, so check the list, not the version.
-  `app_sign_in` is [signing in from an app](app-sign-in.md), and `client_tools` is
-  [client tools](#client-tools) on `/run_sse`.
+  `app_sign_in` is [signing in from an app](app-sign-in.md), `client_tools` is
+  [client tools](#client-tools) on `/run_sse`, and `notifications` is
+  [what the app polls for](#notifications).
 
 A server that answers 404 here predates the contract (2.2 and older).
 
@@ -248,6 +251,47 @@ The list answers `{"requests": [...], "total": n, "can_decide": true}`. Each req
 the requests their agent roles decide, without the run's session. The decision answers
 `{"id": ..., "status": "approved", "resume_status": ...}`, and the run resumes on the
 server. A request already decided answers 409.
+
+## Notifications
+
+An app in the background polls
+
+```
+GET /api/client/notifications?since=<the last answer's next_since>
+```
+
+for what to tell the person, in the request's workspace:
+
+```json
+{"next_since": "2026-12-05T10:14:55+00:00",
+ "approvals": [{"id": 12, "agent_name": "bot", "tool_name": "send_invoice",
+                "requested_at": "...", "expires_at": "..."}],
+ "decisions": [{"id": 9, "agent_name": "bot", "tool_name": "refund", "session_id": "...",
+                "status": "approved", "decided_by": "boss@corp.com", "decided_at": "...",
+                "resume_status": "resumed"}],
+ "sessions": [{"id": "...", "agent": "bot", "title": "Today", "updated_at": "..."}]}
+```
+
+- `approvals` are the requests waiting now for the person to decide, as
+  `/dashboard/api/approvals?status=pending&inbox=true` lists them: every waiting request
+  of the workspace for an owner or admin, and for a member those their agent roles
+  decide, not of their own run. They are listed on every call while they wait, without
+  `since`.
+- `decisions` are the requests of the person's own runs decided after `since`,
+  however they were decided: in the chat, the inbox or Slack, or by expiring. `resume_status` tells whether the run has gone
+  on.
+- `sessions` are the person's sessions with the agents they may chat with that changed
+  after `since`: a run that went on after a decision, or finished while the app wasn't
+  reading it. Open the session for its events.
+
+`since` is an ISO 8601 time; without a zone it is UTC. Without `since`, `decisions` and
+`sessions` are empty, so the first call only gives `next_since`. Each list has at most
+50 items, newest first. `next_since` is a few seconds before the answer, so an item can
+come twice: key on its `id` (and a session on its `updated_at`).
+
+The answer is read from the database each time, so it is the same whichever server
+process answers. It is a few small queries; polling once every 30 to 60 seconds is
+enough.
 
 ## Changing the contract
 

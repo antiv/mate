@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **324** routes. 38 have no docstring and so no summary here.
+Every HTTP route declared in the code: **325** routes. 38 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 301 routes.
+Port 8000. Everything a browser or an external client talks to. 302 routes.
 
 ### Authentication
 
@@ -52,6 +52,7 @@ Bearer token generation and management endpoints.
 |---|---|---|---|
 | `GET` | `/api/client/info` | The server's version and what it supports, for a client to tell an older server before it signs in | server/client_routes.py · client_info |
 | `GET` | `/api/client/me` | The caller's user id, which their sessions are under (/apps/{agent}/users/{user_id}), and the workspace the request works in: X-MATE-Workspace's, else their default | server/client_routes.py · client_me |
+| `GET` | `/api/client/notifications` | The approvals waiting on the caller, the decisions on their own runs and their sessions that changed after since (ISO 8601), in the request's workspace | server/client_routes.py · client_notifications |
 
 ### Dashboard - Agent Versions
 
