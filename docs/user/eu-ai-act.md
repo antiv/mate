@@ -120,6 +120,15 @@ model that returns PNG, or ask for it where the provider takes the parameter
 audio or video generation, they need their own marking — this covers what it
 generates today.
 
+## Conversations sent to a judge
+
+With [online evals](evals.md#score-real-conversations) turned on for an agent, a share
+of its finished conversations is sent to a judge model to be scored. That includes what
+widget visitors wrote. The judge runs on the agent's workspace key, and for an agent
+whose model group keeps calls on your own servers, a judge outside them is not called.
+If your users are told who processes their conversations, name the judge's provider
+too. Online evals are off unless you turn them on for an agent.
+
 ## What MATE does not do
 
 - It does not perform a conformity assessment or produce a declaration of conformity.

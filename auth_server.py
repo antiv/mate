@@ -211,6 +211,9 @@ def initialize_trigger_runner():
     try:
         from shared.utils.trigger_runner import get_trigger_runner
         get_trigger_runner().start()
+        if dashboard_server:
+            # Online evals read conversations as the dashboard does, from either runtime
+            get_trigger_runner().register_online_evals(dashboard_server._get_session_events)
         logger.info("TriggerRunner initialized successfully")
     except Exception as e:
         logger.warning("TriggerRunner initialization error: %s", e)

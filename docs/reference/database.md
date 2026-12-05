@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**47** tables defined in `shared/utils/models.py`; migrations are at **V065**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**48** tables defined in `shared/utils/models.py`; migrations are at **V066**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -83,6 +83,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V063 | app tokens | ✓ | ✓ | ✓ |
 | V064 | app token family | ✓ | ✓ | ✓ |
 | V065 | token usage end user | ✓ | ✓ | ✓ |
+| V066 | online eval scores | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -808,6 +809,27 @@ Model `EvalResult`. Result of running a single test case against a specific agen
 | `run_at` | `DateTime` | not null | `(computed)` | — |
 | `model_name` | `String(255)` | — | — | The model that answered, from the run's token_usage_logs rows, and its group: an agent on a group changes model without a new version. NULL for a typed-in output. |
 | `model_group` | `String(40)` | — | — | — |
+
+## `online_eval_scores`
+
+Model `OnlineEvalScore`. A judge's score of one of an agent's real conversations (online evals, V066).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `agent_name` | `String(255)` | not null | — | — |
+| `session_id` | `String(255)` | not null | — | — |
+| `user_id` | `String(255)` | — | — | — |
+| `status` | `String(20)` | not null | `'pending'` | pending \| scored \| skipped \| error |
+| `score` | `Float` | — | — | The share of the criteria met, 0.0-1.0; NULL unless scored |
+| `details` | `Text` | — | — | JSON: {"criteria": [{"criterion", "met", "reasoning"}], "reasoning"} |
+| `error` | `Text` | — | — | — |
+| `judge_model` | `String(255)` | — | — | — |
+| `conversation_ended_at` | `DateTime` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `scored_at` | `DateTime` | — | — | — |
+| `project_id` | `Integer` | — | — | The agent's project and workspace when the row was written, as on the other logs |
+| `workspace_id` | `Integer` | — | — | — |
 
 ## `agent_triggers`
 

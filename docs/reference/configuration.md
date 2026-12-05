@@ -64,7 +64,7 @@ Every environment variable the code reads: **148** in total. Descriptions come f
 | `DISTRIBUTION_S3_ENDPOINT` | — | — | `adk_main.py`, `shared/utils/langgraph/artifact_adapter.py` |
 | `EMBEDDING_MODEL` | `(computed)` | Embedding model for semantic search over memory blocks (litellm format). Any litellm-supported embedding model works, e.g.: gemini/gemini-embedding-001 (default, uses GOOGLE_API_KEY) text-embedding-3-small (OpenAI) mistral/mistral-embed When no key/model is available, search falls back to keyword (LIKE) matching. | `shared/utils/embedding_service.py` |
 | `EVAL_IMPROVE_MODEL` | — | Model used to rewrite agents; falls back to EVAL_JUDGE_MODEL | `shared/utils/agent_improver.py` |
-| `EVAL_JUDGE_MODEL` | — | Model used to judge agent runs (falls back below) | `shared/utils/agent_improver.py`, `shared/utils/eval_runner.py` |
+| `EVAL_JUDGE_MODEL` | — | Model used to judge agent runs (falls back below) | `shared/utils/agent_improver.py`, `shared/utils/dashboard/dashboard_server.py`, `shared/utils/eval_runner.py` +1 more |
 | `EVAL_REGRESSION_WEBHOOK_URL` | — | POST target for eval regression reports | `shared/utils/dashboard/dashboard_server.py` |
 | `EVENT_LOOP_LAG_WARN_MS` | `250` | Event loop lag: a warning in the log, with the requests in flight, when the auth server's event loop is held longer than this. While it is held, every request waits, a client's included. 0 turns the warning off; the Prometheus histogram mate_event_loop_lag_seconds stays. | `server/loop_monitor.py` |
 | `GEMINI_API_KEY` | — | Google Gemini key (falls back to GOOGLE_API_KEY) | `shared/utils/embedding_service.py`, `shared/utils/langgraph/model_factory.py`, `shared/utils/model_groups.py` +1 more |

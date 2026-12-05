@@ -9,8 +9,8 @@
 // Handlers this page's markup calls through data-click and friends (csp-actions.js)
 mateActions.allow('addRatedToEvals', 'applyImprove', 'checkImprove', 'closeAddModal', 'closeImprove',
                   'closeRunModal', 'closeRunSuiteModal', 'deleteTestCase', 'editTestCase',
-                  'improveEdited', 'loadRatedDown', 'openImprove', 'openRunModal',
-                  'resuggestImprove', 'runSuite', 'saveTestCase', 'selectAgent', 'showAddModal',
+                  'improveEdited', 'loadOnlineSettings', 'loadRatedDown', 'openImprove', 'openRunModal',
+                  'resuggestImprove', 'runSuite', 'saveOnlineSettings', 'saveTestCase', 'selectAgent', 'showAddModal',
                   'submitRunEval', 'submitRunSuite');
 
 let _selectedAgent = null;
@@ -714,11 +714,68 @@ function escAttr(str) {
     return escHtml(str);
 }
 
+// ── Online evals ─────────────────────────────────────────────────────────────
+
+async function loadOnlineAgents() {
+    try {
+        const data = await apiCall('/dashboard/api/evals/playground/agents');
+        const select = document.getElementById('oeAgent');
+        select.innerHTML = '<option value="">Select an agent</option>' + (data.agents || [])
+            .map(a => `<option value="${escHtml(a.name)}">${escHtml(a.name)}</option>`).join('');
+    } catch (e) {
+        console.error('loadOnlineAgents error', e);
+    }
+}
+
+async function loadOnlineSettings() {
+    const agent = document.getElementById('oeAgent').value;
+    const form = document.getElementById('oeForm');
+    document.getElementById('oeStatus').textContent = '';
+    if (!agent) { form.hidden = true; return; }
+    try {
+        const data = await apiCall(`/dashboard/api/evals/agent/${encodeURIComponent(agent)}/online`);
+        if (data.detail) { showNotification(data.detail, 'error'); return; }
+        const s = data.settings || {};
+        document.getElementById('oeEnabled').checked = !!data.settings && s.enabled !== false;
+        document.getElementById('oeCriteria').value = (s.criteria || []).join('\n');
+        document.getElementById('oeShare').value = s.share ? +(s.share * 100).toFixed(1) : 10;
+        document.getElementById('oeCap').value = s.daily_cap || 50;
+        document.getElementById('oeJudge').value = s.judge_model || '';
+        document.getElementById('oeJudgeHint').textContent = data.default_judge
+            ? 'Without a judge model, EVAL_JUDGE_MODEL judges.'
+            : 'EVAL_JUDGE_MODEL is not set: name a judge model, or no conversation is scored.';
+        form.hidden = false;
+    } catch (e) {
+        console.error('loadOnlineSettings error', e);
+    }
+}
+
+async function saveOnlineSettings() {
+    const agent = document.getElementById('oeAgent').value;
+    if (!agent) return;
+    const body = {
+        enabled: document.getElementById('oeEnabled').checked,
+        criteria: document.getElementById('oeCriteria').value.split('\n').map(c => c.trim()).filter(Boolean),
+        share: (parseFloat(document.getElementById('oeShare').value) || 0) / 100,
+        daily_cap: parseInt(document.getElementById('oeCap').value, 10) || 0,
+        judge_model: document.getElementById('oeJudge').value.trim() || null,
+    };
+    try {
+        const data = await apiCall(`/dashboard/api/evals/agent/${encodeURIComponent(agent)}/online`, 'PUT', body);
+        if (data.detail) { showNotification(data.detail, 'error'); return; }
+        document.getElementById('oeStatus').textContent = 'Saved as a new version of the agent.';
+        showNotification('Online eval settings saved', 'success');
+    } catch (e) {
+        showNotification('Save failed: ' + e.message, 'error');
+    }
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
     loadSuites();
     loadRatedDown();
+    loadOnlineAgents();
     // ?agent=<name> opens that agent's suite (the agent page's Evals tab links here)
     const linked = new URLSearchParams(window.location.search).get('agent');
     if (linked) selectAgent(linked);

@@ -111,6 +111,12 @@ job store, then calls `sync_cron_jobs()`.
 | `user_cleanup` | daily 03:30 UTC | `CLEANUP_USER_ENABLED` (default on) |
 | `approval_expiry` | every 60 s | always: expires the inbox's approval requests past `expires_at` and resumes their runs with a rejection |
 
+`auth_server.py` adds a fifth once the dashboard is up, through `register_online_evals()`:
+
+| Job id | Schedule | Enabled by |
+|---|---|---|
+| `online_evals` | every 300 s, one at a time | always; it judges only agents with online evals turned on ([Evals](evals.md#online-evals)) |
+
 The `/dashboard/api/system-jobs` routes pause and reschedule them in memory only.
 
 ## Authenticating a webhook fire

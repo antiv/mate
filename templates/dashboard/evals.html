@@ -96,6 +96,45 @@
                 </table>
             </div>
         </section>
+
+        <!-- Online evals: a judge scores a sample of an agent's real conversations (shared/utils/online_evals.py) -->
+        <section class="m-card m-card-body m-stack" aria-labelledby="onlineTitle">
+            <div class="m-row">
+                <div class="m-grow">
+                    <h3 id="onlineTitle" class="m-section-title"><i class="fas fa-satellite-dish m-tone-accent" aria-hidden="true"></i> Online Evals</h3>
+                    <p class="m-section-subtitle">A judge scores a sample of an agent's finished conversations against your criteria, in the background. The conversations are sent to the judge model.</p>
+                </div>
+                <select id="oeAgent" aria-label="Agent" data-change="loadOnlineSettings" class="m-input m-input-sm">
+                    <option value="">Select an agent</option>
+                </select>
+            </div>
+            <div id="oeForm" class="m-stack" hidden>
+                <label class="m-check"><input type="checkbox" id="oeEnabled"> <span>Score this agent's conversations</span></label>
+                <div class="m-field">
+                    <label for="oeCriteria" class="m-label">Criteria <span class="m-muted">(one per line, at most 10)</span></label>
+                    <textarea id="oeCriteria" rows="4" class="m-input" placeholder="Answers only from the documents&#10;Promises no refund"></textarea>
+                </div>
+                <div class="m-grid-3">
+                    <div class="m-field">
+                        <label for="oeShare" class="m-label">Share of conversations (%)</label>
+                        <input id="oeShare" type="number" min="0.1" max="100" step="0.1" value="10" class="m-input">
+                    </div>
+                    <div class="m-field">
+                        <label for="oeCap" class="m-label">At most per day</label>
+                        <input id="oeCap" type="number" min="1" max="1000" step="1" value="50" class="m-input">
+                    </div>
+                    <div class="m-field">
+                        <label for="oeJudge" class="m-label">Judge model <span class="m-muted">(optional)</span></label>
+                        <input id="oeJudge" type="text" placeholder="gemini/gemini-2.5-flash" class="m-input">
+                    </div>
+                </div>
+                <p id="oeJudgeHint" class="m-hint"></p>
+                <div class="m-row">
+                    <button type="button" data-click="saveOnlineSettings" class="m-btn m-btn-primary m-btn-sm"><i class="fas fa-save" aria-hidden="true"></i>Save</button>
+                    <span id="oeStatus" class="m-hint" role="status"></span>
+                </div>
+            </div>
+        </section>
     </div>
 
     <!-- Playground: the same prompt or eval suite on 2-3 variants of an agent -->
@@ -290,5 +329,5 @@
 
 {% block scripts %}
 <script src="/static/js/evals-playground.js?v=4"></script>
-<script src="/static/js/evals-page.js?v=1"></script>
+<script src="/static/js/evals-page.js?v=2"></script>
 {% endblock %}
