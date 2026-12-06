@@ -1,5 +1,5 @@
 """
-Signing in from an app (#498, MATE Desktop 9.1): the routes of server/app_tokens.py.
+Signing in from an app (#498, 9.1): the routes of server/app_tokens.py.
 
     GET  /auth/app/authorize   the system browser opens it; sign-in, then Allow or Deny
     POST /auth/app/authorize   the person's answer: back to the app's loopback address

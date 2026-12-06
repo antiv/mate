@@ -46,7 +46,7 @@ only be adjusted there. In the Visual Builder they are in a dialog.
 | **Subagent Delegation** | Split a task and hand the parts to temporary helper agents that run in parallel. | Nothing. Limits and the helpers' model are set in the JSON. |
 | **CV Tools** | Work with CVs stored in Google Drive. | The Google service account. Set by a platform administrator, and only in a workspace allowed the server's credentials (Default always). |
 | **Skills** | Load the instructions of the workspace's [skills](skills.md) ticked here when a request fits one, and read their reference files. | Skills on the **Skills** page. |
-| **Client Tools** | Use the tools an app such as MATE Desktop runs on the person's own computer, such as reading a file they allowed. See [Tools an app runs on your computer](#tools-an-app-runs-on-your-computer). | A root agent, and an app [signed in](connected-apps.md) as the person. |
+| **Client Tools** | Use the tools an app such as MATE Workroom, the desktop app, runs on the person's own computer, such as reading a file they allowed. See [Tools an app runs on your computer](#tools-an-app-runs-on-your-computer). | A root agent, and an app [signed in](connected-apps.md) as the person. |
 | Documentation (`docs`) | Search and read MATE's own documentation. Admins get every section, anyone else the user guides. See [Help in the dashboard](help.md). | Nothing. There is no checkbox; add `"docs": true` in the JSON. |
 
 The [tool reference](../reference/tools.md) lists every key the JSON accepts.
@@ -64,16 +64,19 @@ without any configuration. Profiles are shown on the **Users** page.
 
 ## Tools an app runs on your computer
 
-With **Client Tools** ticked, an app such as MATE Desktop can offer the agent tools it
-runs itself, on the person's computer: reading a file in a folder they allowed, or a
+With **Client Tools** ticked, an app such as
+[MATE Workroom](https://github.com/antiv/mate_workroom), the desktop app, can offer the
+agent tools it runs itself, on the person's computer: reading a file in a folder they allowed, or a
 local MCP server they set up. The app sends the tools with each message, and the agent
 sees them beside its own.
 
 - **The app runs them, not the server.** When the agent calls one, the app runs it,
   usually after asking the person, and sends back the result. The agent then goes on.
 - **Only on the agent you tick.** Root agents only: a sub-agent never gets them. The
-  chat widget on a website never passes them. The **Desktop Assistant** template has
-  them ticked.
+  chat widget on a website never passes them. The **Desktop Assistant** and
+  **MATE Workroom Showcase** templates have them ticked. The showcase is a root agent
+  with a researcher and a coder under it, and MATE Workroom opens it first when it
+  connects to a server that has it.
 - **What comes back is checked.** A result goes through the agent's
   [guardrails](guardrails.md) like a message. A guardrail that blocks it gives the
   agent an error in its place, and one that redacts it gives the redacted text.

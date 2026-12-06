@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 GET /api/client/notifications (#498, 9.4): server/client_notifications.py, on the real
-auth server, for a member who signed MATE Desktop in.
+auth server, for a member who signed MATE Workroom in.
 """
 
 import os

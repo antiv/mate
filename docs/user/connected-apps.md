@@ -1,6 +1,6 @@
 ---
 title: Connected apps
-summary: Sign an app such as MATE Desktop in as yourself through the browser, see which apps are signed in, and sign one out.
+summary: Sign an app such as MATE Workroom, the desktop app, in as yourself through the browser, see which apps are signed in, and sign one out.
 audience: user
 order: 116
 covers:
@@ -11,7 +11,8 @@ covers:
 
 # Connected apps
 
-An app such as MATE Desktop signs in as you through your browser. You don't type
+An app such as [MATE Workroom](https://github.com/antiv/mate_workroom), the desktop
+app, signs in as you through your browser. You don't type
 your password into the app, and you don't create a token for it.
 
 ## Signing an app in
