@@ -1,6 +1,6 @@
 """
-What a client such as MATE Desktop asks a server first (#498, 9.3). The routes it uses
-after that are its contract: docs/dev/client-contract.md.
+What a client such as MATE Workroom, the desktop app, asks a server first (#498, 9.3).
+The routes it uses after that are its contract: docs/dev/client-contract.md.
 
     GET /api/client/info   the server's version and what it supports; no sign-in
     GET /api/client/me              who the caller is, and in which workspace

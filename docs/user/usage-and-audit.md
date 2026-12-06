@@ -120,7 +120,7 @@ Each run is counted by the first of these that it has:
    `X-MATE-End-User` header. On `/run_sse` and the widget, in the `X-MATE-End-User`
    header. The same name from two different apps counts as two people.
 2. **What MATE knows.** The person signed in to the dashboard, the Work Room or an app
-   such as MATE Desktop. The `user_id` a server sends on `/run_sse`. A widget
+   such as MATE Workroom, the desktop app. The `user_id` a server sends on `/run_sse`. A widget
    visitor's id, which the widget keeps in the visitor's browser. A call to the OpenAI
    API that names no user counts as the token's owner.
 3. **The visitor's IP address**, when nothing else is there. An address counts once
@@ -157,7 +157,7 @@ admin, their own runs only. They are also in `GET /dashboard/api/stats` as
 | Origin | Runs |
 |---|---|
 | **Chat** | The dashboard and the Work Room, and scripts that call `/run_sse` |
-| **App: *name*** | An app signed in as someone, such as **App: mate-desktop** for MATE Desktop. The name is the app's own, as **Connected apps** shows it. |
+| **App: *name*** | An app signed in as someone, such as **App: mate-desktop** for MATE Workroom, the desktop app. The name is the app's own, as **Connected apps** shows it. |
 | **OpenAI API** | Calls of `/v1/chat/completions` |
 | **Widget** | The chat widget on a website |
 | **Triggers**, **Slack**, **Evals**, **MCP**, **A2A** | Scheduled and webhook runs, Slack, test runs and the online judge, an agent's MCP server, A2A calls |
@@ -175,7 +175,7 @@ Latency is only meaningful for comparable traffic, so it has its own selector:
 |---|---|
 | **Interactive** | People chatting in the dashboard, an app or the widget, and calls through the API. The default. |
 | **Chat**, **API**, **Widget**, **Slack** | Each of those on its own. |
-| **Apps** | Every connected app, such as MATE Desktop. |
+| **Apps** | Every connected app, such as MATE Workroom, the desktop app. |
 | **Triggers** | Scheduled and webhook runs. |
 | **Evals** | Test runs. |
 | **MCP** | Calls of an agent's MCP server. |

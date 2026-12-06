@@ -113,11 +113,35 @@ class TestAgentTemplatesFeature(unittest.TestCase):
         # A model, not a group: the default groups start empty, and an empty group isn't imported
         self.assertFalse(root["model_name"].startswith("group/"))
         # Client tools: on the OpenAI API for an agent exposed as a model, and on /run_sse
-        # (MATE Desktop) for one with client_tools on
+        # (MATE Workroom) for one with client_tools on
         self.assertTrue(root["expose_as_model"])
         self.assertEqual(json.loads(root["tool_config"]), {"google_search": True, "client_tools": True})
         # A workspace owner who is no platform administrator can import it
         self.assertEqual(features_added(root), set())
+
+    def test_mate_workroom_showcase_template(self):
+        from shared.utils.platform_only import features_added
+
+        project_root = Path(__file__).parent.parent.parent
+        template = TemplateService(project_root=project_root).get_template("mate-workroom-showcase")
+        self.assertIsNotNone(template)
+        # MATE Workroom picks this agent on a first connect by its name
+        self.assertEqual(template["template_meta"]["root_agent"], "showcase_root")
+
+        agents = {agent["name"]: agent for agent in template["agents"]}
+        self.assertEqual(set(agents), {"showcase_root", "showcase_researcher", "showcase_coder"})
+        root = agents["showcase_root"]
+        self.assertTrue(root["expose_as_model"])
+        self.assertEqual(json.loads(root["tool_config"]), {"google_search": True, "client_tools": True})
+        for name, agent in agents.items():
+            # A model, not a group: the default groups start empty
+            self.assertFalse(agent["model_name"].startswith("group/"), name)
+            # Only the root agent gets client tools
+            if name != "showcase_root":
+                self.assertEqual(agent["parent_agents"], ["showcase_root"])
+                self.assertNotIn("client_tools", json.loads(agent["tool_config"]), name)
+            # A workspace owner who is no platform administrator can import it
+            self.assertEqual(features_added(agent), set(), name)
 
     @patch('shared.utils.database_client.get_database_client')
     def test_import_template_expose_as_model(self, mock_get_db):
