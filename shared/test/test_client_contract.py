@@ -41,8 +41,8 @@ from server.pat_auth import verify_pat_hash
 from shared.utils import database_client, rate_limit_service, token_usage_service, user_service
 from shared.utils.auth_utils import revoke_token
 from shared.utils.models import (
-    AgentConfig, ApprovalRequest, Base, PersonalAccessToken, Project, User, WidgetApiKey,
-    WorkspaceMember,
+    AgentConfig, ApprovalRequest, Base, PersonalAccessToken, Project, ResponseFeedback,
+    TokenUsageLog, User, WidgetApiKey, Workspace, WorkspaceMember,
 )
 from shared.version import VERSION
 
@@ -292,7 +292,7 @@ ARTIFACT = {"inlineData": {"mimeType": "image/png", "data": "aGVsbG8="}}
 
 
 class _DesktopClient(_ClientContract):
-    """A member of the workspace who signed MATE Desktop in, with an agent server that
+    """A member of the workspace who signed MATE Workroom in, with an agent server that
     keeps one session of theirs."""
 
     def setUp(self):
@@ -381,7 +381,7 @@ class _DesktopClient(_ClientContract):
 
 class TestDesktopClient(_DesktopClient):
     """
-    MATE Desktop (#498, 9.3): the routes of docs/dev/client-contract.md, as a member of
+    MATE Workroom (#498, 9.3): the routes of docs/dev/client-contract.md, as a member of
     the workspace who signed the app in. Each test pins what the app depends on.
     """
 
@@ -603,6 +603,134 @@ class TestDesktopClient(_DesktopClient):
         (changed,) = body["sessions"]
         self.assertEqual((changed["id"], changed["agent"], changed["title"]), (SESSION_ID, AGENT, "Today"))
         self.assertIn("updated_at", changed)
+
+
+class TestDesktopClientSettings(_DesktopClient):
+    """
+    The rest of what MATE Workroom calls (#554): ratings, the person's usage, their
+    connected apps and the search over their history. These are dashboard routes a
+    member may call (server/dashboard_authz.py), so each is called here as a member
+    with an app token, with another person's and another workspace's rows beside theirs.
+    """
+
+    def setUp(self):
+        super().setUp()
+        session = database_client.get_database_client().get_session()
+        session.add(Workspace(id=2, name="Other", slug="other"))
+        session.add(Project(id=2, name="Other", workspace_id=2))
+        # The agent server's events, which a rating and the search read
+        session.execute(text(
+            "CREATE TABLE events (id TEXT, app_name TEXT, user_id TEXT, session_id TEXT, "
+            "invocation_id TEXT, event_data TEXT, timestamp DATETIME)"))
+        for user_id, session_id, words in ((MEMBER, SESSION_ID, "What is on my calendar today?"),
+                                           ("someone-else", "s-theirs", "My calendar is private")):
+            session.execute(text("INSERT INTO events VALUES (:e, :a, :u, :s, 'inv-1', :d, "
+                                 "'2026-12-05 10:00:00')"),
+                            {"e": f"e-{session_id}", "a": AGENT, "u": user_id, "s": session_id,
+                             "d": json.dumps({"author": "user", "content": {
+                                 "role": "user", "parts": [{"text": words}]}})})
+        session.commit()
+        session.close()
+
+    # Ratings
+
+    def test_a_rating(self):
+        resp = self.client.post("/dashboard/api/feedback", headers=self._headers(), json={
+            "session_id": SESSION_ID, "message_id": "inv-1", "rating": "up",
+            "agent_name": AGENT, "user_id": MEMBER})
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json(), {"feedback": {"message_id": "inv-1", "rating": "up"}})
+
+        ratings = self.client.get(f"/dashboard/api/feedback?session_id={SESSION_ID}",
+                                  headers=self._headers())
+        self.assertEqual(ratings.status_code, 200, ratings.text)
+        self.assertEqual(ratings.json(), {"ratings": {"inv-1": "up"}})
+
+    def test_a_rating_on_another_persons_session_is_refused(self):
+        resp = self.client.post("/dashboard/api/feedback", headers=self._headers(), json={
+            "session_id": "s-theirs", "message_id": "inv-1", "rating": "down",
+            "agent_name": AGENT, "user_id": "someone-else"})
+        self.assertEqual(resp.status_code, 404)
+
+    def test_another_workspaces_ratings_are_not_listed(self):
+        session = database_client.get_database_client().get_session()
+        session.add(ResponseFeedback(session_id=SESSION_ID, message_id="inv-2", agent_name="their_bot",
+                                     project_id=2, rating="down"))
+        session.commit()
+        session.close()
+        ratings = self.client.get(f"/dashboard/api/feedback?session_id={SESSION_ID}",
+                                  headers=self._headers())
+        self.assertEqual(ratings.status_code, 200, ratings.text)
+        self.assertEqual(ratings.json(), {"ratings": {}})
+
+    # The person's usage
+
+    def test_my_usage(self):
+        now = datetime.now()
+        session = database_client.get_database_client().get_session()
+        for user_id, workspace_id, tokens in ((MEMBER, 1, 120), ("someone-else", 1, 7), (MEMBER, 2, 9)):
+            session.add(TokenUsageLog(request_id=f"r-{user_id}-{workspace_id}", session_id=SESSION_ID,
+                                      user_id=user_id, agent_name=AGENT, model_name="gemini/gemini-2.5-flash",
+                                      prompt_tokens=tokens, response_tokens=30, thoughts_tokens=0,
+                                      cost_usd=0.001, status="SUCCESS", timestamp=now,
+                                      project_id=workspace_id, workspace_id=workspace_id))
+        session.commit()
+        session.close()
+
+        resp = self.client.get("/dashboard/api/usage/logs?hours=24&limit=200&page=1",
+                               headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        (log,) = body["logs"]
+        self.assertEqual((log["user_id"], log["prompt_tokens"]), (MEMBER, 120))
+        for field in ("id", "agent_name", "model_name", "prompt_tokens", "response_tokens",
+                      "thoughts_tokens", "cost_usd", "status", "timestamp"):
+            self.assertIn(field, log)
+        self.assertEqual((body["total_records"], body["current_page"], body["total_pages"]), (1, 1, 1))
+
+        one_agent = self.client.get(f"/dashboard/api/usage/logs?hours=24&agent_name={AGENT}",
+                                    headers=self._headers())
+        self.assertEqual(one_agent.status_code, 200, one_agent.text)
+        self.assertEqual([log["prompt_tokens"] for log in one_agent.json()["logs"]], [120])
+
+    # Connected apps
+
+    def test_connected_apps(self):
+        resp = self.client.get("/dashboard/api/apps", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        (app,) = resp.json()["apps"]
+        self.assertEqual((app["client_id"], app["device_name"]), (CLIENT_ID, "Ana's laptop"))
+        for field in ("id", "created_at", "last_used_at"):
+            self.assertIn(field, app)
+
+        # Another person's app is not found
+        other = self.client.delete(f"/dashboard/api/apps/{app['id'] + 1}", headers=self._headers())
+        self.assertEqual(other.status_code, 404)
+
+        signed_out = self.client.delete(f"/dashboard/api/apps/{app['id']}", headers=self._headers())
+        self.assertEqual(signed_out.status_code, 200, signed_out.text)
+        self.assertEqual(self.client.get("/api/client/me", headers=self._headers()).status_code, 401)
+
+    # Searching the person's history
+
+    def test_search(self):
+        resp = self.client.get(f"/dashboard/api/workroom/sessions/search?agent={AGENT}&q=calendar",
+                               headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        (found,) = resp.json()["sessions"]
+        self.assertEqual(found["id"], SESSION_ID)
+        self.assertIn("calendar", found["snippet"])
+        self.assertIn("updated_at", found)
+
+    def test_search_in_an_agent_of_another_workspace(self):
+        session = database_client.get_database_client().get_session()
+        session.add(AgentConfig(name="their_bot", type="llm", model_name="gemini/gemini-2.5-flash",
+                                instruction="Help.", project_id=2, disabled=False))
+        session.commit()
+        session.close()
+        resp = self.client.get("/dashboard/api/workroom/sessions/search?agent=their_bot&q=calendar",
+                               headers=self._headers())
+        self.assertEqual(resp.status_code, 404)
 
 if __name__ == "__main__":
     unittest.main()

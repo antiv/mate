@@ -1,6 +1,6 @@
 """
-Client tools on /run_sse (#498, 9.2): tools a client such as MATE Desktop runs on the
-person's computer, declared with each run request.
+Client tools on /run_sse (#498, 9.2): tools a client such as MATE Workroom, the desktop
+app, runs on the person's computer, declared with each run request.
 
 A run request through the proxy may carry
 
