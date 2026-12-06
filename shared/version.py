@@ -4,4 +4,4 @@ MATE's version: the newest release in CHANGELOG.md. Cutting a release sets it
 The image doesn't hold CHANGELOG.md, so the server can't read it there.
 """
 
-VERSION = "2.3.0"
+VERSION = "2.3.1"

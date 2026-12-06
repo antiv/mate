@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-06
+
+No migration and no change in what a route answers: upgrade without other steps.
+
 ### Added
 
 - **The MATE Workroom Showcase template** (#554): a root agent with client tools and web search, and a researcher and a coder under it, to try what MATE Workroom, the desktop app, does with a server: local files, opt-in local code, HTML and SVG previews, and sub-agent handoffs. MATE Workroom opens `showcase_root` first when it connects to a server that has it. See `docs/user/tools-and-mcp.md`
