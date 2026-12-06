@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Signing in from an app (#498, MATE Desktop 9.1), on the real auth server: the browser
+Signing in from an app (#498, 9.1), on the real auth server: the browser
 page, the code with PKCE, the tokens and their refresh, and the token on the dashboard
 API, the agent proxy and the OpenAI API, as its person, in the workspace the request
 names (shared/test/test_cross_workspace.py's two workspaces).

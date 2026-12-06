@@ -1,5 +1,5 @@
 """
-Signing in from an app (#498, MATE Desktop 9.1).
+Signing in from an app (#498, 9.1).
 
 OAuth 2.0 for a native app (RFC 8252): the app opens the system browser at
 /auth/app/authorize, the person signs in as they do on the dashboard and allows the app,

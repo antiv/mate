@@ -1,5 +1,6 @@
 """
-What a client such as MATE Desktop polls for (#498, 9.4): GET /api/client/notifications.
+What a client such as MATE Workroom, the desktop app, polls for (#498, 9.4):
+GET /api/client/notifications.
 
 In the request's workspace, for the signed-in person:
 

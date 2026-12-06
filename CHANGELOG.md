@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-06
+
+No migration and no change in what a route answers: upgrade without other steps.
+
+### Added
+
+- **The MATE Workroom Showcase template** (#554): a root agent with client tools and web search, and a researcher and a coder under it, to try what MATE Workroom, the desktop app, does with a server: local files, opt-in local code, HTML and SVG previews, and sub-agent handoffs. MATE Workroom opens `showcase_root` first when it connects to a server that has it. See `docs/user/tools-and-mcp.md`
+
+### Changed
+
+- **MATE Desktop is called MATE Workroom** (#554): the desktop app's name in the guides, the dashboard and the Desktop Assistant template, with a link to https://github.com/antiv/mate_workroom. The app's `client_id` stays `mate-desktop`, so its usage keeps the origin **App: mate-desktop**.
+- **The client contract covers every route MATE Workroom calls** (#554): ratings (`/dashboard/api/feedback`), the person's usage (`/dashboard/api/usage/logs`), connected apps (`/dashboard/api/apps`) and the search over their history (`/dashboard/api/workroom/sessions/search`), each called by a member with an app token in `test_client_contract.py`, with another person's and another workspace's rows beside theirs. Nothing changes in what they answer. See `docs/dev/client-contract.md`
+
 ## [2.3.0] - 2026-12-05
 
 **Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image. The first start adds V059–V067: new tables and columns, and `agent_responses.origin` grows to 80 characters. No existing row changes.

@@ -76,8 +76,8 @@
                         <p id="{{ id_prefix }}ShopHint" class="m-hint cfg-sub" hidden>Edit <code class="m-code">shop.catalog</code> / currency / partner_key in the JSON editor on the right.</p>
                         {{ tool_check(id_prefix, 'SubagentDelegation', 'Subagent Delegation', 'Dynamically spawn parallel runtime subagents (Fan-out / Fan-in)') }}
                         <p id="{{ id_prefix }}SubagentDelegationHint" class="m-hint cfg-sub" hidden>Enables <code class="m-code">delegate_subtasks</code> tool. Customize limits/model in JSON on the right.</p>
-                        {{ tool_check(id_prefix, 'ClientTools', 'Client Tools', "Tools an app such as MATE Desktop runs on the person's computer") }}
-                        <p id="{{ id_prefix }}ClientToolsHint" class="m-hint cfg-sub" hidden>An app such as MATE Desktop may offer this
+                        {{ tool_check(id_prefix, 'ClientTools', 'Client Tools', "Tools an app such as the MATE Workroom desktop app runs on the person's computer") }}
+                        <p id="{{ id_prefix }}ClientToolsHint" class="m-hint cfg-sub" hidden>An app such as the MATE Workroom desktop app may offer this
                             agent the tools it runs on the person's computer, such as reading a file they allowed. Root agents only.</p>
                         {# The workspace's skills, filled in by agent-tools.js (loadSkillChoices) #}
                         <span class="m-label"><i class="fas fa-book-open m-tone-accent" aria-hidden="true"></i> Skills</span>
@@ -94,7 +94,7 @@
                         <p class="m-hint">Available keys: google_search, google_drive, google_calendar, browser,
                             cv_tools, image_tools, memory_blocks, create_agent, custom_functions, code_executor, image_data_extraction,
                             shop, subagent_delegation, skills, client_tools.</p>
-                        <p class="m-hint">client_tools lets a client such as MATE Desktop offer a root agent the tools it runs
+                        <p class="m-hint">client_tools lets a client such as the MATE Workroom desktop app offer a root agent the tools it runs
                             on the person's computer: <code class="m-code">{"client_tools": true}</code>.</p>
                         <p class="m-hint">subagent_delegation enables parallel runtime worker subagents, e.g.
                             <code class="m-code">{"subagent_delegation": true}</code> or <code class="m-code">{"subagent_delegation": {"max_subagents": 4, "timeout_seconds": 60, "default_model": "gemini-2.5-flash"}}</code>.</p>

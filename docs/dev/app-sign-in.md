@@ -13,7 +13,8 @@ covers:
 
 # Signing in from an app
 
-An app such as MATE Desktop signs a person in through the system browser, as
+An app such as [MATE Workroom](https://github.com/antiv/mate_workroom), the desktop app,
+signs a person in through the system browser, as
 OAuth 2.0 for native apps describes (RFC 8252). The person signs in on the usual
 login page, with the form or single sign-on, and allows the app. The app gets an
 access token and a refresh token that act as that person. Nothing here is specific

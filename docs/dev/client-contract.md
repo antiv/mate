@@ -1,6 +1,6 @@
 ---
 title: A client's contract
-summary: The routes a client such as MATE Desktop uses, what they answer, and how a client tells which server it talks to.
+summary: The routes a client such as MATE Workroom, the desktop app, uses, what they answer, and how a client tells which server it talks to.
 audience: dev
 order: 43
 covers:
@@ -13,9 +13,10 @@ covers:
 
 # A client's contract
 
-A client such as MATE Desktop talks to a MATE server through the routes on this page.
-They are a contract: `shared/test/test_client_contract.py` (`TestClientInfo`,
-`TestDesktopClient`) calls each of them on the real auth server, so a release can't
+A client such as [MATE Workroom](https://github.com/antiv/mate_workroom), the desktop
+app, talks to a MATE server through the routes on this page. They are a contract:
+`shared/test/test_client_contract.py` (`TestClientInfo`, `TestDesktopClient`,
+`TestDesktopClientSettings`) calls each of them on the real auth server, so a release can't
 change one unnoticed. Nothing here is specific to one app.
 
 Every other route, the rest of `/dashboard/api/` included, belongs to the dashboard and
@@ -304,8 +305,67 @@ The answer is read from the database each time, so it is the same whichever serv
 process answers. It is a few small queries; polling once every 30 to 60 seconds is
 enough.
 
+## Ratings, usage, connected apps and search
+
+Dashboard routes a member may call, which the app uses beside the chat.
+
+**Ratings.** A thumbs up or down on one of the agent's answers, in a session of the
+person's own:
+
+```
+POST /dashboard/api/feedback
+{"session_id": "...", "message_id": "<the answer's id>", "rating": "up" | "down",
+ "agent_name": "bot", "user_id": "ana@corp.com"}
+```
+
+answers `{"feedback": {"message_id": "...", "rating": "up"}}`. A session that isn't the
+person's, or an agent of another workspace, answers 404. A second rating of the same
+answer replaces the first. `GET /dashboard/api/feedback?session_id=...` gives the ratings
+already given in a session, `{"ratings": {"<message_id>": "up"}}`, so a reloaded chat
+shows them; only those of the workspace's agents.
+
+**The person's usage.**
+
+```
+GET /dashboard/api/usage/logs?hours=24&limit=200&page=1[&agent_name=bot]
+```
+
+answers the person's own model calls in the workspace, newest first (a workspace's
+owner or admin gets everyone's):
+
+```json
+{"logs": [{"id": 1, "agent_name": "bot", "model_name": "gemini/gemini-2.5-flash",
+           "prompt_tokens": 120, "response_tokens": 30, "thoughts_tokens": 0,
+           "cost_usd": 0.001, "status": "SUCCESS", "timestamp": "2026-12-05T10:00:00", ...}],
+ "total_records": 1, "current_page": 1, "total_pages": 1, "page_size": 200}
+```
+
+`hours` is 1 to 8784, `limit` 1 to 1000. With `agent_name`, one agent's, which must be
+of the workspace (404 otherwise). The totals of a period are the sum over every page:
+`total_records` counts the calls, and `logs` holds one page of them.
+
+**Connected apps.** `GET /dashboard/api/apps` lists the person's signed-in apps, in
+every workspace, last used first: `{"apps": [{"id": 3, "client_id": "mate-desktop",
+"device_name": "Ana's laptop", "created_at": "...", "last_used_at": "...", ...}]}`.
+`DELETE /dashboard/api/apps/{id}` signs one out and answers `{"success": true}`; its
+tokens stop working at once, the app's own included. An id that isn't the person's
+answers 404. See [Connected apps](../user/connected-apps.md).
+
+**Search.**
+
+```
+GET /dashboard/api/workroom/sessions/search?agent=bot&q=calendar
+```
+
+finds the person's own sessions with the agent whose messages hold every word of `q`
+(1 to 200 characters), newest first: `{"sessions": [{"id": "...", "snippet": "...",
+"updated_at": "..."}]}`. `snippet` is the matching message around the first word. The
+answer has no title: the app has it from the session list. An agent of another
+workspace, or one the person may not chat with, answers 404.
+
 ## Changing the contract
 
-A change that makes a test of `TestDesktopClient` or `TestClientInfo` change is a
+A change that makes a test of `TestDesktopClient`, `TestDesktopClientSettings` or
+`TestClientInfo` change is a
 breaking change for clients. It raises `CONTRACT` in `server/client_routes.py` and goes
 in the release notes. A new feature a client can check for goes in `FEATURES`.
