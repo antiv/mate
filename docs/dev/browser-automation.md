@@ -5,6 +5,7 @@ audience: dev
 order: 210
 covers:
   - shared/utils/tools/browser_tools.py
+  - shared/utils/tools/browser_proxy.py
   - server/browser_routes.py
   - templates/dashboard/workroom.html
 ---
@@ -148,17 +149,50 @@ steered by a web page or a chat message could reach the internal agent server or
 database host. Set `BROWSER_ALLOW_PRIVATE_NETWORK=true` only if agents must browse an
 intranet.
 
-The check is a Playwright route (`_guard_route`) that resolves the host and lets
-Chromium make the request. It doesn't see everything:
+Two checks do it. A Playwright route (`_guard_route`) refuses the first URL of each
+request when its scheme isn't `http`, `https`, `data`, `blob` or `about`, or its host
+resolves to an internal address. A route sees only that first URL, though: Chromium
+follows a redirect, opens a WebSocket and looks the host up again on its own. So the
+browser is launched (`_launch_guard`) with:
 
-- a redirect's later hops: the route sees the first URL of a chain, and Chromium
-  follows the redirect itself;
-- a WebSocket, which isn't routed;
-- a host whose address changes between the check and Chromium's own lookup (DNS
-  rebinding).
+- **a proxy of MATE's** (`shared/utils/tools/browser_proxy.py`) for all of its
+  traffic, loopback included (bypass `<-loopback>`). Each redirect hop, WebSocket,
+  service worker's fetch and download reaches it as a `CONNECT` or an absolute-form
+  request. The proxy resolves the host once, refuses it with 403 when any of its
+  addresses is internal (`outbound.pinned_addresses`), and connects to the address it
+  checked, so a name whose address changes after the check (DNS rebinding) doesn't
+  reach the server's network either. HTTPS stays end to end: a `CONNECT` is a tunnel,
+  and Chromium checks the certificate against the host's name. The proxy runs in a
+  thread of its own, one per process, on `127.0.0.1` and a free port;
+- **service workers blocked**;
+- **WebRTC without UDP** that doesn't go through the proxy
+  (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`): a page's STUN
+  request could otherwise reach an internal address over UDP, which no proxy sees.
 
-A knowledge site's crawl closes these gaps (see [Knowledge store](knowledge-store.md)):
-Chromium reaches no server itself there.
+After a navigation, a click, a form fill, a screenshot and reading the HTML, the tool
+checks the URL the page ended on (`_left_for_internal`): on an internal address it
+goes to `about:blank` and answers with an error.
+
+With `BROWSER_ALLOW_PRIVATE_NETWORK=true` Chromium is launched as before, without the
+proxy, the service worker block or the WebRTC flag, and nothing is checked but the
+scheme.
+
+What it doesn't see:
+
+- **An external browser** (`BROWSER_MODE=cdp`). MATE doesn't launch it, so it has the
+  route and the check of the page it ended on, not the proxy. A redirect's later hop,
+  a WebSocket, a service worker or a rebinding host still reach the address the
+  browser's host can; the check keeps what loaded there from the agent, not the
+  request from being made. Give such a browser a network where the agent server and
+  the database can't be reached. The fallback, when it can't be connected, is the
+  launched browser with the proxy.
+- **A browser launched before the variable changed**: the options are read when a
+  session's browser starts.
+
+A knowledge site's crawl goes further (see [Knowledge store](knowledge-store.md)):
+the server makes each of its requests itself. The browser tool can't, because it is
+interactive: sign-ins, form posts, cookies, downloads and the live view need Chromium's
+own connections.
 
 The live interactive view (`/api/browser/interactive`, mounted on the auth server)
 requires a signed-in dashboard session and always shows the signed-in user's own

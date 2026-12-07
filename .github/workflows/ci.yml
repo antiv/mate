@@ -69,6 +69,12 @@ jobs:
           MATE_BROWSER_TESTS: "1"
         run: python -m unittest shared.test.test_knowledge_sync.TestBrowserCrawl -v
 
+      # The browser tool against a page that reaches for the server's network
+      - name: Run the browser tool's guard in the browser
+        env:
+          MATE_BROWSER_TESTS: "1"
+        run: python -m unittest shared.test.test_browser_security.TestBrowserReach -v
+
   # Every migration on a server of each kind: docs/dev/database-and-migrations.md
   migrations:
     runs-on: ubuntu-latest

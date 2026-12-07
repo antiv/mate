@@ -24,9 +24,12 @@ It takes about four minutes. Without `MATE_BROWSER_TESTS=1` only `TestPageList` 
 pages load scripts and fonts from CDNs, so it needs the internet.
 
 The same job then runs `test_knowledge_sync.TestBrowserCrawl`: a knowledge source's
-crawl of a local site with the real browser ([Knowledge store](knowledge-store.md)).
-Elsewhere it skips itself where Playwright has no Chromium; with
-`MATE_BROWSER_TESTS=1` it fails instead.
+crawl of a local site with the real browser ([Knowledge store](knowledge-store.md)),
+and `test_browser_security.TestBrowserReach`: the browser tool on a page that reaches
+for the server's network by redirects, a WebSocket, a service worker, a rebinding host
+and WebRTC ([Browser automation setup](browser-automation.md)). Both need `127.0.0.2`,
+which Linux has. Elsewhere they skip themselves where Playwright has no Chromium; with
+`MATE_BROWSER_TESTS=1` they fail instead.
 
 It doesn't touch your `.env`, database or running server. `server.py` copies the
 working tree to a temporary folder, uncommitted changes too, and starts there, on free

@@ -19,14 +19,18 @@ from playwright.async_api import async_playwright, Page
 
 from ..outbound import browser_private_network_allowed, is_internal_address
 from ..context_values import context_values as _get_context_values
+from .browser_proxy import proxy_url
 
 logger = logging.getLogger(__name__)
 
 
 # The browser runs on the server, so without this an agent — steered by a web
 # page or a chat message — or anyone driving the interactive view could reach the
-# internal ADK server, the database host or cloud metadata. Checked for every
-# request the browser makes, redirects and in-page fetches included.
+# internal ADK server, the database host or cloud metadata. The route checks the
+# first URL of each request; the proxy Chromium is launched with (browser_proxy)
+# checks every connection, redirect hops and WebSockets included, at the address
+# it connects to. An external browser (BROWSER_MODE=cdp) has the route only, and
+# the page it ends on checked (_left_for_internal).
 _SAFE_SCHEMES = ("http", "https")
 _PASSTHROUGH_SCHEMES = ("data", "blob", "about")
 
@@ -56,6 +60,34 @@ async def url_block_reason(url: str) -> Optional[str]:
         if is_internal_address(info[4][0]):
             return f"{host} resolves to an internal address"
     return None
+
+
+async def _left_for_internal(page: Page) -> Optional[str]:
+    """Why the page the browser is on may not be shown, or None. A page there is left
+    for about:blank. Behind the proxy one never loads; an external browser
+    (BROWSER_MODE=cdp) follows a redirect or a page's own navigation past the route,
+    and this keeps what it loaded from the agent, not the request from being made."""
+    if urlparse(page.url).scheme not in _SAFE_SCHEMES:
+        return None  # about:blank, an error page: nothing loaded from anywhere
+    reason = await url_block_reason(page.url)
+    if reason:
+        logger.warning("Browser left %s: %s", page.url[:200], reason)
+        try:
+            await page.goto("about:blank")
+        except Exception:
+            pass
+    return reason
+
+
+def _launch_guard() -> Dict[str, Any]:
+    """Chromium's launch options that keep it off the server's network: all its traffic
+    through the proxy, loopback included, no service workers, and no WebRTC over UDP,
+    which no proxy sees. None of them with BROWSER_ALLOW_PRIVATE_NETWORK=true."""
+    if _private_network_allowed():
+        return {}
+    return {"proxy": {"server": proxy_url(), "bypass": "<-loopback>"},
+            "service_workers": "block",
+            "args": ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]}
 
 
 async def _guard_route(route) -> None:
@@ -139,6 +171,7 @@ class SessionBrowser:
             self.context = await self.playwright.chromium.launch_persistent_context(
                 user_data_dir=self.profile_dir,
                 headless=headless_env,
+                **await asyncio.to_thread(_launch_guard),
                 viewport={"width": 1280, "height": 800},
                 user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
             )
@@ -353,7 +386,10 @@ async def browser_navigate(url: str, tool_context: ToolContext = None) -> str:
         logger.info(f"Browser navigating to: {url}")
         await page.goto(url, wait_until="load")
         await page.wait_for_timeout(1000)  # Short pause for animations/dynamic components
-        
+        reason = await _left_for_internal(page)
+        if reason:
+            return f"Error: Failed to navigate to {url}. Details: blocked, {reason}"
+
         screenshot_info = await _save_screenshot_artifact(page, tool_context)
         return await _generate_page_summary(page, screenshot_info)
         
@@ -384,7 +420,10 @@ async def browser_click(selector: str, tool_context: ToolContext = None) -> str:
         logger.info(f"Browser clicking element: {selector}")
         await page.click(selector)
         await page.wait_for_timeout(1500)  # Wait for page updates or navigation
-        
+        reason = await _left_for_internal(page)
+        if reason:
+            return f"Error: Clicking '{selector}' led to a blocked page: {reason}"
+
         screenshot_info = await _save_screenshot_artifact(page, tool_context)
         return await _generate_page_summary(page, screenshot_info)
         
@@ -413,7 +452,10 @@ async def browser_fill_form(selector: str, value: str, tool_context: ToolContext
         logger.info(f"Browser filling input '{selector}' with value length: {len(value)}")
         await page.fill(selector, value)
         await page.wait_for_timeout(500)
-        
+        reason = await _left_for_internal(page)
+        if reason:
+            return f"Error: The page was blocked: {reason}"
+
         screenshot_info = await _save_screenshot_artifact(page, tool_context)
         return f"Successfully filled '{selector}'.\n\n" + await _generate_page_summary(page, screenshot_info)
         
@@ -436,7 +478,10 @@ async def browser_screenshot(tool_context: ToolContext = None) -> str:
         app_name, user_id, session_id = _get_context_values(tool_context)
         session_browser = await browser_manager.get_session(user_id, session_id)
         page = await session_browser.get_page()
-        
+        reason = await _left_for_internal(page)
+        if reason:
+            return f"Error: The page was blocked: {reason}"
+
         screenshot_info = await _save_screenshot_artifact(page, tool_context)
         if screenshot_info:
             return f"Screenshot captured successfully: {screenshot_info['filename']}\nView URL: {screenshot_info['public_url']}"
@@ -461,7 +506,10 @@ async def browser_get_html(tool_context: ToolContext = None) -> str:
         app_name, user_id, session_id = _get_context_values(tool_context)
         session_browser = await browser_manager.get_session(user_id, session_id)
         page = await session_browser.get_page()
-        
+        reason = await _left_for_internal(page)
+        if reason:
+            return f"Error: The page was blocked: {reason}"
+
         return await page.content()
         
     except Exception as e:

@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **The agents' browser reaches only the addresses it checked.** The browser tool's Chromium sends all its traffic through a proxy of MATE's, which resolves each host once, refuses an internal address and connects to the address it checked. Before, only the first URL of a request was checked: a redirect's later hops, a script's redirect, a WebSocket, a service worker's fetch through a redirect and a host whose address changed after the check (DNS rebinding) reached the server's own network (the agent server, the database, cloud metadata), and a page's WebRTC could send UDP there. Service workers are blocked, WebRTC sends no UDP outside the proxy, and a tool that finds its page on an internal address leaves it and answers with an error. HTTPS stays end to end. With `BROWSER_ALLOW_PRIVATE_NETWORK=true` the browser is launched as before. An external browser (`BROWSER_MODE=cdp`) gets the check of the page it ended on, not the proxy. See `docs/dev/browser-automation.md`
 - **A security review of the knowledge store** (#555, step 2.6):
   - **A site's crawl reaches only the addresses it checked.** Chromium makes no request itself: the server makes each one, connects only to addresses it resolved and checked, and answers Chromium with the result. Before, a redirect's later hops, a script's redirect and a WebSocket reached the server's own network unchecked, and so did a host whose address changed after the check (DNS rebinding). A page's redirect is loaded as a page of its own, service workers are blocked, and an answer is read up to 10 MB.
   - **The crawl follows the browser's rule in every workspace.** A site at a private or local address needs `BROWSER_ALLOW_PRIVATE_NETWORK`, in the Default workspace too, which reached it before.
@@ -34,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **A sync whose source is deleted with its project** stops and leaves no documents behind.
   - **Sync now on a Drive or S3 source with no key** no longer starts its schedule.
 
-  The browser tool's own route still has the redirect, WebSocket and DNS gaps, now described in `docs/dev/browser-automation.md`. See `docs/dev/knowledge-store.md`
+  See `docs/dev/knowledge-store.md`
 
 ## [2.3.1] - 2026-12-06
 
