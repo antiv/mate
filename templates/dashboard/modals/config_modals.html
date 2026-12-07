@@ -58,6 +58,16 @@
                             <p class="m-hint">Any LiteLLM image model, as provider/model. Needs that provider's API key on the server.</p>
                         </div>
                         {{ tool_check(id_prefix, 'MemoryBlocks', 'Memory Blocks') }}
+                        {{ tool_check(id_prefix, 'Knowledge', 'Knowledge', "Search the project's knowledge sources and cite them") }}
+                        {# The project's knowledge sources, filled in by agent-tools.js (loadKnowledgeChoices) #}
+                        <div id="{{ id_prefix }}KnowledgeFields" class="m-stack cfg-tight cfg-sub" hidden>
+                            <div id="{{ id_prefix }}KnowledgeSources" class="m-stack cfg-tight" role="group" aria-label="Knowledge sources"></div>
+                            <p class="m-hint">None checked: every source of the agent's project.</p>
+                            <div class="m-field">
+                                <label for="{{ id_prefix }}KnowledgeResults">Results per search</label>
+                                <input type="number" id="{{ id_prefix }}KnowledgeResults" min="1" max="20" placeholder="5" class="m-input m-input-sm cfg-wide">
+                            </div>
+                        </div>
                         {{ tool_check(id_prefix, 'CreateAgent', 'Create Agent') }}
                         {{ tool_check(id_prefix, 'CodeExecutor', 'Code Executor') }}
                         <div id="{{ id_prefix }}CodeExecutorWidgetWarning" class="m-notice m-notice-warning" role="alert" hidden>
@@ -92,8 +102,10 @@
                             placeholder='{"google_search": true, "google_drive": true}' class="m-input m-input-mono"></textarea>
                         <div id="{{ id_prefix }}ToolConfigEditor" class="cfg-editor cfg-editor-lg" hidden></div>
                         <p class="m-hint">Available keys: google_search, google_drive, google_calendar, browser,
-                            cv_tools, image_tools, memory_blocks, create_agent, custom_functions, code_executor, image_data_extraction,
+                            cv_tools, image_tools, memory_blocks, knowledge, create_agent, custom_functions, code_executor, image_data_extraction,
                             shop, subagent_delegation, skills, client_tools.</p>
+                        <p class="m-hint">knowledge searches the agent's project's knowledge sources: <code class="m-code">{"knowledge": true}</code>
+                            for all of them, or <code class="m-code">{"knowledge": {"source_ids": [1, 2], "max_results": 5}}</code>.</p>
                         <p class="m-hint">client_tools lets a client such as the MATE Workroom desktop app offer a root agent the tools it runs
                             on the person's computer: <code class="m-code">{"client_tools": true}</code>.</p>
                         <p class="m-hint">subagent_delegation enables parallel runtime worker subagents, e.g.

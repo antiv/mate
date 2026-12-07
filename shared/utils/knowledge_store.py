@@ -50,6 +50,8 @@ EMBED_BATCH = 64
 SCAN_BATCH = 2000
 # Reciprocal rank fusion's constant
 RRF_K = 60
+# Results a search may ask for, at most
+MAX_RESULTS = 20
 # pgvector's HNSW indexes `vector` up to this many dimensions
 HNSW_MAX_DIMENSIONS = 2000
 
@@ -514,7 +516,7 @@ def search(session: Session, workspace_id: int, project_id: int, query: str, k: 
 
     Each source's chunks are compared with the query embedded by the source's model, and
     all of them are matched by keyword; the lists are merged by reciprocal rank fusion.
-    A result names its source, document, title and URL, and how it was found."""
+    A result names its source (id and name), document, title and URL, and how it was found."""
     k = max(1, int(k))
     found = session.query(KnowledgeSource).filter(KnowledgeSource.workspace_id == workspace_id,
                                                   KnowledgeSource.project_id == project_id)
@@ -556,6 +558,7 @@ def search(session: Session, workspace_id: int, project_id: int, query: str, k: 
         KnowledgeDocument, KnowledgeDocument.id == KnowledgeChunk.document_id).filter(
         KnowledgeChunk.id.in_(top), KnowledgeChunk.workspace_id == workspace_id).all()
     by_id = {chunk.id: (chunk, document) for chunk, document in rows}
+    names = {s.id: s.name for s in sources}
     results = []
     for chunk_id in top:
         if chunk_id not in by_id:
@@ -564,6 +567,7 @@ def search(session: Session, workspace_id: int, project_id: int, query: str, k: 
         results.append({
             "chunk_id": chunk.id,
             "source_id": chunk.source_id,
+            "source": names.get(chunk.source_id),
             "document_id": chunk.document_id,
             "title": document.title,
             "url": document.url,

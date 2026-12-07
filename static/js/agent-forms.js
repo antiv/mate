@@ -99,6 +99,10 @@ function updateToolConfigSummary(prefix) {
     if (parsed.memory_blocks) {
         tools.push('memory_blocks');
     }
+    if (parsed.knowledge) {
+        const ids = parsed.knowledge.source_ids;
+        tools.push(Array.isArray(ids) && ids.length ? `knowledge(${ids.length} source${ids.length === 1 ? '' : 's'})` : 'knowledge');
+    }
     if (parsed.code_executor) {
         tools.push('code_executor');
     }

@@ -12,7 +12,7 @@
 const CHECKBOX_MANAGED_TOOL_KEYS = [
     'google_drive', 'google_calendar', 'browser', 'cv_tools', 'image_tools',
     'memory_blocks', 'create_agent', 'code_executor', 'image_data_extraction', 'shop',
-    'subagent_delegation', 'client_tools',
+    'subagent_delegation', 'client_tools', 'knowledge',
 ];
 
 function syncToolConfigToJson(prefix = '') {
@@ -32,6 +32,7 @@ function syncToolConfigToJson(prefix = '') {
     // toggles presence, the catalog is authored in the JSON editor.
     const existingShop = (config.shop && typeof config.shop === 'object') ? config.shop : null;
     const existingSubagentDelegation = (config.subagent_delegation && typeof config.subagent_delegation === 'object') ? config.subagent_delegation : null;
+    const existingKnowledge = config.knowledge;
     CHECKBOX_MANAGED_TOOL_KEYS.forEach(function (k) { delete config[k]; });
 
     // Check each tool checkbox
@@ -104,6 +105,11 @@ function syncToolConfigToJson(prefix = '') {
     const clientTools = document.getElementById(prefix + 'ClientTools');
     if (clientTools && clientTools.checked) {
         config.client_tools = true;
+    }
+
+    const knowledge = document.getElementById(prefix + 'Knowledge');
+    if (knowledge && knowledge.checked) {
+        config.knowledge = _knowledgeValue(prefix, existingKnowledge);
     }
 
     // Skills: only once their checkboxes are there, so names are not dropped before they load
@@ -287,6 +293,16 @@ function syncJsonToToolConfig(prefix = '') {
             if (ctHint) ctHint.hidden = !clientTools.checked;
         }
         applySkillChoices(prefix, config);
+        const knowledge = document.getElementById(prefix + 'Knowledge');
+        if (knowledge) {
+            knowledge.checked = !!config.knowledge;
+            const fields = document.getElementById(prefix + 'KnowledgeFields');
+            if (fields) fields.hidden = !knowledge.checked;
+            const results = document.getElementById(prefix + 'KnowledgeResults');
+            const max = config.knowledge && typeof config.knowledge === 'object' ? config.knowledge.max_results : null;
+            if (results) results.value = Number.isInteger(max) ? max : '';
+            loadKnowledgeChoices(prefix);
+        }
         if (memoryBlocks) {
             memoryBlocks.checked = config.memory_blocks === true ||
                 (config.memory_blocks && typeof config.memory_blocks === 'object' && config.memory_blocks.enabled !== false);
@@ -391,6 +407,107 @@ function loadSkillChoices(prefix) {
     });
 }
 
+// ── Knowledge (#555): the project's sources, one checkbox each ──
+
+const knowledgeChoices = {};   // project id → the promise of its sources, fetched once a page
+
+function _knowledgeProject(prefix) {
+    // The agent page's Project field; the visual builder sets the box's data-project
+    const select = document.getElementById(prefix + 'Project');
+    const box = document.getElementById(prefix + 'KnowledgeSources');
+    return (select && select.value) || (box && box.dataset.project) || '';
+}
+
+function _knowledgeIds(value) {
+    const raw = value && typeof value === 'object' && Array.isArray(value.source_ids) ? value.source_ids : [];
+    return raw.filter((id) => Number.isInteger(id));
+}
+
+/** The knowledge entry from the form: true for every source and the default count. */
+function _knowledgeValue(prefix, existing) {
+    const box = document.getElementById(prefix + 'KnowledgeSources');
+    // Before the boxes load, the JSON's sources stay as they are
+    const ids = box && box.dataset.loaded
+        ? Array.from(box.querySelectorAll('input[data-knowledge-source]:checked')).map((el) => parseInt(el.dataset.knowledgeSource, 10))
+        : _knowledgeIds(existing);
+    const results = document.getElementById(prefix + 'KnowledgeResults');
+    const max = results ? parseInt(results.value, 10) : NaN;
+    const value = {};
+    if (ids.length) value.source_ids = ids;
+    if (Number.isInteger(max)) value.max_results = max;
+    return Object.keys(value).length ? value : true;
+}
+
+function _knowledgeCheck(id, label, missing) {
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    return `<label class="m-check"${missing ? ' data-missing' : ''}>`
+        + `<input type="checkbox" data-knowledge-source="${esc(id)}"><span>${esc(label)}</span>`
+        + `${missing ? ' <span class="m-tone-danger">(not a source of this project)</span>' : ''}</label>`;
+}
+
+/** Checks the boxes of the sources the config names; an id the project lacks gets a box too, so it is kept. */
+function applyKnowledgeChoices(prefix, config) {
+    const box = document.getElementById(prefix + 'KnowledgeSources');
+    if (!box || !box.dataset.loaded) return;
+    const ids = _knowledgeIds(config.knowledge);
+    box.querySelectorAll('[data-missing]').forEach((el) => el.remove());
+    ids.forEach((id) => {
+        if (!box.querySelector(`input[data-knowledge-source="${id}"]`)) {
+            box.insertAdjacentHTML('beforeend', _knowledgeCheck(id, `Source ${id}`, true));
+        }
+    });
+    box.querySelectorAll('input[data-knowledge-source]').forEach((el) => {
+        el.checked = ids.includes(parseInt(el.dataset.knowledgeSource, 10));
+    });
+    const empty = box.querySelector('[data-empty]');
+    if (empty) empty.hidden = box.querySelectorAll('input[data-knowledge-source]').length > 0;
+}
+
+/** Fills the Knowledge box with the sources of the agent's project, then checks the config's. */
+function loadKnowledgeChoices(prefix) {
+    const box = document.getElementById(prefix + 'KnowledgeSources');
+    if (!box) return Promise.resolve();
+    const project = _knowledgeProject(prefix);
+    const config = () => {
+        try { return JSON.parse(document.getElementById(prefix + 'ToolConfig').value || '{}'); } catch (e) { return {}; }
+    };
+    if (box.dataset.loaded && box.dataset.loaded === project) {
+        applyKnowledgeChoices(prefix, config());
+        return Promise.resolve();
+    }
+    delete box.dataset.loaded;
+    if (!project) {
+        box.innerHTML = '<p class="m-hint">Choose the agent\'s project to list its sources.</p>';
+        return Promise.resolve();
+    }
+    if (!knowledgeChoices[project]) {
+        knowledgeChoices[project] = fetch(`/dashboard/api/knowledge/sources?${new URLSearchParams({ project_id: project })}`,
+            { credentials: 'same-origin' })
+            .then((resp) => (resp.ok ? resp.json() : Promise.reject(new Error(`Server returned ${resp.status}`))))
+            .then((data) => data.sources || []);
+    }
+    return knowledgeChoices[project].then((list) => {
+        if (_knowledgeProject(prefix) !== project) return;   // the project changed meanwhile
+        box.innerHTML = list.map((s) => _knowledgeCheck(s.id, `${s.name} (${s.kind})`, false)).join('')
+            + '<p class="m-hint" data-empty>This project has no knowledge sources yet.</p>';
+        box.dataset.loaded = project;
+        applyKnowledgeChoices(prefix, config());
+    }).catch((err) => {
+        delete knowledgeChoices[project];
+        // Not loaded: the JSON keeps its sources untouched
+        box.innerHTML = `<p class="m-hint">The sources could not be loaded: ${String(err.message).replace(/</g, '&lt;')}</p>`;
+    });
+}
+
+function handleKnowledgeChange(prefix) {
+    const cb = document.getElementById(prefix + 'Knowledge');
+    const fields = document.getElementById(prefix + 'KnowledgeFields');
+    if (cb && fields) fields.hidden = !cb.checked;
+    syncToolConfigToJson(prefix);
+    if (cb && cb.checked) loadKnowledgeChoices(prefix);
+}
+
 /**
  * Setup event listeners for tool configuration
  */
@@ -419,7 +536,7 @@ function setupToolListeners(prefix) {
         // Use event delegation - listen for change events on the parent
         parentContainer.addEventListener('change', function(e) {
             const target = e.target;
-            if (target.type === 'checkbox' && target.dataset.skill) {
+            if (target.type === 'checkbox' && (target.dataset.skill || target.dataset.knowledgeSource)) {
                 syncToolConfigToJson(prefix);
                 return;
             }
@@ -438,7 +555,8 @@ function setupToolListeners(prefix) {
                     prefix + 'ImageDataExtraction',
                     prefix + 'Shop',
                     prefix + 'SubagentDelegation',
-                    prefix + 'ClientTools'
+                    prefix + 'ClientTools',
+                    prefix + 'Knowledge'
                 ];
 
                 if (toolCheckboxIds.includes(checkboxId)) {
@@ -458,6 +576,8 @@ function setupToolListeners(prefix) {
                         handleSubagentDelegationChange(prefix);
                     } else if (checkboxId === prefix + 'ClientTools') {
                         handleClientToolsChange(prefix);
+                    } else if (checkboxId === prefix + 'Knowledge') {
+                        handleKnowledgeChange(prefix);
                     } else {
                         syncToolConfigToJson(prefix);
                     }
@@ -505,6 +625,19 @@ function setupToolListeners(prefix) {
         });
     }
     
+    const knowledgeResults = document.getElementById(prefix + 'KnowledgeResults');
+    if (knowledgeResults) {
+        knowledgeResults.addEventListener('input', function() {
+            syncToolConfigToJson(prefix);
+        });
+    }
+    const projectSelect = document.getElementById(prefix + 'Project');
+    if (projectSelect) {
+        projectSelect.addEventListener('change', function() {
+            loadKnowledgeChoices(prefix);
+        });
+    }
+
     const imageModelInput = document.getElementById(prefix + 'ImageModel');
     if (imageModelInput) {
         imageModelInput.addEventListener('input', function() {

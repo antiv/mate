@@ -1137,6 +1137,7 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
         { key: 'image_tools', label: 'Image Tools' },
         { key: 'memory_blocks', label: 'Memory Blocks' },
         { key: 'file_search', label: 'File Search' },
+        { key: 'knowledge', label: 'Knowledge' },
         { key: 'user_profile', label: 'User Profile' },
         { key: 'supabase_storage', label: 'Supabase Storage' },
         { key: 'create_agent', label: 'Create Agent' },
@@ -1966,6 +1967,9 @@ mateActions.allow('applyConfigModal', 'closeConfigModal',
                 if (modal) {
                     const ta = document.getElementById('vbToolConfig');
                     if (ta) ta.value = agent.tool_config || '{}';
+                    // The project whose knowledge sources the dialog lists (agent-tools.js)
+                    const sources = document.getElementById('vbKnowledgeSources');
+                    if (sources) sources.dataset.project = agent.project_id != null ? String(agent.project_id) : '';
                     if (window.syncJsonToToolConfig) window.syncJsonToToolConfig('vb');
                     if (window.setupToolListeners && !window.__vbToolListenersSet) {
                         window.setupToolListeners('vb');
