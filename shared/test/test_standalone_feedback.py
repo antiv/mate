@@ -46,7 +46,10 @@ class TestRateLimiter(unittest.TestCase):
 
     def test_allows_again_once_the_window_passes(self):
         limiter = sf.RateLimiter(limit=1, window=60)
-        with patch("shared.utils.standalone_feedback.time.monotonic", side_effect=[0, 30, 61]):
+        # The module's own `time`, not time.monotonic itself: other threads reading the
+        # clock meanwhile would use up the values
+        with patch("shared.utils.standalone_feedback.time") as clock:
+            clock.monotonic.side_effect = [0, 30, 61]
             self.assertTrue(limiter.allow("a"))
             self.assertFalse(limiter.allow("a"))
             self.assertTrue(limiter.allow("a"))
@@ -58,7 +61,8 @@ class TestRateLimiterForgetsIdleClients(unittest.TestCase):
         # Rotating addresses must not grow the table without bound
         limiter = sf.RateLimiter(limit=5, window=60)
         times = iter([100, 101, 102, 300])
-        with patch("shared.utils.standalone_feedback.time.monotonic", side_effect=lambda: next(times)):
+        with patch("shared.utils.standalone_feedback.time") as clock:
+            clock.monotonic.side_effect = lambda: next(times)
             for ip in ("a", "b", "c"):
                 limiter.allow(ip)
             limiter.allow("d")
