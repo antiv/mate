@@ -64,7 +64,7 @@ set it.
 
 | Feature | Its model | Unset |
 |---|---|---|
-| Memory search | `EMBEDDING_MODEL` | `gemini/gemini-embedding-001`. Without a Google key, keyword search |
+| Memory search | `EMBEDDING_MODEL` | `off`: keyword search, and nothing is sent |
 | Knowledge search | the source's model, or `KNOWLEDGE_EMBEDDING_MODEL` | `off`: keyword search, and nothing is sent |
 | A conversation's title in the Work Room | `TITLE_GEN_MODEL` | The title is its first words |
 | Summary of a long conversation | `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | The root agent's own model |
@@ -73,9 +73,12 @@ set it.
 | Suggesting a fix to the instruction | `EVAL_IMPROVE_MODEL` | Refused |
 | The hallucination guardrail | the guardrail's model | See [Guardrails](guardrails.md) |
 
-Memory search is the one to look at: with a Google key on the server, **memory blocks
-go to Google to be embedded**, whatever model the agents are on. Set `EMBEDDING_MODEL`
-to a local one, such as `ollama/nomic-embed-text`, to keep them on your server.
+Memory and knowledge search are the ones to look at: once `EMBEDDING_MODEL` or
+`KNOWLEDGE_EMBEDDING_MODEL` names a hosted model, **memory blocks or documents go to its
+provider to be embedded**, whatever model the agents are on. Name a local one, such as
+`ollama/nomic-embed-text`, to keep them on your server. Before 2.4, `EMBEDDING_MODEL`
+was `gemini/gemini-embedding-001` when unset, so a server with a Google key sent memory
+blocks to Google.
 
 For an agent on a group with **Own servers only**, MATE leaves out each of these features
 when its model would leave. See [What else MATE sends a conversation
@@ -159,7 +162,7 @@ server doesn't download any code, except an MCP server started with `npx` or `uv
 |---|---|
 | Models | Agents on a group with **Own servers only**, such as `local`, filled with Ollama models |
 | `GEMINI_MODEL` | A local model, such as `ollama_chat/qwen3:8b` |
-| `EMBEDDING_MODEL` | A local embedding model, such as `ollama/nomic-embed-text` |
+| `EMBEDDING_MODEL` | `off`, or a local embedding model, such as `ollama/nomic-embed-text` |
 | `KNOWLEDGE_EMBEDDING_MODEL` | `off`, or a local embedding model |
 | `TITLE_GEN_MODEL`, `EVAL_JUDGE_MODEL`, `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | Unset, or local models |
 | `LITELLM_LOCAL_MODEL_COST_MAP`, `LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS` | `True` |

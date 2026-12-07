@@ -35,6 +35,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from .embedding_service import named_model
 from .models import KnowledgeChunk, KnowledgeDocument, KnowledgeSource
 
 logger = logging.getLogger(__name__)
@@ -52,8 +53,6 @@ RRF_K = 60
 # pgvector's HNSW indexes `vector` up to this many dimensions
 HNSW_MAX_DIMENSIONS = 2000
 
-_OFF = {"", "off", "none", "false", "0"}
-
 _lock = threading.Lock()
 # Per database URL: the pgvector version found, or None
 _pgvector: Dict[str, Optional[Tuple[int, ...]]] = {}
@@ -70,21 +69,16 @@ class KnowledgeLimitError(Exception):
 # ---------------------------------------------------------------- settings
 
 
-def _named(model: Optional[str]) -> Optional[str]:
-    model = (model or "").strip()
-    return None if model.lower() in _OFF else model
-
-
 def default_embedding_model() -> Optional[str]:
     """KNOWLEDGE_EMBEDDING_MODEL, or None when it is off (the default)."""
-    return _named(os.getenv("KNOWLEDGE_EMBEDDING_MODEL", "off"))
+    return named_model(os.getenv("KNOWLEDGE_EMBEDDING_MODEL", "off"))
 
 
 def embedding_model_of(source: KnowledgeSource) -> Optional[str]:
     """The model a source's chunks are embedded with: its own, else the installation's.
     A source that names `off` is keyword-only whatever the installation's is."""
     if source.embedding_model is not None:
-        return _named(source.embedding_model)
+        return named_model(source.embedding_model)
     return default_embedding_model()
 
 

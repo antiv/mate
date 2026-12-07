@@ -148,7 +148,7 @@ Use environment variables for all API keys, database settings, and system toggle
 | `WIDGET_LEGACY_ADMIN_KEY` | Transitional support for widget key on admin API | `false` |
 | `ADK_HOST` / `ADK_PORT` | ADK server address | `127.0.0.1:8001` |
 | `ARTIFACT_SERVICE` | Artifact storage provider | `local_folder`, `supabase`, `s3` |
-| `EMBEDDING_MODEL` | Model for memory block semantic search | `gemini/gemini-embedding-001` |
+| `EMBEDDING_MODEL` | Model for memory block semantic search | `off` (keyword search) |
 | `RATE_LIMIT_ENABLED` | Enable rate limiting and budgets | `false` |
 | `ALERTS_ENABLED` / `ALERTS_INTERVAL_SECONDS` | Alert rules on agent errors/bursts | `false` / `60` |
 | `OTEL_TRACING_ENABLED` | OpenTelemetry distributed tracing (ADK) | `false` |

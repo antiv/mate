@@ -174,9 +174,11 @@ class MemoryBlocksService:
         from shared.utils import embedding_service as emb
 
         try:
+            model = emb.get_embedding_model()
+            if not model:
+                return  # EMBEDDING_MODEL is off
             text = emb.embedding_text_for_block(row.label, row.description, row.value)
             new_hash = emb.embedding_hash_for_text(text)
-            model = emb.get_embedding_model()
             if row.embedding and row.embedding_model == model and row.embedding_hash == new_hash:
                 return
             vectors = emb.embed_texts([text], ModelContext(project_id=row.project_id))
@@ -386,14 +388,16 @@ class MemoryBlocksService:
     ) -> Optional[Dict[str, Any]]:
         """Rank project blocks by cosine similarity to the query.
 
-        Returns None when embeddings are unavailable (caller falls back to
-        keyword search). Blocks with missing/stale embeddings are re-embedded
+        Returns None when embeddings are unavailable, EMBEDDING_MODEL off included
+        (caller falls back to keyword search). Blocks with missing/stale embeddings are re-embedded
         in one batch before ranking (lazy backfill).
         """
         from shared.utils.models import MemoryBlock
         from shared.utils import embedding_service as emb
 
         with _memory_blocks_span("semantic_search"):
+            if not emb.get_embedding_model():
+                return None
             query_vectors = emb.embed_texts([query], ModelContext(project_id=project_id))
             if not query_vectors:
                 return None

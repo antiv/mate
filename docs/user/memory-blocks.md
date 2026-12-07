@@ -54,7 +54,7 @@ block. Unlock the block from the dashboard instead.
 | The agent can | When |
 |---|---|
 | List blocks, optionally filtered by label or content | always |
-| Search blocks by meaning, without knowing a label | always |
+| Search blocks, by meaning when an embedding model is set, without knowing a label | always |
 | Read one block by its label | always |
 | Create, change or delete a block | **only while the person it is talking to has the `admin` role** |
 
@@ -63,9 +63,11 @@ cannot rewrite it. The role is the one on the person's user record; see
 [Users and roles](users-and-roles.md). The built-in account always has it. This keeps
 a visitor from talking an agent into changing its own rules.
 
-Search by meaning uses an embedding model, on the key of the project's workspace for
-its provider. If none is available, or the workspace has no key for it, the agent
-falls back to matching words in labels and values.
+Search by meaning uses the embedding model the server's `EMBEDDING_MODEL` names, on
+the key of the project's workspace for its provider. It is `off` unless the server's
+administrator names one, such as `gemini/gemini-embedding-001` or a local
+`ollama/nomic-embed-text`. While it is off, or the workspace has no key for the model,
+the agent matches the words of its query in labels and values instead.
 
 ### One block per person
 

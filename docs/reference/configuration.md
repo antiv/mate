@@ -62,7 +62,7 @@ Every environment variable the code reads: **150** in total. Descriptions come f
 | `DISTRIBUTION_DOMAIN` | — | — | `shared/utils/tools/image_tools.py` |
 | `DISTRIBUTION_S3_BUCKET_NAME` | `test-bucket` | — | `adk_main.py`, `shared/utils/langgraph/artifact_adapter.py` |
 | `DISTRIBUTION_S3_ENDPOINT` | — | — | `adk_main.py`, `shared/utils/langgraph/artifact_adapter.py` |
-| `EMBEDDING_MODEL` | `(computed)` | Embedding model for semantic search over memory blocks (litellm format). Any litellm-supported embedding model works, e.g.: gemini/gemini-embedding-001 (default, uses GOOGLE_API_KEY) text-embedding-3-small (OpenAI) mistral/mistral-embed When no key/model is available, search falls back to keyword (LIKE) matching. | `shared/utils/embedding_service.py` |
+| `EMBEDDING_MODEL` | `(computed)` | Embedding model for semantic search over memory blocks (litellm format). off (the default since 2.4): nothing is embedded and memory search matches by keyword (LIKE). Any litellm-supported embedding model turns it on, e.g.: gemini/gemini-embedding-001 (uses GOOGLE_API_KEY; the default before 2.4) text-embedding-3-small (OpenAI) ollama/nomic-embed-text (on your own server) When the model's key is missing, search falls back to keyword matching too. | `shared/utils/embedding_service.py` |
 | `EVAL_IMPROVE_MODEL` | — | Model used to rewrite agents; falls back to EVAL_JUDGE_MODEL | `shared/utils/agent_improver.py` |
 | `EVAL_JUDGE_MODEL` | — | Model used to judge agent runs (falls back below) | `shared/utils/agent_improver.py`, `shared/utils/dashboard/dashboard_server.py`, `shared/utils/eval_runner.py` +1 more |
 | `EVAL_REGRESSION_WEBHOOK_URL` | — | POST target for eval regression reports | `shared/utils/dashboard/dashboard_server.py` |
