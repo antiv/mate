@@ -125,15 +125,18 @@ rest of MATE does (`rows_of`).
 - Changing a source's model re-embeds its chunks.
 - **Without a model, a source is searched by keyword only** (section 4). Its chunks are
   stored without vectors, and naming a model later embeds them.
-- **Default:** `EMBEDDING_MODEL`, which is `off` by default since 2.4 (#555, part 4), so a
-  source has no model until one is named, on the source or for the installation.
+- **Default:** `KNOWLEDGE_EMBEDDING_MODEL`, apart from memory blocks' `EMBEDDING_MODEL`
+  (#555, part 4). Both are `off` by default, so a source has no model until one is named,
+  on the source or for the installation. An installation can start with knowledge
+  embeddings off and turn them on later: naming a model embeds the chunks stored
+  without one.
 - **768 dimensions** are asked for where the model lets the caller choose:
   - `gemini-embedding-001` with `output_dimensionality`;
   - OpenAI's `text-embedding-3-*` with `dimensions`.
 
   768 keeps a chunk at 3 KB and within HNSW's limit of 2,000 dimensions for `vector`. A
   model with a fixed size, such as a local one with 1,024, keeps its own.
-- The model is called as memory blocks call it: on the workspace's key, and refused when
+- The model is called as memory blocks call theirs: on the workspace's key, and refused when
   the workspace is limited to its own servers and the model isn't one of them.
 
 ### 3. Searching, per database
