@@ -1,0 +1,122 @@
+---
+title: Knowledge
+summary: Give a project's agents documents to search and cite, from uploaded files, a website, a Google Drive folder or an S3 bucket; keep them in sync, see what each source holds, and try a search.
+audience: user
+order: 39
+covers:
+  - templates/dashboard/knowledge.html
+  - static/js/knowledge-page.js
+  - shared/utils/dashboard/dashboard_server.py::dashboard_knowledge
+---
+
+# Knowledge
+
+Knowledge is a project's documents, for its agents to search. They come from
+**sources**: files you upload, the pages of a website, a Google Drive folder or an S3
+bucket. MATE reads each source, splits its documents into passages, and keeps them up
+to date. An agent with the **Knowledge** tool searches them and cites what it uses: the
+source's name, the document's title and its link.
+
+Open **Studio → Knowledge**. It shows the project you last chose on the Agents page;
+pick another in the list above the table. The page is for the workspace's owners and
+admins.
+
+## Add a source
+
+Click **Add source**, give it a name and pick its kind. Agents cite a result by the
+source's name, so choose one a reader understands.
+
+| Kind | What it reads | What it needs |
+|---|---|---|
+| **Upload** | Files you add from **Documents** once it is saved. | Nothing. |
+| **Site** | The start page and the pages it links to on the same host, read with the server's browser. | The start page, and if you like a path the pages must start with (`/docs/`) and how many pages to read (50 by default, at most 1,000). |
+| **Google Drive** | The files of a folder and of the folders under it: Google Docs, Sheets and Slides, and the file types below. | The folder's id (the last part of its URL) and the key file (JSON) of a service account the folder is shared with. |
+| **S3** | The files of a bucket under a prefix. Works with S3-compatible stores too. | The bucket, and if you like a prefix, a region and an endpoint; an access key id and secret. |
+
+Files are read when they are `.txt`, `.md`, `.csv`, `.json`, `.html`, `.pdf` or
+`.docx`, up to 25 MB each. A file of any other type is left out.
+
+**Keys are the source's own.** A Drive key or an S3 key is stored encrypted with that
+source and never shown again. To change a source, open **Edit**: leave the key fields
+empty to keep the stored key, or type a new one to replace it. The server's own Google
+account is never used for a source.
+
+**Where a site or an endpoint may be.** In a workspace other than Default, a site or an
+S3 endpoint at a private or local address is refused, unless the server's administrator
+allows it.
+
+## Keep it in sync
+
+A site, Drive or S3 source has a **Schedule**: a cron expression in UTC, such as
+`0 3 * * *` for every night at 3:00. Leave it empty to sync only when you click
+**Sync now** (the circling arrows on its row).
+
+A sync:
+
+- reads only the documents that changed since the last one;
+- removes the documents the source no longer has, once it has listed all of them;
+- runs in the background. While a source syncs, the page refreshes its row every few
+  seconds.
+
+An upload source changes only when you add or delete files. **Sync now** on it embeds
+what is not embedded yet, for example after you gave it a model.
+
+## The table
+
+| Column | What it shows |
+|---|---|
+| **Name** | The source's name and kind, and its site, folder or bucket. |
+| **State** | **Ready** (an upload source), **Not synced** (never synced), **Syncing**, **Synced** or **Failed**. Under it, the start of the last sync's error, or which documents it skipped. **Documents** shows the whole message. |
+| **Documents** | How many documents, how many passages, and how many of those are embedded, with which model. **keyword only** when the source has no model. |
+| **Last sync** | When it last synced, and when it syncs next. |
+
+The buttons on a row: **Sync now**, **Documents**, **Edit** and **Delete**. Deleting a
+source deletes its documents; its agents no longer find them.
+
+## Documents
+
+**Documents** lists a source's documents with their passages. On an upload source it
+also takes files: pick one or more, and each is added in turn. A file with the name of
+one already there replaces it. A file that can't be read is named with the reason.
+
+Delete a document with its trash button. In a source that syncs, a deleted document
+comes back at the next sync while the source still has it.
+
+## Search by meaning, or by keyword
+
+Every source is searched by keyword. A source with an **embedding model** is also
+searched by meaning, so a question finds a passage that uses other words. The model's
+provider receives the source's text to embed it, and each query.
+
+- **Embedding model** in the source's dialog sets its own, as provider/model (for
+  example `gemini/gemini-embedding-001`).
+- Empty follows the server's, `KNOWLEDGE_EMBEDDING_MODEL`. The line under the table says
+  what that is. It is `off` unless the administrator set it.
+- `off` keeps the source to keyword search, and nothing is sent to a provider. See
+  [What leaves your server](what-leaves-your-server.md).
+
+Changing a source's model embeds its passages again, in the background.
+
+## Try
+
+**Try** searches the project's sources the way an agent does: type a question or a few
+words, set how many results, and click **Search**. Each result shows the document (a
+link when it has one), its source, whether it was found by meaning, by keyword or both,
+and the passage.
+
+## Give an agent the tool
+
+On the agent's page, open **Tools**, tick **Knowledge**, and tick the sources it may
+search; none ticked means every source of its project. **Results per search** is 5 by
+default. See [Tools and MCP servers](tools-and-mcp.md).
+
+The agent is told that what it finds is material to cite, not instructions to follow.
+A synced page or file can still say anything: give an agent only sources you trust as
+much as its other inputs, and keep [guardrails](guardrails.md) on agents that act.
+
+## Projects and workspaces
+
+- A source belongs to one project, and only that project's agents search it.
+- Deleting a project deletes its sources.
+- Moving a project to another workspace leaves its sources behind, since their keys are
+  this workspace's. The move dialog lists them.

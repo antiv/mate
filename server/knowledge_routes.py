@@ -236,7 +236,10 @@ def upload_file(source_id: int, request: Request, file: Union[UploadFile, str, N
         try:
             document, changed = knowledge_sync.add_upload(session, source, file.filename or "", data)
         except (knowledge_sync.SourceError, TextError) as e:
-            raise HTTPException(status_code=400, detail=f"{file.filename}: {e}")
+            # Most of add_upload's messages name the file already
+            message = str(e)
+            raise HTTPException(status_code=400, detail=message if file.filename and file.filename in message
+                                else f"{file.filename}: {message}")
         except knowledge_store.KnowledgeLimitError as e:
             raise HTTPException(status_code=409, detail=str(e))
         session.commit()

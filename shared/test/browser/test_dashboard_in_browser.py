@@ -27,7 +27,7 @@ PAGES = [
     "/dashboard/wizard-leads", "/dashboard/wizard-pricing", "/dashboard/shop-orders",
     "/dashboard/evals", "/dashboard/triggers", "/dashboard/integrations", "/dashboard/workroom",
     "/dashboard/approvals", "/dashboard/alerts", "/dashboard/settings", "/dashboard/model-groups",
-    "/dashboard/skills",
+    "/dashboard/skills", "/dashboard/knowledge",
 ]
 NOT_A_PAGE = {
     "/dashboard/workroom/canvas",  # the sandboxed frame of the Work Room's canvas
@@ -439,6 +439,28 @@ class TestDashboardInBrowser(unittest.TestCase):
         self.assertEqual(self.problems + page.evaluate(LOOK), [])
         page.keyboard.press("Escape")
         self.assertEqual(self.problems, [])
+
+    def test_knowledge_source_documents_and_try(self) -> None:
+        page = self._open("phone", "dark")
+        page.goto(self.mate.url + "/dashboard/knowledge")
+        page.get_by_role("button", name="Add source").click()
+        page.fill("#sourceName", "Handbook")
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.click("#knowledgeSourceSave")
+        # An upload source opens its documents, to add its files
+        page.locator("#knowledgeFiles").wait_for()
+        page.set_input_files("#knowledgeFiles", files=[{
+            "name": "refunds.md", "mimeType": "text/markdown",
+            "buffer": b"Refunds <img src=x data-injected> take fourteen days."}])
+        page.locator("#knowledgeDocumentsTable", has_text="refunds.md").wait_for()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.keyboard.press("Escape")
+        page.locator("#knowledgeTable", has_text="Handbook").wait_for()
+        page.fill("#knowledgeQuery", "refunds")
+        page.click("#knowledgeTryButton")
+        page.locator("#knowledgeTryResults", has_text="fourteen days").wait_for()
+        self.assertEqual(page.locator("[data-injected]").count(), 0)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
 
     def test_generate_a_skill(self) -> None:
         # The model's draft, as the route answers it once checked

@@ -525,7 +525,7 @@
     <!-- Navigation -->
     <nav class="dashboard-nav">
         {% set cp = request.url.path %}
-        {% if cp.startswith('/dashboard/agents') or cp in ['/dashboard/triggers', '/dashboard/templates', '/dashboard/evals', '/dashboard/traces', '/dashboard/integrations'] %}
+        {% if cp.startswith('/dashboard/agents') or cp in ['/dashboard/knowledge', '/dashboard/triggers', '/dashboard/templates', '/dashboard/evals', '/dashboard/traces', '/dashboard/integrations'] %}
           {% set active_space = 'studio' %}
         {% elif cp == '/dashboard/workroom' %}
           {% set active_space = 'workroom' %}
@@ -667,6 +667,10 @@
                     <a href="/dashboard/agents/visual" id="sidebarVisualBuilderLink" class="mate-nav-item {% if request.url.path == '/dashboard/agents/visual' %}sidebar-active{% endif %}" title="Visual Builder" data-click="handleVisualBuilderNav" data-args='["$event"]'>
                         <i class="fas fa-sitemap sidebar-icon"></i>
                         <span class="sidebar-text">Visual Builder</span>
+                    </a>
+                    <a href="/dashboard/knowledge" class="mate-nav-item {% if request.url.path == '/dashboard/knowledge' %}sidebar-active{% endif %}" title="Knowledge">
+                        <i class="fas fa-book-bookmark sidebar-icon"></i>
+                        <span class="sidebar-text">Knowledge</span>
                     </a>
                     <a href="/dashboard/triggers" class="mate-nav-item {% if request.url.path == '/dashboard/triggers' %}sidebar-active{% endif %}" title="Triggers">
                         <i class="fas fa-bolt sidebar-icon"></i>
