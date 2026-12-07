@@ -30,7 +30,7 @@ router = APIRouter(prefix="/dashboard/api/knowledge", tags=["Dashboard - Knowled
 
 MAX_NAME = 255
 MAX_DOCUMENTS_LISTED = 1000
-MAX_RESULTS = 20
+MAX_RESULTS = knowledge_store.MAX_RESULTS
 
 
 def _audit(ctx: RequestContext, action: str, source: KnowledgeSource, details: Dict[str, Any],

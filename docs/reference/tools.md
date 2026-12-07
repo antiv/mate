@@ -10,7 +10,7 @@ generated: true
 
 # Tool reference
 
-The tool types an agent can enable through its `tool_config` JSON: **20** registered in `ToolFactory._tool_creators`.
+The tool types an agent can enable through its `tool_config` JSON: **21** registered in `ToolFactory._tool_creators`.
 
 A key enables its tools when present with a non-null value, for example `{"memory_blocks": true, "file_search": true}`.
 
@@ -27,6 +27,7 @@ A key enables its tools when present with a non-null value, for example `{"memor
 | `google_search` | Create Google Search tools using the specialized Google tools module | `shared/utils/tools/google_tools.py` |
 | `image_data_extraction` | Create image data extraction (vision) tools | `shared/utils/tools/image_tools.py` |
 | `image_tools` | Create image generation tools using the specialized image tools module | `shared/utils/tools/image_tools.py` |
+| `knowledge` | Search the project's knowledge sources; each result names its source, title and link | `shared/utils/tools/knowledge_tools.py` |
 | `mcp` | Create MCP tools using the specialized MCP tools module | `shared/utils/tools/mcp_tools.py` |
 | `memory_blocks` | Create local memory blocks tools (DB-backed, project-scoped) | `shared/utils/tools/memory_blocks_tools.py` |
 | `mystery_character` | Create the mystery-game suspect character-sheet tool | `shared/utils/tools/mystery_game.py` |

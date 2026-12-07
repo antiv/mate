@@ -30,6 +30,7 @@ class ToolFactory:
             'custom_functions': self._create_custom_function_tools,
             'memory_blocks': self._create_memory_blocks_tools,
             'file_search': self._create_file_search_tools,
+            'knowledge': self._create_knowledge_tools,
             'user_profile': self._create_user_profile_tools,
             'code_executor': self._create_code_executor_tools,
             'image_data_extraction': self._create_image_data_extraction_tools,
@@ -220,6 +221,11 @@ class ToolFactory:
         from .memory_blocks_tools import create_memory_blocks_tools_from_config
         return create_memory_blocks_tools_from_config(config)
     
+    def _create_knowledge_tools(self, config: Dict[str, Any]) -> List[Any]:
+        """Search the project's knowledge sources; each result names its source, title and link."""
+        from .knowledge_tools import create_knowledge_tools_from_config
+        return create_knowledge_tools_from_config(config)
+
     def _create_skills_tools(self, config: Dict[str, Any]) -> List[Any]:
         """The workspace's skills the agent's tool_config names, as ADK's SkillToolset."""
         from .skill_tools import create_skill_tools_from_config

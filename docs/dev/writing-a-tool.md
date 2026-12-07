@@ -113,8 +113,10 @@ The JSON key works as soon as the tool is registered. To give it a checkbox in t
 **Tools** section of the agent page and the Visual Builder's tool dialog, add a
 `tool_check(...)` line to `tool_config_fields` in `templates/dashboard/modals/config_modals.html`
 and the key to the code that reads and
-writes the checkboxes in `static/js/agent-tools.js`. Add the key to the
-"Available keys" hint in the same template either way.
+writes the checkboxes in `static/js/agent-tools.js`. Add it to `TOOL_DEFS` in
+`static/js/agents-visual-builder.js` too, which names an agent's tools on its node in
+the Visual Builder. Add the key to the "Available keys" hint in the same template
+either way.
 
 ## 4. Decide who may reach it
 

@@ -14,8 +14,10 @@ covers:
   - shared/utils/knowledge_sync.py
   - shared/utils/knowledge_text.py
   - server/knowledge_routes.py
+  - shared/utils/tools/knowledge_tools.py
   - shared/test/test_knowledge_store.py
   - shared/test/test_knowledge_sync.py
+  - shared/test/test_knowledge_tools.py
 ---
 
 # Knowledge store
@@ -25,8 +27,9 @@ covers:
   SQLAlchemy session and leaves committing to it.
 - **The sources:** `shared/utils/knowledge_sync.py` keeps the sources in sync (2.1).
 - **The routes:** `server/knowledge_routes.py` lets an admin manage them.
+- **The agent's tool:** `shared/utils/tools/knowledge_tools.py` searches them (2.2).
 
-There is no page yet (2.3) and no agent tool (2.2). The measurements and the choices
+There is no page yet (2.3). The measurements and the choices
 behind the store are in `documents/design/knowledge-store.md`.
 
 ## Tables (V068, V069)
@@ -123,6 +126,7 @@ chunks. It filters by workspace and project, and by `source_ids` when given.
 A result has:
 
 - `chunk_id`, `source_id`, `document_id`;
+- the source's name, `source`;
 - the document's `title` and `url`;
 - `content`;
 - the fused `score`;
@@ -245,6 +249,29 @@ or suspended stops with an error.
   source workspace, since their credentials are that workspace's. The dialog lists
   them (`knowledge_sources_left`).
 
+## The agent's tool
+
+The `knowledge` key of an agent's `tool_config` gives it `search_knowledge(query)`:
+
+- `true` searches every source of the agent's project, 5 results;
+- `{"source_ids": [1, 2], "max_results": 5}` searches those sources. No ids, or an
+  empty list, means every source; `max_results` is brought within 1 to 20
+  (`knowledge_store.MAX_RESULTS`).
+
+The tool calls `search` with the agent's `project_id` and that project's workspace,
+looked up when it runs. An id of another project's or workspace's source is in the
+`IN` list but outside the filter, so it finds nothing.
+
+A result is `source`, `title`, `link` (the document's URL, none for an upload) and
+`excerpt`, with a `note` beside them. The note and the docstring tell the model the
+excerpts are material to cite, not instructions. A failed search answers a generic
+error and logs the exception.
+
+Both runtimes get it from `ToolFactory`, which runs it in a thread; it takes no
+`tool_context`, so LangGraph's adapter passes it through. The agent editor lists the
+project's sources (`loadKnowledgeChoices` in `static/js/agent-tools.js`); the Visual
+Builder's dialog gets the project from the agent.
+
 ## Routes
 
 `server/knowledge_routes.py`, under `/dashboard/api/knowledge`, for admins of the
@@ -291,3 +318,7 @@ chunk about a dog by meaning and not by keyword.
   Playwright has it, and CI's browser job runs it.
 - **The routes and the workspaces:** the routes are covered there, and other
   workspaces' sources and documents in `test_cross_workspace.py`.
+
+`shared/test/test_knowledge_tools.py` covers the agent's tool: its settings, what a
+result gives, sources of another project or workspace, and the tool as ADK and
+LangGraph each get it from `ToolFactory`.
