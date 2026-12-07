@@ -28,7 +28,10 @@ instead of an empty page.
 3. Import it.
 
 The import creates a new project in the current workspace, with the template's
-agents and memory blocks.
+agents, memory blocks and knowledge sources. A knowledge source comes with its
+settings only: a site starts its first sync, an upload source is empty until you
+upload its files on the [Knowledge](knowledge.md) page, and a Drive or S3 source waits
+for its key there. The result says which.
 Agent names are derived from the project name, so the same template can be imported
 more than once without the copies colliding. Agent names are unique across the whole
 installation, while project names are unique only within a workspace. If another
@@ -55,6 +58,9 @@ dialog shows what would change:
 - agents that are new in the template
 - agents whose configuration changed
 - memory blocks
+
+**Apply Updates** also makes the template's knowledge sources the project doesn't have,
+matched by kind and name. A source the project has stays as it is.
 
 Click **Apply Updates** to take them. Your own model choices and role settings on
 existing agents are kept.
@@ -92,7 +98,7 @@ Both move agents around; they answer different needs.
 |---|---|---|
 | Purpose | A reusable starting point | A copy of what you have |
 | Result of importing | A **new** project, with renamed agents | Agents added to an existing installation, optionally overwriting agents with the same name |
-| Carries | Agents, memory blocks and [skills](skills.md#skills-go-with-their-agents) | Agents, memory blocks, triggers and skills |
+| Carries | Agents, memory blocks, [skills](skills.md#skills-go-with-their-agents) and knowledge sources' settings | Agents, memory blocks, triggers, skills and knowledge sources' settings |
 | Updates later | Yes, with **Check for Updates** | No |
 
 Use a template to give other people a starting point. Use **Export** and **Import**

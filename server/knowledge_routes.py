@@ -157,6 +157,9 @@ def update_source(source_id: int, request: Request, raw: Any = Body(...),
             changed["config"] = config
             if body.get("credentials") is not None:
                 changed["credentials"] = "replaced"
+                # A carried source waits for its key with no next sync (knowledge_carry)
+                if source.next_sync_at is None:
+                    source.next_sync_at = knowledge_sync.next_run(source.schedule)
         if "schedule" in body:
             try:
                 source.schedule = knowledge_sync.checked_schedule(body["schedule"])
@@ -199,8 +202,7 @@ def delete_source(source_id: int, request: Request,
 
 
 def _stale(source: KnowledgeSource) -> bool:
-    started = source.sync_started_at
-    return started is None or started < knowledge_sync._now() - knowledge_sync.STALE_CLAIM
+    return knowledge_sync.claim_is_stale(source)
 
 
 @router.post("/sources/{source_id}/sync", status_code=202)

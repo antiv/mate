@@ -48,6 +48,9 @@ LOOK = r"""() => {
     const r = e.getBoundingClientRect();
     if (r.width < 2 || r.height < 2 || (help && help.parentElement.contains(e))) continue;
     if (r.right <= 0 || r.left >= W) continue;   // a drawer, off screen until it is opened
+    // A toast slides in from beyond the window's edge for 0.3s (mate-slide-in, base.html)
+    const toast = e.closest('.mate-notification');
+    if (toast && toast.getAnimations().some(a => a.playState === 'running')) continue;
     let scrolls = false, box = null;
     for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
       const s = getComputedStyle(p), x = s.overflowX;

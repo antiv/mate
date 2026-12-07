@@ -369,16 +369,20 @@ def _embed_chunks(session: Session, source: KnowledgeSource, model: str, chunks:
             chunk.dimensions = len(blob) // 4
         session.flush()
         if pgvector:
-            engine = session.get_bind()
             for chunk in batch:
-                _ensure_hnsw(session, engine, chunk.dimensions)
-                session.execute(text(
-                    "INSERT INTO knowledge_chunk_vectors (chunk_id, project_id, dimensions, embedding)"
-                    " VALUES (:c, :p, :d, CAST(:e AS vector)) ON CONFLICT (chunk_id) DO UPDATE"
-                    " SET dimensions = EXCLUDED.dimensions, embedding = EXCLUDED.embedding"),
-                    {"c": chunk.id, "p": chunk.project_id, "d": chunk.dimensions, "e": _pg_literal(chunk.embedding)})
+                _put_vector(session, chunk)
         done += len(batch)
     return done
+
+
+def _put_vector(session: Session, chunk: KnowledgeChunk) -> None:
+    """A chunk's vector in knowledge_chunk_vectors, where pgvector is in use."""
+    _ensure_hnsw(session, session.get_bind(), chunk.dimensions)
+    session.execute(text(
+        "INSERT INTO knowledge_chunk_vectors (chunk_id, project_id, dimensions, embedding)"
+        " VALUES (:c, :p, :d, CAST(:e AS vector)) ON CONFLICT (chunk_id) DO UPDATE"
+        " SET dimensions = EXCLUDED.dimensions, embedding = EXCLUDED.embedding"),
+        {"c": chunk.id, "p": chunk.project_id, "d": chunk.dimensions, "e": _pg_literal(chunk.embedding)})
 
 
 def _delete_chunks(session: Session, column: str, value: int) -> None:
@@ -411,6 +415,86 @@ def delete_source(session: Session, source: KnowledgeSource) -> None:
     _delete_chunks(session, "source_id", source.id)
     session.execute(text("DELETE FROM knowledge_documents WHERE source_id = :s"), {"s": source.id})
     session.delete(source)
+
+
+def embedded_chunks(session: Session, source_ids: List[int]) -> int:
+    """How many chunks of these sources have a vector."""
+    if not source_ids:
+        return 0
+    return session.query(KnowledgeChunk.id).filter(
+        KnowledgeChunk.source_id.in_(source_ids), KnowledgeChunk.embedding.isnot(None)).count()
+
+
+def check_room(session: Session, project_id: int, adding: int) -> None:
+    """Raises KnowledgeLimitError when the project can't take `adding` more vectors on the
+    scan (KNOWLEDGE_SCAN_MAX_CHUNKS)."""
+    if adding:
+        _check_scan_limit(session, project_id, adding)
+
+
+def copy_source(session: Session, source: KnowledgeSource, project_id: int, workspace_id: int,
+                **fields: Any) -> KnowledgeSource:
+    """A copy of a source in another project, with its documents, chunks and vectors, in
+    the caller's transaction (#555, 2.5): nothing is read or embedded again. `fields`
+    sets the copy's own (credentials, status, error, next_sync_at, created_by); the
+    rest are the source's. The caller checks the target's room first (check_room)."""
+    copy = KnowledgeSource(
+        workspace_id=workspace_id, project_id=project_id, kind=source.kind, name=source.name,
+        embedding_model=source.embedding_model, config=source.config, credentials=source.credentials,
+        schedule=source.schedule, next_sync_at=source.next_sync_at, last_sync_at=source.last_sync_at,
+        status="idle" if source.status == "syncing" else source.status, error=source.error,
+        created_by=source.created_by)
+    for name, value in fields.items():
+        setattr(copy, name, value)
+    session.add(copy)
+    session.flush()
+
+    documents = session.query(KnowledgeDocument).filter(
+        KnowledgeDocument.source_id == source.id).order_by(KnowledgeDocument.id).all()
+    copies = [KnowledgeDocument(workspace_id=workspace_id, project_id=project_id, source_id=copy.id,
+                                external_id=d.external_id, title=d.title, url=d.url,
+                                content_hash=d.content_hash, version=d.version) for d in documents]
+    session.add_all(copies)
+    session.flush()
+    document_ids = {d.id: c.id for d, c in zip(documents, copies)}
+
+    sqlite = _dialect(session) == "sqlite"
+    pgvector = pgvector_version(session) is not None
+    last = 0
+    while True:
+        rows = session.query(KnowledgeChunk).filter(
+            KnowledgeChunk.source_id == source.id, KnowledgeChunk.id > last).order_by(
+            KnowledgeChunk.id).limit(SCAN_BATCH).all()
+        if not rows:
+            break
+        chunks = [KnowledgeChunk(workspace_id=workspace_id, project_id=project_id, source_id=copy.id,
+                                 document_id=document_ids[r.document_id], chunk_index=r.chunk_index,
+                                 content=r.content, embedding=r.embedding, embedding_model=r.embedding_model,
+                                 dimensions=r.dimensions) for r in rows]
+        session.add_all(chunks)
+        session.flush()
+        if sqlite:
+            session.execute(text("INSERT INTO knowledge_chunks_fts (rowid, content) VALUES (:id, :content)"),
+                            [{"id": c.id, "content": c.content} for c in chunks])
+        if pgvector:
+            for chunk in chunks:
+                if chunk.embedding is not None:
+                    _put_vector(session, chunk)
+        last = rows[-1].id
+    return copy
+
+
+def move_project_knowledge(session: Session, project_id: int, target_project_id: int,
+                           workspace_id: int) -> None:
+    """Puts a project's documents and chunks, and their vectors, in another project, in the
+    caller's transaction (#555, 2.5): its sources are moved by the caller. The keyword
+    index is keyed by the chunk's id, which stays."""
+    params = {"p": project_id, "t": target_project_id, "w": workspace_id}
+    for table in ("knowledge_documents", "knowledge_chunks"):
+        session.execute(text(f"UPDATE {table} SET workspace_id = :w, project_id = :t WHERE project_id = :p"),
+                        params)
+    if pgvector_version(session):
+        session.execute(text("UPDATE knowledge_chunk_vectors SET project_id = :t WHERE project_id = :p"), params)
 
 
 # ---------------------------------------------------------------- searching

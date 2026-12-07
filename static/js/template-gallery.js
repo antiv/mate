@@ -106,8 +106,10 @@ async function importTemplate(templateId) {
             showNotification(
                 `Imported: ${result.agents_created} agents, ${result.memory_blocks_created} memory blocks`
                 + `${((result.skills || {}).added || []).length ? `, ${result.skills.added.length} skill(s)` : ''}`
+                + `${(result.knowledge_sources_made || []).length ? `, ${result.knowledge_sources_made.length} knowledge source(s)` : ''}`
                 + `. Project: ${result.project_name}`
-                + [...((result.skills || {}).notes || []), ...((result.skills || {}).error ? [result.skills.error] : [])]
+                + [...((result.skills || {}).notes || []), ...((result.skills || {}).error ? [result.skills.error] : []),
+                   ...(result.knowledge_notes || [])]
                     .map((note) => `. ${note}`).join(''),
                 'success'
             );

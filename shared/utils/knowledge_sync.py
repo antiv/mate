@@ -104,10 +104,12 @@ def _endpoint(url: str, name: str, workspace_id: int) -> str:
 
 
 def checked_settings(kind: str, config: Any, credentials: Any, workspace_id: int,
-                     stored_credentials: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+                     stored_credentials: Optional[Dict[str, Any]] = None,
+                     credentials_required: bool = True) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """A source's config and credentials, checked for its kind. credentials missing or
-    None keeps stored_credentials (an edit that doesn't change them). SourceError
-    says what is wrong."""
+    None keeps stored_credentials (an edit that doesn't change them). Without
+    credentials_required, a Drive or S3 source may come without them: an import makes
+    it, and it waits for a key (knowledge_carry). SourceError says what is wrong."""
     if kind not in KINDS:
         raise SourceError(f"kind must be one of {', '.join(KINDS)}")
     if config is None:
@@ -135,6 +137,8 @@ def checked_settings(kind: str, config: Any, credentials: Any, workspace_id: int
         if not _DRIVE_ID.match(folder):
             raise SourceError("folder_id must be a Drive folder's id, as in its URL")
         account = credentials.get("service_account_json")
+        if not account and not credentials_required:
+            return {"folder_id": folder}, {}
         if not account:
             raise SourceError("credentials.service_account_json is required: the key of a service "
                               "account the folder is shared with")
@@ -158,6 +162,8 @@ def checked_settings(kind: str, config: Any, credentials: Any, workspace_id: int
         settings["region"] = region
     if endpoint:
         settings["endpoint_url"] = _endpoint(endpoint, "endpoint_url", workspace_id)
+    if not credentials_required and not credentials.get("access_key_id") and not credentials.get("secret_access_key"):
+        return settings, {}
     key_id = _text(credentials.get("access_key_id"), "credentials.access_key_id", limit=256)
     secret = _text(credentials.get("secret_access_key"), "credentials.secret_access_key", limit=256)
     return settings, {"access_key_id": key_id, "secret_access_key": secret}
@@ -435,6 +441,12 @@ def add_upload(session: Session, source: KnowledgeSource, filename: str, data: b
 
 
 # ---------------------------------------------------------------- the sync
+
+
+def claim_is_stale(source: KnowledgeSource) -> bool:
+    """Whether a source marked as syncing has been for longer than a sync may take."""
+    started = source.sync_started_at
+    return started is None or started < _now() - STALE_CLAIM
 
 
 def claim(session: Session, source_id: int) -> bool:
