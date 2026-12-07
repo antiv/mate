@@ -1,7 +1,7 @@
 # Design: the knowledge store
 
-Status: proposal for step 2.0 of the 2.4.0 plan (#555), waiting on the decisions under
-[Open questions](#open-questions). Nothing is built yet.
+Status: step 2.0 of the 2.4.0 plan (#555). Questions 1–4 were settled on 2026-12-07, as
+proposed; question 5 is the online instance's. Nothing is built yet.
 
 ## Problem
 
@@ -161,7 +161,7 @@ database offers. Each way is tested to give the same results on the same data.
 - **The scan, on MySQL and wherever the above is missing:**
   - It reads the project's vectors of that model in batches of 2,000 rows, scores each
     batch with numpy and keeps the top k, so memory stays at a batch.
-  - A project is limited to a stated number of chunks on this path. The proposal is
+  - A project is limited to a stated number of chunks on this path. The limit is
     20,000 (`KNOWLEDGE_SCAN_MAX_CHUNKS`), which takes about 200 ms on MySQL as measured.
   - A sync that would pass the limit stops with an error that names it. The Knowledge
     page shows it beside the source.
@@ -220,31 +220,35 @@ source's chunk doesn't have.
 Memory blocks keep their JSON vectors for now. Moving them to binary vectors and the
 same search is a later change, once the store is in.
 
-## Open questions
+## Questions
+
+Settled on 2026-12-07 (1–4, all as proposed): numpy is a dependency, the side tables
+are made at run time, 768 dimensions by default, and the scan's limit is 20,000 chunks.
 
 1. **numpy as a dependency.** It is about 20 MB in the image. The scan needs it: the same
    work in pure Python took 1.5 s for 10,000 chunks of 768 dimensions, against 2 ms.
-   - **Proposed:** yes.
-   - **The alternative:** a pure-Python scan limited to about 1,500 chunks a project
+   - **Settled:** yes.
+   - **The alternative was** a pure-Python scan limited to about 1,500 chunks a project
      (about 250 ms as measured, more on a smaller server).
 2. **Tables created at run time.** The side tables of `pgvector` and `sqlite-vec` are made
    by MATE when it finds the extension, not by a migration. Every other table of MATE
    comes from `shared/sql/migrations/`.
-   - **Proposed:** yes, idempotent, logged, and only for these side tables.
-   - **The alternative:** a migration that creates them only when the extension is there
+   - **Settled:** yes, idempotent, logged, and only for these side tables.
+   - **The alternative was** a migration that creates them only when the extension is there
      at that moment. An extension turned on later would then need a command to run.
 3. **768 dimensions by default,** with the model chosen per source.
-   - **Proposed:** yes.
-   - **The alternative:** the model's full size. That is 3,072 for `gemini-embedding-001`,
+   - **Settled:** yes.
+   - **The alternative was** the model's full size. That is 3,072 for `gemini-embedding-001`,
      which HNSW can't index as `vector`, so it would need `halfvec`.
 4. **The scan's limit:** 20,000 chunks a project, set by `KNOWLEDGE_SCAN_MAX_CHUNKS`.
-5. **`pgvector` on the online instance's Supabase project.** It is turned on in Supabase's
+   **Settled.**
+5. **`pgvector` on the online instance's Supabase project** (open). It is turned on in Supabase's
    dashboard, under Database → Extensions → `vector`, by the project's owner. Without
    it, the instance searches by scan, within the limit of question 4.
 
 ## Next
 
-Once the questions are answered, step 2.0 is built as its own PR:
+Step 2.0 is built as its own PR:
 
 - the migrations;
 - `knowledge_search` with its three ways and the keyword search;
