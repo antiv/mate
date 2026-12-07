@@ -36,10 +36,18 @@ def embedding_hash_for_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def embed_texts(texts: List[str], context: Optional["ModelContext"] = None) -> Optional[List[List[float]]]:
+# Models that make vectors of a size the caller asks for (litellm's `dimensions`)
+_ASKS_DIMENSIONS = ("gemini-embedding", "text-embedding-3", "text-embedding-004", "text-embedding-005")
+
+
+def embed_texts(texts: List[str], context: Optional["ModelContext"] = None,
+                model: Optional[str] = None, dimensions: Optional[int] = None) -> Optional[List[List[float]]]:
     """Embed texts via litellm, on the key of the context's workspace (the project the
     blocks belong to). Returns None on any failure, a missing key included (caller
-    falls back)."""
+    falls back).
+
+    model defaults to EMBEDDING_MODEL. dimensions is asked for only of a model that
+    lets the caller choose (_ASKS_DIMENSIONS); another keeps its own size."""
     if not texts:
         return []
     try:
@@ -48,7 +56,7 @@ def embed_texts(texts: List[str], context: Optional["ModelContext"] = None) -> O
         from .utils import ModelContext
 
         from .model_groups import aside_refusal
-        model = get_embedding_model()
+        model = model or get_embedding_model()
         refusal = aside_refusal(model, context or ModelContext())
         if refusal:
             # Keyword search instead, and blocks without embeddings
@@ -60,7 +68,8 @@ def embed_texts(texts: List[str], context: Optional["ModelContext"] = None) -> O
             os.environ["GEMINI_API_KEY"] = os.environ["GOOGLE_API_KEY"]
 
         with guarded(guard), redacting(credentials.get("api_key")):
-            response = litellm.embedding(model=model, input=texts, **credentials)
+            extra = {"dimensions": dimensions} if dimensions and any(m in model for m in _ASKS_DIMENSIONS) else {}
+            response = litellm.embedding(model=model, input=texts, **extra, **credentials)
         vectors: List[Optional[List[float]]] = [None] * len(texts)
         for item in response.data:
             index = item["index"] if isinstance(item, dict) else item.index
@@ -71,7 +80,7 @@ def embed_texts(texts: List[str], context: Optional["ModelContext"] = None) -> O
             return None
         return vectors  # type: ignore[return-value]
     except Exception as e:
-        logger.warning(f"Embedding failed (model={get_embedding_model()}): {e}")
+        logger.warning(f"Embedding failed (model={model or get_embedding_model()}): {e}")
         return None
 
 

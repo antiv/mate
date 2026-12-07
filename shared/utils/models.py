@@ -2,7 +2,7 @@
 SQLAlchemy models for the application.
 """
 
-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Boolean, JSON, Float, Index, UniqueConstraint, event, text, Table
+from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Boolean, JSON, Float, Index, LargeBinary, UniqueConstraint, event, text, Table
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import relationship, declarative_base
 from datetime import datetime, timezone
@@ -1951,6 +1951,81 @@ class LangGraphEvent(Base):
             event['usageMetadata'] = usage
         return event
 
+
+
+class KnowledgeSource(Base):
+    """A source of a project's knowledge: an upload, a site, a drive or a bucket (V068).
+
+    embedding_model is the source's own; NULL follows KNOWLEDGE_EMBEDDING_MODEL, and a
+    source with no model is searched by keyword. See shared/utils/knowledge_store.py.
+    """
+
+    __tablename__ = 'knowledge_sources'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workspace_id = Column(Integer, nullable=False)
+    project_id = Column(Integer, nullable=False)
+    # upload | site | gdrive | s3
+    kind = Column(String(20), nullable=False)
+    name = Column(String(255), nullable=False)
+    embedding_model = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
+                        onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+    __table_args__ = (Index('ix_knowledge_sources_project', 'project_id'),)
+
+
+class KnowledgeDocument(Base):
+    """One file or page of a knowledge source (V068)."""
+
+    __tablename__ = 'knowledge_documents'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workspace_id = Column(Integer, nullable=False)
+    project_id = Column(Integer, nullable=False)
+    source_id = Column(Integer, nullable=False)
+    # The path, URL or file id the source knows the document by
+    external_id = Column(String(1000), nullable=False)
+    title = Column(String(500), nullable=True)
+    url = Column(String(2000), nullable=True)
+    # sha256 of the document's text, so an unchanged document isn't embedded again
+    content_hash = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
+                        onupdate=lambda: datetime.now(timezone.utc), nullable=False)
+
+    __table_args__ = (Index('ix_knowledge_documents_source', 'source_id'),)
+
+
+class KnowledgeChunk(Base):
+    """A piece of a knowledge document, with its vector when its source has a model (V068).
+
+    embedding is float32 little-endian bytes of `dimensions` numbers made by
+    `embedding_model`; NULL for a chunk searched by keyword only. The keyword index is
+    the database's own (PostgreSQL content_search, SQLite knowledge_chunks_fts, MySQL
+    FULLTEXT), made by the migration and not mapped here.
+    """
+
+    __tablename__ = 'knowledge_chunks'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workspace_id = Column(Integer, nullable=False)
+    project_id = Column(Integer, nullable=False)
+    source_id = Column(Integer, nullable=False)
+    document_id = Column(Integer, nullable=False)
+    chunk_index = Column(Integer, nullable=False)
+    content = Column(Text, nullable=False)
+    embedding = Column(LargeBinary, nullable=True)
+    embedding_model = Column(String(255), nullable=True)
+    dimensions = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    __table_args__ = (
+        Index('ix_knowledge_chunks_vectors', 'project_id', 'embedding_model', 'dimensions'),
+        Index('ix_knowledge_chunks_document', 'document_id'),
+        Index('ix_knowledge_chunks_source', 'source_id'),
+    )
 
 # Registers the listeners that keep each user's membership of the default workspace
 # in line with users.roles, wherever users are written. Imported last: it imports

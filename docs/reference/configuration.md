@@ -10,7 +10,7 @@ generated: true
 
 # Configuration reference
 
-Every environment variable the code reads: **148** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
+Every environment variable the code reads: **150** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
 
 | Variable | Default | Description | Read in |
 |---|---|---|---|
@@ -81,6 +81,8 @@ Every environment variable the code reads: **148** in total. Descriptions come f
 | `GOOGLE_SERVICE_ACCOUNT_INFO` | — | — | `shared/utils/mcp/google_drive_mcp_server.py`, `shared/utils/tools/google_calendar_tools.py`, `shared/utils/tools/google_drive_tools.py` |
 | `IMAGE_ALLOW_PRIVATE_NETWORK` | `false` | let the image tool download from private/loopback addresses (a local image model) | `shared/utils/tools/image_tools.py` |
 | `IMAGE_MODEL` | — | Default model for the image tool when an agent names none: any LiteLLM image model, e.g. gpt-image-1, gemini/gemini-2.5-flash-image or black_forest_labs/flux-pro-1.1 (needs BFL_API_KEY). The dashboard's Settings page overrides it. Unset: dall-e-3. | `shared/utils/dashboard/dashboard_server.py`, `shared/utils/tools/image_tools.py` |
+| `KNOWLEDGE_EMBEDDING_MODEL` | `off` | Embedding model for the knowledge store's sources (litellm format), apart from memory blocks' EMBEDDING_MODEL. off (the default): a source is searched by keyword until a model is named here or on the source; naming one later embeds its chunks. | `shared/utils/knowledge_store.py` |
+| `KNOWLEDGE_SCAN_MAX_CHUNKS` | `20000` | Embedded chunks a project may hold where the database has no vector extension (MySQL, or PostgreSQL without pgvector), whose vectors are scanned. | `shared/utils/knowledge_store.py` |
 | `LLAMACPP_BASE_URL` | `http://localhost:8080/v1` | — | `shared/utils/langgraph/model_factory.py`, `shared/utils/utils.py` |
 | `LLAMAFILE_BASE_URL` | `http://localhost:8080/v1` | — | `shared/utils/langgraph/model_factory.py`, `shared/utils/utils.py` |
 | `LM_STUDIO_BASE_URL` | `http://localhost:1234/v1` | Alternative Local API Servers (defaults are used if not set) | `shared/utils/langgraph/model_factory.py`, `shared/utils/utils.py` |

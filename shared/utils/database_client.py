@@ -203,6 +203,10 @@ class DatabaseClient:
                 cursor.execute("PRAGMA cache_size=-64000")  # 64MB cache
                 
                 cursor.close()
+
+                # sqlite-vec, for the knowledge store's vector search
+                from .knowledge_store import load_sqlite_vec
+                load_sqlite_vec(dbapi_connection)
             
             logger.info("SQLite configured for concurrent access with WAL mode")
             

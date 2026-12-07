@@ -45,6 +45,9 @@ pymysql  # For MySQL (DB_TYPE=mysql)
 aiomysql  # For Async MySQL (ADK sessions on MySQL)
 # SQLite is included with Python standard library
 aiosqlite
+# Knowledge store: vector scoring, and vector search on SQLite where extensions load
+numpy
+sqlite-vec
 greenlet
 # Supabase for storage
 supabase

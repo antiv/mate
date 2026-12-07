@@ -104,8 +104,8 @@ what makes a re-run of `CREATE TABLE` or `ADD COLUMN` statements harmless.
    `python scripts/gen_docs.py --check`, which CI runs, fails while any version is
    missing from a dialect.
 5. Run the tests; `shared/test/` includes migration tests. CI also runs
-   `test_migrations_on_database.py` on PostgreSQL 15 and 18 and on MySQL 8.4, in the jobs
-   `migrations`: all migrations on an empty database, and the new ones on a database of
+   `test_migrations_on_database.py` on PostgreSQL 15 and 18, PostgreSQL 18 with
+   pgvector, and MySQL 8.4, in the jobs `migrations`: all migrations on an empty database, and the new ones on a database of
    the last release (`RELEASED`, moved at each release) with rows in it. It fails on a
    statement that fails, also one the tolerant apply passes over, on a table or column
    of the models that is missing, and on a row that changed. To run it on a server of

@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**48** tables defined in `shared/utils/models.py`; migrations are at **V067**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**51** tables defined in `shared/utils/models.py`; migrations are at **V068**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -85,6 +85,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V065 | token usage end user | ✓ | ✓ | ✓ |
 | V066 | online eval scores | ✓ | ✓ | ✓ |
 | V067 | run origin | ✓ | ✓ | ✓ |
+| V068 | knowledge store | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -949,3 +950,53 @@ Model `LangGraphEvent`. Completed events for a LangGraph session, stored in ADK 
 | `actions` | `Text` | — | — | JSON: {transfer_to_agent, escalate, artifact_delta, state_delta} |
 | `usage_metadata` | `Text` | — | — | JSON: {prompt_token_count, candidates_token_count, total_token_count} |
 | `timestamp` | `Float` | not null | `(computed)` | — |
+
+## `knowledge_sources`
+
+Model `KnowledgeSource`. A source of a project's knowledge: an upload, a site, a drive or a bucket (V068).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `workspace_id` | `Integer` | not null | — | — |
+| `project_id` | `Integer` | not null | — | — |
+| `kind` | `String(20)` | not null | — | upload \| site \| gdrive \| s3 |
+| `name` | `String(255)` | not null | — | — |
+| `embedding_model` | `String(255)` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `updated_at` | `DateTime` | not null | `(computed)` | — |
+
+## `knowledge_documents`
+
+Model `KnowledgeDocument`. One file or page of a knowledge source (V068).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `workspace_id` | `Integer` | not null | — | — |
+| `project_id` | `Integer` | not null | — | — |
+| `source_id` | `Integer` | not null | — | — |
+| `external_id` | `String(1000)` | not null | — | The path, URL or file id the source knows the document by |
+| `title` | `String(500)` | — | — | — |
+| `url` | `String(2000)` | — | — | — |
+| `content_hash` | `String(64)` | — | — | sha256 of the document's text, so an unchanged document isn't embedded again |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `updated_at` | `DateTime` | not null | `(computed)` | — |
+
+## `knowledge_chunks`
+
+Model `KnowledgeChunk`. A piece of a knowledge document, with its vector when its source has a model (V068).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `workspace_id` | `Integer` | not null | — | — |
+| `project_id` | `Integer` | not null | — | — |
+| `source_id` | `Integer` | not null | — | — |
+| `document_id` | `Integer` | not null | — | — |
+| `chunk_index` | `Integer` | not null | — | — |
+| `content` | `Text` | not null | — | — |
+| `embedding` | `LargeBinary` | — | — | — |
+| `embedding_model` | `String(255)` | — | — | — |
+| `dimensions` | `Integer` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |

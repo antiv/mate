@@ -1,7 +1,9 @@
 # Design: the knowledge store
 
 Status: step 2.0 of the 2.4.0 plan (#555). Questions 1–4 were settled on 2026-12-07, as
-proposed; question 5 is the online instance's. Nothing is built yet.
+proposed; question 5 is the online instance's. Step 2.0 is built:
+`shared/utils/knowledge_store.py`, described in `docs/dev/knowledge-store.md`. Where it
+differs from the proposal below, the guide says what was built.
 
 ## Problem
 
@@ -103,12 +105,16 @@ They are created by migrations on all three databases, with no extension:
   - `config` (JSON) and its credentials, encrypted as other secrets are (`secret_box`);
   - `embedding_model`, `dimensions`;
   - `schedule`, `last_sync_at`, `status`, `error`.
+
+  Step 2.0 built `kind`, `name` and `embedding_model`; the rest come with sources'
+  sync (2.1). A chunk keeps its own `dimensions`.
 - **`knowledge_documents`:** one file or page of a source.
   - `source_id`, `external_id` (path, URL or file id), `title`, `url`;
   - `content_hash`, so an unchanged document isn't embedded again;
   - `status`, `updated_at`.
 - **`knowledge_chunks`:**
-  - `workspace_id`, `project_id`, `source_id`, `document_id`, `position`, `text`;
+  - `workspace_id`, `project_id`, `source_id`, `document_id`, `position`, `text` (built
+    as `chunk_index` and `content`);
   - `embedding`: float32, little-endian, as binary (`BYTEA` / `BLOB` / `LONGBLOB`), or
     empty for a source without a model. That is 4 bytes a dimension instead of about 20
     as JSON, and the same on every database;
@@ -162,8 +168,10 @@ database offers. Each way is tested to give the same results on the same data.
     than k, or none, for a project among larger ones.
 - **SQLite with `sqlite-vec`:**
   - **When it is used:** when the extension loads on the connection.
-  - **Its table:** a `vec0` table per size in use, with `project_id` as its partition key,
-    so a KNN search only reads that project.
+  - **As built:** no side table. The search orders the project's chunks by the scalar
+    `vec_distance_cosine` in SQL, which reads only that project's rows. A `vec0` table
+    per size, with `project_id` as its partition key, stays an option if that is too
+    slow.
   - **Where it can't load,** the scan below is used.
 - **The scan, on MySQL and wherever the above is missing:**
   - It reads the project's vectors of that model in batches of 2,000 rows, scores each
