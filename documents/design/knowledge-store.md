@@ -162,7 +162,7 @@ database offers. Each way is tested to give the same results on the same data.
   - It reads the project's vectors of that model in batches of 2,000 rows, scores each
     batch with numpy and keeps the top k, so memory stays at a batch.
   - A project is limited to a stated number of chunks on this path. The limit is
-    20,000 (`KNOWLEDGE_SCAN_MAX_CHUNKS`), which takes about 200 ms on MySQL as measured.
+    20,000 (`KNOWLEDGE_SCAN_MAX_CHUNKS`), about 200 ms on MySQL going by the 87 ms measured for 10,000.
   - A sync that would pass the limit stops with an error that names it. The Knowledge
     page shows it beside the source.
 
