@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 from google.adk.tools.tool_context import ToolContext
 from playwright.async_api import async_playwright, Page
 
-from ..outbound import is_internal_address
+from ..outbound import browser_private_network_allowed, is_internal_address
 from ..context_values import context_values as _get_context_values
 
 logger = logging.getLogger(__name__)
@@ -32,7 +32,7 @@ _PASSTHROUGH_SCHEMES = ("data", "blob", "about")
 
 
 def _private_network_allowed() -> bool:
-    return os.getenv("BROWSER_ALLOW_PRIVATE_NETWORK", "false").lower() in ("true", "1", "yes")
+    return browser_private_network_allowed()
 
 
 async def url_block_reason(url: str) -> Optional[str]:

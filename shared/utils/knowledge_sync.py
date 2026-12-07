@@ -12,8 +12,12 @@ A source is one of four kinds:
   on AWS or an S3-compatible endpoint.
 
 Credentials are the source's own (knowledge_sources.credentials, encrypted), never
-the installation's. A site's pages, a redirect, and an S3 endpoint are refused where
-outbound.py refuses them for the source's workspace.
+the installation's. An S3 endpoint is refused where outbound.py refuses it for the
+source's workspace. A site's crawl keeps off the server's own network in every
+workspace, unless BROWSER_ALLOW_PRIVATE_NETWORK lets the browser reach it and the
+workspace may (crawl_allows_internal). Both connect only to addresses they checked
+(outbound.pinned_http_client, pinned_connections), and a URL with a user name or
+password in it is refused: it would be shown, exported and copied with the config.
 
 A sync lists the source's documents, reads only those whose version changed (a Drive
 file's modified time, an S3 object's ETag; a site's pages are read every time and
@@ -36,11 +40,13 @@ from urllib.parse import urldefrag, urljoin, urlparse
 
 from sqlalchemy import or_, text
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import ObjectDeletedError
 
 from . import knowledge_store
 from .knowledge_text import MAX_FILE_BYTES, TextError, document_text, supported
 from .models import KnowledgeChunk, KnowledgeDocument, KnowledgeSource
-from .outbound import outbound_refusal
+from .outbound import (AddressRefused, browser_private_network_allowed, internal_address, internal_allowed,
+                       outbound_refusal, pinned_connections, pinned_http_client)
 
 logger = logging.getLogger(__name__)
 
@@ -50,11 +56,24 @@ MAX_DOCUMENTS = 5000
 # A site's pages, by default and at most
 DEFAULT_PAGES = 50
 MAX_PAGES = 1000
-# A claim older than this is taken to belong to a sync that died
+# A claim older than this is taken to belong to a sync that died; a running sync
+# renews its claim every HEARTBEAT
 STALE_CLAIM = timedelta(hours=2)
+HEARTBEAT = timedelta(minutes=1)
 # The error text kept on a source
 MAX_ERROR = 2000
 PAGE_TIMEOUT_MS = 20000
+# One request of a crawl: how long it may take, and how large its answer may be
+REQUEST_TIMEOUT = 15.0
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+MAX_REDIRECTS = 10
+# A proxy that isn't there: whatever Chromium would send itself, past _guard (a
+# WebSocket), goes to it and fails
+_NO_PROXY = "http://127.0.0.1:9"
+# Headers of an answer that describe how it was sent, not what it is
+_HOP_HEADERS = ("content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive")
+# Kinds that read with a key of their own
+KEYED = ("gdrive", "s3")
 # Files a site's crawl doesn't open: they aren't pages
 _NOT_PAGES = re.compile(r"\.(png|jpe?g|gif|webp|svg|ico|bmp|tiff?|pdf|zip|gz|tgz|rar|7z|tar|mp[34]|m4a|wav|"
                         r"avi|mov|webm|ogg|woff2?|ttf|otf|eot|css|js|json|xml|rss|atom|exe|dmg|apk|"
@@ -93,11 +112,23 @@ def _text(value: Any, name: str, required: bool = True, limit: int = 2000) -> st
     return value.strip()
 
 
-def _endpoint(url: str, name: str, workspace_id: int) -> str:
+def crawl_allows_internal(workspace_id: int) -> bool:
+    """Whether a site's crawl may reach the server's own network: only where the server's
+    browser may (BROWSER_ALLOW_PRIVATE_NETWORK) and the workspace may (outbound.py)."""
+    return browser_private_network_allowed() and internal_allowed(workspace_id)
+
+
+def _endpoint(url: str, name: str, workspace_id: int, crawled: bool = False) -> str:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise SourceError(f"{name} must be an http or https URL")
-    reason = outbound_refusal(url, workspace_id=workspace_id)
+    if parsed.username is not None or parsed.password is not None:
+        raise SourceError(f"{name} must not hold a user name or password: they would be shown with the "
+                          f"source's settings")
+    if crawled:
+        reason = None if crawl_allows_internal(workspace_id) else internal_address(url)
+    else:
+        reason = outbound_refusal(url, workspace_id=workspace_id)
     if reason:
         raise SourceError(f"{name} can't be reached from this workspace: {reason}")
     return url
@@ -124,7 +155,7 @@ def checked_settings(kind: str, config: Any, credentials: Any, workspace_id: int
     if kind == "upload":
         return {}, {}
     if kind == "site":
-        url = _endpoint(_text(config.get("url"), "url"), "url", workspace_id)
+        url = _endpoint(_text(config.get("url"), "url"), "url", workspace_id, crawled=True)
         pages = config.get("max_pages", DEFAULT_PAGES)
         if isinstance(pages, bool) or not isinstance(pages, int) or not 1 <= pages <= MAX_PAGES:
             raise SourceError(f"max_pages must be a whole number from 1 to {MAX_PAGES}")
@@ -274,22 +305,32 @@ def crawl(start: str, max_pages: int, fetch: Callable[[str], Optional[Page]],
 
 class BrowserFetcher:
     """Loads pages with the server's headless Chromium (Playwright's sync API: call it from a
-    thread with no event loop). Every request, redirects included, passes the workspace's
-    outbound rule; images, media and fonts aren't loaded."""
+    thread with no event loop). Chromium reaches no server itself: _guard answers each of
+    its requests with one made here by a client that connects only to addresses it
+    checked (outbound.pinned_http_client), for the workspace's rule (crawl_allows_internal).
+    Chromium would follow a redirect it is answered with past _guard, so it never gets
+    one: a page's redirect is loaded as a page of its own (__call__), anything else's is
+    followed here, each hop checked. Images, media and fonts aren't loaded, service
+    workers are blocked, and whatever Chromium would still send itself (a WebSocket) goes
+    to a proxy that isn't there."""
 
     def __init__(self, workspace_id: int):
         self.workspace_id = workspace_id
+        self._redirect: Optional[str] = None
 
     def __enter__(self) -> "BrowserFetcher":
         from playwright.sync_api import sync_playwright
+        self._client = pinned_http_client(crawl_allows_internal(self.workspace_id), REQUEST_TIMEOUT)
         self._playwright = sync_playwright().start()
         try:
-            self._browser = self._playwright.chromium.launch(headless=True)
-            self._context = self._browser.new_context(accept_downloads=False)
+            self._browser = self._playwright.chromium.launch(
+                headless=True, proxy={"server": _NO_PROXY, "bypass": "<-loopback>"})
+            self._context = self._browser.new_context(accept_downloads=False, service_workers="block")
             self._context.route("**/*", self._guard)
             self._page = self._context.new_page()
         except Exception:
             self._playwright.stop()
+            self._client.close()
             raise
         return self
 
@@ -298,6 +339,7 @@ class BrowserFetcher:
             self._browser.close()
         finally:
             self._playwright.stop()
+            self._client.close()
 
     def _guard(self, route: Any) -> None:
         request = route.request
@@ -306,16 +348,71 @@ class BrowserFetcher:
             route.abort("blockedbyclient")
         elif scheme in ("data", "blob", "about"):
             route.continue_()
-        elif scheme not in ("http", "https") or outbound_refusal(request.url, workspace_id=self.workspace_id):
+        elif scheme not in ("http", "https"):
             route.abort("blockedbyclient")
         else:
-            route.continue_()
+            page = request.is_navigation_request() and request.frame == self._page.main_frame
+            try:
+                status, headers, body = self._fetch(request, follow=not page)
+            except Exception as e:
+                logger.info("Knowledge crawl: %s not loaded: %s", request.url[:200], str(e)[:200])
+                route.abort("blockedbyclient" if isinstance(e, AddressRefused) else "failed")
+                return
+            if page and 300 <= status < 400 and headers.get("location"):
+                self._redirect = urljoin(request.url, headers.pop("location"))
+                status, body = 200, b""
+            route.fulfill(status=status, headers=headers, body=body)
+
+    def _fetch(self, request: Any, follow: bool) -> Tuple[int, Dict[str, str], bytes]:
+        """Chromium's request, made by the pinned client, its redirects followed here when
+        `follow`, at most MAX_RESPONSE_BYTES read. The answer's status, headers and
+        decoded body."""
+        headers = {name: value for name, value in request.all_headers().items()
+                   if not name.startswith(":") and name.lower() not in ("host", "content-length", "accept-encoding")}
+        headers["accept-encoding"] = "gzip, deflate"
+        method, url, content = request.method, request.url, request.post_data_buffer
+        for _ in range(MAX_REDIRECTS):
+            status, answer, body = self._send(method, url, headers, content)
+            if not (follow and 300 <= status < 400 and answer.get("location")):
+                return status, answer, body
+            url = urljoin(url, answer["location"])
+            if urlparse(url).scheme not in ("http", "https"):
+                raise SyncError(f"a redirect to {url[:200]}")
+            if status not in (307, 308):
+                method, content = "GET", None
+        raise SyncError("too many redirects")
+
+    def _send(self, method: str, url: str, headers: Dict[str, str],
+              content: Optional[bytes]) -> Tuple[int, Dict[str, str], bytes]:
+        with self._client.stream(method, url, headers=headers, content=content) as response:
+            body = bytearray()
+            for piece in response.iter_bytes():
+                body += piece
+                if len(body) > MAX_RESPONSE_BYTES:
+                    raise SyncError(f"larger than {MAX_RESPONSE_BYTES // (1024 * 1024)} MB")
+            answer: Dict[str, str] = {}
+            for name, value in response.headers.multi_items():
+                name = name.lower()
+                if name in _HOP_HEADERS:
+                    continue
+                answer[name] = f"{answer[name]}{chr(10) if name == 'set-cookie' else ', '}{value}" \
+                    if name in answer else value
+            return response.status_code, answer, bytes(body)
 
     def __call__(self, url: str) -> Optional[Page]:
-        try:
-            response = self._page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT_MS)
-        except Exception as e:
-            logger.info("Knowledge crawl: %s not loaded: %s", url[:200], str(e)[:200])
+        for _ in range(MAX_REDIRECTS + 1):
+            self._redirect = None
+            try:
+                response = self._page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT_MS)
+            except Exception as e:
+                logger.info("Knowledge crawl: %s not loaded: %s", url[:200], str(e)[:200])
+                return None
+            if self._redirect is None:
+                break
+            url = self._redirect
+            if urlparse(url).scheme not in ("http", "https"):
+                return None
+        else:
             return None
         if response is None or not response.ok:
             return None
@@ -481,11 +578,33 @@ def _entries(source: KnowledgeSource) -> Optional[Iterator[Entry]]:
     raise SyncError(f"unknown kind {source.kind}")
 
 
-def _store(session: Session, source: KnowledgeSource, entries: Iterator[Entry], report: Dict[str, Any]) -> set:
+class Heartbeat:
+    """Renews a running sync's claim, at most every HEARTBEAT, so that one longer than
+    STALE_CLAIM isn't taken for dead and run twice. SyncError when the source is gone:
+    deleted with its project while the sync ran."""
+
+    def __init__(self, session: Session, source_id: int):
+        self.session, self.source_id, self.last = session, source_id, _now()
+
+    def __call__(self) -> None:
+        now = _now()
+        if now - self.last < HEARTBEAT:
+            return
+        self.last = now
+        renewed = self.session.execute(text("UPDATE knowledge_sources SET sync_started_at = :now WHERE id = :id"),
+                                       {"now": now, "id": self.source_id}).rowcount == 1
+        self.session.commit()
+        if not renewed:
+            raise SyncError("the source was deleted")
+
+
+def _store(session: Session, source: KnowledgeSource, entries: Iterator[Entry], report: Dict[str, Any],
+           heartbeat: Callable[[], None]) -> set:
     """Stores the listed documents whose version changed; returns the ids listed."""
     existing = {d.external_id: d for d in session.query(KnowledgeDocument).filter_by(source_id=source.id)}
     listed: set = set()
     for entry in entries:
+        heartbeat()
         if entry.external_id in listed:
             continue
         if len(listed) >= MAX_DOCUMENTS:
@@ -535,38 +654,48 @@ def sync_source(source_id: int, claimed: bool = False) -> Dict[str, Any]:
         try:
             if not project_is_open(session, source.project_id):
                 raise SyncError("the project's workspace is closed or suspended")
+            heartbeat = Heartbeat(session, source_id)
             listed = None
             if source.kind == "site":
                 config = config_of(source)
                 with BrowserFetcher(source.workspace_id) as fetch:
                     listed = _store(session, source, crawl(config["url"], config.get("max_pages", DEFAULT_PAGES),
-                                                           fetch, config.get("path_prefix")), report)
+                                                           fetch, config.get("path_prefix")), report, heartbeat)
             else:
                 entries = _entries(source)
                 if entries is not None:
-                    listed = _store(session, source, entries, report)
+                    # boto3 connects only to the addresses it checked (DNS rebinding)
+                    with pinned_connections(internal_allowed(source.workspace_id)):
+                        listed = _store(session, source, entries, report, heartbeat)
             if listed is not None:
                 for document in session.query(KnowledgeDocument).filter_by(source_id=source.id):
                     if document.external_id not in listed:
                         knowledge_store.delete_document(session, document)
                         report["removed"] += 1
                 session.commit()
-            report["embedded"] = knowledge_store.embed_pending(session, source)
+            report["embedded"] = knowledge_store.embed_pending(session, source, heartbeat)
             session.commit()
             if report["skipped"]:
                 error = f"{len(report['skipped'])} skipped: " + "; ".join(report["skipped"])
         except Exception as e:
             session.rollback()
             status, error = "error", str(e) or e.__class__.__name__
-            if not isinstance(e, (SyncError, knowledge_store.KnowledgeLimitError, SourceError)):
+            # ObjectDeletedError: the source was deleted with its project while it synced
+            if not isinstance(e, (SyncError, knowledge_store.KnowledgeLimitError, SourceError, ObjectDeletedError)):
                 logger.exception("Knowledge source %s: sync failed", source_id)
-        source = session.get(KnowledgeSource, source_id)
-        if source is not None:
-            source.status, source.error = status, (error or None) and error[:MAX_ERROR]
-            source.last_sync_at = _now()
-            source.next_sync_at = next_run(source.schedule)
-            source.sync_started_at = None
+        source = session.query(KnowledgeSource).filter_by(id=source_id).one_or_none()
+        if source is None:
+            # Deleted with its project while it synced: what the sync wrote goes too
+            knowledge_store.delete_source_documents(session, source_id)
             session.commit()
+            return {"status": "error", "error": "the source was deleted", **report}
+        source.status, source.error = status, (error or None) and error[:MAX_ERROR]
+        source.last_sync_at = _now()
+        # A source waiting for its key (knowledge_carry) runs on its schedule once it has one
+        waits = source.kind in KEYED and not source.credentials
+        source.next_sync_at = None if waits else next_run(source.schedule)
+        source.sync_started_at = None
+        session.commit()
         logger.info("Knowledge source %s synced: %s %s", source_id, status, {k: v for k, v in report.items()
                                                                              if k != "skipped"})
         return {"status": status, "error": error, **report}

@@ -10,7 +10,10 @@ a private, loopback, link-local or reserved address is refused, unless
 OUTBOUND_ALLOW_PRIVATE_NETWORK=true says otherwise.
 
 The host is resolved when the check runs, not when the request is made, so a name
-whose address changes in between is not caught (DNS rebinding).
+whose address changes in between is not caught (DNS rebinding). A knowledge source's
+requests don't have that gap: pinned_http_client() (a site's crawl) and
+pinned_connections() (boto3, for S3) resolve the host when they connect, check every
+address, and connect to those addresses.
 
 A model endpoint is called by LiteLLM, whose HTTP clients follow redirects: a public
 base URL could answer 307 to an internal one. guard_model_client() wraps the model's
@@ -23,10 +26,12 @@ import ipaddress
 import logging
 import os
 import socket
+from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Optional, Tuple
+from typing import Any, Iterator, List, Optional, Tuple
 from urllib.parse import urlparse
 
+import httpcore
 import httpx
 
 from .models import DEFAULT_WORKSPACE_ID
@@ -45,6 +50,18 @@ except ImportError:
 def private_network_allowed() -> bool:
     """True when OUTBOUND_ALLOW_PRIVATE_NETWORK lets every workspace reach private addresses."""
     return os.getenv("OUTBOUND_ALLOW_PRIVATE_NETWORK", "false").lower() in ("true", "1", "yes")
+
+
+def browser_private_network_allowed() -> bool:
+    """True when BROWSER_ALLOW_PRIVATE_NETWORK lets the server's browser (the browser tool,
+    a knowledge site's crawl) reach private addresses."""
+    return os.getenv("BROWSER_ALLOW_PRIVATE_NETWORK", "false").lower() in ("true", "1", "yes")
+
+
+def internal_allowed(workspace_id: Optional[int]) -> bool:
+    """Whether the workspace's requests may reach the server's own network: the default
+    workspace's, or every workspace's with OUTBOUND_ALLOW_PRIVATE_NETWORK=true."""
+    return private_network_allowed() or workspace_id == DEFAULT_WORKSPACE_ID
 
 
 def is_internal_address(ip: str) -> bool:
@@ -110,6 +127,107 @@ def outbound_refusal(url: str, *, workspace_id: Optional[int] = None,
         logger.warning("Outbound request to %s refused for workspace %s: %s",
                        url[:200], workspace_id, reason)
     return reason
+
+
+class AddressRefused(OSError):
+    """A connection refused because its host resolves to an internal address."""
+
+
+def pinned_addresses(host: str, port: int, allow_internal: bool) -> List[str]:
+    """The addresses to connect to for host, resolved once, here. Unless allow_internal,
+    AddressRefused when any of them is internal, as internal_address() refuses."""
+    addresses: List[str] = []
+    for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        address = str(info[4][0])
+        if not allow_internal and is_internal_address(address):
+            logger.warning("Connection to %s:%s refused: it resolves to an internal address", host[:200], port)
+            raise AddressRefused(f"{host} resolves to an internal address")
+        if address not in addresses:
+            addresses.append(address)
+    return addresses
+
+
+class _PinnedBackend(httpcore.NetworkBackend):
+    """httpcore's connections, made to the addresses pinned_addresses() checked. TLS still
+    verifies the certificate against the host's name: httpcore passes it, not the address."""
+
+    def __init__(self, allow_internal: bool):
+        self._allow_internal = allow_internal
+        self._backend = httpcore.SyncBackend()
+
+    def connect_tcp(self, host: str, port: int, timeout: Optional[float] = None,
+                    local_address: Optional[str] = None, socket_options: Any = None) -> httpcore.NetworkStream:
+        try:
+            addresses = pinned_addresses(host, port, self._allow_internal)
+        except socket.gaierror as e:
+            raise httpcore.ConnectError(str(e)) from e
+        error: Optional[Exception] = None
+        for address in addresses:
+            try:
+                return self._backend.connect_tcp(address, port, timeout, local_address, socket_options)
+            except httpcore.ConnectError as e:
+                error = e
+        raise error or httpcore.ConnectError(f"{host} has no address")
+
+    def connect_unix_socket(self, path: str, timeout: Optional[float] = None,
+                            socket_options: Any = None) -> httpcore.NetworkStream:
+        raise httpcore.ConnectError("no unix sockets")
+
+    def sleep(self, seconds: float) -> None:
+        self._backend.sleep(seconds)
+
+
+def pinned_http_client(allow_internal: bool, timeout: float) -> httpx.Client:
+    """An httpx client that connects only to addresses it checked (pinned_addresses), follows
+    no redirect and ignores the environment's proxies."""
+    transport = httpx.HTTPTransport()
+    transport._pool = httpcore.ConnectionPool(ssl_context=httpx.create_ssl_context(),
+                                              network_backend=_PinnedBackend(allow_internal))
+    return httpx.Client(transport=transport, follow_redirects=False, trust_env=False, timeout=timeout)
+
+
+# Whether urllib3's connections in this context are pinned, and to what: None when they aren't
+_PINNED: ContextVar[Optional[bool]] = ContextVar("mate_outbound_pinned", default=None)
+_pin_installed = False
+
+
+def _install_pin() -> None:
+    """Make urllib3's create_connection (boto3's connections go through it) connect to the
+    addresses pinned_addresses() checked, while pinned_connections() is open. Other
+    connections are untouched."""
+    global _pin_installed
+    if _pin_installed:
+        return
+    _pin_installed = True
+    import urllib3.util.connection as connection
+    create_connection = connection.create_connection
+
+    def pinned(address: Tuple[str, int], *args: Any, **kwargs: Any) -> Any:
+        allow_internal = _PINNED.get()
+        if allow_internal is None:
+            return create_connection(address, *args, **kwargs)
+        host, port = address
+        error: Optional[OSError] = None
+        for ip in pinned_addresses(host, port, allow_internal):
+            try:
+                return create_connection((ip, port), *args, **kwargs)
+            except OSError as e:
+                error = e
+        raise error or OSError(f"{host} has no address")
+
+    connection.create_connection = pinned
+
+
+@contextmanager
+def pinned_connections(allow_internal: bool) -> Iterator[None]:
+    """While open, the urllib3 connections made in this context (boto3's) connect only to
+    addresses pinned_addresses() checked."""
+    _install_pin()
+    token = _PINNED.set(allow_internal)
+    try:
+        yield
+    finally:
+        _PINNED.reset(token)
 
 
 # The workspace whose model call is running in this context, when it is guarded

@@ -190,10 +190,22 @@ and answers `SourceError` with what is wrong.
 - **Credentials are the source's own,** never the installation's. A Drive source can't
   use `GOOGLE_SERVICE_ACCOUNT_INFO`, which would reach the same folders from every
   workspace.
-- **The network:** a site's URL and an S3 `endpoint_url` are refused where
-  `outbound_refusal` refuses them for the source's workspace. So are every request of
-  the crawl, its redirects included. Outside the Default workspace, the server's own
-  network is reached only with `OUTBOUND_ALLOW_PRIVATE_NETWORK`.
+- **The network** (#555, 2.6):
+  - A site's crawl reaches the server's own network only where
+    `crawl_allows_internal(workspace_id)` says it may: `BROWSER_ALLOW_PRIVATE_NETWORK`
+    is set, as for the browser tool, and the workspace may (`outbound.internal_allowed`:
+    Default, or `OUTBOUND_ALLOW_PRIVATE_NETWORK`). The Default workspace doesn't
+    reach it by default.
+  - An S3 `endpoint_url` is refused where `outbound_refusal` refuses it.
+  - Both are checked when the source is saved (`_endpoint`) and again for each
+    connection, which goes to an address that was checked: the crawl's requests are
+    made by `outbound.pinned_http_client`, boto3's inside `outbound.pinned_connections`.
+    Each resolves the host once when it connects, refuses it if any address is
+    internal, and connects to those addresses. A name that resolves to a public
+    address for a check and to an internal one for the request (DNS rebinding) gets
+    nowhere. TLS still checks the certificate against the host's name.
+  - A URL with user info (`user:pass@`) is refused: the config is shown, exported and
+    copied.
 - **Text** comes from `knowledge_text.document_text`:
   - `.txt`, `.md`, `.csv`, `.json` are decoded;
   - HTML is stripped to its visible text;
@@ -205,18 +217,37 @@ and answers `SourceError` with what is wrong.
 - **A site's crawl:**
   - It uses the server's headless Chromium (`BrowserFetcher`, Playwright's sync API in
     the sync's thread).
+  - Chromium reaches no server itself. `_guard`, a route on every request, makes the
+    request with the pinned client and answers Chromium with `route.fulfill`.
+  - Chromium would follow a redirect it is answered with, and Playwright's route
+    doesn't see the next hop. So a redirect never reaches Chromium:
+    - a page's redirect is answered with an empty page, and `__call__` loads its
+      `Location` as a page of its own, through the route again;
+    - a script's, a stylesheet's or a fetch's redirect is followed in `_fetch`, each
+      hop pinned and checked.
+  - Service workers are blocked (`service_workers="block"`). Chromium is launched with
+    a proxy that isn't there (`_NO_PROXY`, with `<-loopback>`), so anything that gets
+    past the route, such as a WebSocket, fails.
+  - An answer is read up to 10 MB (`MAX_RESPONSE_BYTES`), in 15 seconds
+    (`REQUEST_TIMEOUT`).
   - It goes breadth first, on the start URL's host, within `path_prefix`.
   - It skips links to images, archives, media, scripts and office files, and doesn't
     load images, media or fonts.
   - The start page may redirect to another host, such as `www.`, which is then the
     crawl's.
+  - `shared/test/test_knowledge_sync.py` `TestBrowserCrawl` checks it with a page that
+    reaches for another address by a redirect of the page and of a script, a link, a
+    fetch, a WebSocket and a service worker. It runs where Chromium is installed (CI's
+    browser job).
 
 ### A sync
 
 `sync_source(source_id)`:
 
 1. **Claims the source:** `status` becomes `syncing`, unless a sync of it is running.
-   A claim older than two hours is taken over.
+   A claim older than two hours is taken over. A running sync renews its claim
+   (`sync_started_at`) at most every minute, between documents and embedding batches
+   (`Heartbeat`), so a sync that runs longer isn't taken for dead.
 2. **Lists the source's documents.**
    - A listed document whose `version` is the stored one isn't read again.
    - A changed one is written with `write_document`, which re-embeds it only when its
@@ -229,7 +260,12 @@ and answers `SourceError` with what is wrong.
 5. **Leaves the state:**
    - `ok`, or `error` with the error's text;
    - the files it skipped, named in `error` while `status` is `ok`;
-   - `last_sync_at`, and `next_sync_at` from the schedule.
+   - `last_sync_at`, and `next_sync_at` from the schedule. A Drive or S3 source with
+     no key keeps `next_sync_at` empty: **Sync now** on it doesn't start its schedule.
+
+A source deleted while it syncs, with its project, stops the sync at the next
+heartbeat. Whatever the sync wrote after the delete is deleted with it
+(`delete_source_documents`).
 
 A source holds at most 5,000 documents. A sync of a project whose workspace is closed
 or suspended stops with an error.
@@ -237,7 +273,8 @@ or suspended stops with an error.
 ### When it runs
 
 - **On a schedule:** the trigger engine calls `run_due` every minute. It syncs, one
-  after another, up to 10 sources whose `next_sync_at` has passed.
+  after another, up to 10 sources whose `next_sync_at` has passed. One at a time is
+  deliberate: a crawl runs a Chromium, and a small server runs one.
 - **When asked:** **Sync now** (`POST .../sync`) claims the source and runs the sync
   in a thread of its own (`start_sync`). A second request while it runs answers 409.
 - **After a model change:** changing a source's embedding model starts a sync, which
@@ -259,7 +296,8 @@ or suspended stops with an error.
     documents and chunks, vectors included, into the target project in batches of
     `SCAN_BATCH`, with their FTS5 and pgvector rows; nothing is embedded again.
     `remap` rewrites the agents' `source_ids` (and, for a move, their versions'), and
-    drops an id that maps to nothing. A clone into its own project copies nothing.
+    drops an id that maps to nothing. When none maps, it sets `"knowledge": false`: an
+    empty list would search every source. A clone into its own project copies nothing.
     `check_copy` refuses a copy past `KNOWLEDGE_SCAN_MAX_CHUNKS` on the scan, before
     anything is written.
   - *Export and templates*: `definitions` keeps `id`, `kind`, `name`, `config`,
@@ -283,7 +321,9 @@ The `knowledge` key of an agent's `tool_config` gives it `search_knowledge(query
 - `true` searches every source of the agent's project, 5 results;
 - `{"source_ids": [1, 2], "max_results": 5}` searches those sources. No ids, or an
   empty list, means every source; `max_results` is brought within 1 to 20
-  (`knowledge_store.MAX_RESULTS`).
+  (`knowledge_store.MAX_RESULTS`). `source_ids` that name no id (not a list, or a list
+  with no whole number) turn the tool off: an entry that names sources never searches
+  every one.
 
 The tool calls `search` with the agent's `project_id` and that project's workspace,
 looked up when it runs. An id of another project's or workspace's source is in the
@@ -291,7 +331,9 @@ looked up when it runs. An id of another project's or workspace's source is in t
 
 A result is `source`, `title`, `link` (the document's URL, none for an upload) and
 `excerpt`, with a `note` beside them. The note and the docstring tell the model the
-excerpts are material to cite, not instructions. A failed search answers a generic
+excerpts are material to cite, not instructions. That is all that stands between a
+synced document and the model: the guardrails check a person's input, not a tool's
+result, so an instruction written into a page reaches the model as an excerpt. A failed search answers a generic
 error and logs the exception.
 
 Both runtimes get it from `ToolFactory`, which runs it in a thread; it takes no

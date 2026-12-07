@@ -108,7 +108,8 @@ class TestSettings(unittest.TestCase):
         self.assertEqual(knowledge_sync.checked_settings("s3", {"bucket": "b"}, None, 1, stored)[1], stored)
 
     def test_private_addresses_outside_the_default_workspace(self):
-        with patch.dict(os.environ, {"OUTBOUND_ALLOW_PRIVATE_NETWORK": "false"}):
+        with patch.dict(os.environ, {"OUTBOUND_ALLOW_PRIVATE_NETWORK": "false",
+                                     "BROWSER_ALLOW_PRIVATE_NETWORK": "true"}):
             for kind, config, credentials in (
                     ("site", {"url": "http://127.0.0.1:8000/"}, {}),
                     ("s3", {"bucket": "b", "endpoint_url": "http://127.0.0.1:9000"},
@@ -117,6 +118,24 @@ class TestSettings(unittest.TestCase):
                     with self.assertRaises(SourceError):
                         knowledge_sync.checked_settings(kind, config, credentials, 2)
                     knowledge_sync.checked_settings(kind, config, credentials, DEFAULT_WORKSPACE_ID)
+
+    def test_a_site_on_the_servers_network_needs_the_browsers_permission(self):
+        # In the default workspace too: the crawl follows the browser's rule (#555, 2.6)
+        site = {"url": "http://127.0.0.1:8000/"}
+        with patch.dict(os.environ, {"BROWSER_ALLOW_PRIVATE_NETWORK": "false"}):
+            with self.assertRaises(SourceError):
+                knowledge_sync.checked_settings("site", site, None, DEFAULT_WORKSPACE_ID)
+            # An S3 endpoint follows the workspace's outbound rule
+            knowledge_sync.checked_settings("s3", {"bucket": "b", "endpoint_url": "http://127.0.0.1:9000"},
+                                            {"access_key_id": "AK", "secret_access_key": "S"}, DEFAULT_WORKSPACE_ID)
+
+    def test_a_url_with_a_user_or_password(self):
+        # It would be shown, exported and copied with the source's settings
+        for kind, config in (("site", {"url": "https://reader:secret@docs.example.com/"}),
+                             ("s3", {"bucket": "b", "endpoint_url": "https://key:secret@s3.example.com"}),
+                             ("site", {"url": "https://reader@docs.example.com/"})):
+            with self.subTest(config=config), self.assertRaises(SourceError):
+                knowledge_sync.checked_settings(kind, config, {"access_key_id": "AK", "secret_access_key": "S"}, 1)
 
     def test_schedule(self):
         self.assertIsNone(knowledge_sync.checked_schedule(""))
@@ -345,7 +364,8 @@ class TestSync(_Database, unittest.TestCase):
             self.assertEqual(knowledge_sync.sync_source(source.id)["status"], "ok")
 
     def test_the_schedule(self):
-        due = self.source(name="due", schedule="0 3 * * *", next_sync_at=datetime(2026, 1, 1))
+        due = self.source(name="due", schedule="0 3 * * *", next_sync_at=datetime(2026, 1, 1),
+                          credentials=json.dumps({"access_key_id": "AK", "secret_access_key": "S"}))
         later = self.source(name="later", schedule="0 3 * * *", next_sync_at=datetime(2999, 1, 1))
         unscheduled = self.source(name="manual")
         with listing(("a.md", "1", "Alpha")):
@@ -353,6 +373,74 @@ class TestSync(_Database, unittest.TestCase):
         self.assertEqual(self.fresh(due.id).status, "ok")
         self.assertGreater(self.fresh(due.id).next_sync_at, datetime(2026, 1, 1))
         self.assertEqual((self.fresh(later.id).status, self.fresh(unscheduled.id).status), ("idle", "idle"))
+
+    def test_a_source_without_its_key_keeps_no_schedule(self):
+        # Sync now on a source that arrived from another workspace: it waits for its key
+        source = self.source(name="waits", schedule="0 3 * * *", next_sync_at=None)
+        report = knowledge_sync.sync_source(source.id)
+        self.assertEqual((report["status"], report["error"]), ("error", "the source has no access key"))
+        self.assertIsNone(self.fresh(source.id).next_sync_at)
+
+    def test_a_long_sync_renews_its_claim(self):
+        source = self.source()
+        old = knowledge_sync._now() - timedelta(hours=1)
+        self.assertTrue(knowledge_sync.claim(self.session, source.id))
+        self.session.query(KnowledgeSource).filter_by(id=source.id).update({"sync_started_at": old})
+        self.session.commit()
+        seen = []
+
+        def read_claim():
+            other = get_database_client().get_session()
+            try:
+                seen.append(other.get(KnowledgeSource, source.id).sync_started_at)
+            finally:
+                other.close()
+            return "Beta"
+        items = [Entry("a.md", "a.md", None, "1", lambda: "Alpha"), Entry("b.md", "b.md", None, "1", read_claim)]
+        with patch.object(knowledge_sync, "HEARTBEAT", timedelta(0)), \
+                patch.object(knowledge_sync, "_entries", return_value=iter(items)):
+            self.assertEqual(knowledge_sync.sync_source(source.id, claimed=True)["status"], "ok")
+        self.assertGreater(seen[0], old)
+
+    def test_a_source_deleted_while_it_syncs_leaves_nothing(self):
+        source = self.source()
+        source_id = source.id
+
+        def delete_the_project_knowledge():
+            other = get_database_client().get_session()
+            try:
+                knowledge_store.delete_project_knowledge(other, self.project_id)
+                other.commit()
+            finally:
+                other.close()
+            return "Beta"
+        items = [Entry("a.md", "a.md", None, "1", lambda: "Alpha"),
+                 Entry("b.md", "b.md", None, "1", delete_the_project_knowledge),
+                 Entry("c.md", "c.md", None, "1", lambda: "Gamma")]
+        with patch.object(knowledge_sync, "HEARTBEAT", timedelta(0)), \
+                patch.object(knowledge_sync, "_entries", return_value=iter(items)):
+            report = knowledge_sync.sync_source(source_id)
+        self.assertEqual(report["status"], "error")
+        self.session.expire_all()
+        for model in (KnowledgeDocument, KnowledgeChunk):
+            self.assertEqual(self.session.query(model).filter_by(source_id=source_id).count(), 0)
+
+    def test_s3_connects_where_the_workspace_may(self):
+        source = self.source()
+        rules = []
+
+        class Pinned:
+            def __init__(self, allow_internal):
+                rules.append(allow_internal)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+        with patch.object(knowledge_sync, "pinned_connections", Pinned), listing(("a.md", "1", "Alpha")):
+            knowledge_sync.sync_source(source.id)
+        self.assertEqual(rules, [True])  # the default workspace's own network is allowed
 
     def test_a_closed_workspace_isnt_synced(self):
         source = self.source()
@@ -478,11 +566,27 @@ class TestRoutes(_Database, unittest.TestCase):
 
 
 class _Site(BaseHTTPRequestHandler):
+    """A site on this machine. Every request is noted with the address it reached."""
     PAGES = {"/": '<a href="/a">A</a><a href="/b.png">img</a><a href="http://elsewhere.invalid/">x</a>Home page',
              "/a": "<title>Page A</title><p>About refunds</p>"}
+    # Where /reach leads, past the crawl's host: set per test
+    inside = ""
 
     def do_GET(self):
+        self.server.hits.append(f"{self.connection.getsockname()[0]} {self.path}")
+        moved = {"/old": "/", "/jump": f"{self.inside}/jumped", "/script.js": f"{self.inside}/script"}.get(self.path)
+        if moved:
+            self.send_response(302)
+            self.send_header("Location", moved)
+            self.end_headers()
+            return
         body = self.PAGES.get(self.path)
+        if self.path == "/reach":
+            # A page that leads the crawl to the server's network every way a page can
+            body = (f'<p>Reach</p><a href="/jump">a redirect</a><a href="{self.inside}/linked">a link</a>'
+                    f'<script src="/script.js"></script><script>fetch("{self.inside}/fetched");'
+                    f'try {{ new WebSocket("{self.inside.replace("http", "ws")}/socket") }} catch (e) {{}}'
+                    f'navigator.serviceWorker && navigator.serviceWorker.register("/sw.js");</script>')
         self.send_response(200 if body else 404)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
@@ -490,6 +594,13 @@ class _Site(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+def _serve(host: str) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer((host, 0), _Site)
+    server.hits = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
 
 
 class TestBrowserCrawl(unittest.TestCase):
@@ -504,32 +615,59 @@ class TestBrowserCrawl(unittest.TestCase):
             if os.getenv("MATE_BROWSER_TESTS"):
                 raise  # CI's browser job has it: a skip there would hide a broken crawl
             self.skipTest(f"no Chromium for Playwright: {e}")
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Site)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.server = _serve("127.0.0.1")
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}/"
 
-    def crawl(self, workspace_id: int) -> List[Entry]:
+    def crawl(self, workspace_id: int, start: str = "") -> List[Entry]:
         result: List[Entry] = []
 
         def run():  # Playwright's sync API wants a thread without an event loop
             with knowledge_sync.BrowserFetcher(workspace_id) as fetch:
-                result.extend(knowledge_sync.crawl(self.base, 10, fetch))
+                result.extend(knowledge_sync.crawl(self.base + start, 10, fetch))
         thread = threading.Thread(target=run)
         thread.start()
-        thread.join(60)
+        thread.join(90)
         return result
 
-    def test_the_default_workspace_crawls_a_local_site(self):
-        entries = self.crawl(DEFAULT_WORKSPACE_ID)
+    def test_the_browsers_permission_lets_the_default_workspace_crawl_a_local_site(self):
+        with patch.dict(os.environ, {"BROWSER_ALLOW_PRIVATE_NETWORK": "true"}):
+            entries = self.crawl(DEFAULT_WORKSPACE_ID, "old")  # a redirect to the home page
         self.assertEqual([(e.external_id, e.title) for e in entries],
                          [(self.base, self.base), (self.base + "a", "Page A")])
         self.assertIn("About refunds", entries[1].read())
 
+    def test_without_it_no_workspace_reaches_the_servers_network(self):
+        # The default workspace included (#555, 2.6)
+        with patch.dict(os.environ, {"BROWSER_ALLOW_PRIVATE_NETWORK": "false"}):
+            self.assertEqual(self.crawl(DEFAULT_WORKSPACE_ID), [])
+        self.assertEqual(self.server.hits, [])
+
     def test_another_workspace_cant_reach_the_servers_network(self):
-        with patch.dict(os.environ, {"OUTBOUND_ALLOW_PRIVATE_NETWORK": "false"}):
+        with patch.dict(os.environ, {"OUTBOUND_ALLOW_PRIVATE_NETWORK": "false",
+                                     "BROWSER_ALLOW_PRIVATE_NETWORK": "true"}):
             self.assertEqual(self.crawl(2), [])
+        self.assertEqual(self.server.hits, [])
+
+    def test_a_page_cant_lead_the_crawl_to_the_servers_network(self):
+        # 127.0.0.2 stands for the server's network, 127.0.0.1 for the internet: a redirect
+        # of the page or of a script, a link, a fetch, a WebSocket and a service worker
+        # all reach for it, and none gets there
+        try:
+            inside = _serve("127.0.0.2")
+        except OSError as e:
+            self.skipTest(f"no 127.0.0.2 here: {e}")
+        self.addCleanup(inside.server_close)
+        self.addCleanup(inside.shutdown)
+        _Site.inside = f"http://127.0.0.2:{inside.server_address[1]}"
+        self.addCleanup(setattr, _Site, "inside", "")
+        with patch.dict(os.environ, {"BROWSER_ALLOW_PRIVATE_NETWORK": "false"}), \
+                patch("shared.utils.outbound.is_internal_address", side_effect=lambda ip: ip == "127.0.0.2"):
+            entries = self.crawl(DEFAULT_WORKSPACE_ID, "reach")
+        self.assertEqual([e.external_id for e in entries], [self.base + "reach"])
+        self.assertEqual(inside.hits, [])
+        self.assertIn("127.0.0.1 /script.js", self.server.hits)
 
 
 class TestPage(unittest.TestCase):

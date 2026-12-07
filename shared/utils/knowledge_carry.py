@@ -27,7 +27,7 @@ from .models import KnowledgeSource
 from .tools.knowledge_tools import knowledge_settings
 
 # The kinds whose sync needs a key of the workspace's
-KEYED = ("gdrive", "s3")
+KEYED = knowledge_sync.KEYED
 NO_KEY = "It has no key in this workspace: enter one on the Knowledge page to sync it"
 _MAX_NAME = 255
 
@@ -65,13 +65,16 @@ def used_sources(session: Session, project_id: int, tool_configs: Iterable[Any])
 
 def remap(tool_config: Any, id_map: Dict[int, int]) -> Any:
     """The tool config with its Knowledge source_ids turned into the ids they map to; an id
-    that maps to nothing is dropped. A JSON string stays a string, a dict a dict."""
+    that maps to nothing is dropped. When none maps, Knowledge is turned off: an empty
+    list would search every source. A JSON string stays a string, a dict a dict."""
     config = _tool_config(tool_config)
     entry = config.get("knowledge")
     if not isinstance(entry, dict) or not isinstance(entry.get("source_ids"), list):
         return tool_config
-    entry["source_ids"] = [id_map[i] for i in entry["source_ids"]
-                           if isinstance(i, int) and not isinstance(i, bool) and i in id_map]
+    named = entry["source_ids"]
+    entry["source_ids"] = [id_map[i] for i in named if isinstance(i, int) and not isinstance(i, bool) and i in id_map]
+    if named and not entry["source_ids"]:
+        config["knowledge"] = False
     return json.dumps(config) if isinstance(tool_config, str) else config
 
 

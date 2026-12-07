@@ -33,7 +33,7 @@ Every environment variable the code reads: **150** in total. Descriptions come f
 | `AUDIT_RETENTION_DAYS` | `0` | Audit log retention (EU AI Act compliance). 0 = keep forever; N = delete entries older than N days | `shared/utils/audit_service.py` |
 | `AUTH_PASSWORD` | `mate` | default mate, which MATE_ENV=production refuses; set your own | `shared/utils/settings.py` |
 | `AUTH_USERNAME` | `admin` | default admin | `shared/utils/settings.py` |
-| `BROWSER_ALLOW_PRIVATE_NETWORK` | `false` | Allow the browser to reach private-network hosts | `shared/utils/tools/browser_tools.py` |
+| `BROWSER_ALLOW_PRIVATE_NETWORK` | `false` | Allow the browser and knowledge site crawls to reach private-network hosts | `shared/utils/outbound.py` |
 | `BROWSER_CDP_URL` | `http://localhost:9222` | Chrome DevTools endpoint, used only with BROWSER_MODE=cdp | `shared/utils/tools/browser_tools.py` |
 | `BROWSER_HEADLESS` | `true` | Run Chromium headless | `shared/utils/tools/browser_tools.py` |
 | `BROWSER_MODE` | `headless` | headless (launch Chromium) or cdp (attach to a running Chrome) | `shared/utils/tools/browser_tools.py` |

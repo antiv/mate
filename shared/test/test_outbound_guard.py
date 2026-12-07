@@ -11,6 +11,7 @@ client to another HTTP library fails here.
 import asyncio
 import json
 import os
+import socket
 import sys
 import threading
 import unittest
@@ -58,6 +59,8 @@ class _Server:
                 self.send_header("content-length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
+            do_GET = do_POST
 
             def log_message(self, *args: Any) -> None:
                 pass
@@ -154,6 +157,55 @@ class TestOutboundGuard(unittest.TestCase):
             self.assertTrue(is_provider_outage(library.ConnectError("down")))
             self.assertTrue(is_provider_outage(library.ReadTimeout("slow")))
         self.assertIn(httpx, outbound.HTTP_LIBRARIES)
+
+
+class TestPinnedConnections(unittest.TestCase):
+    """A knowledge source's requests connect to the addresses they checked, resolved once
+    (DNS rebinding): a name that resolves to this machine is refused, or reached at that
+    address where internal addresses are allowed. With the clients themselves."""
+
+    def setUp(self) -> None:
+        self.server = _Server()
+        self.addCleanup(self.server.stop)
+        self.lookups = 0
+        resolve = socket.getaddrinfo
+
+        def lookup(host: Any, *args: Any, **kwargs: Any) -> Any:
+            if host == "rebind.test":
+                self.lookups += 1
+                host = "127.0.0.1"
+            return resolve(host, *args, **kwargs)
+        patcher = patch("socket.getaddrinfo", side_effect=lookup)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.url = f"http://rebind.test:{self.server._server.server_port}"
+
+    def test_httpx(self) -> None:
+        with outbound.pinned_http_client(allow_internal=False, timeout=5) as client:
+            with self.assertRaises(outbound.AddressRefused):
+                client.get(self.url + "/refused")
+        with outbound.pinned_http_client(allow_internal=True, timeout=5) as client:
+            self.assertEqual(client.get(self.url + "/allowed").status_code, 200)
+        self.assertEqual((self.server.hits, self.lookups), (["/allowed"], 2))
+
+    def test_boto3(self) -> None:
+        import boto3
+        from botocore.config import Config
+        client = boto3.client("s3", endpoint_url=self.url, aws_access_key_id="AK", aws_secret_access_key="S",
+                              region_name="us-east-1",
+                              config=Config(retries={"total_max_attempts": 1}, s3={"addressing_style": "path"}))
+
+        def listing() -> None:
+            try:
+                client.list_objects_v2(Bucket="bucket")
+            except Exception:
+                pass  # the answer isn't S3's: what counts is whether it was asked
+        with outbound.pinned_connections(allow_internal=False):
+            listing()
+        self.assertEqual(self.server.hits, [])
+        with outbound.pinned_connections(allow_internal=True):
+            listing()
+        self.assertEqual([h.split("?")[0] for h in self.server.hits], ["/bucket"])
 
 
 if __name__ == "__main__":

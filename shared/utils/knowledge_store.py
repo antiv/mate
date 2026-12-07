@@ -28,7 +28,7 @@ import logging
 import os
 import re
 import threading
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 import numpy as np
 from sqlalchemy import text
@@ -336,9 +336,11 @@ def write_document(session: Session, source: KnowledgeSource, external_id: str, 
     return document, True
 
 
-def embed_pending(session: Session, source: KnowledgeSource) -> int:
+def embed_pending(session: Session, source: KnowledgeSource,
+                  heartbeat: Optional[Callable[[], None]] = None) -> int:
     """Embeds a source's chunks that have no vector of its model: after the model was
-    named or changed, or an embedding failed. Returns how many were embedded."""
+    named or changed, or an embedding failed. Returns how many were embedded. A sync
+    passes its heartbeat, called after each batch."""
     model = embedding_model_of(source)
     if not model:
         return 0
@@ -350,10 +352,11 @@ def embed_pending(session: Session, source: KnowledgeSource) -> int:
         return 0
     unembedded = sum(1 for c in pending if c.embedding is None)
     _check_scan_limit(session, source.project_id, unembedded)
-    return _embed_chunks(session, source, model, pending)
+    return _embed_chunks(session, source, model, pending, heartbeat)
 
 
-def _embed_chunks(session: Session, source: KnowledgeSource, model: str, chunks: List[KnowledgeChunk]) -> int:
+def _embed_chunks(session: Session, source: KnowledgeSource, model: str, chunks: List[KnowledgeChunk],
+                  heartbeat: Optional[Callable[[], None]] = None) -> int:
     pgvector = pgvector_version(session) is not None
     done = 0
     for start in range(0, len(chunks), EMBED_BATCH):
@@ -372,6 +375,8 @@ def _embed_chunks(session: Session, source: KnowledgeSource, model: str, chunks:
             for chunk in batch:
                 _put_vector(session, chunk)
         done += len(batch)
+        if heartbeat:
+            heartbeat()
     return done
 
 
@@ -410,10 +415,15 @@ def delete_project_knowledge(session: Session, project_id: int) -> None:
     session.execute(text("DELETE FROM knowledge_sources WHERE project_id = :p"), {"p": project_id})
 
 
+def delete_source_documents(session: Session, source_id: int) -> None:
+    """Deletes a source's documents and chunks, in the caller's transaction."""
+    _delete_chunks(session, "source_id", source_id)
+    session.execute(text("DELETE FROM knowledge_documents WHERE source_id = :s"), {"s": source_id})
+
+
 def delete_source(session: Session, source: KnowledgeSource) -> None:
     """Deletes a source with its documents and chunks, in the caller's transaction."""
-    _delete_chunks(session, "source_id", source.id)
-    session.execute(text("DELETE FROM knowledge_documents WHERE source_id = :s"), {"s": source.id})
+    delete_source_documents(session, source.id)
     session.delete(source)
 
 
