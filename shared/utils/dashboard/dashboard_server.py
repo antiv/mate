@@ -9994,6 +9994,24 @@ class DashboardServer:
                 "is_admin": True,
             })
 
+        @self.app.get("/dashboard/knowledge", response_class=HTMLResponse, tags=["Dashboard - Pages"])
+        def dashboard_knowledge(request: Request, ctx: RequestContext = Depends(get_request_context)):
+            """A project's knowledge sources: their state, documents, and a search to try."""
+            if not ctx.is_admin:
+                return RedirectResponse(url="/dashboard/workroom", status_code=302)
+            from shared.utils import knowledge_store, knowledge_sync
+            from shared.utils.knowledge_text import MAX_FILE_BYTES
+            return self.templates.TemplateResponse(request, "dashboard/knowledge.html", {
+                "request": request,
+                "page_title": "Knowledge",
+                "username": ctx.user_id,
+                "projects": [{"id": p["id"], "name": p["name"]} for p in self._get_all_projects(ctx.workspace_id)],
+                "limits": {"file_mb": MAX_FILE_BYTES // (1024 * 1024), "max_pages": knowledge_sync.MAX_PAGES,
+                           "default_pages": knowledge_sync.DEFAULT_PAGES,
+                           "max_results": knowledge_store.MAX_RESULTS},
+                "is_admin": True,
+            })
+
         @self.app.get("/dashboard/skills", response_class=HTMLResponse, tags=["Dashboard - Pages"])
         def dashboard_skills(request: Request, ctx: RequestContext = Depends(get_request_context)):
             if not ctx.is_admin:

@@ -28,9 +28,10 @@ covers:
 - **The sources:** `shared/utils/knowledge_sync.py` keeps the sources in sync (2.1).
 - **The routes:** `server/knowledge_routes.py` lets an admin manage them.
 - **The agent's tool:** `shared/utils/tools/knowledge_tools.py` searches them (2.2).
+- **The page:** `templates/dashboard/knowledge.html` and `static/js/knowledge-page.js`
+  call the routes (2.3); see `docs/user/knowledge.md`.
 
-There is no page yet (2.3). The measurements and the choices
-behind the store are in `documents/design/knowledge-store.md`.
+The measurements and the choices behind the store are in `documents/design/knowledge-store.md`.
 
 ## Tables (V068, V069)
 

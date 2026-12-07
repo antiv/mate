@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+
+{% block title %}Knowledge - MATE{% endblock %}
+
+{% block content %}
+<div class="m-stack">
+
+    <div class="m-page-head">
+        <div>
+            <h2 class="m-page-title">Knowledge</h2>
+            <p class="m-page-subtitle">A project's documents, from uploads, sites, Google Drive and S3, for its agents to search and cite</p>
+        </div>
+        <button type="button" data-click="KnowledgePage.openNew" class="m-btn m-btn-primary">
+            <i class="fas fa-plus" aria-hidden="true"></i>Add source
+        </button>
+    </div>
+
+    <!-- The project goes into the table's toolbar -->
+    <div id="knowledgeFilters">
+        <select id="knowledgeProject" data-change="KnowledgePage.changeProject" class="m-input m-input-sm" aria-label="Project">
+            {% for project in projects %}
+            <option value="{{ project.id }}">{{ project.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div id="knowledgeTable"></div>
+    <p id="knowledgeModel" class="m-hint"></p>
+
+    <!-- Try: what a query returns, as an agent's search_knowledge would get it -->
+    <section class="m-card m-card-body m-stack" aria-labelledby="knowledgeTryTitle">
+        <div>
+            <h3 id="knowledgeTryTitle" class="m-section-title">Try</h3>
+            <p class="m-section-subtitle">Search this project's sources the way an agent with the Knowledge tool does</p>
+        </div>
+        <form id="knowledgeTryForm" data-submit="KnowledgePage.tryQuery" data-prevent class="m-row m-row-fill">
+            <input type="search" id="knowledgeQuery" class="m-input" placeholder="Ask a question or type a few words"
+                aria-label="Query" maxlength="2000">
+            <input type="number" id="knowledgeResults" class="m-input m-input-auto" min="1" max="{{ limits.max_results }}"
+                value="5" aria-label="Results" title="Results">
+            <button type="submit" id="knowledgeTryButton" class="m-btn m-btn-secondary">
+                <i class="fas fa-search" aria-hidden="true"></i>Search
+            </button>
+        </form>
+        <p id="knowledgeTryStatus" class="m-hint" hidden></p>
+        <ul id="knowledgeTryResults" class="m-list"></ul>
+    </section>
+</div>
+
+<!-- Add or edit a source -->
+<div id="knowledgeSourceDialog" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog" role="dialog" aria-modal="true" aria-labelledby="knowledgeSourceTitle">
+        <div class="m-dialog-head">
+            <h3 id="knowledgeSourceTitle" class="m-dialog-title">Add source</h3>
+            <button type="button" aria-label="Close" data-click="KnowledgePage.closeSource" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <form id="knowledgeSourceForm" data-submit="KnowledgePage.saveSource" data-prevent class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="sourceName">Name</label>
+                <input type="text" id="sourceName" class="m-input" maxlength="255" required>
+                <p class="m-hint">Agents cite a result by this name.</p>
+            </div>
+            <div class="m-field">
+                <label for="sourceKind">Kind</label>
+                <select id="sourceKind" data-change="KnowledgePage.showKind" class="m-input">
+                    <option value="upload">Upload: files you add here</option>
+                    <option value="site">Site: pages of a website</option>
+                    <option value="gdrive">Google Drive: a folder</option>
+                    <option value="s3">S3: a bucket</option>
+                </select>
+            </div>
+
+            <div data-kind="upload" class="m-stack" hidden>
+                <p class="m-hint">Add .txt, .md, .csv, .json, .html, .pdf and .docx files of up to {{ limits.file_mb }} MB
+                    from <strong>Documents</strong> once the source is saved.</p>
+            </div>
+
+            <div data-kind="site" class="m-stack" hidden>
+                <div class="m-field">
+                    <label for="siteUrl">Start page</label>
+                    <input type="url" id="siteUrl" class="m-input" placeholder="https://docs.example.com/">
+                    <p class="m-hint">The server's browser reads it and follows links on the same host.</p>
+                </div>
+                <div class="m-grid-2">
+                    <div class="m-field">
+                        <label for="sitePrefix">Only paths starting with</label>
+                        <input type="text" id="sitePrefix" class="m-input" placeholder="/docs/">
+                    </div>
+                    <div class="m-field">
+                        <label for="sitePages">Pages, at most</label>
+                        <input type="number" id="sitePages" class="m-input" min="1" max="{{ limits.max_pages }}"
+                            placeholder="{{ limits.default_pages }}">
+                    </div>
+                </div>
+            </div>
+
+            <div data-kind="gdrive" class="m-stack" hidden>
+                <div class="m-field">
+                    <label for="driveFolder">Folder id</label>
+                    <input type="text" id="driveFolder" class="m-input m-input-mono" placeholder="1AbC…">
+                    <p class="m-hint">The last part of the folder's URL. Files in folders under it are read too.</p>
+                </div>
+                <div class="m-field">
+                    <label for="driveAccount">Service account key (JSON)</label>
+                    <textarea id="driveAccount" rows="5" class="m-input m-input-mono" spellcheck="false" autocomplete="off"></textarea>
+                    <p class="m-hint" data-credentials-hint>The key file of a service account the folder is shared with.
+                        It is stored encrypted and never shown again.</p>
+                </div>
+            </div>
+
+            <div data-kind="s3" class="m-stack" hidden>
+                <div class="m-grid-2">
+                    <div class="m-field">
+                        <label for="s3Bucket">Bucket</label>
+                        <input type="text" id="s3Bucket" class="m-input">
+                    </div>
+                    <div class="m-field">
+                        <label for="s3Prefix">Prefix</label>
+                        <input type="text" id="s3Prefix" class="m-input" placeholder="docs/">
+                    </div>
+                    <div class="m-field">
+                        <label for="s3Region">Region</label>
+                        <input type="text" id="s3Region" class="m-input" placeholder="eu-central-1">
+                    </div>
+                    <div class="m-field">
+                        <label for="s3Endpoint">Endpoint</label>
+                        <input type="url" id="s3Endpoint" class="m-input" placeholder="For an S3-compatible store">
+                    </div>
+                    <div class="m-field">
+                        <label for="s3KeyId">Access key id</label>
+                        <input type="text" id="s3KeyId" class="m-input m-input-mono" autocomplete="off">
+                    </div>
+                    <div class="m-field">
+                        <label for="s3Secret">Secret access key</label>
+                        <input type="password" id="s3Secret" class="m-input m-input-mono" autocomplete="new-password">
+                    </div>
+                </div>
+                <p class="m-hint" data-credentials-hint>The key is stored encrypted and never shown again.</p>
+            </div>
+
+            <div data-kind="site gdrive s3" class="m-field" hidden>
+                <label for="sourceSchedule">Schedule</label>
+                <input type="text" id="sourceSchedule" class="m-input m-input-mono" placeholder="0 3 * * *">
+                <p class="m-hint">A cron expression, in UTC, for when it syncs. Empty: only when you click <strong>Sync now</strong>.</p>
+            </div>
+            <div class="m-field">
+                <label for="sourceModel">Embedding model</label>
+                <input type="text" id="sourceModel" class="m-input" placeholder="">
+                <p class="m-hint">Searches by meaning with this model, as provider/model. Empty follows the server's;
+                    <code class="m-code">off</code> searches by keyword only and sends nothing to a provider.</p>
+            </div>
+            <p id="knowledgeSourceError" class="m-error" role="alert" hidden></p>
+        </form>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="KnowledgePage.closeSource" class="m-btn m-btn-ghost">Cancel</button>
+            <button type="submit" form="knowledgeSourceForm" id="knowledgeSourceSave" class="m-btn m-btn-primary">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- A source's documents, and files to add to an upload source -->
+<div id="knowledgeDocumentsDialog" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="knowledgeDocumentsTitle">
+        <div class="m-dialog-head">
+            <h3 id="knowledgeDocumentsTitle" class="m-dialog-title">Documents</h3>
+            <button type="button" aria-label="Close" data-click="KnowledgePage.closeDocuments" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <div id="knowledgeDocumentsError" class="m-notice m-notice-warning" role="status" hidden>
+                <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                <div class="m-stack m-grow">
+                    <p id="knowledgeDocumentsErrorTitle"></p>
+                    <pre id="knowledgeDocumentsErrorText" class="m-pre"></pre>
+                </div>
+            </div>
+            <div id="knowledgeUpload" class="m-field" hidden>
+                <label for="knowledgeFiles">Add files</label>
+                <input type="file" id="knowledgeFiles" multiple data-change="KnowledgePage.uploadFiles"
+                    accept=".txt,.md,.markdown,.csv,.json,.html,.htm,.pdf,.docx" class="m-input m-input-sm">
+                <p class="m-hint">.txt, .md, .csv, .json, .html, .pdf and .docx, up to {{ limits.file_mb }} MB each.
+                    A file of the same name replaces the one there.</p>
+                <p id="knowledgeUploadStatus" class="m-hint" role="status" hidden></p>
+            </div>
+            <div id="knowledgeDocumentsTable"></div>
+            <p id="knowledgeDocumentsNote" class="m-hint" hidden></p>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{ request.state.csp_nonce }}">
+    window._knowledgePageData = { projects: {{ projects | tojson }} };
+</script>
+<script src="/static/js/knowledge-page.js?v=3"></script>
+{% endblock %}

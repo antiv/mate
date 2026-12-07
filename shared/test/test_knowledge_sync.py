@@ -434,7 +434,9 @@ class TestRoutes(_Database, unittest.TestCase):
         path = f"/dashboard/api/knowledge/sources/{made['id']}"
         uploaded = self.client.post(f"{path}/files", files={"file": ("refunds.md", b"Refunds take five days.")})
         self.assertEqual(uploaded.status_code, 201, uploaded.text)
-        self.assertEqual(self.client.post(f"{path}/files", files={"file": ("a.png", b"x")}).status_code, 400)
+        refused = self.client.post(f"{path}/files", files={"file": ("a.png", b"x")})
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(refused.json()["detail"].count("a.png"), 1, refused.json()["detail"])
         documents = self.client.get(f"{path}/documents").json()
         self.assertEqual([(d["title"], d["chunks"]) for d in documents["documents"]], [("refunds.md", 1)])
 
@@ -528,6 +530,50 @@ class TestBrowserCrawl(unittest.TestCase):
     def test_another_workspace_cant_reach_the_servers_network(self):
         with patch.dict(os.environ, {"OUTBOUND_ALLOW_PRIVATE_NETWORK": "false"}):
             self.assertEqual(self.crawl(2), [])
+
+
+class TestPage(unittest.TestCase):
+    """The Knowledge page: admins only, with the projects of the caller's workspace."""
+
+    def setUp(self):
+        from pathlib import Path
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from sqlalchemy.pool import StaticPool
+        from starlette.middleware.sessions import SessionMiddleware
+        from shared.utils.dashboard.dashboard_server import DashboardServer
+        from shared.utils.models import Base
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        Base.metadata.create_all(engine, tables=[Workspace.__table__, Project.__table__])
+        session = sessionmaker(bind=engine)()
+        session.add_all([Workspace(id=2, name="Other", slug="other"),
+                         Project(name="Ours", workspace_id=1), Project(name="Theirs", workspace_id=2)])
+        session.commit()
+        session.close()
+        db = MagicMock()
+        db.get_session.side_effect = sessionmaker(bind=engine)
+        patcher = patch("shared.utils.database_client.get_database_client", return_value=db)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        app = FastAPI()
+        app.add_middleware(SessionMiddleware, secret_key="test")
+        server = DashboardServer(app, Path(__file__).resolve().parent.parent.parent)
+        server.db_client = db
+        self.admin = True
+        as_caller(app, "admin", lambda: self.admin, workspace_id=1)
+        self.client = TestClient(app)
+
+    def test_the_page_lists_the_workspaces_projects(self):
+        page = self.client.get("/dashboard/knowledge")
+        self.assertEqual(page.status_code, 200)
+        for shown in ("Add source", "/static/js/knowledge-page.js", 'href="/dashboard/knowledge"', ">Ours<", "25 MB"):
+            self.assertIn(shown, page.text)
+        self.assertNotIn("Theirs", page.text)
+
+    def test_only_an_admin(self):
+        self.admin = False
+        page = self.client.get("/dashboard/knowledge", follow_redirects=False)
+        self.assertEqual((page.status_code, page.headers["location"]), (302, "/dashboard/workroom"))
 
 
 if __name__ == "__main__":

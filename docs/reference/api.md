@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **338** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **339** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 315 routes.
+Port 8000. Everything a browser or an external client talks to. 316 routes.
 
 ### Authentication
 
@@ -272,6 +272,7 @@ Web interface pages for system management.
 | `GET` | `/dashboard/guardrail-logs` | Dashboard guardrail trigger log viewer | shared/utils/dashboard/dashboard_server.py · dashboard_guardrail_logs |
 | `GET` | `/dashboard/integrations` | — | shared/utils/dashboard/dashboard_server.py · dashboard_integrations |
 | `GET` | `/dashboard/invite/{token}` | An invitation to a workspace, to accept as the signed-in user (server/invitation_routes.py) | shared/utils/dashboard/dashboard_server.py · dashboard_invitation |
+| `GET` | `/dashboard/knowledge` | A project's knowledge sources: their state, documents, and a search to try | shared/utils/dashboard/dashboard_server.py · dashboard_knowledge |
 | `GET` | `/dashboard/members` | Workspace settings → Members (server/member_routes.py) | shared/utils/dashboard/dashboard_server.py · dashboard_members |
 | `GET` | `/dashboard/migrations` | Dashboard migrations page | shared/utils/dashboard/dashboard_server.py · dashboard_migrations |
 | `GET` | `/dashboard/model-groups` | Platform → Model groups (server/model_group_routes.py) | shared/utils/dashboard/dashboard_server.py · dashboard_model_groups |
