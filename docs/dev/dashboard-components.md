@@ -387,6 +387,10 @@ runs it as `window.mateAgentPage`.
   widget keys and channel integrations, keeping the agent's in the browser. The
   widget key dialog (`widget_keys_modal.html`, `widget-keys.js`) is on the page;
   the list reloads when it closes.
+- **Memory**, for a root agent, is two `MateTable`s on `server/memory_routes.py`: the
+  people, paged by the API, and the open person's memories; a search form above them
+  (`.agent-memory-find` in `agent-page.css`) and the deletions with `showConfirm`. See
+  [Memory per person](memory-per-person.md#listing-and-deleting).
 - **Test** frames `/dashboard/workroom?agent=<name>&embed=1`, loaded when the tab
   first opens. `?embed=1` puts `data-embed` on `<body>` (`base.html`), which hides
   the navigation, the sidebar and the Help button; the Work Room then drops its

@@ -347,3 +347,127 @@ def recall_block(agent_name: str, person: Any, query: str) -> Optional[str]:
     finally:
         if session is not None:
             session.close()
+
+
+# ── Listing and deleting (#555, 1.4) ─────────────────────────────────────
+# A memory belongs to a workspace, a root agent and a person. These keep it with its
+# agent when the agent is renamed or moved, and delete it with the agent, the user it
+# is about, the widget key its visitor came through, or the workspace. None commits.
+
+
+def person_of_user(user_id: str) -> Optional[str]:
+    """The tag of a signed-in user, or of a session's user id, as runs get it: the known
+    value alone. A widget visitor's is that of widget_<key id>_<visitor id>. Blocking."""
+    from .end_users import tag
+    return tag(None, "", user_id, None)
+
+
+def person_named_by(owner_user_id: str, end_user: str) -> Optional[str]:
+    """The tag of a user that an app's token, owned by this user, names. Blocking."""
+    from .end_users import tag
+    return tag(end_user, owner_user_id, None, None)
+
+
+def people(session: Any, workspace_id: int, agent_name: str, person: Optional[str] = None,
+           offset: int = 0, limit: int = 50) -> Tuple[List[Dict[str, Any]], int]:
+    """The people the agent remembers, the most recently updated first: their tag, how
+    they came (via, via_id), how many memories and when the latest was updated. With
+    person, that one only. Returns the page and the number of people."""
+    from sqlalchemy import func
+    query = session.query(
+        PersonMemory.person, func.count(PersonMemory.id), func.max(PersonMemory.updated_at),
+        func.max(PersonMemory.via), func.max(PersonMemory.via_id)).filter(
+        PersonMemory.workspace_id == workspace_id, PersonMemory.agent_name == agent_name)
+    if person is not None:
+        query = query.filter(PersonMemory.person == person)
+    query = query.group_by(PersonMemory.person)
+    total = query.count()
+    rows = query.order_by(func.max(PersonMemory.updated_at).desc(), PersonMemory.person).offset(
+        offset).limit(limit).all()
+    return [{"person": tag_, "memories": count, "updated_at": updated, "via": via, "via_id": via_id}
+            for tag_, count, updated, via, via_id in rows], total
+
+
+def delete_memories(session: Any, workspace_id: int, agent_name: str, person: Optional[str] = None,
+                    memory_id: Optional[int] = None) -> int:
+    """Deletes the agent's memories in the workspace: one, a person's, or all. Returns
+    how many."""
+    query = session.query(PersonMemory).filter(
+        PersonMemory.workspace_id == workspace_id, PersonMemory.agent_name == agent_name)
+    if person is not None:
+        query = query.filter(PersonMemory.person == person)
+    if memory_id is not None:
+        query = query.filter(PersonMemory.id == memory_id)
+    return query.delete(synchronize_session=False) or 0
+
+
+def delete_of_agents(session: Any, agent_names: List[str]) -> Dict[str, int]:
+    """With the agents: their memories and how far their conversations were read, in
+    every workspace, as agent names are unique."""
+    from .models import MemoryExtraction
+    removed = {}
+    for label, model in (("person_memories", PersonMemory), ("memory_extractions", MemoryExtraction)):
+        count = session.query(model).filter(model.agent_name.in_(agent_names)).delete(
+            synchronize_session=False)
+        if count:
+            removed[label] = count
+    return removed
+
+
+def rename_agent(session: Any, workspace_id: int, old_name: str, new_name: str) -> Dict[str, int]:
+    """A renamed agent keeps its memories in its workspace, and what it read."""
+    from .models import MemoryExtraction
+    moved = {}
+    count = session.query(PersonMemory).filter(
+        PersonMemory.workspace_id == workspace_id, PersonMemory.agent_name == old_name).update(
+        {PersonMemory.agent_name: new_name}, synchronize_session=False)
+    if count:
+        moved["person_memories"] = count
+    count = session.query(MemoryExtraction).filter(MemoryExtraction.agent_name == old_name).update(
+        {MemoryExtraction.agent_name: new_name}, synchronize_session=False)
+    if count:
+        moved["memory_extractions"] = count
+    return moved
+
+
+def count_of_agents(session: Any, workspace_id: int, agent_names: List[str]) -> int:
+    """How many memories the agents have in the workspace."""
+    if not agent_names:
+        return 0
+    return session.query(PersonMemory).filter(
+        PersonMemory.workspace_id == workspace_id, PersonMemory.agent_name.in_(agent_names)).count()
+
+
+def move_agents(session: Any, agent_names: List[str], source_workspace: int, target_workspace: int,
+                target_project_id: int) -> int:
+    """Moved agents take their memories to the target workspace (agent_move.py)."""
+    if not agent_names:
+        return 0
+    return session.query(PersonMemory).filter(
+        PersonMemory.workspace_id == source_workspace, PersonMemory.agent_name.in_(agent_names)).update(
+        {PersonMemory.workspace_id: target_workspace, PersonMemory.project_id: target_project_id},
+        synchronize_session=False) or 0
+
+
+def delete_of_user(session: Any, user_id: str) -> int:
+    """A deleted user's memories, in every workspace: those about them, and those about
+    the people their tokens named (via app). Blocking: reads the end-user key."""
+    from sqlalchemy import and_, or_
+    conditions = [and_(PersonMemory.via == VIA_APP, PersonMemory.via_id == user_id)]
+    person = person_of_user(user_id)
+    if person:
+        conditions.append(PersonMemory.person == person)
+    return session.query(PersonMemory).filter(or_(*conditions)).delete(synchronize_session=False) or 0
+
+
+def delete_of_widget_key(session: Any, key_id: int) -> int:
+    """A deleted widget key's visitors' memories."""
+    return session.query(PersonMemory).filter(
+        PersonMemory.via == VIA_WIDGET, PersonMemory.via_id == str(key_id)).delete(
+        synchronize_session=False) or 0
+
+
+def delete_of_workspace(session: Any, workspace_id: int) -> int:
+    """A closed workspace's memories."""
+    return session.query(PersonMemory).filter(PersonMemory.workspace_id == workspace_id).delete(
+        synchronize_session=False) or 0

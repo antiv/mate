@@ -2091,8 +2091,11 @@ class DashboardServer:
             user = session.query(self.User).filter(self.User.user_id == user_id).first()
             if user:
                 from server.app_tokens import delete_for_user
+                from shared.utils.person_memory import delete_of_user
                 # Their apps sign out with them
                 delete_for_user(session, user_id)
+                # What agents remember of them, and of the people their tokens named
+                delete_of_user(session, user_id)
                 session.delete(user)
                 session.commit()
                 return True

@@ -1,0 +1,197 @@
+"""
+An agent's memories of people (#555, 1.4): what the agent page's Memory tab lists and
+deletes.
+
+An admin of the workspace (DashboardAuthzMiddleware) lists the people a root agent of
+the workspace remembers and each one's memories, finds one person by what runs know
+them by, and deletes one memory, a person's, or all of the agent's. An agent of another
+workspace is a 404. A person is their end-user tag (shared/utils/end_users.py): the
+value it was made from is not stored, so finding someone makes the tag from what the
+admin types, and keeps nothing of it. Every deletion writes an audit entry with the
+person's tag and how many were deleted, never the memories' text.
+
+The work is in shared/utils/person_memory.py.
+"""
+
+import logging
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy.orm import Session
+
+from server.member_routes import open_session
+from server.request_context import RequestContext, get_api_request_context
+from shared.utils import audit_service, person_memory
+from shared.utils.models import AgentConfig, Project, WidgetApiKey
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/dashboard/api/agents", tags=["Dashboard - Memory"])
+
+MAX_LISTED = 200
+
+
+class _Agent:
+    """The agent's columns the routes need, read before the session closes."""
+
+    def __init__(self, row: AgentConfig) -> None:
+        self.name, self.project_id, self.tool_config = row.name, row.project_id, row.tool_config
+
+
+def _agent(session: Session, ctx: RequestContext, agent_name: str) -> _Agent:
+    agent = session.query(AgentConfig).join(Project, Project.id == AgentConfig.project_id).filter(
+        AgentConfig.name == agent_name, Project.workspace_id == ctx.workspace_id).first()
+    if agent is None:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return _Agent(agent)
+
+
+def _person(person: str) -> str:
+    if not person_memory.is_person(person):
+        raise HTTPException(status_code=404, detail="Person not found")
+    return person
+
+
+def _when(value: Optional[datetime]) -> Optional[str]:
+    """Stored as naive UTC; sent as UTC, so the page shows the reader's time."""
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def _found(session: Session, ctx: RequestContext, user_id: Optional[str], widget_key_id: Optional[int],
+           visitor_id: Optional[str], app_user_id: Optional[str], end_user: Optional[str]) -> Optional[str]:
+    """The tag of the person the admin looks for, or None when nothing was asked."""
+    asked = [bool(user_id), widget_key_id is not None or bool(visitor_id), bool(app_user_id) or bool(end_user)]
+    if sum(asked) > 1:
+        raise HTTPException(status_code=400, detail="Look for a user, a widget visitor or an app's user, one at a time")
+    if user_id:
+        person = person_memory.person_of_user(user_id)
+    elif asked[1]:
+        if widget_key_id is None or not visitor_id:
+            raise HTTPException(status_code=400, detail="A widget visitor needs widget_key_id and visitor_id")
+        key = session.query(WidgetApiKey).join(Project, Project.id == WidgetApiKey.project_id).filter(
+            WidgetApiKey.id == widget_key_id, Project.workspace_id == ctx.workspace_id).first()
+        if key is None:
+            raise HTTPException(status_code=404, detail="Widget key not found")
+        person = person_memory.person_of_user(f"widget_{key.id}_{visitor_id}")
+    elif asked[2]:
+        if not app_user_id or not end_user:
+            raise HTTPException(status_code=400, detail="An app's user needs app_user_id and end_user")
+        person = person_memory.person_named_by(app_user_id, end_user)
+    else:
+        return None
+    if not person:
+        raise HTTPException(status_code=503, detail="The end-user key is not available")
+    return person
+
+
+def _via_labels(session: Session, people: list) -> None:
+    """A widget visitor's key, by its label."""
+    ids = {int(p["via_id"]) for p in people
+           if p["via"] == person_memory.VIA_WIDGET and str(p["via_id"] or "").isdigit()}
+    labels = {key.id: key.label for key in session.query(WidgetApiKey).filter(WidgetApiKey.id.in_(ids))} if ids else {}
+    for p in people:
+        if p["via"] == person_memory.VIA_WIDGET and str(p["via_id"] or "").isdigit():
+            p["widget_key_label"] = labels.get(int(p["via_id"]))
+
+
+def _audit(ctx: RequestContext, agent: _Agent, request: Request, details: Dict[str, Any]) -> None:
+    audit_service.log(ctx.user_id, audit_service.ACTION_PERSON_MEMORY_DELETE, audit_service.RESOURCE_AGENT,
+                      resource_id=agent.name, details=details, request=request,
+                      project_id=agent.project_id, workspace_id=ctx.workspace_id)
+
+
+@router.get("/{agent_name}/memories")
+def list_people(agent_name: str, ctx: RequestContext = Depends(get_api_request_context),
+                offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=MAX_LISTED),
+                user_id: Optional[str] = Query(None, max_length=255),
+                widget_key_id: Optional[int] = Query(None),
+                visitor_id: Optional[str] = Query(None, max_length=255),
+                app_user_id: Optional[str] = Query(None, max_length=255),
+                end_user: Optional[str] = Query(None, max_length=255)) -> Dict[str, Any]:
+    """The people the agent remembers, the most recently updated first, with the agent's
+    memory settings. With user_id, widget_key_id and visitor_id, or app_user_id and
+    end_user: that person only."""
+    session = open_session()
+    try:
+        agent = _agent(session, ctx, agent_name)
+        person = _found(session, ctx, user_id, widget_key_id, visitor_id, app_user_id, end_user)
+        people, total = person_memory.people(session, ctx.workspace_id, agent.name, person, offset, limit)
+        _via_labels(session, people)
+        settings = person_memory.parse_settings(agent.tool_config)
+        retention = person_memory.retention_of(agent.tool_config)
+    finally:
+        session.close()
+    for p in people:
+        p["updated_at"] = _when(p["updated_at"])
+    return {"people": people, "total": total, "searched": person is not None,
+            "enabled": settings is not None, "retention_days": retention}
+
+
+@router.get("/{agent_name}/memories/{person}")
+def list_memories(agent_name: str, person: str,
+                  ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """The person's memories of the agent, the most recently updated first."""
+    person = _person(person)
+    session = open_session()
+    try:
+        agent = _agent(session, ctx, agent_name)
+        memories = person_memory.memories_of(session, ctx.workspace_id, agent.name, person)
+        listed = [{"id": m.id, "content": m.content, "via": m.via, "session_id": m.session_id,
+                   "created_at": _when(m.created_at), "updated_at": _when(m.updated_at),
+                   "expires_at": _when(m.expires_at)} for m in memories]
+    finally:
+        session.close()
+    return {"person": person, "memories": listed}
+
+
+@router.delete("/{agent_name}/memories")
+def delete_all(agent_name: str, request: Request,
+               ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """Deletes every memory the agent has in the workspace."""
+    session = open_session()
+    try:
+        agent = _agent(session, ctx, agent_name)
+        deleted = person_memory.delete_memories(session, ctx.workspace_id, agent.name)
+        session.commit()
+    finally:
+        session.close()
+    _audit(ctx, agent, request, {"scope": "agent", "deleted": deleted})
+    return {"success": True, "deleted": deleted}
+
+
+@router.delete("/{agent_name}/memories/{person}")
+def delete_person(agent_name: str, person: str, request: Request,
+                  ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """Deletes the person's memories of the agent."""
+    person = _person(person)
+    session = open_session()
+    try:
+        agent = _agent(session, ctx, agent_name)
+        deleted = person_memory.delete_memories(session, ctx.workspace_id, agent.name, person)
+        session.commit()
+    finally:
+        session.close()
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Person not found")
+    _audit(ctx, agent, request, {"scope": "person", "person": person, "deleted": deleted})
+    return {"success": True, "deleted": deleted}
+
+
+@router.delete("/{agent_name}/memories/{person}/{memory_id}")
+def delete_memory(agent_name: str, person: str, memory_id: int, request: Request,
+                  ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """Deletes one of the person's memories of the agent."""
+    person = _person(person)
+    session = open_session()
+    try:
+        agent = _agent(session, ctx, agent_name)
+        deleted = person_memory.delete_memories(session, ctx.workspace_id, agent.name, person, memory_id)
+        session.commit()
+    finally:
+        session.close()
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    _audit(ctx, agent, request, {"scope": "memory", "person": person, "memory_id": memory_id})
+    return {"success": True, "deleted": deleted}

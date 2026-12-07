@@ -1201,6 +1201,9 @@ def delete_widget_key(
     try:
         wk = _workspace_key(session, ctx, key_id)
         agent_name, key_project = wk.agent_name, wk.project_id
+        # What the agent remembers of the key's visitors (shared/utils/person_memory.py)
+        from shared.utils.person_memory import delete_of_widget_key
+        delete_of_widget_key(session, key_id)
         session.delete(wk)
         session.commit()
         try:

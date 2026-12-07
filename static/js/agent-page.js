@@ -17,7 +17,10 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
                   'mateAgentPage.roleKey', 'mateAgentPage.addRoleFromInput', 'mateAgentPage.removeRole',
                   'mateAgentPage.clearGuardrails', 'mateAgentPage.reloadSessions',
                   'mateAgentPage.reloadUsage', 'mateAgentPage.reloadTraces',
-                  'mateAgentPage.manageWidgetKeys');
+                  'mateAgentPage.manageWidgetKeys', 'mateAgentPage.memoryKind',
+                  'mateAgentPage.memoryEveryone', 'mateAgentPage.openPerson', 'mateAgentPage.closePerson',
+                  'mateAgentPage.deleteMemory', 'mateAgentPage.deletePersonMemories',
+                  'mateAgentPage.deleteAllMemories');
 
 (function () {
     'use strict';
@@ -827,6 +830,159 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         showWidgetKeysModal(config.name, config.project_id);
     }
 
+    // Memory: the people the agent remembers, and each one's memories (server/memory_routes.py)
+    let peopleTable = null;
+    let memoryTable = null;
+    let memorySearch = null;     // the query that finds one person, or null for everyone
+    let openPerson = null;
+
+    const memoryUrl = (suffix) => `/dashboard/api/agents/${encodeURIComponent(config.name)}/memories${suffix || ''}`;
+
+    function viaText(p) {
+        if (p.via === 'widget') return `Widget visitor${p.widget_key_label ? ` (${p.widget_key_label})` : ''}`;
+        if (p.via === 'app') return `A user an app names (token of ${p.via_id || '—'})`;
+        return 'Signed-in user';
+    }
+
+    function showMemoryState(result) {
+        let text = result.enabled
+            ? `On: memories are kept ${result.retention_days} days after they were last said or confirmed.`
+            : 'Off: nothing new is remembered and the agent is given nothing.';
+        if (!result.enabled && result.total && !result.searched) text += ' What was kept stays until it expires.';
+        el('agentMemoryState').textContent = text;
+        if (!result.searched) el('agentMemoryDeleteAll').hidden = !result.total;
+    }
+
+    async function startMemory() {
+        const esc = MateTable.esc;
+        peopleTable = new MateTable(el('agentMemoryPeople'), {
+            noun: ['person', 'people'],
+            label: 'People',
+            search: false,
+            empty: 'The agent remembers nobody yet.',
+            filtered: () => memorySearch !== null,
+            columns: [
+                { key: 'person', label: 'Person', render: (p) => `<code>${esc(p.person.slice(3, 15))}…</code>` },
+                { key: 'via', label: 'Came as', render: (p) => esc(viaText(p)) },
+                { key: 'memories', label: 'Memories', align: 'right' },
+                { key: 'updated_at', label: 'Last updated', render: (p) => when(p.updated_at) },
+                { label: 'Open', align: 'right', render: (p) => `<button type="button" class="m-btn m-btn-ghost m-btn-sm" `
+                    + `data-click="mateAgentPage.openPerson" data-args='${esc(JSON.stringify([p.person]))}'>Memories</button>` },
+            ],
+            fetch: async ({ offset, limit }) => {
+                const params = new URLSearchParams(Object.assign({ offset, limit }, memorySearch || {}));
+                const result = await getJson(`${memoryUrl()}?${params}`);
+                showMemoryState(result);
+                return { rows: result.people || [], total: result.total || 0 };
+            },
+        });
+        memoryTable = new MateTable(el('agentMemoryList'), {
+            noun: ['memory', 'memories'],
+            label: 'Memories',
+            search: false,
+            empty: 'No memories of this person.',
+            columns: [
+                { key: 'content', label: 'Memory' },
+                { key: 'updated_at', label: 'Last said or confirmed', render: (m) => when(m.updated_at) },
+                { key: 'expires_at', label: 'Expires', render: (m) => when(m.expires_at) },
+                { label: 'Delete', align: 'right', render: (m) => `<button type="button" class="m-btn m-btn-ghost m-btn-sm" `
+                    + `data-click="mateAgentPage.deleteMemory" data-args='${esc(JSON.stringify([m.id]))}' `
+                    + `aria-label="Delete this memory"><i class="fas fa-trash" aria-hidden="true"></i></button>` },
+            ],
+        });
+        el('agentMemoryFind').addEventListener('submit', (event) => {
+            event.preventDefault();
+            findPerson();
+        });
+        try {
+            const keys = ((await getJson(`/dashboard/api/widget-keys?${new URLSearchParams({ project_id: config.project_id })}`)).keys || [])
+                .filter((key) => key.agent_name === config.name);
+            el('agentMemoryWidgetKey').replaceChildren(...keys.map((key) => new Option(key.label || `Key ${key.id}`, key.id)));
+        } catch (e) { /* no keys to pick */ }
+    }
+
+    function memoryKind() {
+        const kind = el('agentMemoryKind').value;
+        document.querySelectorAll('#agentMemoryFind [data-memory-kind]').forEach((f) => { f.hidden = f.dataset.memoryKind !== kind; });
+    }
+
+    function findPerson() {
+        const value = (id) => el(id).value.trim();
+        const kind = el('agentMemoryKind').value;
+        let search = null;
+        if (kind === 'user' && value('agentMemoryUserId')) search = { user_id: value('agentMemoryUserId') };
+        if (kind === 'widget' && value('agentMemoryWidgetKey') && value('agentMemoryVisitor')) {
+            search = { widget_key_id: value('agentMemoryWidgetKey'), visitor_id: value('agentMemoryVisitor') };
+        }
+        if (kind === 'app' && value('agentMemoryAppOwner') && value('agentMemoryEndUser')) {
+            search = { app_user_id: value('agentMemoryAppOwner'), end_user: value('agentMemoryEndUser') };
+        }
+        if (!search) {
+            notify('Fill in who to look for.', 'error');
+            return;
+        }
+        memorySearch = search;
+        el('agentMemoryEveryone').hidden = false;
+        closePerson();
+        peopleTable.reload({ firstPage: true });
+    }
+
+    function memoryEveryone() {
+        memorySearch = null;
+        el('agentMemoryEveryone').hidden = true;
+        el('agentMemoryFind').reset();
+        memoryKind();
+        peopleTable.reload({ firstPage: true });
+    }
+
+    async function loadPerson() {
+        try {
+            memoryTable.setRows((await getJson(memoryUrl(`/${encodeURIComponent(openPerson)}`))).memories || []);
+        } catch (e) {
+            memoryTable.setError(e.message);
+        }
+    }
+
+    function openPersonMemories(person) {
+        openPerson = person;
+        el('agentMemoryPersonTitle').textContent = `Memories of ${person.slice(3, 15)}…`;
+        el('agentMemoryPerson').hidden = false;
+        loadPerson();
+    }
+
+    function closePerson() {
+        openPerson = null;
+        el('agentMemoryPerson').hidden = true;
+    }
+
+    async function deleteMemories(suffix, question, title) {
+        if (!await showConfirm(question, title, 'Delete', 'Cancel', 'danger')) return false;
+        const response = await fetch(memoryUrl(suffix), { method: 'DELETE', credentials: 'same-origin' });
+        if (!response.ok && response.status !== 404) {
+            notify(`Not deleted (${response.status})`, 'error');
+            return false;
+        }
+        const deleted = response.ok ? (await response.json()).deleted : 0;
+        notify(`Deleted ${deleted} ${deleted === 1 ? 'memory' : 'memories'}.`);
+        peopleTable.reload();
+        return true;
+    }
+
+    async function deleteMemory(id) {
+        if (await deleteMemories(`/${encodeURIComponent(openPerson)}/${id}`,
+            'Delete this memory? This cannot be undone.', 'Delete memory')) loadPerson();
+    }
+
+    async function deletePersonMemories() {
+        if (await deleteMemories(`/${encodeURIComponent(openPerson)}`,
+            "Delete everything the agent remembers of this person? This cannot be undone.", "Delete this person's memories")) closePerson();
+    }
+
+    async function deleteAllMemories() {
+        if (await deleteMemories('', `Delete everything ${config.name} remembers of everyone? This cannot be undone.`,
+            'Delete all memories')) closePerson();
+    }
+
     // Test: the Work Room framed, loaded when the tab first opens
     function startTest() {
         const frame = el('agentTestFrame');
@@ -841,6 +997,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         if (name === 'usage' && !loaded.usage) startUsage();
         if (name === 'traces' && !loaded.traces) startTraces();
         if (name === 'channels' && !loaded.channels) startChannels();
+        if (name === 'memory' && !loaded.memory) startMemory();
         if (name === 'test') startTest();
         loaded[name] = true;
         // The tab is in the address, so a reload (after a rollback, say) comes back to it
@@ -1011,6 +1168,8 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         // After a rollback: the page of the version's name, on the tab shown
         reloadAs: (name) => leave(pageUrl(name, window.location.hash)),
         reloadSessions, reloadUsage, reloadTraces, manageWidgetKeys,
+        memoryKind, memoryEveryone, openPerson: openPersonMemories, closePerson,
+        deleteMemory, deletePersonMemories, deleteAllMemories,
         isDirty,
     };
 

@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/static/css/agent-config.css?v=1">
 <link rel="stylesheet" href="/static/css/memory-blocks.css?v=1">
 <link rel="stylesheet" href="/static/css/file-search.css?v=1">
-<link rel="stylesheet" href="/static/css/agent-page.css?v=11">
+<link rel="stylesheet" href="/static/css/agent-page.css?v=12">
 <link rel="stylesheet" href="/static/css/agent-dialogs.css?v=3">
 <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs/loader.js" integrity="sha384-xgEbYcV8275+SHiNp4AAv+asZ3e4k7NaDCajMhLZ0SwIeDHKG1huHcccDfFQW5KQ" crossorigin="anonymous"></script>
 {% endblock %}
@@ -72,6 +72,7 @@
         <button type="button" class="m-tab" role="tab" id="tab-traces" aria-controls="panel-traces" aria-selected="false">Traces</button>
         <button type="button" class="m-tab" role="tab" id="tab-channels" aria-controls="panel-channels" aria-selected="false">Channels</button>
         {% if is_root %}
+        <button type="button" class="m-tab" role="tab" id="tab-memory" aria-controls="panel-memory" aria-selected="false">Memory</button>
         <button type="button" class="m-tab" role="tab" id="tab-test" aria-controls="panel-test" aria-selected="false">Test</button>
         {% endif %}
         {% endif %}
@@ -419,6 +420,65 @@
         </div>
     </div>
 
+    {% if is_root %}
+    {# What the agent remembers of people (server/memory_routes.py) #}
+    <div id="panel-memory" role="tabpanel" aria-labelledby="tab-memory" hidden>
+        <div class="m-stack">
+            <div class="m-row">
+                <p class="m-hint" id="agentMemoryState" aria-live="polite"></p>
+                <span class="m-spacer"></span>
+                <button type="button" class="m-btn m-btn-danger m-btn-sm" id="agentMemoryDeleteAll" data-click="mateAgentPage.deleteAllMemories" hidden>
+                    <i class="fas fa-trash" aria-hidden="true"></i> Delete all</button>
+            </div>
+            <form id="agentMemoryFind" class="agent-memory-find">
+                <div class="m-field">
+                    <label for="agentMemoryKind">Find a person</label>
+                    <select id="agentMemoryKind" class="m-input m-input-sm" data-change="mateAgentPage.memoryKind">
+                        <option value="user">A user, by user id</option>
+                        <option value="widget">A widget visitor</option>
+                        <option value="app">A user an app names</option>
+                    </select>
+                </div>
+                <div class="m-field" data-memory-kind="user">
+                    <label for="agentMemoryUserId">User id</label>
+                    <input type="text" id="agentMemoryUserId" class="m-input m-input-sm" maxlength="255" spellcheck="false" autocomplete="off">
+                </div>
+                <div class="m-field" data-memory-kind="widget" hidden>
+                    <label for="agentMemoryWidgetKey">Widget key</label>
+                    <select id="agentMemoryWidgetKey" class="m-input m-input-sm"></select>
+                </div>
+                <div class="m-field" data-memory-kind="widget" hidden>
+                    <label for="agentMemoryVisitor">Visitor id</label>
+                    <input type="text" id="agentMemoryVisitor" class="m-input m-input-sm" maxlength="255" spellcheck="false" autocomplete="off">
+                </div>
+                <div class="m-field" data-memory-kind="app" hidden>
+                    <label for="agentMemoryAppOwner">Token owner's user id</label>
+                    <input type="text" id="agentMemoryAppOwner" class="m-input m-input-sm" maxlength="255" spellcheck="false" autocomplete="off">
+                </div>
+                <div class="m-field" data-memory-kind="app" hidden>
+                    <label for="agentMemoryEndUser">The app's user</label>
+                    <input type="text" id="agentMemoryEndUser" class="m-input m-input-sm" maxlength="255" spellcheck="false" autocomplete="off">
+                </div>
+                <div class="m-row">
+                    <button type="submit" class="m-btn m-btn-secondary m-btn-sm"><i class="fas fa-search" aria-hidden="true"></i> Find</button>
+                    <button type="button" class="m-btn m-btn-ghost m-btn-sm" id="agentMemoryEveryone" data-click="mateAgentPage.memoryEveryone" hidden>Show everyone</button>
+                </div>
+            </form>
+            <p class="m-hint">People are listed by a code made from who they are, never by their name or id: what you type to find someone is not kept.</p>
+            <div id="agentMemoryPeople"></div>
+            <section id="agentMemoryPerson" class="m-card" aria-labelledby="agentMemoryPersonTitle" hidden>
+                <div class="m-row">
+                    <h3 class="m-section-title" id="agentMemoryPersonTitle">Memories</h3>
+                    <span class="m-spacer"></span>
+                    <button type="button" class="m-btn m-btn-danger m-btn-sm" data-click="mateAgentPage.deletePersonMemories">Delete this person's memories</button>
+                    <button type="button" class="m-btn m-btn-ghost m-btn-sm" data-click="mateAgentPage.closePerson">Close</button>
+                </div>
+                <div id="agentMemoryList"></div>
+            </section>
+        </div>
+    </div>
+    {% endif %}
+
     <div id="panel-channels" role="tabpanel" aria-labelledby="tab-channels" hidden>
         <div class="m-stack">
             <p class="m-hint">Where the agent is reached besides the Work Room: triggers that run it, widget keys that put it on a website, and Slack.</p>
@@ -499,5 +559,5 @@
 <script src="/static/js/modals/widget-keys.js?v=25"></script>
 <script src="/static/js/usage-chart.js?v=1"></script>
 <script src="/static/js/model-choice.js?v=1"></script>
-<script src="/static/js/agent-page.js?v=10"></script>
+<script src="/static/js/agent-page.js?v=11"></script>
 {% endblock %}

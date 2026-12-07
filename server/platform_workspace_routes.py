@@ -345,6 +345,9 @@ def _set_state(workspace_id: int, request: Request, ctx: RequestContext, action:
                     f"This workspace still has {projects} project(s). Delete them before closing it."))
             changed = True
             workspace.deleted_at = now
+            # What its agents remembered of people, left by agents it no longer has
+            from shared.utils.person_memory import delete_of_workspace
+            delete_of_workspace(session, workspace_id)
         if changed:
             session.commit()
         status = _status(workspace)

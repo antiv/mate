@@ -65,6 +65,9 @@ reload or a link comes back to it.
   opens the dialog to add, turn off or delete one, and copy the embed code), and its
   Slack integrations (**Manage in Integrations**). A widget key is shown by its
   first characters only; the dialog shows it whole.
+- **Memory**, for a root agent: the people it remembers and what it remembers of
+  them, to find someone, and to delete one memory, a person's or all; see
+  [Long-term memory](long-term-memory.md#see-and-delete-what-is-kept).
 - **Test**, for a root agent: a chat with it, as in the Work Room, without leaving
   the page. It runs the agent as saved, so save a change before trying it. **Open
   in Work Room** continues there.
@@ -304,6 +307,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
   again. What the move does:
   - No key goes along, as for a copy. The agents' versions lose their keys too and go
     to the target project, so **Rollback** there works and brings back no key.
+  - What the agents remember of people ([Long-term memory](long-term-memory.md))
+    goes along, and the dialog counts it.
   - The tree's triggers and eval test cases go along, and so do the skills the
     agents name: the target workspace gets those it lacks. The triggers are disabled,
     have no webhook address until you save them again, and don't show their last
@@ -373,7 +378,8 @@ agent:
 - its settings: budgets, alert rules, eval test cases and their results, version
   history;
 - what people left with it: their conversations with it, the memory built from
-  them, and the accounts they connected for it (Google Drive, Calendar).
+  them, what it remembers of them ([Long-term memory](long-term-memory.md)), and the
+  accounts they connected for it (Google Drive, Calendar).
 
 Usage, guardrail, feedback and audit logs stay, so the cost and history of what it
 did remain on the Usage and Audit Log pages. So does the record of its approval

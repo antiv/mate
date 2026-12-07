@@ -23,6 +23,8 @@ What a move does:
 - the knowledge sources the agents search are copied into the target project, with
   their documents and passages, and the agents' source_ids name the copies; a Drive or
   S3 copy has no key (knowledge_carry);
+- what the agents remember of people (person_memories) goes along, to the target
+  workspace and project;
 - conversations stay in the source workspace: what move_conversations() keys by the
   agent's name is keyed by an archive name, which an AgentMove row gives to the
   source workspace (workspaces.agent_workspace), and the agent starts without them.
@@ -53,6 +55,7 @@ from .models import (
     MemoryBlock, MemoryBlockVersion, RateLimitConfig, TestCase, WidgetApiKey, WizardSession, Workspace,
     WorkspaceMember, parse_roles,
 )
+from .person_memory import count_of_agents, move_agents
 from .platform_only import (
     CODE_EXECUTOR, FEATURE_CODE, FEATURE_SERVER_CREDENTIALS, HARDCODED, SERVER_CREDENTIALS,
     STDIO_MCP, features_added,
@@ -334,6 +337,7 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         "knowledge_sources_copied": [source.name for source in knowledge],
         "knowledge_to_enter": [source.name for source in knowledge if source.kind in KEYED],
         "conversations_kept": _conversations(session, names),
+        "person_memories_moved": count_of_agents(session, source_workspace, names),
         "rate_limits_left": sorted({limit.scope_id for limit in rate_limits}),
         "alert_rules_left": sorted({rule.name for rule in alert_rules}),
         "notes": notes,
@@ -406,6 +410,7 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         row.scope_id = archive_names[row.scope_id]
     archives = {name: archive for name, archive in archive_names.items()
                 if move_conversations(session, name, archive)}
+    move_agents(session, names, source_workspace, target_workspace, target_project_id)
     result.update(versions_cleaned=versions, conversations_archived_as=archives,
                   archive_names=archive_names)
     return result

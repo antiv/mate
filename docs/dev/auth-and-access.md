@@ -512,6 +512,10 @@ Every path that makes agent names keeps to the same rules:
     so the Sessions pages, the proxy and `_require_in_workspace` keep the
     conversations in the source workspace. ADK has no agent by that name, so none
     of them can be continued.
+  - What the agents remember of people (`person_memories`) goes to the target
+    workspace and project under their names (`person_memory.move_agents`); the
+    preview counts it in `person_memories_moved`. See
+    [Memory per person](memory-per-person.md#listing-and-deleting).
   - Artifacts are keyed by the agent's name too, in the artifact service the agent
     server holds (the in-memory one lives nowhere else). Before the commit,
     `_rename_artifacts()` asks it, `POST /api/rename-artifacts` on either runtime, to

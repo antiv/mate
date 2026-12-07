@@ -224,13 +224,20 @@ A user record is also created automatically the first time an unknown id reaches
 agent: as a member of the agent's workspace with the `user` agent role for the API
 and the dashboard, and with the `widget` role for visitors of an embedded widget. On a busy public widget this adds up.
 
-MATE removes such temporary users once they have been inactive for five days. The
-cleanup runs every night, and **Clean Up Inactive Users** runs it immediately. It
-never removes:
+MATE removes such temporary users every night, and **Clean Up Inactive Users** does it
+immediately: a widget visitor's record each time, any other once it is five days old
+(`CLEANUP_USER_TTL_DAYS`). A visitor who comes back gets a new record. It never
+removes:
 
 - the built-in administrator
 - people who signed in through Google or GitHub
 - anyone with the `admin` role
 - anyone who has a personal access token
 
-Removing a temporary user also removes their conversations.
+Removing a temporary user also removes the accounts they connected for agents (Google
+Drive, Calendar). Their conversations stay, and so does what agents remember of them
+([Long-term memory](long-term-memory.md)) until it expires: the same id comes back as
+the same person.
+
+Deleting a user on the **Users** page deletes what agents remember of them, in every
+workspace, and of the people their apps' tokens named.

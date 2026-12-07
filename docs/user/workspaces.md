@@ -166,7 +166,8 @@ A workspace's row has an icon for each; hover over one for its name.
 - **Resume** undoes a suspension.
 - **Close** stops the workspace for good. Only a workspace with no projects can be
   closed: its owner deletes them first. A closed workspace stays in the list and
-  keeps its name and slug.
+  keeps its name and slug. What its agents remembered of people that is still there
+  is deleted.
 
 Default can't be suspended or closed.
 
