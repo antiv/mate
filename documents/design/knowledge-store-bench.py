@@ -10,13 +10,13 @@ How it was run (documents/design/knowledge-store.md, "Measured"):
     docker run --rm --network kbench -v "$PWD/documents/design:/bench:ro" python:3.11-slim \
         sh -c "pip install -q numpy sqlite-vec==0.1.9 psycopg2-binary pymysql && python -I /bench/knowledge-store-bench.py"
 
-DIM, SIZES and ONLY (a comma-separated list of the names printed) are read from the
-environment.
+Arguments, all optional: dim=768 sizes=10000,100000 only=<names printed, comma-separated>.
 """
-import array, json, math, os, random, sqlite3, statistics, struct, sys, time
+import array, json, math, random, sqlite3, statistics, struct, sys, time
 
-DIM = int(os.environ.get("DIM", 768))
-SIZES = [int(x) for x in os.environ.get("SIZES", "10000,100000").split(",")]
+ARGS = dict(a.split("=", 1) for a in sys.argv[1:])
+DIM = int(ARGS.get("dim", 768))
+SIZES = [int(x) for x in ARGS.get("sizes", "10000,100000").split(",")]
 Q, K = 20, 10
 rng = random.Random(7)
 WORDS = [f"w{i}" for i in range(5000)]
@@ -148,7 +148,7 @@ def mysql(vecs, texts, qs, n):
 for n in SIZES:
     vecs, texts, qs = make(n)
     print(f"\n== {n} chunks x {DIM} dims ==", flush=True)
-    ONLY = os.environ.get("ONLY")
+    ONLY = ARGS.get("only")
     for name, fn in (("python", lambda: py_scan(vecs, qs, n)), ("numpy", lambda: np_scan(vecs, qs)),
                      ("sqlite-vec", lambda: sqlite_vec(vecs, texts, qs, n)), ("postgresql", lambda: pg(vecs, texts, qs, n)),
                      ("mysql 8.4", lambda: mysql(vecs, texts, qs, n))):
