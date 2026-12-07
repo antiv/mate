@@ -264,7 +264,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
   project of another workspace.
 - **Clone to Project** copies an agent and its whole sub-agent tree into another
   project, optionally with the project's memory blocks and file-search stores. The
-  source is not changed.
+  [knowledge sources](knowledge.md#when-agents-or-projects-move) its agents search are
+  copied along, with their documents. The source is not changed.
 - **Copy to workspace** copies a root agent and its whole sub-agent tree into a
   project of another workspace. The row shows it to an owner or admin of another
   workspace, and to a platform administrator. Pick the workspace, the project and the
@@ -272,9 +273,10 @@ EU AI Act requires the notice unless it is already obvious to the person.
   - The copies have no **Model API Key**. The secrets in their MCP servers and tools
     are removed too: header and env values, and a token in an address. A server
     whose address held a token is left out. Triggers lose theirs as well.
-  - After the copy, the dialog lists what to enter in the target workspace. It also
-    lists the file-search stores left out, since a store answers to the source
-    workspace's key.
+  - After the copy, the dialog lists what to enter in the target workspace, a Drive
+    or S3 knowledge source's key among them. It also lists the file-search stores left
+    out, since a store answers to the source workspace's key, and the knowledge
+    sources copied with their documents.
   - The dialog also says what the target workspace lacks for an agent to run: a key
     for its model, or a feature only a platform administrator enables there, such as
     the code executor. A workspace owner or admin can't copy an agent that has one
@@ -318,7 +320,9 @@ EU AI Act requires the notice unless it is already obvious to the person.
     agent there leaves them alone.
   - Usage, guardrail and audit logs stay in this workspace. File-search stores
     belong to the project and stay; the agents lose their links to them. Memory
-    blocks stay too, and are copied to the target project if you tick the box.
+    blocks stay too, and are copied to the target project if you tick the box. The
+    knowledge sources the agents search are copied there, with their documents, and
+    a Drive or S3 copy waits for a key.
   - Afterwards the agent server loads every agent again. If it doesn't answer, the
     result asks you to restart it: until then it may run the agents as they were.
   - Personal access tokens, MCP clients and A2A callers of this workspace no longer
@@ -330,18 +334,22 @@ EU AI Act requires the notice unless it is already obvious to the person.
 - **A whole project** moves from **Manage Projects**: the truck button on its row,
   shown to the same people. Pick the workspace. A project of the same name is made
   there, and every agent of the project goes to it by the rules above. Its memory
-  blocks go along, with their history. The project itself stays in this workspace,
-  without its agents and memory blocks, and no longer linked to its template. It
-  keeps what can't leave: its file-search stores, knowledge sources, widget keys and
-  channel integrations, its budget and alert rules, which now count no agent, and the
+  blocks go along, with their history, and so do its knowledge sources, with their
+  documents: a Drive or S3 source without its key. The project itself stays in this
+  workspace, without its agents, memory blocks and knowledge sources, and no longer
+  linked to its template. It keeps what can't leave: its file-search stores, widget
+  keys and channel integrations, its budget and alert rules, which now count no agent, and the
   memory blocks deleted here, which can still be restored here. Delete it when you
   no longer need them. The dialog also lists what is in
   the way: a project of the same name in the target workspace, a trial project of
-  the Agent Builder Wizard, or anything that stops a tree from moving. The move is
+  the Agent Builder Wizard, a knowledge source that is syncing, or anything that
+  stops a tree from moving. The move is
   recorded as `project.move_to_workspace` in both workspaces.
 - **Export** and **Import** move a project's agents between installations as a file.
-  The file holds the skills the agents name, and `__stored__` in place of keys: importing it over the same agents keeps
-  theirs, and the result lists what to enter for a new one.
+  The file holds the skills the agents name, the settings of the knowledge sources
+  they search (never a key or a document), and `__stored__` in place of keys: importing it over the same agents keeps
+  theirs, and the result lists what to enter for a new one. An import makes the
+  knowledge sources the project lacks (see [Knowledge](knowledge.md#when-agents-or-projects-move)).
   An import only writes to projects of the current workspace: an agent, memory block
   or trigger naming another project is skipped and listed in the result, and so is
   an agent whose name another workspace uses, even with overwriting on. An agent or

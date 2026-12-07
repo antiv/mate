@@ -158,8 +158,12 @@ function performTemplateSync() {
             const skipped = data.memory_blocks_skipped || [];
             // Agents the template would give code on the server, for a workspace admin
             const skippedAgents = data.agents_skipped || [];
+            // Knowledge sources it made that wait for a key or files, or that it refused
+            const knowledgeNotes = data.knowledge_notes || [];
             if (typeof showNotification === 'function') {
-                if (skippedAgents.length) {
+                if (knowledgeNotes.length) {
+                    showNotification(`Project synchronized. ${knowledgeNotes.join('. ')}.`, 'warning');
+                } else if (skippedAgents.length) {
                     const names = skippedAgents.map(a => a.name).join(', ');
                     showNotification(`Project synchronized, but these agents were not updated: ${names}: ${skippedAgents[0].reason}.`, 'warning');
                 } else if (skipped.length) {
@@ -173,7 +177,7 @@ function performTemplateSync() {
             // Reload page to see changes; leave time to read a warning
             setTimeout(() => {
                 window.location.reload();
-            }, skipped.length ? 6000 : 1500);
+            }, skipped.length || knowledgeNotes.length ? 6000 : 1500);
         })
         .catch(error => {
             console.error('Error syncing template:', error);

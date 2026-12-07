@@ -125,5 +125,19 @@ source. See [File search](file-search.md) for how the two compare.
 
 - A source belongs to one project, and only that project's agents search it.
 - Deleting a project deletes its sources.
-- Moving a project to another workspace leaves its sources behind, since their keys are
-  this workspace's. The move dialog lists them.
+
+A source's key (a Drive service account, an S3 access key) never leaves its workspace.
+A Drive or S3 source that arrives in another workspace shows an error, "It has no key
+in this workspace", and its schedule waits: **Edit** it, enter a key, and **Save**.
+
+### When agents or projects move
+
+| You do | What happens to the sources |
+|---|---|
+| **Move to workspace** on a whole project | The sources go with it, with their documents and passages: nothing is read or embedded again. A source that is syncing holds the move back until its sync ends. |
+| **Clone to Project**, **Copy to workspace**, or **Move to workspace** on a root agent | The sources its agents search are copied into the target project, with their documents and passages, and the agents search the copies. The originals stay for the agents left behind. A clone into the same workspace keeps the keys. |
+| **Export**, **Save as Template** | The file holds each source's settings: kind, name, address, folder or bucket, schedule and model. Never a key, and never a document. |
+| **Import**, import a template, **Check for Updates** | The sources the project lacks are made, matched by kind and name, and the agents search them. A site starts its first sync. An upload source starts empty: upload its files. A Drive or S3 source waits for its key. The result says which. |
+
+A copy that would take a project past `KNOWLEDGE_SCAN_MAX_CHUNKS` embedded passages,
+on a database with no vector extension, is refused before anything is made.

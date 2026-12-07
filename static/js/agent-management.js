@@ -110,7 +110,11 @@ async function importAgents() {
             if ((skills.added || []).length) {
                 message += `, ${skills.added.length} skill(s) added`;
             }
-            [...(skills.notes || []), ...(skills.error ? [skills.error] : [])].forEach((note) => { message += `. ${note}`; });
+            if ((result.knowledge_sources_made || []).length) {
+                message += `, ${result.knowledge_sources_made.length} knowledge source(s) made`;
+            }
+            [...(skills.notes || []), ...(skills.error ? [skills.error] : []), ...(result.knowledge_notes || [])]
+                .forEach((note) => { message += `. ${note}`; });
             showNotification(message);
             hideImportModal();
             location.reload();

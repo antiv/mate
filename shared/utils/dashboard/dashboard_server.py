@@ -2623,6 +2623,14 @@ class DashboardServer:
                 if all_triggers:
                     export_data["triggers"] = all_triggers
 
+            # The settings of the knowledge sources they search: never a key or a document
+            # (#555, 2.5). A standalone build has no knowledge store to make them in.
+            if not for_build:
+                from shared.utils.knowledge_carry import definitions
+                sources = definitions(session, filtered_configs)
+                if sources:
+                    export_data["knowledge_sources"] = sources
+
             return export_data
         except Exception as e:
             print(f"Error exporting agent configs: {e}")
@@ -2742,6 +2750,10 @@ class DashboardServer:
         The file's skills (an export's "skills") are added to the workspace when it has
         none of the name; one it has stays, and its agents use it (skills.carry).
 
+        The file's knowledge sources (an export's "knowledge_sources", settings only) are
+        made in the projects that lack one of the same kind and name, and the agents'
+        source_ids name the project's (knowledge_carry). A site starts its first sync.
+
         An agent, block or trigger naming a project of another workspace is skipped,
         and so is an agent whose name another workspace uses (D1), overwrite or not.
         Without platform_admin, so is an agent the import would give a platform-only
@@ -2773,6 +2785,19 @@ class DashboardServer:
             no_project = 1 if 1 in projects else min(projects, default=1)
             names = [a.get("name") for a in import_data["agents"] if isinstance(a, dict)]
             existing = {n for (n,) in session.query(self.AgentConfig.name).filter(self.AgentConfig.name.in_(names))}
+
+            from shared.utils import knowledge_carry
+
+            def _source_project(item: Dict[str, Any]) -> Optional[int]:
+                try:
+                    project_id = int(item.get("project_id") or no_project)
+                except (TypeError, ValueError):
+                    return None
+                return project_id if project_id in projects else None
+
+            carries_knowledge = "knowledge_sources" in import_data
+            knowledge = knowledge_carry.make_sources(session, import_data.get("knowledge_sources"),
+                                                     _source_project, workspace_id, changed_by)
             new_names = set(names) - existing
             
             for agent_data in import_data["agents"]:
@@ -2808,6 +2833,9 @@ class DashboardServer:
                         continue
                     # A masked key or value keeps the stored one
                     agent_data = dict(agent_data)
+                    if carries_knowledge:
+                        agent_data["tool_config"] = knowledge_carry.remap(agent_data.get("tool_config"),
+                                                                          knowledge["id_map"])
                     if agent_data.get("model_api_key") == STORED_SECRET_SENTINEL:
                         del agent_data["model_api_key"]
                     hidden = config_secrets.restore_config(
@@ -2972,12 +3000,16 @@ class DashboardServer:
                     session.rollback()
                     errors.append(f"Error importing triggers: {str(e)}")
 
+            knowledge_carry.start_syncs(session, knowledge["to_sync"])
             result = {
                 "success": True,
                 "imported_count": imported_count,
                 "skipped_count": skipped_count,
                 "errors": errors
             }
+            if knowledge["made"] or knowledge["skipped"]:
+                result["knowledge_sources_made"] = knowledge["made"]
+                result["knowledge_notes"] = knowledge_carry.notes(knowledge)
             carried = self._carry_imported_skills(session, workspace_id, import_data, changed_by)
             if carried:
                 result["skills"] = carried
@@ -3020,6 +3052,10 @@ class DashboardServer:
         are copied too, the triggers without their secrets and disabled. File-search
         stores belong to the source workspace's key and are left out; the result lists
         them, and what the target workspace lacks for the copy to run ("notes").
+
+        Into another project, the knowledge sources the tree searches are copied there
+        with their documents and passages, and the clones' source_ids name the copies
+        (knowledge_carry, #555 2.5). Into another workspace a Drive or S3 copy has no key.
         """
         suffix = (suffix or "").strip()
         if not suffix:
@@ -3129,6 +3165,25 @@ class DashboardServer:
                                           f"would change it"), "status_code": 403}
                 configs.append((old_name, config_data))
 
+            knowledge: Dict[str, Any] = {"copied": [], "to_enter": []}
+            if target_project_id != root.project_id:
+                from shared.utils import knowledge_carry
+                from shared.utils.knowledge_store import KnowledgeLimitError
+                used = knowledge_carry.used_sources(session, root.project_id,
+                                                    [config.get("tool_config") for _, config in configs])
+                if used:
+                    try:
+                        knowledge_carry.check_copy(session, used, target_project_id)
+                    except KnowledgeLimitError as e:
+                        return {"error": f"The knowledge sources don't fit in the target project: {e}",
+                                "status_code": 400}
+                    knowledge = knowledge_carry.copy_used_sources(session, used, target_project_id,
+                                                                  target_workspace, changed_by)
+                    session.commit()
+                    for _, config_data in configs:
+                        config_data["tool_config"] = knowledge_carry.remap(config_data["tool_config"],
+                                                                           knowledge["id_map"])
+
             cloned = []
             for old_name, config_data in configs:
                 if not self._create_agent_config(config_data, changed_by=changed_by):
@@ -3169,6 +3224,8 @@ class DashboardServer:
             details = {"target_project_id": target_project_id,
                        "new_root": name_map[root.name],
                        "agents_cloned": len(cloned)}
+            if knowledge["copied"]:
+                details["knowledge_sources_copied"] = knowledge["copied"]
             if across:
                 # An entry in each workspace, so each one's admins see it
                 details.update(source_workspace_id=source_workspace, target_workspace_id=target_workspace,
@@ -3194,6 +3251,8 @@ class DashboardServer:
                     "new_root": name_map[root.name],
                     "memory_blocks_copied": memory_blocks_copied,
                     "file_search_assigned": file_search_assigned,
+                    "knowledge_sources_copied": knowledge["copied"],
+                    "knowledge_to_enter": knowledge["to_enter"],
                     **across_result}
         except Exception:
             session.rollback()
@@ -3490,6 +3549,18 @@ class DashboardServer:
                               project_id=project_id, request=request)
         return {"success": True, **result}
 
+    @staticmethod
+    def _with_template_sources(template: Dict[str, Any], id_map: Dict[int, int]) -> Dict[str, Any]:
+        """The template with its agents' Knowledge source_ids turned into the project's
+        (knowledge_carry, #555 2.5); as it is when it has no knowledge sources. A copy:
+        the template service's own stays as it was."""
+        if "knowledge_sources" not in template:
+            return template
+        from shared.utils.knowledge_carry import remap
+        return {**template, "agents": [
+            dict(agent, tool_config=remap(agent.get("tool_config"), id_map)) if isinstance(agent, dict) else agent
+            for agent in template.get("agents") or []]}
+
     def _import_template(self, template_id: Optional[str] = None, project_name: Optional[str] = None,
                          changed_by: str = None, template_dict: Optional[Dict[str, Any]] = None,
                          substitutions: Optional[Dict[str, Any]] = None,
@@ -3585,6 +3656,18 @@ class DashboardServer:
         except Exception as e:
             logger.warning(f"Failed to store template provenance for project {project_id}: {e}")
 
+        # The template's knowledge sources, by their settings; the agents name them (#555, 2.5)
+        from shared.utils import knowledge_carry
+        session = self.db_client.get_session()
+        try:
+            knowledge = knowledge_carry.make_sources(session, template.get("knowledge_sources"),
+                                                     lambda _: project_id, workspace_id, changed_by)
+            session.commit()
+        finally:
+            session.close()
+        template = self._with_template_sources(template, knowledge["id_map"])
+        agents_data = template.get("agents") or []
+
         # Resolve the mapped root agent name (entry point for widget keys / ADK)
         root_agent_raw = template_meta.get("root_agent")
         root_agent_name = name_map.get(root_agent_raw, root_agent_raw)
@@ -3654,6 +3737,12 @@ class DashboardServer:
         finally:
             session.close()
         
+        session = self.db_client.get_session()
+        try:
+            knowledge_carry.start_syncs(session, knowledge["to_sync"])
+        finally:
+            session.close()
+
         # Reload all agents
         try:
             from shared.utils.utils import get_adk_config
@@ -3672,6 +3761,8 @@ class DashboardServer:
             "root_agent_name": root_agent_name,
             "agents_created": agents_created,
             "memory_blocks_created": memory_blocks_created,
+            "knowledge_sources_made": knowledge["made"],
+            "knowledge_notes": knowledge_carry.notes(knowledge),
             **({"skills": skills_carried} if skills_carried else {}),
         }
     
@@ -3743,6 +3834,10 @@ class DashboardServer:
         if export_data.get("skills"):
             # The skills the agents name, whole, so a template works in any workspace
             template_data["skills"] = export_data["skills"]
+        if export_data.get("knowledge_sources"):
+            # Their knowledge sources' settings, by the ids the agents name (#555, 2.5)
+            template_data["knowledge_sources"] = [
+                {k: v for k, v in source.items() if k != "project_id"} for source in export_data["knowledge_sources"]]
         
         # Sanitize template_id for filename
         safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in template_id).strip("_") or "template"
@@ -3784,6 +3879,9 @@ class DashboardServer:
             
             template_meta = template.get("template_meta") or {}
             latest_version = template_meta.get("version", "unknown")
+            from shared.utils.knowledge_carry import ids_by_name
+            template = self._with_template_sources(
+                template, ids_by_name(session, project_id, template.get("knowledge_sources") or []))
             current_version = project.template_version or "unknown"
             
             # Build name map (template name -> project name)
@@ -3944,6 +4042,13 @@ class DashboardServer:
                 return {"error": f"Template not found: {project.template_id}"}
             
             template_meta = template.get("template_meta") or {}
+
+            # The template's knowledge sources the project lacks; its agents name the project's
+            from shared.utils import knowledge_carry
+            knowledge = knowledge_carry.make_sources(session, template.get("knowledge_sources"),
+                                                     lambda _: project_id, project.workspace_id, changed_by)
+            session.commit()
+            template = self._with_template_sources(template, knowledge["id_map"])
             
             # Build name map
             slug = self.template_service.slugify_project_name(project.name)
@@ -4135,6 +4240,7 @@ class DashboardServer:
 
             # Skills the workspace lacks; one it has, the template's newer text included, stays
             skills_carried = self._carry_imported_skills(session, workspace_id, template, changed_by)
+            knowledge_carry.start_syncs(session, knowledge["to_sync"])
             
             # Reload agents
             try:
@@ -4158,6 +4264,8 @@ class DashboardServer:
                 "memory_blocks_added": memory_blocks_added,
                 "memory_blocks_updated": memory_blocks_updated,
                 "memory_blocks_skipped": memory_blocks_skipped,
+                "knowledge_sources_added": knowledge["made"],
+                "knowledge_notes": knowledge_carry.notes(knowledge),
                 **({"skills": skills_carried} if skills_carried else {}),
             }
         except Exception as e:

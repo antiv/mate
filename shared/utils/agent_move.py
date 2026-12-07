@@ -20,6 +20,9 @@ What a move does:
   result, disabled;
 - test cases go along, and their eval results with them;
 - links to file-search stores are removed: a store belongs to the source's project;
+- the knowledge sources the agents search are copied into the target project, with
+  their documents and passages, and the agents' source_ids name the copies; a Drive or
+  S3 copy has no key (knowledge_carry);
 - conversations stay in the source workspace: what move_conversations() keys by the
   agent's name is keyed by an archive name, which an AgentMove row gives to the
   source workspace (workspaces.agent_workspace), and the agent starts without them.
@@ -31,8 +34,8 @@ What a move does:
 - usage, guardrail and audit logs keep the source's workspace_id.
 
 move_project() moves every agent of a project this way, to a new project of the same
-name in the target workspace, with the project's memory blocks. The project stays in
-the source with what can't leave it.
+name in the target workspace, with the project's memory blocks and knowledge sources.
+The project stays in the source with what can't leave it.
 """
 
 import json
@@ -270,6 +273,16 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
             to_enter[agent.name] = removed
 
     blocked = _blocked(session, agents, names, source_workspace, configs, platform_admin, scope)
+    # A tree's knowledge sources are copied into the target project; a project's move with it
+    from .knowledge_carry import KEYED, check_copy, copy_used_sources, remap, used_sources
+    from .knowledge_store import KnowledgeLimitError
+    knowledge = used_sources(session, source_project, [c.get("tool_config") for c in configs.values()]) \
+        if scope == "tree" else []
+    if knowledge:
+        try:
+            check_copy(session, knowledge, target_project_id)
+        except KnowledgeLimitError as e:
+            blocked.append(f"The knowledge sources don't fit in the target project: {e}")
     # The skills they name go along: the target workspace gets those it lacks
     from .skills import carried_notes, carry_between
     tool_configs = [config.get("tool_config") for config in configs.values()]
@@ -318,6 +331,8 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         "triggers_to_enter": triggers_to_enter,
         "test_cases_moved": len(test_cases),
         "file_search_left_out": [{"agent": link.agent_name, "store": store} for link, store in store_links],
+        "knowledge_sources_copied": [source.name for source in knowledge],
+        "knowledge_to_enter": [source.name for source in knowledge if source.kind in KEYED],
         "conversations_kept": _conversations(session, names),
         "rate_limits_left": sorted({limit.scope_id for limit in rate_limits}),
         "alert_rules_left": sorted({rule.name for rule in alert_rules}),
@@ -329,6 +344,12 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         return result
     if new_project is not None:
         target_project_id = result["target_project_id"] = new_project()
+
+    id_map: Dict[int, int] = {}
+    if knowledge:
+        id_map = copy_used_sources(session, knowledge, target_project_id, target_workspace, moved_by)["id_map"]
+        for config in configs.values():
+            config["tool_config"] = remap(config["tool_config"], id_map)
 
     versions = 0
     for agent in agents:
@@ -343,6 +364,8 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
             snapshot = version.get_snapshot()
             agent_without_secrets(snapshot)
             snapshot["project_id"] = target_project_id
+            if id_map:
+                snapshot["tool_config"] = remap(snapshot.get("tool_config"), id_map)
             version.set_snapshot(snapshot)
             versions += 1
     for trigger in triggers:
@@ -401,8 +424,9 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
     leave it: its file-search stores (a remote store answers to the source's key),
     widget keys and integrations, its budgets and alert rules, which count the agents
     of the project and now count none, and the history of the memory blocks deleted
-    there, and its knowledge sources, whose credentials are the source workspace's.
-    Logs keep pointing at it. {"error", "status_code"} for a project that can't be moved at all."""
+    there. Its knowledge sources go, with their documents and passages, and a Drive or
+    S3 source without its key, which is the source workspace's (knowledge_carry); a
+    source that is syncing is in the way. Logs keep pointing at it. {"error", "status_code"} for a project that can't be moved at all."""
     project = session.get(Project, project_id)
     if project is None:
         return {"error": "Project not found", "status_code": 404}
@@ -426,6 +450,11 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
                              f"rename one of them first")
     if session.query(WizardSession.id).filter(WizardSession.trial_project_id == project_id).first():
         extra_blocked.append(f"{project.name} is a trial project of the Agent Builder Wizard")
+    from .knowledge_carry import KEYED, move_project_sources, syncing
+    knowledge = session.query(KnowledgeSource).filter(
+        KnowledgeSource.project_id == project_id).order_by(KnowledgeSource.name).all()
+    extra_blocked.extend(f"The knowledge source {name} is syncing: move the project when its sync ends"
+                         for name in syncing(knowledge))
 
     def make_target() -> int:
         target = Project(name=project.name, description=project.description,
@@ -444,8 +473,6 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
     blocks = session.query(MemoryBlock).filter(MemoryBlock.project_id == project_id).all()
     stores = session.query(FileSearchStore.display_name).filter(
         FileSearchStore.project_id == project_id).order_by(FileSearchStore.display_name).all()
-    knowledge = session.query(KnowledgeSource.name).filter(
-        KnowledgeSource.project_id == project_id).order_by(KnowledgeSource.name).all()
     project_budgets = session.query(func.count(RateLimitConfig.id)).filter(
         RateLimitConfig.scope == "project", RateLimitConfig.scope_id == str(project_id)).scalar() or 0
     project_rules = session.query(AlertRule.name).filter(
@@ -459,7 +486,8 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
         deleted_memory_blocks_left=deleted_blocks,
         template_unlinked=project.template_id,
         file_search_stores_left=[name for (name,) in stores],
-        knowledge_sources_left=[name for (name,) in knowledge],
+        knowledge_sources_moved=[source.name for source in knowledge],
+        knowledge_to_enter=[source.name for source in knowledge if source.kind in KEYED],
         project_budget_left=bool(project_budgets),
         project_alert_rules_left=[name for (name,) in project_rules],
     )
@@ -474,6 +502,7 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
             MemoryBlockVersion.project_id == project_id,
             MemoryBlockVersion.block_id.in_([block.id for block in blocks])).update(
             {MemoryBlockVersion.project_id: result["target_project_id"]}, synchronize_session=False)
+    move_project_sources(session, knowledge, project_id, result["target_project_id"], target_workspace)
     # The template's agents are in the target now: a sync of the emptied project would
     # try to make them again
     project.template_id = project.template_version = project.template_prefix = None

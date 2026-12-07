@@ -264,6 +264,44 @@ class TestKnowledgeStore(KnowledgeStoreCase):
         self.write(second, "more", "A dog again.")
         self.assertEqual({r["source_id"] for r in self.search("dog", source_ids=[second.id])}, {second.id})
 
+    def test_a_copy_is_searched_in_its_own_project(self) -> None:
+        """copy_source (#555, 2.5): documents, chunks and vectors, nothing embedded again."""
+        source = self.source(model="test/embedder")
+        self.write(source, "pets", "Our office welcomes a dog on Fridays.")
+        self.write(source, "billing", "Every invoice is due in 30 days.")
+        calls = self.embed.call_count
+        self.assertEqual(ks.embedded_chunks(self.session, [source.id]), 2)
+        copy = ks.copy_source(self.session, source, project_id=5, workspace_id=2, created_by="bob")
+        self.session.commit()
+        self.assertEqual(self.embed.call_count, calls)
+        self.assertEqual((copy.workspace_id, copy.project_id, copy.name, copy.created_by), (2, 5, "Docs", "bob"))
+        self.assertEqual(self.session.query(KnowledgeDocument).filter_by(source_id=copy.id, project_id=5).count(), 2)
+        found = self.search("puppy", workspace_id=2, project_id=5)
+        self.assertEqual((found[0]["source_id"], found[0]["title"], found[0]["found_by"]),
+                         (copy.id, "Pets", ["vector"]))
+        self.assertEqual(self.search("invoice", workspace_id=2, project_id=5)[0]["found_by"], ["vector", "keyword"])
+        # The original is where it was, and searched there only
+        self.assertEqual({r["source_id"] for r in self.search("dog invoice", k=10)}, {source.id})
+        # Deleting the copy leaves the original's index whole
+        ks.delete_source(self.session, copy)
+        self.session.commit()
+        self.assertEqual(self.search("puppy", workspace_id=2, project_id=5), [])
+        self.assertEqual(self.search("invoice")[0]["source_id"], source.id)
+
+    def test_a_project_s_knowledge_moves(self) -> None:
+        """move_project_knowledge (#555, 2.5): the same rows, in the target project."""
+        source = self.source(model="test/embedder")
+        self.write(source, "pets", "Our office welcomes a dog on Fridays.")
+        other = self.source(project_id=2, model="test/embedder", name="Other")
+        self.write(other, "pets", "A dog lives next door.")
+        source.workspace_id, source.project_id = 2, 7
+        ks.move_project_knowledge(self.session, 1, 7, 2)
+        self.session.commit()
+        self.assertEqual(self.search("puppy"), [])
+        found = self.search("puppy", workspace_id=2, project_id=7)
+        self.assertEqual((found[0]["source_id"], found[0]["found_by"]), (source.id, ["vector"]))
+        self.assertEqual(self.search("dog", workspace_id=1, project_id=2)[0]["source_id"], other.id)
+
     def test_the_scan_has_a_limit(self) -> None:
         source = self.source(model="test/embedder")
         with patch.object(ks, "vector_way", return_value="scan"), \

@@ -76,7 +76,9 @@ async function submitCloneAgent() {
             return;
         }
         hideCloneAgentModal();
-        showNotification(`Cloned ${data.cloned.length} agent(s) — new root: ${data.new_root}`);
+        const sources = data.knowledge_sources_copied || [];
+        showNotification(`Cloned ${data.cloned.length} agent(s) — new root: ${data.new_root}`
+            + (sources.length ? `, with ${sources.length} knowledge source(s)` : ''));
         if (typeof refreshAgentsPage === 'function') refreshAgentsPage();
     } catch (e) {
         showNotification('Clone failed', 'error');
@@ -165,9 +167,11 @@ function showCopyResult(data) {
     const result = document.getElementById('copyWorkspaceResult');
     result.replaceChildren(...[
         summary,
-        copyResultSection('Enter in the target workspace', toEnter.concat(triggers)),
+        copyResultSection('Enter in the target workspace', toEnter.concat(triggers,
+            (data.knowledge_to_enter || []).map(n => `Knowledge source ${n}: its key`))),
         copyResultSection('File-search stores left out',
             (data.file_search_left_out || []).map(s => `${s.agent}: ${s.store}`)),
+        copyResultSection('Knowledge sources copied, with their documents', data.knowledge_sources_copied || []),
         copyResultSection('Skills added to the target workspace', (data.skills && data.skills.added) || []),
         copyResultSection('Before it runs there', data.notes || []),
     ].filter(Boolean));
@@ -310,15 +314,17 @@ function moveSections(data) {
             ...(data.deleted_memory_blocks_left
                 ? [`${data.deleted_memory_blocks_left} deleted memory block(s), with their history`] : []),
             ...(data.file_search_stores_left || []).map(s => `File-search store ${s}`),
-            ...(data.knowledge_sources_left || []).map(s => `Knowledge source ${s}`),
             ...(data.project_budget_left ? [`The project's budget`] : []),
             ...(data.project_alert_rules_left || []).map(n => `Alert rule ${n}`));
     }
     if (data.conversations_kept) {
         stays.unshift(`${data.conversations_kept} conversation(s), with the files saved in them`);
     }
+    const knowledgeKeys = (data.knowledge_to_enter || []).map(n => `Knowledge source ${n}: its key`);
     return [
-        copyResultSection('Keys removed: enter them in the target workspace', toEnter.concat(triggers)),
+        copyResultSection('Keys removed: enter them in the target workspace', toEnter.concat(triggers, knowledgeKeys)),
+        copyResultSection('Knowledge sources that go, with their documents',
+            data.knowledge_sources_moved || data.knowledge_sources_copied || []),
         copyResultSection('Stays in this workspace', stays),
         copyResultSection('Skills added to the target workspace', (data.skills && data.skills.added) || []),
         copyResultSection('Before it runs there', data.notes || []),

@@ -497,7 +497,11 @@ Every path that makes agent names keeps to the same rules:
     name are added to the target workspace when it lacks them
     (`skills.carry_between`; see [Skills](skills.md#carried-with-agents)), in the
     preview without being written. The agents' links to
-    file-search stores are deleted.
+    file-search stores are deleted. The knowledge sources the agents search are
+    copied into the target project and the agents' `source_ids`, their versions'
+    too, name the copies; a Drive or S3 copy has no credentials
+    (`knowledge_carry`; see [Knowledge store](knowledge-store.md#elsewhere)). A copy
+    the target's scan can't hold is in `blocked`.
   - Conversations stay in the source workspace. An `AgentMove` row per agent
     (`agent_moves`, V059) records the move and an `archive_name`,
     `<name>~<id>`, which no agent name can be. `agent_cleanup.move_conversations()`
@@ -533,13 +537,15 @@ Every path that makes agent names keeps to the same rules:
   `workspace_targets()`: another workspace the caller is an owner or admin of, every
   one for a platform administrator. The project is checked with
   `_require_in_workspace` (404). The project row doesn't move, because what hangs on
-  its id has to stay in the source: file-search stores (the source's key), knowledge
-  sources (their credentials are the source's), widget keys, channel integrations, project-scope budgets and alert rules (which count the
+  its id has to stay in the source: file-search stores (the source's key), widget keys, channel integrations, project-scope budgets and alert rules (which count the
   project's agents and now count none), and the logs' `project_id`. A new project
   with the same name, description and template fields is made in the target, made
   by `_move_agents`'s `new_project` once the plan is counted and nothing is in the
   way. Every agent of the project goes to it by the rules above (`scope="project"`
-  in the blocked lines). `memory_blocks` get its id, and so do the
+  in the blocked lines). Its knowledge sources go to it whole, documents, chunks
+  and vectors with them, and a Drive or S3 source without its credentials
+  (`knowledge_carry.move_project_sources`); a source that is syncing is in the way.
+  `memory_blocks` get its id, and so do the
   `memory_block_versions` of those blocks; a deleted block's versions stay with the
   old project, so the target can't restore what the source deleted. The old project
   loses its template fields, so a template sync there doesn't try to make the moved

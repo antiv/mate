@@ -5,6 +5,7 @@ audience: dev
 order: 67
 covers:
   - shared/utils/knowledge_store.py
+  - shared/utils/knowledge_carry.py
   - shared/utils/models.py::KnowledgeSource
   - shared/utils/models.py::KnowledgeDocument
   - shared/utils/models.py::KnowledgeChunk
@@ -246,9 +247,34 @@ or suspended stops with an error.
 
 - **Deleting a project** deletes its sources, documents and chunks
   (`delete_project_knowledge`). So does the wizard's cleanup of a trial project.
-- **Moving a project** to another workspace leaves its sources with the project in the
-  source workspace, since their credentials are that workspace's. The dialog lists
-  them (`knowledge_sources_left`).
+- **Carrying sources** with agents and projects (#555, 2.5) is `knowledge_carry.py`:
+  - *Move project* (`agent_move.move_project`): the project's sources are updated in
+    place to the target workspace and project, and `move_project_knowledge` updates
+    their documents, chunks and pgvector rows (the FTS5 index is keyed by the chunk's
+    id, which stays). Agents' `source_ids` stay right. A source that is syncing is in
+    `blocked`: its sync thread would write to the old project.
+  - *A tree* (clone, Copy to workspace, Move to workspace): `used_sources` is the
+    union of what the tree's agents search (`source_ids`, or every source of the
+    project for an agent that names none). `copy_source` inserts each one's
+    documents and chunks, vectors included, into the target project in batches of
+    `SCAN_BATCH`, with their FTS5 and pgvector rows; nothing is embedded again.
+    `remap` rewrites the agents' `source_ids` (and, for a move, their versions'), and
+    drops an id that maps to nothing. A clone into its own project copies nothing.
+    `check_copy` refuses a copy past `KNOWLEDGE_SCAN_MAX_CHUNKS` on the scan, before
+    anything is written.
+  - *Export and templates*: `definitions` keeps `id`, `kind`, `name`, `config`,
+    `schedule` and `embedding_model`, never `credentials` or a document. A standalone
+    build's export has none. `make_sources` makes a definition the project lacks
+    (same `kind` and `name`), checked by `checked_settings` with
+    `credentials_required=False`, so a site's address meets the workspace's outbound
+    rules; a refused one is listed in `knowledge_notes`. It returns the file's ids
+    mapped to the project's. A template's agents are remapped on a copy
+    (`_with_template_sources`), so the template service's own stays as it was. After
+    the commit, `start_syncs` starts each new site's first sync.
+  - A Drive or S3 source that reaches another workspace, by a copy, a move or an
+    import, gets `credentials = NULL`, `next_sync_at = NULL`, `status = error` and
+    `knowledge_carry.NO_KEY`: `run_due` skips it. Entering credentials
+    (`PUT /sources/{id}`) sets `next_sync_at` from its schedule again.
 
 ## The agent's tool
 
