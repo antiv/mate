@@ -109,8 +109,9 @@ They are created by migrations on all three databases, with no extension:
   - `status`, `updated_at`.
 - **`knowledge_chunks`:**
   - `workspace_id`, `project_id`, `source_id`, `document_id`, `position`, `text`;
-  - `embedding`: float32, little-endian, as binary (`BYTEA` / `BLOB` / `LONGBLOB`). That
-    is 4 bytes a dimension instead of about 20 as JSON, and the same on every database;
+  - `embedding`: float32, little-endian, as binary (`BYTEA` / `BLOB` / `LONGBLOB`), or
+    empty for a source without a model. That is 4 bytes a dimension instead of about 20
+    as JSON, and the same on every database;
   - `embedding_model`, `dimensions`.
   - **Index:** `(project_id, embedding_model, dimensions)`.
 
@@ -122,8 +123,11 @@ rest of MATE does (`rows_of`).
 - A source keeps the model it was embedded with and the number of dimensions.
 - A search compares only chunks of the same model and dimensions as the query.
 - Changing a source's model re-embeds its chunks.
-- **Default:** `EMBEDDING_MODEL`, asked for **768 dimensions** where the model lets the
-  caller choose:
+- **Without a model, a source is searched by keyword only** (section 4). Its chunks are
+  stored without vectors, and naming a model later embeds them.
+- **Default:** `EMBEDDING_MODEL`, which is `off` by default since 2.4 (#555, part 4), so a
+  source has no model until one is named, on the source or for the installation.
+- **768 dimensions** are asked for where the model lets the caller choose:
   - `gemini-embedding-001` with `output_dimensionality`;
   - OpenAI's `text-embedding-3-*` with `dimensions`.
 
