@@ -56,6 +56,15 @@ class TestRemapAndUse(unittest.TestCase):
         self.assertEqual(self._used({"knowledge": {"source_ids": [3]}}), [])
         self.assertEqual(self._used({"knowledge": {"source_ids": [2]}}, {"knowledge": {}}), [1, 2])
 
+    def test_remap_never_widens_to_every_source(self):
+        # An empty list searches every source: an agent whose sources didn't come along
+        # searches none (#555, 2.6)
+        self.assertEqual(knowledge_carry.remap({"knowledge": {"source_ids": [1, 2]}}, {}), {"knowledge": False})
+        self.assertEqual(knowledge_carry.remap({"knowledge": {"source_ids": [1, 2]}}, {2: 12}),
+                         {"knowledge": {"source_ids": [12]}})
+        self.assertEqual(knowledge_carry.remap({"knowledge": {"source_ids": []}}, {}),
+                         {"knowledge": {"source_ids": []}})
+
     def test_remap_names_the_copies_and_keeps_the_type(self):
         as_text = json.dumps({"knowledge": {"source_ids": [1, 2, 9, True], "max_results": 3}, "x": 1})
         self.assertEqual(json.loads(knowledge_carry.remap(as_text, {1: 11, 2: 12})),
@@ -115,7 +124,8 @@ class _KnowledgeInB(_MoveFixture):
         session = self.Session()
         try:
             config = session.query(AgentConfig.tool_config).filter_by(name=agent_name).scalar()
-            return json.loads(config)["knowledge"]["source_ids"]
+            entry = json.loads(config)["knowledge"]
+            return entry["source_ids"] if isinstance(entry, dict) else entry
         finally:
             session.close()
 
@@ -385,8 +395,8 @@ class TestExportImportAndTemplates(_KnowledgeInB):
         self.assertEqual(result["knowledge_sources_made"], [])
         self.assertEqual(len(result["knowledge_notes"]), 3)
         self.assertEqual(self._sources(result["project_id"]), {})
-        # The agent named none of them here: it searches none, or every source there is
-        self.assertEqual(self._source_ids_of("kb2"), [])
+        # None of the agent's sources was made: its Knowledge is off, not every source (2.6)
+        self.assertIs(self._source_ids_of("kb2"), False)
 
 
 if __name__ == "__main__":

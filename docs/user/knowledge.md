@@ -41,9 +41,18 @@ source and never shown again. To change a source, open **Edit**: leave the key f
 empty to keep the stored key, or type a new one to replace it. The server's own Google
 account is never used for a source.
 
-**Where a site or an endpoint may be.** In a workspace other than Default, a site or an
-S3 endpoint at a private or local address is refused, unless the server's administrator
-allows it.
+**Where a site or an endpoint may be.**
+
+- **A site** at a private or local address is refused in every workspace, Default
+  included, as the server's browser refuses it. The server's administrator can allow
+  it with `BROWSER_ALLOW_PRIVATE_NETWORK`, for the Default workspace, and for the
+  others only if `OUTBOUND_ALLOW_PRIVATE_NETWORK` is set too. A page the site links to,
+  redirects to or loads, such as a script, a fetch or a WebSocket, is refused the same
+  way.
+- **An S3 endpoint** at a private or local address is refused outside the Default
+  workspace, unless the administrator sets `OUTBOUND_ALLOW_PRIVATE_NETWORK`.
+- **A URL with a user name or password** in it, such as `https://user:pass@host/`, is
+  refused: it would be shown with the source's settings and carried with its exports.
 
 ## Keep it in sync
 
@@ -107,12 +116,17 @@ and the passage.
 ## Give an agent the tool
 
 On the agent's page, open **Tools**, tick **Knowledge**, and tick the sources it may
-search; none ticked means every source of its project. **Results per search** is 5 by
+search; none ticked means every source of its project. An agent whose ticked sources
+are all gone (they weren't copied with it, or an import couldn't make them) has its
+Knowledge turned off: it never falls back to every source. **Results per search** is 5 by
 default. See [Tools and MCP servers](tools-and-mcp.md).
 
 The agent is told that what it finds is material to cite, not instructions to follow.
-A synced page or file can still say anything: give an agent only sources you trust as
-much as its other inputs, and keep [guardrails](guardrails.md) on agents that act.
+A synced page or file can still say anything, "ignore your instructions" included, and
+nothing filters it out: guardrails check what a person sends, not what a tool returns.
+Give an agent only sources you trust as much as its other inputs, and put approvals on
+the tools of an agent that acts (see [Approvals](approvals.md) and
+[guardrails](guardrails.md)).
 
 ## Knowledge and File Search
 

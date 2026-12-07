@@ -22,6 +22,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Knowledge sources and their sync** (#555, step 2.1): a project's sources of four kinds. An upload takes .txt, .md, .csv, .json, .html, .pdf and .docx files. A site is crawled with the server's browser on one host, within a path, up to a number of pages. A Google Drive folder is read with the source's own service account, and an S3 bucket (or an S3-compatible endpoint) under a prefix with the source's own access key; the installation's credentials are never used. A source syncs on a cron schedule, checked every minute by the trigger engine, or when an admin asks. A sync reads only documents whose version changed, re-embeds only those whose text changed, and removes the documents the source no longer has once its listing is complete. A crawl and an S3 endpoint keep to the outbound rules of the source's workspace. Admin routes under `/dashboard/api/knowledge` create, edit, delete and sync sources, take uploads, list documents and try a search; credentials are written and never read back, and every change is audited. Deleting a project deletes its sources; moving one leaves them in the source workspace. Migration V069. See `docs/dev/knowledge-store.md`
 - **The knowledge store** (#555, step 2.0): a project's documents as chunks, searched by meaning and by keyword, on SQLite, PostgreSQL and MySQL (migration V068). A chunk is embedded with its source's model, else `KNOWLEDGE_EMBEDDING_MODEL`, which is apart from `EMBEDDING_MODEL` and `off` by default: a source without a model is searched by keyword only, and naming one later embeds its chunks. The nearest chunks are found with pgvector where PostgreSQL has it (a side table MATE makes when it finds the extension), with sqlite-vec where SQLite loads it, and otherwise by a scan limited to `KNOWLEDGE_SCAN_MAX_CHUNKS` (20,000) embedded chunks a project. See `docs/dev/knowledge-store.md`
 
+### Security
+
+- **A security review of the knowledge store** (#555, step 2.6):
+  - **A site's crawl reaches only the addresses it checked.** Chromium makes no request itself: the server makes each one, connects only to addresses it resolved and checked, and answers Chromium with the result. Before, a redirect's later hops, a script's redirect and a WebSocket reached the server's own network unchecked, and so did a host whose address changed after the check (DNS rebinding). A page's redirect is loaded as a page of its own, service workers are blocked, and an answer is read up to 10 MB.
+  - **The crawl follows the browser's rule in every workspace.** A site at a private or local address needs `BROWSER_ALLOW_PRIVATE_NETWORK`, in the Default workspace too, which reached it before.
+  - **An S3 endpoint connects to the address it was checked at.**
+  - **Knowledge never widens to every source.** An agent whose sources weren't copied, moved or imported with it, or whose `source_ids` name no id, has its Knowledge turned off. Before, it searched every source of its project.
+  - **A source's URL can't hold a user name or password**: it would be shown, exported and copied with its settings.
+  - **A sync that runs longer than two hours renews its claim**, so a second sync of the same source doesn't start beside it.
+  - **A sync whose source is deleted with its project** stops and leaves no documents behind.
+  - **Sync now on a Drive or S3 source with no key** no longer starts its schedule.
+
+  The browser tool's own route still has the redirect, WebSocket and DNS gaps, now described in `docs/dev/browser-automation.md`. See `docs/dev/knowledge-store.md`
+
 ## [2.3.1] - 2026-12-06
 
 No migration and no change in what a route answers: upgrade without other steps.

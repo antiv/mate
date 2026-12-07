@@ -141,12 +141,24 @@ BROWSER_CDP_URL=http://localhost:9222
 BROWSER_ALLOW_PRIVATE_NETWORK=false
 ```
 
-The browser runs on the MATE server, so by default it refuses any request — a
-navigation, a redirect or a page's own fetch — to an address inside the server's
-network: `127.0.0.1`, `10.x`, `192.168.x`, cloud metadata at `169.254.169.254`,
-and so on. Without that, an agent steered by a web page or a chat message could
-reach the internal agent server or the database host. Set
-`BROWSER_ALLOW_PRIVATE_NETWORK=true` only if agents must browse an intranet.
+The browser runs on the MATE server, so by default it refuses a navigation or a
+page's own fetch to an address inside the server's network: `127.0.0.1`, `10.x`,
+`192.168.x`, cloud metadata at `169.254.169.254`, and so on. Without that, an agent
+steered by a web page or a chat message could reach the internal agent server or the
+database host. Set `BROWSER_ALLOW_PRIVATE_NETWORK=true` only if agents must browse an
+intranet.
+
+The check is a Playwright route (`_guard_route`) that resolves the host and lets
+Chromium make the request. It doesn't see everything:
+
+- a redirect's later hops: the route sees the first URL of a chain, and Chromium
+  follows the redirect itself;
+- a WebSocket, which isn't routed;
+- a host whose address changes between the check and Chromium's own lookup (DNS
+  rebinding).
+
+A knowledge site's crawl closes these gaps (see [Knowledge store](knowledge-store.md)):
+Chromium reaches no server itself there.
 
 The live interactive view (`/api/browser/interactive`, mounted on the auth server)
 requires a signed-in dashboard session and always shows the signed-in user's own

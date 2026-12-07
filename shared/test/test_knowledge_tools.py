@@ -54,8 +54,10 @@ class TestSettings(unittest.TestCase):
         self.assertEqual(knowledge_settings({"max_results": "9"})["max_results"], 5)
         self.assertEqual(knowledge_settings({"max_results": True})["max_results"], 5)
 
-    def test_source_ids_not_a_list_searches_every_source(self):
-        self.assertIsNone(knowledge_settings({"source_ids": 3})["source_ids"])
+    def test_source_ids_that_name_no_source_turn_it_off(self):
+        # Never every source: an entry that names some searches only those (#555, 2.6)
+        self.assertIsNone(knowledge_settings({"source_ids": 3}))
+        self.assertIsNone(knowledge_settings({"source_ids": ["4", True]}))
 
 
 class KnowledgeToolCase(unittest.TestCase):

@@ -608,7 +608,10 @@ workspace of the trigger's or agent's project. The default workspace may still
 point inside (a local Ollama, an MCP server beside MATE), and
 `OUTBOUND_ALLOW_PRIVATE_NETWORK=true` lets every workspace. The host is resolved at
 the check, so a name whose address changes before the request (DNS rebinding) is
-not caught. A refused webhook reports `refused: ...`, a refused MCP server is left
+not caught. A knowledge source's requests don't have that gap:
+`pinned_http_client` (a site's crawl) and `pinned_connections` (boto3, for an S3
+endpoint) resolve the host as they connect, refuse it if any address is internal, and
+connect to those addresses (see [Knowledge store](knowledge-store.md)). A refused webhook reports `refused: ...`, a refused MCP server is left
 out of the agent's tools, and a refused model endpoint fails the agent's build.
 
 Alert and trigger webhooks follow no redirect, and the MCP clients follow one only
