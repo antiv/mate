@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**51** tables defined in `shared/utils/models.py`; migrations are at **V069**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**53** tables defined in `shared/utils/models.py`; migrations are at **V070**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -87,6 +87,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V067 | run origin | ✓ | ✓ | ✓ |
 | V068 | knowledge store | ✓ | ✓ | ✓ |
 | V069 | knowledge sources | ✓ | ✓ | ✓ |
+| V070 | person memories | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -833,6 +834,49 @@ Model `OnlineEvalScore`. A judge's score of one of an agent's real conversations
 | `created_at` | `DateTime` | not null | `(computed)` | — |
 | `scored_at` | `DateTime` | — | — | — |
 | `project_id` | `Integer` | — | — | The agent's project and workspace when the row was written, as on the other logs |
+| `workspace_id` | `Integer` | — | — | — |
+
+## `person_memories`
+
+Model `PersonMemory`. A short fact a root agent remembers about a person (memory per person, V070).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `workspace_id` | `Integer` | not null | — | — |
+| `project_id` | `Integer` | — | — | — |
+| `agent_name` | `String(255)` | not null | — | — |
+| `person` | `String(40)` | not null | — | — |
+| `via` | `String(10)` | not null | — | — |
+| `via_id` | `String(255)` | — | — | — |
+| `content` | `Text` | not null | — | — |
+| `embedding` | `LargeBinary` | — | — | — |
+| `embedding_model` | `String(255)` | — | — | — |
+| `dimensions` | `Integer` | — | — | — |
+| `session_id` | `String(255)` | — | — | The conversation the fact last came from |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `updated_at` | `DateTime` | not null | `(computed)` | When it was last added, confirmed or changed |
+| `expires_at` | `DateTime` | not null | — | — |
+
+## `memory_extractions`
+
+Model `MemoryExtraction`. How far a conversation was read for memories (V070): one row per agent and session, claimed before the model is called.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `agent_name` | `String(255)` | not null | — | — |
+| `session_id` | `String(255)` | not null | — | — |
+| `person` | `String(40)` | — | — | — |
+| `status` | `String(20)` | not null | `'running'` | running \| done \| skipped \| error |
+| `extracted_through` | `DateTime` | — | — | The start of the last response read |
+| `events_read` | `Integer` | not null | `0` | The conversation's turns read so far: the next reading starts after them |
+| `model` | `String(255)` | — | — | — |
+| `error` | `Text` | — | — | — |
+| `claimed_at` | `DateTime` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `updated_at` | `DateTime` | — | — | — |
+| `project_id` | `Integer` | — | — | — |
 | `workspace_id` | `Integer` | — | — | — |
 
 ## `agent_triggers`

@@ -112,11 +112,13 @@ job store, then calls `sync_cron_jobs()`.
 | `approval_expiry` | every 60 s | always: expires the inbox's approval requests past `expires_at` and resumes their runs with a rejection |
 | `knowledge_sync` | every 60 s, one at a time | always: syncs the knowledge sources whose schedule is due ([Knowledge store](knowledge-store.md#when-it-runs)) |
 
-`auth_server.py` adds a sixth once the dashboard is up, through `register_online_evals()`:
+`auth_server.py` adds two more once the dashboard is up, through
+`register_online_evals()` and `register_memory_extraction()`:
 
 | Job id | Schedule | Enabled by |
 |---|---|---|
 | `online_evals` | every 300 s, one at a time | always; it judges only agents with online evals turned on ([Evals](evals.md#online-evals)) |
+| `memory_extraction` | every 300 s, one at a time | always: deletes expired memories, and reads only the conversations of agents with memory turned on ([Memory per person](memory-per-person.md#extraction)) |
 
 The `/dashboard/api/system-jobs` routes pause and reschedule them in memory only.
 
