@@ -111,6 +111,8 @@ class RunContext:
         self.artifact_delta: Dict[str, int] = {}
         # None means the runtime's configured artifact service
         self.artifact_adapter = artifact_adapter
+        # The person's memories block for the system prompt (person_memory.recall_block)
+        self.memories: Optional[str] = None
 
     def get_artifact_adapter(self) -> Any:
         if self.artifact_adapter is not None:

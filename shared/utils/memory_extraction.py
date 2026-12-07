@@ -104,10 +104,15 @@ def _agents(session: Any) -> List[Tuple[AgentConfig, Settings]]:
 
 
 def due(session: Any, agent_name: str, now: datetime) -> List[Dict[str, Any]]:
-    """The agent's conversations that ended and have a response not read yet, oldest first."""
+    """The agent's conversations that ended and have a response not read yet, oldest first.
+
+    A conversation is the agent's when it answered one of its runs. Its later runs count
+    too when they start at a sub-agent it transferred to, as ADK's runner starts them."""
     last = func.max(AgentResponse.started_at)
+    ours = (session.query(AgentResponse.session_id)
+            .filter(AgentResponse.agent_name == agent_name, AgentResponse.session_id.isnot(None)))
     ended = (session.query(AgentResponse.session_id, last, func.max(AgentResponse.user_id))
-             .filter(AgentResponse.agent_name == agent_name, AgentResponse.session_id.isnot(None),
+             .filter(AgentResponse.session_id.in_(ours.scalar_subquery()),
                      AgentResponse.origin != "eval", AgentResponse.started_at >= now - LOOKBACK - IDLE)
              .group_by(AgentResponse.session_id)
              .having(last <= now - IDLE).having(last >= now - LOOKBACK)

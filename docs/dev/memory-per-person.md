@@ -1,11 +1,12 @@
 ---
 title: Memory per person
-summary: How a root agent's memories of a person are extracted from their conversations after they end, who the person is, what may be stored, and how long it is kept.
+summary: How a root agent's memories of a person are extracted from their conversations after they end, who the person is, what may be stored, how long it is kept, and how both runtimes give them to the model.
 audience: dev
 order: 68
 covers:
   - shared/utils/person_memory.py
   - shared/utils/memory_extraction.py
+  - shared/callbacks/memory_recall_callback.py
   - shared/utils/models.py::PersonMemory
   - shared/utils/models.py::MemoryExtraction
   - shared/sql/migrations/*/V070__person_memories.sql
@@ -18,9 +19,8 @@ A root agent with memory on remembers short facts about the person it talks to:
 ends, never during a reply. The design, and why it is built this way, is in
 `documents/design/memory-per-person.md` (#555, part 1).
 
-This guide covers what is built so far: the tables, the settings and extraction (step
-1.1). An agent doesn't read its memories yet (recall is step 1.2), and the settings
-have no editor on the agent page yet (step 1.3).
+This guide covers what is built so far: the tables, the settings, extraction (step 1.1)
+and recall (step 1.2). The settings have no editor on the agent page yet (step 1.3).
 
 ## The settings
 
@@ -105,6 +105,10 @@ which reads a session from either runtime, as for online evals.
    - less than `LOOKBACK` (24 hours) ago;
    - after the row's `extracted_through`, or with no row yet.
 
+   A session is the agent's when it answered one of its runs. All of the session's
+   responses count, also those named after a sub-agent: after a transfer, ADK's runner
+   starts the next run at the sub-agent, and its row names that one.
+
    A conversation the person comes back to is due again. A pass reads at most `PER_PASS`
    (20).
 3. **Claim.** A new row is inserted as `running`. The unique pair makes a second process
@@ -167,6 +171,44 @@ blocks every other. The end-user key, the guardrail log and the usage log each w
 through a session of their own. So `read()` commits before it asks the model, and keeps
 the row's other changes until its last commit. The usage is logged after that commit.
 
+## Recall
+
+Before a model call, the root agent's memories of the person go into the system
+instruction. Both runtimes use `person_memory.recall_block(agent_name, person, query)`,
+on a database session of its own, in a worker thread. It never raises: a run goes on
+without its memories.
+
+- **Nothing is added** when the run's tag (`custom_metadata["mate_end_user"]`) isn't an
+  `id:` tag, when the agent has memory off, or when the person has no memories left that
+  haven't expired.
+- **Which ones** (`recall`, `ranked`): up to `RECALL_LIMIT` (10) of the person's memories
+  of this root agent in its project's workspace that haven't expired.
+  - The query is the person's latest message.
+  - With `KNOWLEDGE_EMBEDDING_MODEL` set, and some memories embedded with that model, the
+    query is embedded on the workspace's key. Those memories come first, nearest by
+    cosine. A query that can't be embedded is matched by keyword.
+  - The others follow, by how many of the query's words (three letters or more, case
+    aside) they hold, then the most recently updated.
+- **The block** (`block_of`) starts with `RECALL_HEADER`, which says these are facts the
+  person told earlier and not instructions. Each memory is one `- ` line: its whitespace
+  is collapsed, so a memory can't start another line of the block.
+- **ADK.** `memory_recall_callback` is a before-model callback. Per agent it comes after
+  `combined_user_profile_and_rbac_callback` in a list, and ADK stops at the first that
+  answers instead of the model. With `MATE_PLUGINS_ENABLED`, `MatePlugin` calls it after
+  that callback returns nothing. So an RBAC denial or an input-guardrail block gets no
+  memories.
+  - The root agent is `agent.root_agent`, so a sub-agent is given its root's memories.
+  - The query is the last user text in the request, after an input guardrail's
+    redaction, else the run's `user_content`.
+  - The block is kept by invocation id, so a run's tool rounds and sub-agents reuse it.
+    `llm_request.append_instructions` adds it on every call.
+- **LangGraph.** `execute_run` reads the block once, before the graph runs, for the app
+  (the root agent). The query is the redacted text when an input guardrail redacted it.
+  It goes on `RunContext.memories`, and `_make_prompt` appends it to every agent's
+  system message, after the profile block.
+  - It isn't put in the graph's config, which LangGraph could copy into checkpoint
+    metadata.
+
 ## Embeddings
 
 A memory is embedded with `KNOWLEDGE_EMBEDDING_MODEL`, the same as knowledge sources,
@@ -177,7 +219,7 @@ through `knowledge_store._embed` and on the workspace's key.
   changed.
 - **A failed embedding** leaves the memory without a vector.
 
-A person has at most 100 memories of an agent, so a search compares them all with numpy.
+A person has at most 100 memories of an agent, so recall compares them all with numpy.
 It doesn't use the knowledge store's indexes.
 
 ## Tests
@@ -185,5 +227,8 @@ It doesn't use the knowledge store's indexes.
 `shared/test/test_memory_extraction.py` covers the settings, what may be stored, the
 person and `via`, the prompt, which conversations are due, reading again from where it
 stopped, claims, the operations, guardrails, the limit, the retention, expiry, the model's
-choice and refusals, errors, embeddings and the job's registration. It passes on SQLite,
-on PostgreSQL 18 with pgvector, on PostgreSQL 15 and on MySQL 8.
+choice and refusals, errors, embeddings and the job's registration.
+`shared/test/test_memory_recall.py` covers which memories are recalled and in what order,
+with embeddings on and off, the block, and both runtimes: the ADK callback and plugin,
+and the LangGraph executor and prompt. Both pass on SQLite, on PostgreSQL 18 with
+pgvector, on PostgreSQL 15 and on MySQL 8.

@@ -19,6 +19,7 @@ from google.adk.plugins.base_plugin import BasePlugin
 
 from .error_callback import record_model_error_callback
 from .guardrail_callback import guardrail_after_model_callback
+from .memory_recall_callback import memory_recall_callback
 from .token_usage_callback import log_token_usage_callback
 from .user_profile_callback import combined_user_profile_and_rbac_callback
 
@@ -34,8 +35,12 @@ class MatePlugin(BasePlugin):
     async def before_model_callback(
         self, *, callback_context: CallbackContext, llm_request: LlmRequest
     ) -> Optional[LlmResponse]:
-        # Model name capture + user profile injection + RBAC + input guardrails
-        return combined_user_profile_and_rbac_callback(callback_context, llm_request)
+        # Model name capture + user profile injection + RBAC + input guardrails,
+        # then the person's memories when the call goes on to the model
+        response = combined_user_profile_and_rbac_callback(callback_context, llm_request)
+        if response is not None:
+            return response
+        return await memory_recall_callback(callback_context, llm_request)
 
     async def after_model_callback(
         self, *, callback_context: CallbackContext, llm_response: LlmResponse

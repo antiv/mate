@@ -397,6 +397,13 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
     from shared.utils.langgraph.tool_adapter import RunContext, reset_run_context, set_run_context
     run_context = RunContext(app_name=app_name, user_id=user_id, session_id=session_id,
                              agent_name=built.name, state=store.get_state(session_id))
+    from shared.utils import person_memory
+    if person_memory.is_person(end_user):
+        import asyncio
+        # Read once for the run, as on ADK: every agent of the tree is given its root's
+        query = meta.get("redacted_text") or _text_of_new_message(new_message)
+        run_context.memories = await asyncio.to_thread(person_memory.recall_block, app_name,
+                                                       end_user, query)
     context_token = set_run_context(run_context)
     try:
         while True:

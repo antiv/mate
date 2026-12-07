@@ -199,7 +199,7 @@ For an `llm` agent, these callbacks are attached unless plugin mode is on:
 
 | When | Callback | Does |
 |---|---|---|
-| before the model | `combined_user_profile_and_rbac_callback` | Injects the user's profile, checks the user's roles against the agent's, runs input guardrails. Returning a response here skips the model. |
+| before the model | `combined_user_profile_and_rbac_callback`, then `memory_recall_callback` | Injects the user's profile, checks the user's roles against the agent's, runs input guardrails. Returning a response here skips the model, and the next callback. Then adds the root agent's memories of the person to the system instruction ([Memory per person](memory-per-person.md#recall)). |
 | after the model | `guardrail_after_model_callback`, then `log_token_usage_callback` | Runs output guardrails, then writes a `token_usage_logs` row for whatever is returned. |
 | on a model error | `record_model_error_callback`, then the fallback callback when configured | Writes an `ERROR` row; with `fallback_model` set, retries the request on that model, and on a model group's next models for an agent on one. |
 
