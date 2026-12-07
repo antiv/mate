@@ -68,39 +68,6 @@ def store_context(store_name: str) -> ModelContext:
     return ModelContext(project_id=project_id) if project_id is not None else ModelContext()
 
 
-def create_file_search_store(
-    display_name: str,
-    tool_context: ToolContext = None,
-    project_id: Optional[int] = None,
-) -> Dict[str, Any]:
-    """
-    Create a File Search store.
-    
-    Args:
-        display_name: Human-readable name for the store
-        tool_context: Optional tool context
-        project_id: The project the store is for: it is made on its workspace's key
-    
-    Returns:
-        Dict with success status and store info
-    """
-    try:
-        client = get_file_search_client(ModelContext(project_id=project_id) if project_id else None)
-        
-        file_search_store = client.file_search_stores.create(
-            config={'display_name': display_name}
-        )
-        
-        return {
-            "success": True,
-            "store_name": file_search_store.name,
-            "display_name": display_name
-        }
-    except Exception as e:
-        logger.error(f"Failed to create file search store: {e}")
-        return {"success": False, "error": str(e)}
-
-
 def upload_file_to_store(
     file_path: str,
     store_name: str,

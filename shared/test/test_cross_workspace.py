@@ -181,8 +181,6 @@ BODIES_NAMING_B: Dict[Route, dict] = {
     ("POST", "/dashboard/api/knowledge/sources"): {"json": {
         "project_id": "{project_id}", "kind": "upload", "name": "s"}},
     ("POST", "/dashboard/api/knowledge/search"): {"json": {"project_id": "{project_id}", "query": "q"}},
-    ("POST", "/dashboard/api/file-search/stores/create"): {"json": {
-        "display_name": "s", "project_id": "{project_id}"}},
     ("POST", "/dashboard/api/file-search/stores/upload"): {
         "data": {"store_name": "{store_name}"}, "files": {"file": ("a.txt", b"a")}},
     ("POST", "/dashboard/api/file-search/stores/files/delete"): {"data": {

@@ -251,6 +251,11 @@ class TestDashboardInBrowser(unittest.TestCase):
         dialog.get_by_label("Search files").fill("report-3")
         self.assertEqual(dialog.locator(".fs-file[data-file-name]").count(), 1)
         self.assertEqual(page.locator("[data-injected]").count(), 0)
+        # New stores are no longer made (#555, 2.4): the project's one store is assigned, so
+        # nothing is left to pick, and the hint points to the Knowledge page
+        self.assertTrue(dialog.get_by_label("Store", exact=True).is_disabled())
+        self.assertEqual(dialog.get_by_text("Create New Store").count(), 0)
+        self.assertEqual(dialog.get_by_role("link", name="Knowledge").count(), 1)
         self.assertEqual(self.problems + page.evaluate(LOOK), [])
         page.keyboard.press("Escape")
         self.assertFalse(dialog.is_visible())

@@ -98,6 +98,23 @@ class TestAssignedStores(unittest.TestCase):
             session.close()
         self.assertIn("query_file_search", _tool_names(agent.tools))
 
+    def test_file_search_and_knowledge_side_by_side(self):
+        """An agent may have both (#555, 2.4): its File Search stores and its project's
+        knowledge sources, each through its own tool, on either runtime."""
+        session = self.db.get_session()
+        try:
+            row = session.query(AgentConfig).filter_by(name=self.agent).first()
+            row.tool_config = json.dumps({"google_search": True, "knowledge": True})
+            session.commit()
+            from shared.utils.agent_manager import AgentManager
+            adk_agent = AgentManager().initialize_agent_from_config(row)
+        finally:
+            session.close()
+        from shared.utils.langgraph.agent_builder import AgentBuilder
+        langgraph_tools = asyncio.run(AgentBuilder()._build_tools(self._config()))
+        for tools in (adk_agent.tools, langgraph_tools):
+            self.assertLessEqual({"query_file_search", "search_knowledge"}, _tool_names(tools))
+
     def test_without_stores_neither_runtime_has_file_search(self):
         session = self.db.get_session()
         try:

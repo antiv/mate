@@ -150,8 +150,8 @@ through the same checks as any other provider.
 
 File Search stores live in the Google project of the key they were made with. A
 workspace that adds a Google key of its own after making stores on the
-installation's, or deletes its key, can no longer reach the stores made before:
-make them again, and upload their files again.
+installation's, or deletes its key, can no longer reach the stores made before. New
+stores are no longer made: put their files in a [Knowledge](knowledge.md) source.
 
 A workspace's own keys are set by its owners on **Models and keys** (below).
 

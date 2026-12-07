@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **339** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **338** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 316 routes.
+Port 8000. Everything a browser or an external client talks to. 315 routes.
 
 ### Authentication
 
@@ -175,7 +175,6 @@ Documentation pages and search, served from the docs/ folder.
 | `POST` | `/dashboard/api/agents/{agent_name}/file-search/stores/assign` | Assign a file search store to an agent | shared/utils/dashboard/dashboard_server.py · assign_file_search_store |
 | `POST` | `/dashboard/api/agents/{agent_name}/file-search/stores/unassign` | Unassign a file search store from an agent | shared/utils/dashboard/dashboard_server.py · unassign_file_search_store |
 | `GET` | `/dashboard/api/file-search/stores/agents` | Get all agents using a specific store | shared/utils/dashboard/dashboard_server.py · get_store_agents |
-| `POST` | `/dashboard/api/file-search/stores/create` | Create a new file search store and optionally assign it to an agent | shared/utils/dashboard/dashboard_server.py · create_file_search_store |
 | `POST` | `/dashboard/api/file-search/stores/delete` | Delete a file search store and remove it from all agents | shared/utils/dashboard/dashboard_server.py · delete_file_search_store |
 | `POST` | `/dashboard/api/file-search/stores/files/delete` | Delete a file from a file search store | shared/utils/dashboard/dashboard_server.py · delete_file_from_store |
 | `POST` | `/dashboard/api/file-search/stores/upload` | Upload a file to a file search store | shared/utils/dashboard/dashboard_server.py · upload_file_to_store |

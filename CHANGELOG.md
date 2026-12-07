@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The dashboard no longer makes File Search stores** (#555, step 2.4): new documents go into a source on the Knowledge page. The stores already made keep working: an agent keeps its stores and `query_file_search`, on both runtimes and beside `search_knowledge`, and a store can still be assigned to another agent of its project, unassigned, deleted, and have files uploaded and deleted. `POST /dashboard/api/file-search/stores/create` is gone, and the File Search dialog's **Create New Store** with it. MATE keeps only a store's file names and sizes and Gemini doesn't return the files, so they are not moved into Knowledge: upload them to a source. See `docs/user/file-search.md`
 - **`EMBEDDING_MODEL` is off by default** (#555): nothing is embedded unless it names a model, and `search_shared_blocks` matches the query's text against labels and values (`search_type: keyword`). It was `gemini/gemini-embedding-001`, which sent memory blocks to Google on any server with a Google key, whatever model its agents were on. Blocks already embedded keep their vectors and are used again once the same model is named. `off`, `none`, `false`, `0` and an empty value all mean off. See `docs/user/what-leaves-your-server.md`
 
 ### Added

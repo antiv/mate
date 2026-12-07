@@ -21,18 +21,16 @@
             <hr class="m-divider">
             <section class="m-stack fs-section" aria-labelledby="{{ id_prefix }}FileSearchAssignTitle">
                 <div>
-                    <h4 id="{{ id_prefix }}FileSearchAssignTitle" class="m-section-title">Assign or Create Store</h4>
-                    <p class="m-hint">Assign an existing store or create a new one for this agent.</p>
+                    <h4 id="{{ id_prefix }}FileSearchAssignTitle" class="m-section-title">Assign a Store</h4>
+                    <p class="m-hint">Assign another of the project's File Search stores to this agent. New stores are
+                        no longer made: put new documents in a source on the <a href="/dashboard/knowledge" class="m-link">Knowledge</a>
+                        page and tick <strong>Knowledge</strong> in the agent's tools.</p>
                 </div>
-                <select id="{{ id_prefix }}AssignStoreSelect" aria-label="Store"
-                    data-change="handleStoreSelectChange" data-args='[{{ id_prefix|string|tojson }}]' class="m-input">
+                <select id="{{ id_prefix }}AssignStoreSelect" aria-label="Store" class="m-input">
                     <option value="">Loading stores...</option>
                 </select>
-                <div id="{{ id_prefix }}NewStoreNameContainer" hidden>
-                    <input type="text" id="{{ id_prefix }}NewStoreDisplayName" placeholder="Store display name" aria-label="Store display name" class="m-input">
-                </div>
                 <div class="m-row">
-                    <button type="button" data-click="handleAssignOrCreateStore" data-args='[{{ id_prefix|string|tojson }}]' class="m-btn m-btn-primary m-btn-sm">
+                    <button type="button" data-click="handleAssignStore" data-args='[{{ id_prefix|string|tojson }}]' class="m-btn m-btn-primary m-btn-sm">
                         <i class="fas fa-link" aria-hidden="true"></i>
                         <span id="{{ id_prefix }}AssignButtonText">Assign Store</span>
                     </button>

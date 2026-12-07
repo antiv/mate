@@ -567,11 +567,9 @@ class TestFileSearch(_Workspaces):
     def key_used(self) -> str:
         return self.Client.call_args.kwargs["api_key"]
 
-    def test_queries_creates_and_uploads_use_the_workspace_s_key(self):
+    def test_queries_and_uploads_use_the_workspace_s_key(self):
         self.set_key(CLIENT, "google", "client-google-key")
         self.tools.query_file_search("q", ["fileSearchStores/client"], context=self.context(CLIENT))
-        self.assertEqual(self.key_used(), "client-google-key")
-        self.tools.create_file_search_store("store", project_id=self.projects[CLIENT])
         self.assertEqual(self.key_used(), "client-google-key")
         self.Client.return_value.file_search_stores.upload_to_file_search_store.return_value.done = True
         with tempfile.NamedTemporaryFile(suffix=".txt") as upload:
@@ -582,7 +580,6 @@ class TestFileSearch(_Workspaces):
         answer = self.tools.query_file_search("q", ["fileSearchStores/client"], context=self.context(CLIENT))
         self.assertIn("no key for google", answer)
         self.Client.assert_not_called()
-        self.assertFalse(self.tools.create_file_search_store("s", project_id=self.projects[CLIENT])["success"])
 
     def test_the_agent_tool_passes_its_agent(self):
         config = {"name": "client_agent", "project_id": self.projects[CLIENT],
@@ -593,7 +590,7 @@ class TestFileSearch(_Workspaces):
         self.assertEqual(self.key_used(), "client-google-key")
 
     def test_the_default_workspace_uses_the_environment(self):
-        self.tools.create_file_search_store("store", project_id=self.projects[DEFAULT])
+        self.tools.query_file_search("q", ["fileSearchStores/default"], context=self.context(DEFAULT))
         self.assertEqual(self.key_used(), "platform-google-key")
 
 
