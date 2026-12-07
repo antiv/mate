@@ -7243,65 +7243,6 @@ class DashboardServer:
                 message += ". Note: Agent will need to be reinitialized to apply changes."
             return {"success": success, "message": message, "needs_reload": success}
         
-        @self.app.post("/dashboard/api/file-search/stores/create", tags=["Dashboard - File Search"])
-        def create_file_search_store(
-            request: Request,
-            ctx: RequestContext = Depends(get_request_context),
-            request_raw: bytes = Depends(raw_body)
-        ):
-            """Create a new file search store and optionally assign it to an agent."""
-            from shared.utils.file_search_service import FileSearchService
-            from shared.utils.tools.file_search_tools import create_file_search_store
-            service = FileSearchService(self.db_client)
-            
-            # Parse JSON body
-            try:
-                data = json.loads(request_raw)
-                display_name = data.get("display_name")
-                project_id = data.get("project_id")
-                description = data.get("description")
-                agent_name = data.get("agent_name")
-                is_primary = data.get("is_primary", False)
-                
-                if not display_name:
-                    return {"success": False, "error": "display_name is required"}
-                if not project_id:
-                    return {"success": False, "error": "project_id is required"}
-                project_id = int(project_id)
-            except Exception as e:
-                return {"success": False, "error": f"Invalid JSON: {str(e)}"}
-            # Before the store is created in the Gemini API
-            self._require_in_workspace(ctx, project_id=project_id, agent_name=agent_name or None)
-            
-            # First create the store in Gemini API
-            gemini_result = create_file_search_store(display_name=display_name, project_id=project_id)
-            if not gemini_result.get("success"):
-                return {"success": False, "error": gemini_result.get("error", "Failed to create store in Gemini API")}
-            
-            actual_store_name = gemini_result.get("store_name")
-            
-            # Create store record in database
-            if agent_name:
-                # Create and assign in one operation
-                result = service.create_store_and_assign(
-                    store_name=actual_store_name,
-                    display_name=display_name,
-                    agent_name=agent_name,
-                    project_id=project_id,
-                    description=description,
-                    is_primary=is_primary
-                )
-            else:
-                # Just create the store
-                result = service.create_store(
-                    store_name=actual_store_name,
-                    display_name=display_name,
-                    project_id=project_id,
-                    description=description
-                )
-            
-            return result
-        
         @self.app.post("/dashboard/api/file-search/stores/upload", tags=["Dashboard - File Search"])
         async def upload_file_to_store(
             request: Request,

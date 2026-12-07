@@ -163,7 +163,7 @@ stored with the next **Save**.
 |---|---|
 | **Tools** | Switch on built-in tools, with checkboxes or as JSON: web search, Google Drive and Calendar, browser, image generation, code executor, shop, searching the project's knowledge sources, creating other agents, delegating to runtime sub-agents, and the tools an app such as MATE Workroom, the desktop app, runs on the person's computer ([Client Tools](tools-and-mcp.md#tools-an-app-runs-on-your-computer)). **Skills** picks the workspace's [skills](skills.md) the agent may load; with the code executor, it also runs their scripts. The [tool reference](../reference/tools.md) lists every key. **Approval settings** sets which tools wait for a person's approval; see [Approvals](approvals.md). |
 | **MCP servers** | Connect external MCP servers as a JSON mapping. A server with a `url` is reached over HTTP; one with `command` and `args` runs on the server as a subprocess. Write secrets as `${AUTH_TOKEN}` to read them from the server environment. |
-| **File Search** | Upload documents the agent can search when answering. Once the agent is saved. |
+| **File Search** | The agent's Gemini File Search stores: assign another of the project's stores, upload and delete their files. New stores are no longer made; new documents go into [Knowledge](knowledge.md). Once the agent is saved. |
 | **Memory blocks** | Named notes the agent can read and update, shared within the project. **Manage Blocks** shows once the Memory Blocks tool is on. |
 | **Guardrails** | Checks on what goes in and what comes out: personal data, prompt injection, content policy. |
 | **Planner** | Let the model plan before acting, and set its thinking mode. For Graph agents this is also where the workflow's edges are defined. |

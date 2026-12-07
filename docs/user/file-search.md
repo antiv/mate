@@ -1,6 +1,6 @@
 ---
 title: "File search (RAG)"
-summary: Give an agent documents to search when it answers.
+summary: Search the Gemini File Search stores an agent already has. The dashboard no longer makes new stores; new documents go into Knowledge.
 audience: user
 order: 42
 covers:
@@ -13,6 +13,29 @@ covers:
 ---
 
 # File Search (RAG) Setup Guide
+
+## New documents go into Knowledge
+
+The dashboard no longer makes File Search stores. Put new documents in a source on the
+[Knowledge](knowledge.md) page and tick **Knowledge** in the agent's tools.
+
+The stores you have keep working: an agent keeps the stores assigned to it and still
+gets `query_file_search`; you can still assign a project's store to another of its
+agents, unassign one, and upload and delete its files. An agent can have both tools,
+its stores and its project's knowledge sources.
+
+MATE can't move a store's files into Knowledge for you: it keeps only their names and
+sizes, and Gemini doesn't give the files back. To move a store, upload the same files
+to a Knowledge source, tick **Knowledge** on the agents that use it, and unassign the
+store.
+
+| | File Search | Knowledge |
+|---|---|---|
+| Where documents are kept | In Google's File Search, in the Google project of the workspace's key | In MATE's database |
+| What it takes | Files you upload | Files, a website, a Google Drive folder, an S3 bucket, kept in sync on a schedule |
+| How it searches | Gemini answers the question from the files | Passages found by meaning (with an embedding model) and by keyword |
+| What the agent gets | Gemini's answer | Passages, each with its source, title and link to cite |
+| Which model the agent may use | Any; the tool needs a Google key | Any; no key unless the source has an embedding model |
 
 ## How File Search Works
 
@@ -61,10 +84,9 @@ The `query_file_search` tool:
 1. Go to **Studio → Agents**
 2. Click the pencil (**Edit**) on your agent
 3. Under **File Search (RAG)**, click **Manage**
-4. Under **Assign or Create Store**, pick an existing store of the agent's project and
-   click **Assign Store**, or pick **Create New Store**, enter a **Store display name**
-   and click **Create Store** (a store belongs to one project, and assigning another
-   project's store is refused)
+4. Under **Assign a Store**, pick another of the project's stores and click
+   **Assign Store**. A store belongs to one project, and assigning another project's
+   store is refused. With no other store in the project the list says so
 5. Under **Assigned Stores & Files**, open the store, choose a file and click **Upload**
 
 ### 2. Reinitialize Agent
@@ -142,7 +164,7 @@ If you see these messages, File Search is properly configured and the agent can 
    keys. Without either, the tool answers "This workspace has no key for google".
    A store lives in the Google project of the key it was made with: after the
    workspace's Google key is added or deleted, the stores made before can't be
-   reached, and have to be made again
+   reached. Put their documents in a [Knowledge](knowledge.md) source instead
 4. **Check tool availability**: The agent should have a `query_file_search` tool available
 
 ### Files uploaded but not visible?
@@ -171,7 +193,6 @@ This shows:
 - `GET /dashboard/api/agents/{agent_name}/file-search/files` - List files
 - `POST /dashboard/api/agents/{agent_name}/file-search/stores/assign` - Assign store to agent
 - `POST /dashboard/api/agents/{agent_name}/file-search/stores/unassign` - Unassign store from agent
-- `POST /dashboard/api/file-search/stores/create` - Create new store
 - `POST /dashboard/api/file-search/stores/upload` - Upload file to store
 
 **Note**: No sync endpoint is needed - `tool_config` is automatically populated from the database during agent initialization.

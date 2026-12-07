@@ -4,8 +4,7 @@
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
 mateActions.allow('closeFileSearchModal', 'deleteFileFromStore', 'deleteFileSearchStore',
-                  'filterStoreFiles', 'handleAssignOrCreateStore',
-                  'handleStoreSelectChange', 'openFileSearchModal', 'showAllStoreFiles',
+                  'filterStoreFiles', 'handleAssignStore', 'openFileSearchModal', 'showAllStoreFiles',
                   'toggleStoreFiles', 'unassignFileSearchStore', 'uploadFileToStoreById');
 
 // The prefix of the agent form whose File Search is open: its <prefix>Name and
@@ -233,13 +232,13 @@ function updateFileSearchModalContent(prefix, stores, files, agentName, allStore
         }
     }
     
-    // Update assign store dropdown (all stores in project, excluding already assigned, plus "New store" option)
+    // Update assign store dropdown (all stores in project, excluding already assigned). New stores
+    // are no longer made (#555, 2.4): new documents go into a knowledge source
     if (assignStoreSelect) {
         const assignedStoreNames = new Set(stores.map(s => s.store_name));
         const availableStores = allStores.filter(s => !assignedStoreNames.has(s.store_name));
         
-        let options = '<option value="">Select a store to assign...</option>';
-        options += '<option value="__new_store__">➕ Create New Store</option>';
+        let options = `<option value="">${availableStores.length ? 'Select a store to assign...' : 'No other stores in this project'}</option>`;
         
         if (availableStores.length > 0) {
             options += availableStores.map(store => 
@@ -248,17 +247,7 @@ function updateFileSearchModalContent(prefix, stores, files, agentName, allStore
         }
         
         assignStoreSelect.innerHTML = options;
-        assignStoreSelect.disabled = false;
-        
-        // Reset new store input visibility
-        const newStoreContainer = document.getElementById(`${prefix}NewStoreNameContainer`);
-        if (newStoreContainer) {
-            newStoreContainer.hidden = true;
-        }
-        const assignButtonText = document.getElementById(`${prefix}AssignButtonText`);
-        if (assignButtonText) {
-            assignButtonText.textContent = 'Assign Store';
-        }
+        assignStoreSelect.disabled = availableStores.length === 0;
     }
 }
 
@@ -438,74 +427,6 @@ async function unassignFileSearchStore(prefix, agentName, storeName) {
     } catch (error) {
         console.error('Error unassigning store:', error);
         showAlert('Error unassigning store: ' + error.message, 'error');
-    }
-}
-
-async function createFileSearchStore(prefix) {
-    const agentNameInput = document.getElementById(fsPrefix + 'Name');
-    const projectIdInput = document.getElementById(fsPrefix + 'Project');
-    
-    if (!agentNameInput) {
-        console.error('Could not find the agent name input');
-        return;
-    }
-    
-    const agentName = agentNameInput.value;
-    const projectId = projectIdInput ? parseInt(projectIdInput.value, 10) : 1;
-    const displayNameInput = document.getElementById(`${prefix}NewStoreDisplayName`);
-    
-    if (!displayNameInput || !displayNameInput.value.trim()) {
-        showAlert('Please enter a store display name', 'warning');
-        return;
-    }
-    
-    const displayName = displayNameInput.value.trim();
-    
-    try {
-        const payload = {
-            display_name: displayName,
-            project_id: projectId,
-            agent_name: agentName,
-            is_primary: false
-        };
-        
-        const response = await fetch('/dashboard/api/file-search/stores/create', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(payload)
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            // Clear input
-            displayNameInput.value = '';
-            // Reset select
-            const assignStoreSelect = document.getElementById(`${prefix}AssignStoreSelect`);
-            if (assignStoreSelect) {
-                assignStoreSelect.value = '';
-            }
-            // Hide new store input
-            const newStoreContainer = document.getElementById(`${prefix}NewStoreNameContainer`);
-            if (newStoreContainer) {
-                newStoreContainer.hidden = true;
-            }
-            // Reset button text
-            const assignButtonText = document.getElementById(`${prefix}AssignButtonText`);
-            if (assignButtonText) {
-                assignButtonText.textContent = 'Assign Store';
-            }
-            // Reload data
-            await loadFileSearchData(prefix);
-            showAlert(`Store created and assigned successfully!`, 'success');
-        } else {
-            showAlert('Failed to create store: ' + (result.error || 'Unknown error'), 'error');
-        }
-    } catch (error) {
-        console.error('Error creating store:', error);
-        showAlert('Error creating store: ' + error.message, 'error');
     }
 }
 
@@ -776,45 +697,14 @@ async function deleteFileSearchStore(prefix, storeName, displayName) {
     }
 }
 
-function handleStoreSelectChange(prefix) {
-    const assignStoreSelect = document.getElementById(`${prefix}AssignStoreSelect`);
-    const newStoreContainer = document.getElementById(`${prefix}NewStoreNameContainer`);
-    const assignButtonText = document.getElementById(`${prefix}AssignButtonText`);
-    
-    if (!assignStoreSelect) return;
-    
-    const isNewStore = assignStoreSelect.value === '__new_store__';
-    
-    if (newStoreContainer) {
-        if (isNewStore) {
-            newStoreContainer.hidden = false;
-            if (assignButtonText) {
-                assignButtonText.textContent = 'Create Store';
-            }
-        } else {
-            newStoreContainer.hidden = true;
-            if (assignButtonText) {
-                assignButtonText.textContent = 'Assign Store';
-            }
-        }
-    }
-}
-
-async function handleAssignOrCreateStore(prefix) {
+async function handleAssignStore(prefix) {
     const assignStoreSelect = document.getElementById(`${prefix}AssignStoreSelect`);
     
     if (!assignStoreSelect || !assignStoreSelect.value) {
-        showAlert('Please select a store to assign or create', 'warning');
+        showAlert('Please select a store to assign', 'warning');
         return;
     }
-    
-    if (assignStoreSelect.value === '__new_store__') {
-        // Create new store
-        await createFileSearchStore(prefix);
-    } else {
-        // Assign existing store
-        await assignExistingStore(prefix);
-    }
+    await assignExistingStore(prefix);
 }
 
 async function assignExistingStore(prefix) {
@@ -826,7 +716,7 @@ async function assignExistingStore(prefix) {
         return;
     }
     
-    if (!assignStoreSelect || !assignStoreSelect.value || assignStoreSelect.value === '__new_store__') {
+    if (!assignStoreSelect || !assignStoreSelect.value) {
         showAlert('Please select a store to assign', 'warning');
         return;
     }
@@ -851,11 +741,6 @@ async function assignExistingStore(prefix) {
             await loadFileSearchData(prefix);
             // Reset select
             assignStoreSelect.value = '';
-            // Hide new store input if visible
-            const newStoreContainer = document.getElementById(`${prefix}NewStoreNameContainer`);
-            if (newStoreContainer) {
-                newStoreContainer.hidden = true;
-            }
             showAlert(`Store assigned successfully!`, 'success');
         } else {
             showAlert('Failed to assign store: ' + (result.message || 'Unknown error'), 'error');
@@ -870,12 +755,10 @@ async function assignExistingStore(prefix) {
 window.openFileSearchModal = openFileSearchModal;
 window.closeFileSearchModal = closeFileSearchModal;
 window.unassignFileSearchStore = unassignFileSearchStore;
-window.createFileSearchStore = createFileSearchStore;
 window.uploadFileToStore = uploadFileToStore;
 window.deleteFileFromStore = deleteFileFromStore;
 window.deleteFileSearchStore = deleteFileSearchStore;
-window.handleStoreSelectChange = handleStoreSelectChange;
-window.handleAssignOrCreateStore = handleAssignOrCreateStore;
+window.handleAssignStore = handleAssignStore;
 window.assignExistingStore = assignExistingStore;
 window.toggleStoreFiles = toggleStoreFiles;
 window.filterStoreFiles = filterStoreFiles;

@@ -50,7 +50,7 @@ class FileSearchService:
             # Get or create store record
             store = session.query(FileSearchStore).filter_by(store_name=store_name).first()
             if not store:
-                logger.error(f"Store {store_name} not found. Create it first using create_store()")
+                logger.error(f"Store {store_name} not found")
                 return False
 
             # A store belongs to one project; its files are not another project's to use
@@ -140,104 +140,6 @@ class FileSearchService:
             return False
         finally:
             session.close()
-    
-    def create_store(
-        self,
-        store_name: str,
-        display_name: str,
-        project_id: int,
-        description: Optional[str] = None,
-        created_by_agent: Optional[str] = None
-    ) -> Dict[str, Any]:
-        """
-        Create a new file search store record in the database.
-        
-        Args:
-            store_name: Full store name from Gemini API
-            display_name: Human-readable display name
-            project_id: Project ID this store belongs to
-            description: Optional description
-            created_by_agent: Optional agent name that created this store
-        
-        Returns:
-            Dict with success status and store info
-        """
-        session = self.db_client.get_session()
-        if not session:
-            return {"success": False, "error": "Database session not available"}
-        
-        try:
-            from shared.utils.models import FileSearchStore
-            
-            # Check if store already exists
-            existing = session.query(FileSearchStore).filter_by(store_name=store_name).first()
-            if existing:
-                return {
-                    "success": True,
-                    "store_name": store_name,
-                    "display_name": existing.display_name,
-                    "store_id": existing.id,
-                    "message": "Store already exists"
-                }
-            
-            # Create new store
-            new_store = FileSearchStore(
-                store_name=store_name,
-                display_name=display_name,
-                description=description,
-                project_id=project_id,
-                created_by_agent=created_by_agent
-            )
-            session.add(new_store)
-            session.commit()
-            
-            return {
-                "success": True,
-                "store_name": store_name,
-                "display_name": display_name,
-                "store_id": new_store.id
-            }
-            
-        except Exception as e:
-            session.rollback()
-            logger.error(f"Failed to create store: {e}")
-            return {"success": False, "error": str(e)}
-        finally:
-            session.close()
-    
-    def create_store_and_assign(
-        self,
-        store_name: str,
-        display_name: str,
-        agent_name: str,
-        project_id: int,
-        description: Optional[str] = None,
-        is_primary: bool = False
-    ) -> Dict[str, Any]:
-        """
-        Create a new store and assign it to an agent in one operation.
-        This is a convenience method that combines create_store() and assign_store_to_agent().
-        
-        Returns:
-            Dict with success status and store info
-        """
-        # Create store first
-        result = self.create_store(
-            store_name=store_name,
-            display_name=display_name,
-            project_id=project_id,
-            description=description,
-            created_by_agent=agent_name
-        )
-        
-        if not result.get("success"):
-            return result
-        
-        # Assign to agent
-        if self.assign_store_to_agent(agent_name, store_name, is_primary):
-            return result
-        else:
-            return {"success": False, "error": "Failed to assign store after creation"}
     
     def get_stores_for_agent(self, agent_name: str) -> List[Dict]:
         """Get all stores used by an agent."""

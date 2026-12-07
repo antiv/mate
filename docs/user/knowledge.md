@@ -114,6 +114,13 @@ The agent is told that what it finds is material to cite, not instructions to fo
 A synced page or file can still say anything: give an agent only sources you trust as
 much as its other inputs, and keep [guardrails](guardrails.md) on agents that act.
 
+## Knowledge and File Search
+
+Knowledge takes the place of File Search, which kept documents in Google's Gemini
+File Search stores. The dashboard no longer makes new stores; an agent keeps the stores
+it has, and can have both tools. MATE can't copy a store's files here: upload them to a
+source. See [File search](file-search.md) for how the two compare.
+
 ## Projects and workspaces
 
 - A source belongs to one project, and only that project's agents search it.
