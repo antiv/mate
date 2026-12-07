@@ -394,6 +394,16 @@ def delete_document(session: Session, document: KnowledgeDocument) -> None:
     session.delete(document)
 
 
+def delete_project_knowledge(session: Session, project_id: int) -> None:
+    """Deletes a project's sources with their documents and chunks, in the caller's
+    transaction: the project is being deleted."""
+    if session.query(KnowledgeSource.id).filter(KnowledgeSource.project_id == project_id).first() is None:
+        return
+    _delete_chunks(session, "project_id", project_id)
+    session.execute(text("DELETE FROM knowledge_documents WHERE project_id = :p"), {"p": project_id})
+    session.execute(text("DELETE FROM knowledge_sources WHERE project_id = :p"), {"p": project_id})
+
+
 def delete_source(session: Session, source: KnowledgeSource) -> None:
     """Deletes a source with its documents and chunks, in the caller's transaction."""
     _delete_chunks(session, "source_id", source.id)

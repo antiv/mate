@@ -104,6 +104,8 @@ def _delete_trial_project(session, pid: int) -> list:
     session.query(WidgetApiKey).filter(WidgetApiKey.project_id == pid).delete(synchronize_session=False)
     session.query(MemoryBlock).filter(MemoryBlock.project_id == pid).delete(synchronize_session=False)
     session.query(MemoryBlockVersion).filter(MemoryBlockVersion.project_id == pid).delete(synchronize_session=False)
+    from ..knowledge_store import delete_project_knowledge
+    delete_project_knowledge(session, pid)
     # Credentials, conversations and every other row keyed by the agents' names.
     # The checkpoints go now, outside the caller's transaction: a trial that is
     # being deleted has no conversation worth keeping if the commit fails.

@@ -332,8 +332,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
   there, and every agent of the project goes to it by the rules above. Its memory
   blocks go along, with their history. The project itself stays in this workspace,
   without its agents and memory blocks, and no longer linked to its template. It
-  keeps what can't leave: its file-search stores, widget keys and channel
-  integrations, its budget and alert rules, which now count no agent, and the
+  keeps what can't leave: its file-search stores, knowledge sources, widget keys and
+  channel integrations, its budget and alert rules, which now count no agent, and the
   memory blocks deleted here, which can still be restored here. Delete it when you
   no longer need them. The dialog also lists what is in
   the way: a project of the same name in the target workspace, a trial project of

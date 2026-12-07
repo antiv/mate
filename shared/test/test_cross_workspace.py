@@ -62,7 +62,8 @@ from shared.utils import (
 from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
     AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, AppToken, ApprovalRequest, AuditLog, Base,
-    ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, LangGraphSession, MemoryBlock, MemoryBlockVersion,
+    ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, KnowledgeChunk, KnowledgeDocument, KnowledgeSource,
+    LangGraphSession, MemoryBlock, MemoryBlockVersion,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, Skill, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
 )
@@ -177,6 +178,9 @@ BODIES_NAMING_B: Dict[Route, dict] = {
         "description": "d", "instruction": "i"}},
     ("POST", "/dashboard/api/agents/build-binary"): {"json": {"project_id": "{project_id}"}},
     ("POST", "/dashboard/api/templates/sync"): {"json": {"project_id": "{project_id}"}},
+    ("POST", "/dashboard/api/knowledge/sources"): {"json": {
+        "project_id": "{project_id}", "kind": "upload", "name": "s"}},
+    ("POST", "/dashboard/api/knowledge/search"): {"json": {"project_id": "{project_id}", "query": "q"}},
     ("POST", "/dashboard/api/file-search/stores/create"): {"json": {
         "display_name": "s", "project_id": "{project_id}"}},
     ("POST", "/dashboard/api/file-search/stores/upload"): {
@@ -229,6 +233,8 @@ COVERED_BY_TEST: Dict[Route, str] = {
     ("PUT", "/dashboard/api/workspace-models/image-model"): "test_the_image_model_is_the_current_workspace_s",
     ("POST", "/dashboard/api/approval-rules/try"): "test_trying_approval_rules_reads_no_workspace",
     ("POST", "/dashboard/api/skills"): "test_a_skill_is_saved_in_the_current_workspace",
+    ("POST", "/dashboard/api/knowledge/sources"): "test_a_knowledge_source_is_made_and_searched_in_the_current_workspace",
+    ("POST", "/dashboard/api/knowledge/search"): "test_a_knowledge_source_is_made_and_searched_in_the_current_workspace",
     ("POST", "/dashboard/api/skills/check"): "test_checking_a_skill_reads_no_workspace",
     ("POST", "/dashboard/api/skills/read-zip"): "test_checking_a_skill_reads_no_workspace",
     ("POST", "/dashboard/api/skills/generate"): "test_a_skill_is_generated_on_the_current_workspaces_key",
@@ -298,6 +304,9 @@ class _TwoWorkspaces(unittest.TestCase):
         engine = create_engine("sqlite://", connect_args={"check_same_thread": False},
                                poolclass=StaticPool)
         Base.metadata.create_all(engine)
+        with engine.begin() as connection:
+            # The knowledge store's keyword index, which V068 makes and the models don't
+            connection.execute(text("CREATE VIRTUAL TABLE knowledge_chunks_fts USING fts5(content)"))
         self.addCleanup(engine.dispose)
         self.Session = sessionmaker(bind=engine)
         db = MagicMock()
@@ -383,6 +392,8 @@ class _TwoWorkspaces(unittest.TestCase):
                 workspace_id=B, email=f"invitee@{B_MARKER}.example", role="member", token_hash="0" * 64,
                 expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=7),
                 created_by=BOB),
+            "source_id": KnowledgeSource(workspace_id=B, project_id=self.ids["project_b"], kind="upload",
+                                         name=f"{B_MARKER}-source", config="{}"),
             "skill_id": Skill(workspace_id=B, name=f"{B_MARKER}-skill", description=B_MARKER,
                               skill_md=f"---\nname: {B_MARKER}-skill\ndescription: {B_MARKER}\n---\n{B_MARKER}",
                               files="{}"),
@@ -398,10 +409,25 @@ class _TwoWorkspaces(unittest.TestCase):
                                                     base_url=f"https://{B_MARKER}.example/v1"),
         }
         session.add_all(b_ops.values())
+        session.flush()
+        # B's document and chunk, whose words A's search must not find
+        b_document = KnowledgeDocument(workspace_id=B, project_id=self.ids["project_b"],
+                                       source_id=b_ops["source_id"].id, external_id=f"{B_MARKER}.txt",
+                                       title=B_MARKER)
+        session.add(b_document)
+        session.flush()
+        b_chunk = KnowledgeChunk(workspace_id=B, project_id=self.ids["project_b"],
+                                 source_id=b_ops["source_id"].id, document_id=b_document.id,
+                                 chunk_index=0, content=f"shared words {B_MARKER}")
+        session.add(b_chunk)
+        session.flush()
+        session.execute(text("INSERT INTO knowledge_chunks_fts (rowid, content) VALUES (:id, :content)"),
+                        {"id": b_chunk.id, "content": b_chunk.content})
         session.commit()
         self.ids["widget_key_a"] = widget_key.id
         self.b_rows = {"config_id": b_root.id, "version_id": version.id, "block_id": block.id,
                        "test_case_id": test_case.id, "store_name": store.store_name,
+                       "document_id": b_document.id,
                        "token_id": session.query(PersonalAccessToken.id).filter_by(user_id=BOB).scalar(),
                        **{name: row.id for name, row in b_ops.items()}}
         session.close()
@@ -673,6 +699,24 @@ class TestLogsAndOperations(_TwoWorkspaces):
         self.assertEqual(rows, {A: "A's own", B: B_MARKER})
         listed = self._get("/dashboard/api/skills", A).json()["skills"]
         self.assertEqual([s["description"] for s in listed], ["A's own"])
+
+    def test_a_knowledge_source_is_made_and_searched_in_the_current_workspace(self):
+        with patch("shared.utils.audit_service.log"):
+            made = self.client.post("/dashboard/api/knowledge/sources", headers=_platform_admin(A), json={
+                "project_id": self.ids["project_a"], "kind": "upload", "name": "A's docs"})
+            self.assertEqual(made.status_code, 201, made.text)
+            uploaded = self.client.post(f"/dashboard/api/knowledge/sources/{made.json()['id']}/files",
+                                        headers=_platform_admin(A),
+                                        files={"file": ("a.txt", b"shared words of A", "text/plain")})
+            self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        with self.Session() as session:
+            self.assertEqual(session.get(KnowledgeSource, made.json()["id"]).workspace_id, A)
+        found = self.client.post("/dashboard/api/knowledge/search", headers=_platform_admin(A),
+                                 json={"project_id": self.ids["project_a"], "query": "shared words", "k": 10})
+        self.assertEqual(found.status_code, 200, found.text)
+        self.assertEqual([r["title"] for r in found.json()["results"]], ["a.txt"])
+        listed = self._get("/dashboard/api/knowledge/sources", A).json()["sources"]
+        self.assertEqual([s["name"] for s in listed], ["A's docs"])
 
     def test_checking_a_skill_reads_no_workspace(self):
         # The skill comes in the body or the zip: the same answer in either workspace

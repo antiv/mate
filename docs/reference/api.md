@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **328** routes. 38 have no docstring and so no summary here.
+Every HTTP route declared in the code: **338** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 305 routes.
+Port 8000. Everything a browser or an external client talks to. 315 routes.
 
 ### Authentication
 
@@ -187,6 +187,21 @@ Documentation pages and search, served from the docs/ folder.
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `GET` | `/dashboard/api/guardrail-logs` | Get guardrail trigger logs with optional filters | shared/utils/dashboard/dashboard_server.py · get_guardrail_logs |
+
+### Dashboard - Knowledge
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `POST` | `/dashboard/api/knowledge/search` | What a query returns from a project's sources (the page's Try field) | server/knowledge_routes.py · search |
+| `GET` | `/dashboard/api/knowledge/sources` | The workspace's sources, of one project when project_id is given | server/knowledge_routes.py · list_sources |
+| `POST` | `/dashboard/api/knowledge/sources` | A new source of a project of the workspace | server/knowledge_routes.py · create_source |
+| `DELETE` | `/dashboard/api/knowledge/sources/{source_id}` | Deletes a source with its documents and chunks | server/knowledge_routes.py · delete_source |
+| `GET` | `/dashboard/api/knowledge/sources/{source_id}` | — | server/knowledge_routes.py · get_source |
+| `PUT` | `/dashboard/api/knowledge/sources/{source_id}` | Changes a source's name, config, credentials, schedule or embedding model | server/knowledge_routes.py · update_source |
+| `GET` | `/dashboard/api/knowledge/sources/{source_id}/documents` | A source's documents, with their chunks, at most MAX_DOCUMENTS_LISTED | server/knowledge_routes.py · list_documents |
+| `DELETE` | `/dashboard/api/knowledge/sources/{source_id}/documents/{document_id}` | Deletes one document of a source | server/knowledge_routes.py · delete_document |
+| `POST` | `/dashboard/api/knowledge/sources/{source_id}/files` | Adds a file to an upload source, or replaces the one of the same name; its text is split, and embedded when the source has a model | server/knowledge_routes.py · upload_file |
+| `POST` | `/dashboard/api/knowledge/sources/{source_id}/sync` | Starts a sync of the source in the background (Sync now); 409 while one runs | server/knowledge_routes.py · sync_source |
 
 ### Dashboard - Members
 

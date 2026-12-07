@@ -1,6 +1,6 @@
 ---
 title: Knowledge store
-summary: How a project's documents are split into chunks, embedded or not, and searched by meaning and by keyword on SQLite, PostgreSQL with or without pgvector, and MySQL.
+summary: How a project's knowledge sources (uploads, sites, Google Drive, S3) are synced, and their documents split into chunks, embedded or not, and searched by meaning and by keyword on SQLite, PostgreSQL with or without pgvector, and MySQL.
 audience: dev
 order: 67
 covers:
@@ -9,28 +9,44 @@ covers:
   - shared/utils/models.py::KnowledgeDocument
   - shared/utils/models.py::KnowledgeChunk
   - shared/sql/migrations/*/V068__knowledge_store.sql
+  - shared/sql/migrations/*/V069__knowledge_sources.sql
   - shared/utils/embedding_service.py
+  - shared/utils/knowledge_sync.py
+  - shared/utils/knowledge_text.py
+  - server/knowledge_routes.py
   - shared/test/test_knowledge_store.py
+  - shared/test/test_knowledge_sync.py
 ---
 
 # Knowledge store
 
-`shared/utils/knowledge_store.py` keeps a project's documents as chunks and searches
-them (#555, step 2.0). There are no sources to sync yet, no page and no agent tool:
-those build on it. The measurements and the choices behind it are in
-`documents/design/knowledge-store.md`.
+- **The store:** `shared/utils/knowledge_store.py` keeps a project's documents as
+  chunks and searches them (#555, step 2.0). Every function takes the caller's
+  SQLAlchemy session and leaves committing to it.
+- **The sources:** `shared/utils/knowledge_sync.py` keeps the sources in sync (2.1).
+- **The routes:** `server/knowledge_routes.py` lets an admin manage them.
 
-Every function takes the caller's SQLAlchemy session and leaves committing to it.
+There is no page yet (2.3) and no agent tool (2.2). The measurements and the choices
+behind the store are in `documents/design/knowledge-store.md`.
 
-## Tables (V068)
+## Tables (V068, V069)
 
 - **`knowledge_sources`:** a project's source.
   - `workspace_id`, `project_id`, `kind` (`upload`, `site`, `gdrive`, `s3`), `name`;
-  - `embedding_model`.
+  - `embedding_model`;
+  - `config`: the kind's settings, JSON;
+  - `credentials`: the kind's secrets, JSON, encrypted with `MATE_SECRET_KEY`
+    (`EncryptedText`);
+  - `schedule`, a cron expression in UTC, and `next_sync_at`;
+  - the sync's state: `status` (`idle`, `syncing`, `ok`, `error`), `error`,
+    `last_sync_at`, `sync_started_at`;
+  - `created_by`.
 - **`knowledge_documents`:** one file or page of a source.
   - `source_id`, `external_id` (the path, URL or file id the source knows it by);
   - `title`, `url`;
-  - `content_hash`, the sha256 of its text.
+  - `content_hash`, the sha256 of its text;
+  - `version`, what the source says of it: a Drive file's modified time, an S3 object's
+    ETag. NULL for an upload or a page.
 - **`knowledge_chunks`:**
   - `workspace_id`, `project_id`, `source_id`, `document_id`, `chunk_index`, `content`;
   - `embedding`: the vector as float32 little-endian bytes, normalized, or NULL;
@@ -151,6 +167,108 @@ same top 10 as the scan.
     - A replaced document's own chunks aren't counted.
     - Chunks without vectors aren't counted.
 
+## Sources and their sync
+
+### The kinds
+
+`checked_settings(kind, config, credentials, workspace_id)` checks a source's settings
+and answers `SourceError` with what is wrong.
+
+| Kind | `config` | `credentials` | What a sync reads |
+|---|---|---|---|
+| `upload` | none | none | Nothing: files come through the upload route (`add_upload`) |
+| `site` | `url`, `max_pages` (1–1000, default 50), `path_prefix` | none | The host's pages, crawled from `url` |
+| `gdrive` | `folder_id` | `service_account_json` | The folder's files and its subfolders' |
+| `s3` | `bucket`, `prefix`, `region`, `endpoint_url` | `access_key_id`, `secret_access_key` | The objects under the prefix |
+
+- **Credentials are the source's own,** never the installation's. A Drive source can't
+  use `GOOGLE_SERVICE_ACCOUNT_INFO`, which would reach the same folders from every
+  workspace.
+- **The network:** a site's URL and an S3 `endpoint_url` are refused where
+  `outbound_refusal` refuses them for the source's workspace. So are every request of
+  the crawl, its redirects included. Outside the Default workspace, the server's own
+  network is reached only with `OUTBOUND_ALLOW_PRIVATE_NETWORK`.
+- **Text** comes from `knowledge_text.document_text`:
+  - `.txt`, `.md`, `.csv`, `.json` are decoded;
+  - HTML is stripped to its visible text;
+  - a PDF is read by `pdf_text`, in a process of its own;
+  - a DOCX is read from `word/document.xml` with a pattern, not an XML parser.
+
+  Another type is skipped. A file over 25 MB is skipped with a note.
+- **A Google Doc, Sheet or Slides file** is exported as text or CSV.
+- **A site's crawl:**
+  - It uses the server's headless Chromium (`BrowserFetcher`, Playwright's sync API in
+    the sync's thread).
+  - It goes breadth first, on the start URL's host, within `path_prefix`.
+  - It skips links to images, archives, media, scripts and office files, and doesn't
+    load images, media or fonts.
+  - The start page may redirect to another host, such as `www.`, which is then the
+    crawl's.
+
+### A sync
+
+`sync_source(source_id)`:
+
+1. **Claims the source:** `status` becomes `syncing`, unless a sync of it is running.
+   A claim older than two hours is taken over.
+2. **Lists the source's documents.**
+   - A listed document whose `version` is the stored one isn't read again.
+   - A changed one is written with `write_document`, which re-embeds it only when its
+     text changed.
+   - A site's pages have no version, so they are read every time.
+   - Each document is committed as it is written.
+3. **Removes the stored documents the listing didn't name.** Only a listing that
+   finished does this: a sync that fails part way removes nothing.
+4. **Embeds what is pending** (`embed_pending`).
+5. **Leaves the state:**
+   - `ok`, or `error` with the error's text;
+   - the files it skipped, named in `error` while `status` is `ok`;
+   - `last_sync_at`, and `next_sync_at` from the schedule.
+
+A source holds at most 5,000 documents. A sync of a project whose workspace is closed
+or suspended stops with an error.
+
+### When it runs
+
+- **On a schedule:** the trigger engine calls `run_due` every minute. It syncs, one
+  after another, up to 10 sources whose `next_sync_at` has passed.
+- **When asked:** **Sync now** (`POST .../sync`) claims the source and runs the sync
+  in a thread of its own (`start_sync`). A second request while it runs answers 409.
+- **After a model change:** changing a source's embedding model starts a sync, which
+  embeds its chunks.
+
+### Elsewhere
+
+- **Deleting a project** deletes its sources, documents and chunks
+  (`delete_project_knowledge`). So does the wizard's cleanup of a trial project.
+- **Moving a project** to another workspace leaves its sources with the project in the
+  source workspace, since their credentials are that workspace's. The dialog lists
+  them (`knowledge_sources_left`).
+
+## Routes
+
+`server/knowledge_routes.py`, under `/dashboard/api/knowledge`, for admins of the
+workspace:
+
+| Route | What it does |
+|---|---|
+| `GET /sources?project_id=` | The workspace's sources, with their state and counts |
+| `POST /sources` | A new source of a project of the workspace |
+| `GET /sources/{source_id}` | One source |
+| `PUT /sources/{source_id}` | Its name, config, credentials, schedule or embedding model. Leaving out `credentials` keeps them |
+| `DELETE /sources/{source_id}` | The source, its documents and chunks; 409 while it syncs |
+| `POST /sources/{source_id}/sync` | Sync now, in the background: 202, or 409 while a sync runs |
+| `POST /sources/{source_id}/files` | A file to an upload source, form field `file`; replaces one of the same name |
+| `GET /sources/{source_id}/documents` | The source's documents with their chunk counts, up to 1,000 |
+| `DELETE /sources/{source_id}/documents/{document_id}` | One document. A synced source makes it again while the source has it |
+| `POST /search` | What a query returns from a project's sources: `project_id`, `query`, `k`, `source_ids` |
+
+- **Credentials** are written and never read back: a source says only
+  `has_credentials`.
+- **Another workspace's** source or project is a 404.
+- **Every change** writes an audit entry (`knowledge_source.*`), without the
+  credentials.
+
 ## Tests
 
 `shared/test/test_knowledge_store.py` runs on a database it makes and migrates:
@@ -164,3 +282,12 @@ and MySQL 8.4.
 
 Embeddings are faked so that synonyms share a vector. A search for "puppy" finds a
 chunk about a dog by meaning and not by keyword.
+
+`shared/test/test_knowledge_sync.py` covers the sync:
+
+- **What it runs on:** the tests' database, with fakes of Drive's and S3's clients and
+  a fake fetch for a site.
+- **The real browser:** `TestBrowserCrawl` crawls a local site with Chromium where
+  Playwright has it, and CI's browser job runs it.
+- **The routes and the workspaces:** the routes are covered there, and other
+  workspaces' sources and documents in `test_cross_workspace.py`.

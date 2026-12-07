@@ -23,6 +23,11 @@ MATE_BROWSER_TESTS=1 python -m unittest discover -s shared/test -t . -p "test_da
 It takes about four minutes. Without `MATE_BROWSER_TESTS=1` only `TestPageList` runs. The
 pages load scripts and fonts from CDNs, so it needs the internet.
 
+The same job then runs `test_knowledge_sync.TestBrowserCrawl`: a knowledge source's
+crawl of a local site with the real browser ([Knowledge store](knowledge-store.md)).
+Elsewhere it skips itself where Playwright has no Chromium; with
+`MATE_BROWSER_TESTS=1` it fails instead.
+
 It doesn't touch your `.env`, database or running server. `server.py` copies the
 working tree to a temporary folder, uncommitted changes too, and starts there, on free
 ports:
