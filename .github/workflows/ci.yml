@@ -77,6 +77,9 @@ jobs:
           - name: PostgreSQL 18
             run: -e POSTGRES_PASSWORD=mate -p 5432:5432 postgres:18
             url: postgresql://postgres:mate@127.0.0.1:5432/postgres
+          - name: PostgreSQL 18 with pgvector
+            run: -e POSTGRES_PASSWORD=mate -p 5432:5432 pgvector/pgvector:pg18
+            url: postgresql://postgres:mate@127.0.0.1:5432/postgres
           - name: MySQL 8.4
             run: -e MYSQL_ROOT_PASSWORD=mate -p 3306:3306 mysql:8.4
             url: mysql+pymysql://root:mate@127.0.0.1:3306/mysql
@@ -121,6 +124,12 @@ jobs:
         env:
           MATE_MIGRATIONS_URL: ${{ matrix.url }}
         run: python -m unittest discover -s shared/test -t . -p "test_migrations_on_database.py" -v
+
+      # By pgvector where the server has it, else by scan: docs/dev/knowledge-store.md
+      - name: Run the knowledge store's tests
+        env:
+          MATE_MIGRATIONS_URL: ${{ matrix.url }}
+        run: python -m unittest discover -s shared/test -t . -p "test_knowledge_store.py" -v
 
   docs:
     runs-on: ubuntu-latest

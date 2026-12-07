@@ -65,6 +65,7 @@ set it.
 | Feature | Its model | Unset |
 |---|---|---|
 | Memory search | `EMBEDDING_MODEL` | `gemini/gemini-embedding-001`. Without a Google key, keyword search |
+| Knowledge search | the source's model, or `KNOWLEDGE_EMBEDDING_MODEL` | `off`: keyword search, and nothing is sent |
 | A conversation's title in the Work Room | `TITLE_GEN_MODEL` | The title is its first words |
 | Summary of a long conversation | `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | The root agent's own model |
 | An eval judged by a model | the case's judge, or `EVAL_JUDGE_MODEL` | The case is skipped |
@@ -159,6 +160,7 @@ server doesn't download any code, except an MCP server started with `npx` or `uv
 | Models | Agents on a group with **Own servers only**, such as `local`, filled with Ollama models |
 | `GEMINI_MODEL` | A local model, such as `ollama_chat/qwen3:8b` |
 | `EMBEDDING_MODEL` | A local embedding model, such as `ollama/nomic-embed-text` |
+| `KNOWLEDGE_EMBEDDING_MODEL` | `off`, or a local embedding model |
 | `TITLE_GEN_MODEL`, `EVAL_JUDGE_MODEL`, `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | Unset, or local models |
 | `LITELLM_LOCAL_MODEL_COST_MAP`, `LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS` | `True` |
 | `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, ... | Unset |
