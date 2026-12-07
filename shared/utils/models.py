@@ -1636,6 +1636,70 @@ class OnlineEvalScore(Base):
     )
 
 
+class PersonMemory(Base):
+    """A short fact a root agent remembers about a person (memory per person, V070).
+
+    person is the run's end-user tag (id:<hmac>, shared/utils/end_users.py), never the
+    value it was made from. via is user, widget or app, and via_id the widget key's id
+    or the token owner's user id. embedding is float32 little-endian bytes as in
+    knowledge_chunks; NULL when no embedding model is set. See shared/utils/person_memory.py.
+    """
+
+    __tablename__ = 'person_memories'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workspace_id = Column(Integer, nullable=False)
+    project_id = Column(Integer, nullable=True)
+    agent_name = Column(String(255), nullable=False)
+    person = Column(String(40), nullable=False)
+    via = Column(String(10), nullable=False)
+    via_id = Column(String(255), nullable=True)
+    content = Column(Text, nullable=False)
+    embedding = Column(LargeBinary, nullable=True)
+    embedding_model = Column(String(255), nullable=True)
+    dimensions = Column(Integer, nullable=True)
+    # The conversation the fact last came from
+    session_id = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    # When it was last added, confirmed or changed
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+
+    __table_args__ = (
+        Index('ix_person_memories_person', 'workspace_id', 'agent_name', 'person'),
+        Index('ix_person_memories_expires', 'expires_at'),
+    )
+
+
+class MemoryExtraction(Base):
+    """How far a conversation was read for memories (V070): one row per agent and session,
+    claimed before the model is called. See shared/utils/memory_extraction.py."""
+
+    __tablename__ = 'memory_extractions'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    agent_name = Column(String(255), nullable=False)
+    session_id = Column(String(255), nullable=False)
+    person = Column(String(40), nullable=True)
+    # running | done | skipped | error
+    status = Column(String(20), nullable=False, default='running')
+    # The start of the last response read
+    extracted_through = Column(DateTime, nullable=True)
+    # The conversation's turns read so far: the next reading starts after them
+    events_read = Column(Integer, nullable=False, default=0)
+    model = Column(String(255), nullable=True)
+    error = Column(Text, nullable=True)
+    claimed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime, nullable=True)
+    project_id = Column(Integer, nullable=True)
+    workspace_id = Column(Integer, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint('agent_name', 'session_id', name='uq_memory_extraction_agent_session'),
+    )
+
+
 class AgentTrigger(Base):
     """Autonomous trigger for an agent: cron, webhook, file_watch, or event_bus."""
 
