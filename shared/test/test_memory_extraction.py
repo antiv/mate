@@ -152,6 +152,14 @@ class _Conversations(unittest.TestCase):
         env = patch.dict(os.environ, {"KNOWLEDGE_EMBEDDING_MODEL": "off"})
         env.start()
         self.addCleanup(env.stop)
+        # One on this database: token_usage_service may have been imported first while
+        # another module's test patched get_database_client, and kept that one
+        from shared.utils.token_usage_service import TokenUsageService
+        service = TokenUsageService.__new__(TokenUsageService)
+        service.db_client = database_client.get_database_client()
+        usage = patch("shared.utils.token_usage_service._token_usage_service", service)
+        usage.start()
+        self.addCleanup(usage.stop)
 
     def _clean(self):
         session = _db()
@@ -239,6 +247,20 @@ class TestWhichConversations(_Conversations):
                                         "me-ip": ("skipped", "No person: the conversation names nobody"),
                                         "me-nobody": ("skipped", "No person: the conversation names nobody")})
         self.assertEqual(self.completion.call_count, 1)
+
+    def test_runs_that_start_at_a_sub_agent_count(self):
+        # ADK's runner starts a run after a transfer at the sub-agent, which names its row
+        self._response("me-s", 90)
+        self._response("me-s", 10, agent="me_child")
+        self.assertEqual(self._pass(), 0)
+        self._response("me-t", 90)
+        self._response("me-t", 45, agent="me_child")
+        self._response("me-u", 45, agent="me_child")
+        self.assertEqual(self._pass(), 1)
+        session = _db()
+        row = session.query(MemoryExtraction).filter_by(session_id="me-t").one()
+        self.assertEqual((row.agent_name, row.extracted_through), (AGENT, NOW - timedelta(minutes=45)))
+        session.close()
 
     def test_read_again_only_from_where_it_stopped(self):
         self._response("me-s", 45)

@@ -370,6 +370,7 @@ class AgentManager:
         from .utils import create_model_from_agent_config
         from ..callbacks.token_usage_callback import log_token_usage_callback
         from ..callbacks.user_profile_callback import combined_user_profile_and_rbac_callback
+        from ..callbacks.memory_recall_callback import memory_recall_callback
         from ..callbacks.guardrail_callback import guardrail_after_model_callback
         from ..callbacks.error_callback import record_model_error_callback
 
@@ -689,8 +690,10 @@ class AgentManager:
                     before_callback = None
                     after_callback = None
                 else:
-                    # Full callbacks: user profile + RBAC + guardrails (before) and guardrails + token logging (after)
-                    before_callback = combined_user_profile_and_rbac_callback
+                    # Full callbacks: user profile + RBAC + guardrails, then the person's
+                    # memories (before), and guardrails + token logging (after). ADK stops
+                    # at the first callback that answers instead of the model.
+                    before_callback = [combined_user_profile_and_rbac_callback, memory_recall_callback]
 
                     def _combined_after_with_guardrails(callback_context, llm_response):
                         guardrail_result = guardrail_after_model_callback(callback_context, llm_response)

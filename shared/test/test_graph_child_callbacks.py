@@ -24,6 +24,7 @@ from shared.utils.models import AgentConfig
 class TestGraphChildCallbacks(unittest.TestCase):
 
     def test_a_graph_child_gets_rbac_and_guardrails(self):
+        from shared.callbacks.memory_recall_callback import memory_recall_callback
         from shared.callbacks.user_profile_callback import combined_user_profile_and_rbac_callback
         with patch("shared.utils.agent_manager.get_database_client", return_value=MagicMock()):
             from shared.utils.agent_manager import AgentManager
@@ -42,7 +43,8 @@ class TestGraphChildCallbacks(unittest.TestCase):
             manager.initialize_agent_hierarchy("wf")
 
         built = manager.initialized_agents["child"]
-        self.assertIs(built.before_model_callback, combined_user_profile_and_rbac_callback)
+        self.assertEqual(built.before_model_callback,
+                         [combined_user_profile_and_rbac_callback, memory_recall_callback])
         self.assertEqual(built.after_model_callback.__name__, "_combined_after_with_guardrails")
 
 
