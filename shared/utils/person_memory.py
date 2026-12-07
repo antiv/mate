@@ -22,7 +22,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from .models import PersonMemory
+from sqlalchemy import event
+
+from .models import AgentConfig, PersonMemory
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +108,80 @@ def parse_settings(tool_config: Any) -> Optional[Settings]:
     except ValueError:
         return None
     return Settings(stored.get("remember"), stored["retention_days"], stored.get("model"))
+
+
+def _memory_entry(tool_config: Any) -> Any:
+    if isinstance(tool_config, str):
+        try:
+            tool_config = json.loads(tool_config or "{}")
+        except (json.JSONDecodeError, TypeError):
+            return None
+    return tool_config.get(SETTINGS_KEY) if isinstance(tool_config, dict) else None
+
+
+def settings_errors(tool_config: Any) -> List[str]:
+    """What is wrong with the memory settings of an agent being saved; [] when fine."""
+    raw = _memory_entry(tool_config)
+    if raw is None:
+        return []
+    try:
+        validated(raw)
+    except ValueError as e:
+        return [f"memory: {e}"]
+    return []
+
+
+def retention_of(tool_config: Any) -> Optional[int]:
+    """The retention the agent's memory settings give, memory on or off; None without
+    valid settings."""
+    raw = _memory_entry(tool_config)
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return validated(raw)["retention_days"]
+    except ValueError:
+        return None
+
+
+def retime_on_update(connection: Any, agent: Any) -> int:
+    """After an agent's row is updated in a flush (models.py): when its tool_config now
+    gives another retention, its memories expire that many days after they were last
+    updated. Their rows are found under its old name too, as a rename moves them after
+    the flush. On the flush's connection, so in its transaction. Returns how many."""
+    from sqlalchemy import bindparam, select, update
+    from sqlalchemy.orm import attributes
+    from .models import Project
+
+    history = attributes.get_history(agent, "tool_config")
+    if not history.has_changes():
+        return 0
+    days = retention_of(agent.tool_config)
+    # Unknown before (not loaded) is taken as changed
+    if days is None or (history.deleted and retention_of(history.deleted[0]) == days):
+        return 0
+    if agent.project_id is None:
+        return 0
+    projects = Project.__table__
+    workspace_id = connection.execute(
+        select(projects.c.workspace_id).where(projects.c.id == agent.project_id)).scalar()
+    if workspace_id is None:
+        return 0
+    names = {agent.name, *attributes.get_history(agent, "name").deleted} - {None}
+    table = PersonMemory.__table__
+    rows = connection.execute(select(table.c.id, table.c.updated_at).where(
+        table.c.workspace_id == workspace_id, table.c.agent_name.in_(names))).all()
+    if rows:
+        connection.execute(
+            update(table).where(table.c.id == bindparam("memory_id"))
+            .values(expires_at=bindparam("new_expiry")),
+            [{"memory_id": row.id, "new_expiry": row.updated_at + timedelta(days=days)}
+             for row in rows])
+    return len(rows)
+
+
+@event.listens_for(AgentConfig, "after_update")
+def _retime_after_update(mapper: Any, connection: Any, agent: AgentConfig) -> None:
+    retime_on_update(connection, agent)
 
 
 def is_person(tag: Any) -> bool:

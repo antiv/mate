@@ -19,8 +19,9 @@ A root agent with memory on remembers short facts about the person it talks to:
 ends, never during a reply. The design, and why it is built this way, is in
 `documents/design/memory-per-person.md` (#555, part 1).
 
-This guide covers what is built so far: the tables, the settings, extraction (step 1.1)
-and recall (step 1.2). The settings have no editor on the agent page yet (step 1.3).
+This guide covers what is built so far: the tables, extraction (step 1.1), recall (step
+1.2) and the settings with their editor on the agent page (step 1.3). The user guide is
+`docs/user/long-term-memory.md`.
 
 ## The settings
 
@@ -43,6 +44,30 @@ they go with its versions, copies, moves, exports and templates:
 
 **Off by default.** `parse_settings()` gives `None` (off) for an agent without
 `memory`, with `enabled: false`, or with settings that don't validate.
+
+**The editor.** The agent page's **Long-term memory** section (`agent_page.html`,
+`fillPeople` and `writePeople` in `agent-page.js`) writes `memory` into the Tools JSON,
+as the approval dialog writes `require_confirmation`. **Save** stores it with the rest,
+as a version and an `agent.update` audit entry. Unticked, it keeps the settings with
+`enabled: false`, so the retention still applies to what was kept. A sub-agent's section
+only says that the root's settings count.
+
+**Saving** an agent, a new one or a template's, is refused with a 400 when `memory`
+doesn't validate (`settings_errors`, through `_refuse_bad_memory_settings`). Other
+writers, such as `create_agent_tool`, don't check it: invalid settings are off.
+
+**A new retention moves the expiry.** `retime_on_update` is an `after_update` listener
+on `AgentConfig`, registered when `models.py` imports `person_memory`. So it runs on
+every path that writes an agent through the ORM: the agent page, a rollback to a
+version, the online eval settings, `create_agent_tool`.
+
+- It acts when `tool_config` changed and `retention_of()` (on or off) gives another
+  number than before. A previous value that wasn't loaded counts as another.
+- It sets `expires_at = updated_at + retention` on the agent's memories in its project's
+  workspace, on the flush's connection, so in the same transaction.
+- It finds them under the agent's old name too, as a rename in the same save moves rows
+  after the flush.
+- Without valid settings, it leaves the memories as they are.
 
 ## Who the person is
 
@@ -230,5 +255,7 @@ stopped, claims, the operations, guardrails, the limit, the retention, expiry, t
 choice and refusals, errors, embeddings and the job's registration.
 `shared/test/test_memory_recall.py` covers which memories are recalled and in what order,
 with embeddings on and off, the block, and both runtimes: the ADK callback and plugin,
-and the LangGraph executor and prompt. Both pass on SQLite, on PostgreSQL 18 with
-pgvector, on PostgreSQL 15 and on MySQL 8.
+and the LangGraph executor and prompt. `shared/test/test_memory_settings.py` covers the
+validation on save and the moved expiry, through the ORM, the agent page's save and a
+rollback. All three pass on SQLite, on PostgreSQL 18 with pgvector, on PostgreSQL 15
+and on MySQL 8.

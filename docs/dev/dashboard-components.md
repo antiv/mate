@@ -348,7 +348,8 @@ runs it as `window.mateAgentPage`.
   `tool_config_fields` in its one dialog (`config_modals('vb')`, opened with
   `mateDialog`), with the prefix `vb`. The tool, planner and generation listeners
   keep the controls and the JSON in step as you type; `agent-page.js` does it for
-  the guardrails. The fields are on the components, with `static/css/agent-config.css`
+  the guardrails, and for **Long-term memory**, whose fields are in `agent_page.html`
+  and write `memory` into the Tools JSON (`writePeople`). The fields are on the components, with `static/css/agent-config.css`
   for their two columns (`cfg-split`, one column inside a section: `agent-page.css`),
   the fields a tool asks for once ticked (`cfg-sub`) and the Monaco box
   (`cfg-editor`). What shows or hides goes by the `hidden` attribute, the JSON

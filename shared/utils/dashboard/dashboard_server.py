@@ -1402,6 +1402,14 @@ class DashboardServer:
         if errors:
             raise HTTPException(status_code=400, detail="; ".join(errors))
 
+    @staticmethod
+    def _refuse_bad_memory_settings(config: Dict[str, Any]) -> None:
+        """400 when the tool_config's memory settings don't validate (person_memory.py)."""
+        from shared.utils.person_memory import settings_errors
+        errors = settings_errors(config.get("tool_config"))
+        if errors:
+            raise HTTPException(status_code=400, detail="; ".join(errors))
+
     def _refuse_unknown_skills(self, ctx: RequestContext, config: Dict[str, Any]) -> None:
         """400 when the tool_config's skills is not a list of names of the workspace's skills."""
         from shared.utils import skills
@@ -6663,6 +6671,7 @@ class DashboardServer:
                 for agent in (template or {}).get("agents") or []:
                     self._refuse_platform_only(ctx, agent)
                     self._refuse_bad_approval_config(agent)
+                    self._refuse_bad_memory_settings(agent)
                     self._refuse_bad_group(agent)
                 result = self._import_template(template_id, project_name=project_name, changed_by=ctx.user_id,
                                                workspace_id=ctx.workspace_id,
@@ -6957,6 +6966,7 @@ class DashboardServer:
             self._keep_hidden_values(config_data, None)
             self._refuse_platform_only(ctx, config_data)
             self._refuse_bad_approval_config(config_data)
+            self._refuse_bad_memory_settings(config_data)
             self._refuse_unknown_skills(ctx, config_data)
             self._refuse_bad_group(config_data)
             success = self._create_agent_config(config_data, changed_by=ctx.user_id)
@@ -7051,6 +7061,7 @@ class DashboardServer:
             await run_in_threadpool(self._keep_hidden_values, config_data, stored)
             await run_in_threadpool(self._refuse_platform_only, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_approval_config, config_data)
+            await run_in_threadpool(self._refuse_bad_memory_settings, config_data)
             await run_in_threadpool(self._refuse_unknown_skills, ctx, config_data)
             await run_in_threadpool(self._refuse_graph_nodes_outside, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_group, config_data, stored)

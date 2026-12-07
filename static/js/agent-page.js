@@ -232,8 +232,16 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
 
     function updateStates() {
         const tools = parsed('ToolConfig') || {};
-        const on = Object.keys(tools).filter((k) => tools[k] && k !== 'require_confirmation').length;
+        // Settings with sections of their own are not tools
+        const on = Object.keys(tools).filter((k) => tools[k] && !['require_confirmation', 'memory'].includes(k)).length;
         setState('tools', on ? `${on} on` : '');
+        const people = tools.memory && typeof tools.memory === 'object' ? tools.memory : null;
+        const peopleOn = !!people && people.enabled !== false;
+        const subAgent = parents.length > 0;
+        setState('people', subAgent ? '' : (peopleOn ? `${people.retention_days || 180} days` : (people ? 'off' : '')));
+        el('agentPeopleSubAgent').hidden = !subAgent;
+        el('agentPeopleFields').hidden = subAgent;
+        el('agentPeopleOff').hidden = peopleOn || !people;
         const mcp = parsed('McpServersConfig') || {};
         const servers = Object.keys(mcp.mcpServers || mcp || {}).length;
         setState('mcp', servers ? String(servers) : '');
@@ -885,6 +893,50 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
             });
     }
 
+    // ── Long-term memory: tool_config.memory (shared/utils/person_memory.py) ──
+    // The fields write the settings into the Tools JSON; Save stores them with the rest.
+
+    function fillPeople() {
+        const memory = (parsed('ToolConfig') || {}).memory;
+        const settings = memory && typeof memory === 'object' ? memory : null;
+        el('agentPeopleEnabled').checked = !!settings && settings.enabled !== false;
+        el('agentPeopleRemember').value = (settings && settings.remember) || '';
+        el('agentPeopleRetention').value = (settings && settings.retention_days) || '';
+        el('agentPeopleModel').value = (settings && settings.model) || '';
+    }
+
+    function writePeople() {
+        let tools = parsed('ToolConfig');
+        if (!tools || typeof tools !== 'object' || Array.isArray(tools)) tools = {};
+        const enabled = el('agentPeopleEnabled').checked;
+        const remember = el('agentPeopleRemember').value;
+        const days = parseInt(el('agentPeopleRetention').value, 10);
+        const model = el('agentPeopleModel').value.trim();
+        if (!enabled && !tools.memory && !remember.trim() && !days && !model) return;
+        // Off keeps the settings, so the retention still applies to what was kept
+        const settings = { enabled };
+        if (remember.trim()) settings.remember = remember;
+        if (days) settings.retention_days = days;
+        if (model) settings.model = model;
+        tools.memory = settings;
+        field('ToolConfig').value = asField(tools);
+        syncJsonToToolConfig(P);
+        updateToolConfigSummary(P);
+    }
+
+    function watchPeople() {
+        el('agentPeopleFields').addEventListener('input', writePeople);
+        el('agentPeopleFields').addEventListener('change', writePeople);
+        // The JSON edited by hand, or by a dialog: the fields follow it
+        field('ToolConfig').addEventListener('change', fillPeople);
+        document.querySelector('[data-section="people"]').addEventListener('toggle', fillPeople);
+        // Tools' Clear and the dialogs change the JSON on a click
+        document.addEventListener('click', (event) => {
+            if (!el('agentPeopleFields').contains(event.target)) setTimeout(fillPeople, 0);
+        });
+        fillPeople();
+    }
+
     // ── Guardrails: presets and JSON in step ──────────────────────────────
 
     function writeGuardrailJson(config) {
@@ -924,6 +976,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         fill();
         field('Type').addEventListener('change', showMaxIterations);
         watchGuardrails();
+        watchPeople();
         // Enter in the role field adds the role rather than submitting the form
         el('agentRoleAdd').addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
         el('agentForm').addEventListener('input', changed);

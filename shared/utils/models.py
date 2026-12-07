@@ -2113,3 +2113,7 @@ class KnowledgeChunk(Base):
 # in line with users.roles, wherever users are written. Imported last: it imports
 # the models above.
 from . import workspaces  # noqa: E402,F401
+
+# Moves the expiry of an agent's memories when its retention changes, wherever the
+# agent is written (person_memory.retime_on_update)
+from . import person_memory  # noqa: E402,F401

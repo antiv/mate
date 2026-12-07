@@ -237,6 +237,31 @@
                     <p class="m-hint" id="agentMemoryHint">Turn on the Memory Blocks tool under Tools to give this agent blocks.</p>
                 {% endcall %}
 
+                {# Memory per person (shared/utils/person_memory.py): tool_config.memory, saved with the rest #}
+                {% call section('people', 'Long-term memory', 'fa-brain') %}
+                    <p class="m-hint" id="agentPeopleSubAgent" hidden>A sub-agent remembers nothing of its own: it is given its root agent's memories, and the root agent's settings count.</p>
+                    <div id="agentPeopleFields">
+                        <label class="m-check"><input type="checkbox" id="agentPeopleEnabled">
+                            <span>Remember the people this agent talks to<span class="m-hint">After a conversation has been quiet for 30 minutes, a model reads it and keeps short facts the person said about themselves. The agent is given them in later conversations. Only people known by an id are remembered: signed-in users, the users an app names, and widget visitors by their visitor id.</span></span></label>
+                        <div class="m-field">
+                            <label for="agentPeopleRemember">What to remember</label>
+                            <textarea id="agentPeopleRemember" class="m-input" rows="3" maxlength="1000" placeholder="Dietary preferences and the city they live in."></textarea>
+                            <p class="m-hint">Optional. Told to the model that picks the facts. It never keeps secrets, passwords or card numbers, whatever this says.</p>
+                        </div>
+                        <div class="m-field">
+                            <label for="agentPeopleRetention">Keep for (days)</label>
+                            <input type="number" id="agentPeopleRetention" class="m-input" min="1" max="3650" step="1" placeholder="180">
+                            <p class="m-hint">Counted from when a fact was last said or confirmed. Saving a new number moves the expiry of the facts already kept.</p>
+                        </div>
+                        <div class="m-field">
+                            <label for="agentPeopleModel">Model</label>
+                            <input type="text" id="agentPeopleModel" class="m-input" maxlength="255" spellcheck="false" placeholder="The agent's own model">
+                            <p class="m-hint">The model that reads the conversations, such as <code>openai/gpt-4o-mini</code>. Needed when the agent uses its own model endpoint.</p>
+                        </div>
+                        <p class="m-hint" id="agentPeopleOff" hidden>Off: nothing new is remembered and the agent is given nothing. What was kept stays until it expires.</p>
+                    </div>
+                {% endcall %}
+
                 {% call section('guardrails', 'Guardrails', 'fa-shield-alt') %}
                     <div class="agent-section-fields" id="agentGuardrailFields">{{ guardrail_fields(p) }}</div>
                     {{ clear('mateAgentPage.clearGuardrails') }}
@@ -474,5 +499,5 @@
 <script src="/static/js/modals/widget-keys.js?v=25"></script>
 <script src="/static/js/usage-chart.js?v=1"></script>
 <script src="/static/js/model-choice.js?v=1"></script>
-<script src="/static/js/agent-page.js?v=9"></script>
+<script src="/static/js/agent-page.js?v=10"></script>
 {% endblock %}
