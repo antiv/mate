@@ -1,9 +1,11 @@
 """
-Embedding helpers for semantic search over memory blocks.
+Embedding helpers for semantic search over memory blocks, and the call the knowledge
+store makes (knowledge_store.py).
 
-Model is configurable via the EMBEDDING_MODEL env var (any litellm-supported
-embedding model). Vectors are stored as JSON text on memory_blocks and ranked
-with pure-Python cosine similarity — portable across sqlite/postgresql/mysql.
+Memory blocks' model is the EMBEDDING_MODEL env var (any litellm-supported embedding
+model). It is off by default (2.4): nothing is embedded and memory search is by
+keyword. Vectors are stored as JSON text on memory_blocks and ranked with pure-Python
+cosine similarity — portable across sqlite/postgresql/mysql.
 """
 
 import hashlib
@@ -14,16 +16,26 @@ from typing import List, Optional
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_EMBEDDING_MODEL = "gemini/gemini-embedding-001"
+# Before 2.4 it was gemini/gemini-embedding-001
+DEFAULT_EMBEDDING_MODEL = "off"
+
+# Values of a model setting that mean no model
+_OFF = {"", "off", "none", "false", "0"}
 
 # Keep the embedded text bounded; embedding APIs have input limits and
 # block values can hold whole crawled pages.
 MAX_EMBED_CHARS = 8000
 
 
-def get_embedding_model() -> str:
-    """Embedding model name, configurable via EMBEDDING_MODEL env var."""
-    return os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
+def named_model(value: Optional[str]) -> Optional[str]:
+    """A model setting's value, or None when it is off (`off`, `none`, empty, ...)."""
+    value = (value or "").strip()
+    return None if value.lower() in _OFF else value
+
+
+def get_embedding_model() -> Optional[str]:
+    """Memory blocks' embedding model, EMBEDDING_MODEL; None when it is off (the default)."""
+    return named_model(os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL))
 
 
 def embedding_text_for_block(label: str, description: Optional[str], value: str) -> str:
@@ -46,17 +58,20 @@ def embed_texts(texts: List[str], context: Optional["ModelContext"] = None,
     blocks belong to). Returns None on any failure, a missing key included (caller
     falls back).
 
-    model defaults to EMBEDDING_MODEL. dimensions is asked for only of a model that
+    model defaults to EMBEDDING_MODEL; with neither, nothing is called and the result
+    is None. dimensions is asked for only of a model that
     lets the caller choose (_ASKS_DIMENSIONS); another keeps its own size."""
     if not texts:
         return []
+    model = model or get_embedding_model()
+    if not model:
+        return None
     try:
         import litellm
         from .provider_keys import guarded, litellm_credentials, redacting
         from .utils import ModelContext
 
         from .model_groups import aside_refusal
-        model = model or get_embedding_model()
         refusal = aside_refusal(model, context or ModelContext())
         if refusal:
             # Keyword search instead, and blocks without embeddings
@@ -80,7 +95,7 @@ def embed_texts(texts: List[str], context: Optional["ModelContext"] = None,
             return None
         return vectors  # type: ignore[return-value]
     except Exception as e:
-        logger.warning(f"Embedding failed (model={model or get_embedding_model()}): {e}")
+        logger.warning(f"Embedding failed (model={model}): {e}")
         return None
 
 

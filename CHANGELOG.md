@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Before upgrading,** an installation that searches memory blocks by meaning without having set `EMBEDDING_MODEL` sets it to `gemini/gemini-embedding-001`, the model it was using. Unset, it is now `off`, and memory search matches by keyword. Reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: numpy and sqlite-vec are new. The first start adds V068, new tables only.
+
+### Changed
+
+- **`EMBEDDING_MODEL` is off by default** (#555): nothing is embedded unless it names a model, and `search_shared_blocks` matches the query's text against labels and values (`search_type: keyword`). It was `gemini/gemini-embedding-001`, which sent memory blocks to Google on any server with a Google key, whatever model its agents were on. Blocks already embedded keep their vectors and are used again once the same model is named. `off`, `none`, `false`, `0` and an empty value all mean off. See `docs/user/what-leaves-your-server.md`
+
+### Added
+
+- **The knowledge store** (#555, step 2.0): a project's documents as chunks, searched by meaning and by keyword, on SQLite, PostgreSQL and MySQL (migration V068). A chunk is embedded with its source's model, else `KNOWLEDGE_EMBEDDING_MODEL`, which is apart from `EMBEDDING_MODEL` and `off` by default: a source without a model is searched by keyword only, and naming one later embeds its chunks. The nearest chunks are found with pgvector where PostgreSQL has it (a side table MATE makes when it finds the extension), with sqlite-vec where SQLite loads it, and otherwise by a scan limited to `KNOWLEDGE_SCAN_MAX_CHUNKS` (20,000) embedded chunks a project. Sources, their sync and an agent tool come next; nothing is on a page yet. See `docs/dev/knowledge-store.md`
+
 ## [2.3.1] - 2026-12-06
 
 No migration and no change in what a route answers: upgrade without other steps.

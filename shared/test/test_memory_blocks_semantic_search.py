@@ -23,6 +23,9 @@ from shared.utils.memory_blocks_service import MemoryBlocksService
 from shared.utils.models import Base, MemoryBlock
 
 
+A_MODEL = {"EMBEDDING_MODEL": "gemini/gemini-embedding-001"}
+
+
 class FakeDbClient:
     """Minimal db client exposing get_session() over an in-memory SQLite DB."""
 
@@ -55,6 +58,7 @@ class TestCosineSimilarity(unittest.TestCase):
         self.assertEqual(cosine_similarity([], []), 0.0)
 
 
+@patch.dict(os.environ, A_MODEL)
 class TestEmbedTexts(unittest.TestCase):
 
     def test_returns_none_on_provider_error(self):
@@ -75,6 +79,7 @@ class TestEmbedTexts(unittest.TestCase):
         self.assertEqual(embedding_service.embed_texts([]), [])
 
 
+@patch.dict(os.environ, A_MODEL)
 class TestServiceEmbeddingOnWrite(unittest.TestCase):
 
     def setUp(self):
@@ -116,6 +121,7 @@ class TestServiceEmbeddingOnWrite(unittest.TestCase):
         self.assertEqual(row.embedding_hash, expected_hash)
 
 
+@patch.dict(os.environ, A_MODEL)
 class TestSemanticSearch(unittest.TestCase):
 
     def setUp(self):
@@ -217,6 +223,54 @@ class TestSearchSharedBlocksTool(unittest.TestCase):
         tool = next(t for t in tools if t.__name__ == "search_shared_blocks")
         result = tool(query="  ")
         self.assertEqual(result["status"], "error")
+
+
+class TestEmbeddingModelOff(unittest.TestCase):
+    """EMBEDDING_MODEL is off by default (2.4): nothing is embedded, memory search is by keyword."""
+
+    def setUp(self):
+        env = patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("EMBEDDING_MODEL", None)
+
+    def test_off_by_default_and_by_name(self):
+        self.assertIsNone(embedding_service.get_embedding_model())
+        for value in ("off", "OFF", "none", " ", "false", "0"):
+            os.environ["EMBEDDING_MODEL"] = value
+            self.assertIsNone(embedding_service.get_embedding_model(), value)
+        os.environ["EMBEDDING_MODEL"] = "ollama/nomic-embed-text"
+        self.assertEqual(embedding_service.get_embedding_model(), "ollama/nomic-embed-text")
+
+    def test_nothing_is_called(self):
+        with patch("litellm.embedding") as embedding:
+            self.assertIsNone(embedding_service.embed_texts(["hello"]))
+            # The knowledge store names its own model
+            embedding.return_value = Mock(data=[{"index": 0, "embedding": [1.0]}])
+            self.assertEqual(embedding_service.embed_texts(["hello"], model="openai/text-embedding-3-small"),
+                             [[1.0]])
+        self.assertEqual(embedding.call_count, 1)
+
+    def test_a_block_is_written_without_a_vector_and_found_by_keyword(self):
+        service = MemoryBlocksService(FakeDbClient())
+        with patch("shared.utils.embedding_service.embed_texts") as embed:
+            self.assertEqual(service.create_block(project_id=1, label="cats", value="about cats")["status"],
+                             "success")
+            self.assertIsNone(service.semantic_search_blocks(project_id=1, query="cats"))
+        embed.assert_not_called()
+        session = service.db_client.get_session()
+        try:
+            self.assertIsNone(session.query(MemoryBlock).filter_by(label="cats").one().embedding)
+        finally:
+            session.close()
+
+        from shared.utils.tools.memory_blocks_tools import create_memory_blocks_tools_from_config
+        with patch("shared.utils.tools.memory_blocks_tools._get_service", return_value=service):
+            tool = next(t for t in create_memory_blocks_tools_from_config({"project_id": 1})
+                        if t.__name__ == "search_shared_blocks")
+            result = tool(query="cats")
+        self.assertEqual(result["search_type"], "keyword")
+        self.assertEqual([b["label"] for b in result["blocks"]], ["cats"])
 
 
 if __name__ == "__main__":

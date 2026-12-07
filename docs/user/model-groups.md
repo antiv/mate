@@ -152,6 +152,7 @@ the key and address the call would go with, and is left out when it would leave:
 | A conversation's title in the Work Room | `TITLE_GEN_MODEL` | The title is its first words |
 | The summary of a long conversation | `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | The root agent's own model summarizes |
 | Memory search | `EMBEDDING_MODEL` | Keyword search. Memory blocks are the project's, so this holds for every agent of a project that has such an agent |
+| Knowledge search | the source's model, or `KNOWLEDGE_EMBEDDING_MODEL` | Keyword search, for the same reason |
 | The hallucination guardrail | the guardrail's model | The check is skipped, and its log says why |
 | An eval judged by a model | the case's judge, or `EVAL_JUDGE_MODEL` | The case is skipped, and its result says why |
 | Suggesting a fix to the instruction | `EVAL_IMPROVE_MODEL` | Refused, with the reason |
