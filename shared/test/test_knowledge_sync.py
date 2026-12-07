@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""
+Knowledge sources and their sync (shared/utils/knowledge_sync.py, knowledge_text.py,
+server/knowledge_routes.py).
+
+The sync runs on the tests' database (shared/test/__init__.py), migrated, in the
+default workspace's project. Drive and S3 are fakes of the clients' calls; a site is
+crawled with a fake fetch, and with the real browser where Playwright's Chromium is
+installed, from a local server.
+"""
+
+import io
+import json
+import os
+import sys
+import threading
+import unittest
+import zipfile
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, Dict, List, Optional
+from unittest.mock import MagicMock, patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+
+from server.knowledge_routes import router
+from shared.test.request_context_helpers import as_caller
+from shared.utils import knowledge_store, knowledge_sync
+from shared.utils.database_client import get_database_client
+from shared.utils.knowledge_sync import Entry, Page, SourceError
+from shared.utils.knowledge_text import TextError, document_text, docx_text, html_text
+from shared.utils.models import (
+    DEFAULT_WORKSPACE_ID, KnowledgeChunk, KnowledgeDocument, KnowledgeSource, Project, Workspace,
+)
+
+SERVICE_ACCOUNT = {"type": "service_account", "client_email": "reader@p.iam.gserviceaccount.com",
+                   "private_key": "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n"}
+
+
+def docx(*paragraphs: str) -> bytes:
+    body = "".join(f'<w:p><w:r><w:t xml:space="preserve">{p}</w:t></w:r></w:p>' for p in paragraphs)
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        archive.writestr("word/document.xml", f'<?xml version="1.0"?><w:document><w:body>{body}</w:body></w:document>')
+    return data.getvalue()
+
+
+class TestText(unittest.TestCase):
+
+    def test_types(self):
+        self.assertEqual(document_text("a.md", "﻿# Title\nčćž".encode()), "# Title\nčćž")
+        self.assertEqual(document_text("a.csv", b"a,b\n1,2"), "a,b\n1,2")
+        self.assertIsNone(document_text("a.png", b"\x89PNG"))
+        self.assertEqual(document_text("report", b"<p>Hi</p>", "text/html"), "Hi")
+
+    def test_html_keeps_the_visible_text(self):
+        page = ("<html><head><title>T</title><style>p{}</style></head><body><h1>Head</h1>"
+                "<script>var secret = 1;</script><p>One &amp; two</p><div>Three</div></body></html>")
+        self.assertEqual(html_text(page), "Head\n\nOne & two\n\nThree")
+
+    def test_docx(self):
+        self.assertEqual(docx_text(docx("First &amp; one", "Second")), "First & one\nSecond")
+        with self.assertRaises(TextError):
+            document_text("a.docx", b"not a zip")
+
+    def test_too_large(self):
+        with patch("shared.utils.knowledge_text.MAX_FILE_BYTES", 10):
+            with self.assertRaises(TextError):
+                document_text("a.txt", b"x" * 11)
+
+
+class TestSettings(unittest.TestCase):
+
+    def test_each_kind(self):
+        check = knowledge_sync.checked_settings
+        self.assertEqual(check("upload", {"x": 1}, {"y": 2}, 1), ({}, {}))
+        self.assertEqual(check("site", {"url": "https://docs.example.com/guide", "max_pages": 10,
+                                        "path_prefix": "/guide"}, None, 1),
+                         ({"url": "https://docs.example.com/guide", "max_pages": 10, "path_prefix": "/guide"}, {}))
+        config, credentials = check("gdrive", {"folder_id": "1AbC_d-9"},
+                                    {"service_account_json": json.dumps(SERVICE_ACCOUNT)}, 1)
+        self.assertEqual((config, json.loads(credentials["service_account_json"])),
+                         ({"folder_id": "1AbC_d-9"}, SERVICE_ACCOUNT))
+        self.assertEqual(check("s3", {"bucket": "docs", "prefix": "kb/"}, {"access_key_id": "AK",
+                                                                           "secret_access_key": "S"}, 1),
+                         ({"bucket": "docs", "prefix": "kb/"}, {"access_key_id": "AK", "secret_access_key": "S"}))
+
+    def test_what_is_refused(self):
+        check = knowledge_sync.checked_settings
+        for kind, config, credentials in (
+                ("ftp", {}, {}),
+                ("site", {"url": "file:///etc/passwd"}, {}),
+                ("site", {"url": "https://a.example", "max_pages": 0}, {}),
+                ("site", {"url": "https://a.example", "path_prefix": "docs"}, {}),
+                ("gdrive", {"folder_id": "x' or '1'='1"}, {"service_account_json": json.dumps(SERVICE_ACCOUNT)}),
+                ("gdrive", {"folder_id": "abc"}, {}),
+                ("gdrive", {"folder_id": "abc"}, {"service_account_json": '{"type": "user"}'}),
+                ("s3", {"bucket": "b"}, {"access_key_id": "AK"}),
+        ):
+            with self.subTest(kind=kind, config=config), self.assertRaises(SourceError):
+                check(kind, config, credentials, 1)
+
+    def test_an_edit_keeps_the_stored_credentials(self):
+        stored = {"access_key_id": "AK", "secret_access_key": "S"}
+        self.assertEqual(knowledge_sync.checked_settings("s3", {"bucket": "b"}, None, 1, stored)[1], stored)
+
+    def test_private_addresses_outside_the_default_workspace(self):
+        with patch.dict(os.environ, {"OUTBOUND_ALLOW_PRIVATE_NETWORK": "false"}):
+            for kind, config, credentials in (
+                    ("site", {"url": "http://127.0.0.1:8000/"}, {}),
+                    ("s3", {"bucket": "b", "endpoint_url": "http://127.0.0.1:9000"},
+                     {"access_key_id": "AK", "secret_access_key": "S"})):
+                with self.subTest(kind=kind):
+                    with self.assertRaises(SourceError):
+                        knowledge_sync.checked_settings(kind, config, credentials, 2)
+                    knowledge_sync.checked_settings(kind, config, credentials, DEFAULT_WORKSPACE_ID)
+
+    def test_schedule(self):
+        self.assertIsNone(knowledge_sync.checked_schedule(""))
+        self.assertEqual(knowledge_sync.checked_schedule(" 0 3 * * * "), "0 3 * * *")
+        with self.assertRaises(SourceError):
+            knowledge_sync.checked_schedule("every day")
+        self.assertEqual(knowledge_sync.next_run("0 3 * * *", datetime(2026, 12, 7, 3, 0)), datetime(2026, 12, 8, 3, 0))
+        self.assertEqual(knowledge_sync.next_run("*/15 * * * *", datetime(2026, 12, 7, 3, 1)),
+                         datetime(2026, 12, 7, 3, 15))
+        self.assertIsNone(knowledge_sync.next_run(None))
+
+
+class TestCrawl(unittest.TestCase):
+
+    def site(self, pages: Dict[str, tuple], redirects: Optional[Dict[str, str]] = None):
+        fetched = []
+
+        def fetch(url: str) -> Optional[Page]:
+            fetched.append(url)
+            final = (redirects or {}).get(url, url)
+            if final not in pages:
+                return None
+            text, links = pages[final]
+            return Page(url=final, title=final.rsplit("/", 1)[-1] or "home", text=text, links=links)
+        return fetch, fetched
+
+    def test_one_host_within_the_path(self):
+        fetch, fetched = self.site({
+            "https://a.example/docs/": ("Home", ["/docs/one#top", "two", "https://b.example/docs/x",
+                                                 "/blog/post", "/docs/logo.png", "mailto:x@a.example"]),
+            "https://a.example/docs/one": ("One", ["/docs/"]),
+            "https://a.example/docs/two": ("", ["/docs/three"]),
+            "https://a.example/docs/three": ("Three", []),
+        })
+        entries = list(knowledge_sync.crawl("https://a.example/docs/", 10, fetch, "/docs"))
+        self.assertEqual([e.external_id for e in entries],
+                         ["https://a.example/docs/", "https://a.example/docs/one", "https://a.example/docs/three"])
+        self.assertEqual(entries[1].read(), "One")
+        self.assertNotIn("https://b.example/docs/x", fetched)
+        self.assertNotIn("https://a.example/blog/post", fetched)
+        self.assertNotIn("https://a.example/docs/logo.png", fetched)
+
+    def test_at_most_max_pages(self):
+        pages = {f"https://a.example/{i}": (f"Page {i}", [f"/{i + 1}"]) for i in range(20)}
+        pages["https://a.example/"] = ("Home", ["/0"])
+        fetch, _ = self.site(pages)
+        self.assertEqual(len(list(knowledge_sync.crawl("https://a.example/", 5, fetch))), 5)
+
+    def test_the_start_may_redirect_to_another_host_and_then_stays_there(self):
+        fetch, _ = self.site({
+            "https://www.a.example/": ("Home", ["/about", "https://a.example/old"]),
+            "https://www.a.example/about": ("About", ["https://evil.example/"]),
+        }, redirects={"https://a.example/": "https://www.a.example/",
+                      "https://www.a.example/about": "https://www.a.example/about"})
+        entries = list(knowledge_sync.crawl("https://a.example", 10, fetch))
+        self.assertEqual([e.external_id for e in entries], ["https://www.a.example/", "https://www.a.example/about"])
+
+
+class FakeDrive:
+    """files().list / export / get_media of Drive's API, over a dict of folders."""
+
+    def __init__(self, folders: Dict[str, List[dict]], contents: Dict[str, bytes]):
+        self.folders, self.contents, self.reads = folders, contents, []
+
+    def files(self):
+        return self
+
+    def list(self, q: str, **kwargs):
+        parent = q.split("'")[1]
+        return MagicMock(execute=lambda: {"files": self.folders.get(parent, [])})
+
+    def export(self, fileId: str, mimeType: str):
+        self.reads.append(fileId)
+        return MagicMock(execute=lambda: self.contents[fileId])
+
+    def get_media(self, fileId: str):
+        self.reads.append(fileId)
+        return fileId
+
+
+class FakeDownloader:
+    def __init__(self, buffer, request):
+        buffer.write(FakeDownloader.drive.contents[request])
+
+    def next_chunk(self):
+        return None, True
+
+
+class TestDrive(unittest.TestCase):
+
+    def test_a_folder_and_its_subfolders(self):
+        drive = FakeDrive({
+            "root": [
+                {"id": "doc", "name": "Policy", "mimeType": "application/vnd.google-apps.document",
+                 "modifiedTime": "t1", "webViewLink": "https://docs.google.com/doc"},
+                {"id": "sub", "name": "Sub", "mimeType": "application/vnd.google-apps.folder"},
+                {"id": "img", "name": "a.png", "mimeType": "image/png"},
+            ],
+            "sub": [{"id": "word", "name": "Notes.docx", "mimeType":
+                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                     "modifiedTime": "t2", "size": "100"}],
+        }, {"doc": b"Refunds take five days.", "word": docx("Notes here")})
+        FakeDownloader.drive = drive
+        entries = list(knowledge_sync.drive_entries(drive, "root"))
+        self.assertEqual([(e.external_id, e.title, e.version) for e in entries],
+                         [("doc", "Policy", "t1"), ("word", "Notes.docx", "t2")])
+        with patch("googleapiclient.http.MediaIoBaseDownload", FakeDownloader):
+            self.assertEqual([e.read() for e in entries], ["Refunds take five days.", "Notes here"])
+
+
+class TestS3(unittest.TestCase):
+
+    def test_the_objects_under_the_prefix(self):
+        client = MagicMock()
+        client.get_paginator.return_value.paginate.return_value = [{"Contents": [
+            {"Key": "kb/", "Size": 0},
+            {"Key": "kb/a.md", "Size": 5, "ETag": '"e1"'},
+            {"Key": "kb/b.bin", "Size": 5, "ETag": '"e2"'},
+            {"Key": "kb/big.txt", "Size": 10 ** 9, "ETag": '"e3"'},
+        ]}]
+        client.get_object.return_value = {"Body": io.BytesIO(b"# Doc")}
+        entries = list(knowledge_sync.s3_entries(client, {"bucket": "docs", "prefix": "kb/"}))
+        self.assertEqual([(e.external_id, e.version, e.url) for e in entries],
+                         [("kb/a.md", "e1", "s3://docs/kb/a.md"), ("kb/big.txt", "e3", "s3://docs/kb/big.txt")])
+        client.get_paginator.return_value.paginate.assert_called_with(Bucket="docs", Prefix="kb/")
+        self.assertEqual(entries[0].read(), "# Doc")
+        with self.assertRaises(TextError):
+            entries[1].read()
+
+
+class _Database:
+    """The tests' database, and a source in the default workspace's project."""
+
+    def setUp(self):
+        self.session = get_database_client().get_session()
+        self.addCleanup(self.session.close)
+        self.project_id = self.session.query(Project.id).filter_by(workspace_id=DEFAULT_WORKSPACE_ID).order_by(
+            Project.id).first()[0]
+        for model in (KnowledgeChunk, KnowledgeDocument, KnowledgeSource):
+            self.session.query(model).delete()
+        self.session.execute(knowledge_store.text("DELETE FROM knowledge_chunks_fts"))
+        self.session.commit()
+        env = patch.dict(os.environ, {"KNOWLEDGE_EMBEDDING_MODEL": "off"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def source(self, kind: str = "s3", **fields) -> KnowledgeSource:
+        source = KnowledgeSource(workspace_id=DEFAULT_WORKSPACE_ID, project_id=self.project_id, kind=kind,
+                                 name=fields.pop("name", "Docs"), status="idle", **fields)
+        self.session.add(source)
+        self.session.commit()
+        return source
+
+    def fresh(self, source_id: int) -> KnowledgeSource:
+        self.session.expire_all()
+        return self.session.get(KnowledgeSource, source_id)
+
+    def documents(self, source_id: int) -> Dict[str, Optional[str]]:
+        self.session.expire_all()
+        return {d.external_id: d.version for d in self.session.query(KnowledgeDocument).filter_by(source_id=source_id)}
+
+
+def listing(*items: tuple, fail_after: Optional[int] = None):
+    """A fake listing: (id, version, text) items; text may be a TextError."""
+    def entries(source):
+        def generate():
+            for i, (external_id, version, content) in enumerate(items):
+                if fail_after is not None and i == fail_after:
+                    raise ConnectionError("the listing broke")
+
+                def read(content=content):
+                    if isinstance(content, Exception):
+                        raise content
+                    return content
+                yield Entry(external_id=external_id, title=external_id, url=None, version=version, read=read)
+        return generate()
+    return patch.object(knowledge_sync, "_entries", side_effect=entries)
+
+
+class TestSync(_Database, unittest.TestCase):
+
+    def test_added_unchanged_updated_and_removed(self):
+        source = self.source()
+        with listing(("a.md", "1", "Alpha"), ("b.md", "1", "Beta"), ("c.md", "1", "Gamma")):
+            report = knowledge_sync.sync_source(source.id)
+        self.assertEqual((report["status"], report["added"]), ("ok", 3))
+        with listing(("a.md", "1", "Alpha"), ("b.md", "2", "Beta two"), ("d.md", None, "Delta")):
+            report = knowledge_sync.sync_source(source.id)
+        self.assertEqual({k: report[k] for k in ("added", "updated", "unchanged", "removed")},
+                         {"added": 1, "updated": 1, "unchanged": 1, "removed": 1})
+        self.assertEqual(self.documents(source.id), {"a.md": "1", "b.md": "2", "d.md": None})
+        source = self.fresh(source.id)
+        self.assertEqual((source.status, source.error, source.sync_started_at), ("ok", None, None))
+        self.assertIsNotNone(source.last_sync_at)
+        self.assertEqual([r["title"] for r in knowledge_store.search(
+            self.session, DEFAULT_WORKSPACE_ID, self.project_id, "beta")], ["b.md"])
+
+    def test_a_listing_that_breaks_removes_nothing(self):
+        source = self.source()
+        with listing(("a.md", "1", "Alpha"), ("b.md", "1", "Beta")):
+            knowledge_sync.sync_source(source.id)
+        with listing(("a.md", "2", "Alpha two"), ("b.md", "1", "Beta"), fail_after=1):
+            report = knowledge_sync.sync_source(source.id)
+        self.assertEqual(report["status"], "error")
+        self.assertEqual(self.documents(source.id), {"a.md": "2", "b.md": "1"})
+        self.assertEqual(self.fresh(source.id).error, "the listing broke")
+
+    def test_a_file_that_cant_be_read_is_skipped_and_said(self):
+        source = self.source()
+        with listing(("a.md", "1", "Alpha"), ("b.pdf", "1", TextError("it could not be read")), ("c.md", "1", "")):
+            report = knowledge_sync.sync_source(source.id)
+        self.assertEqual((report["status"], report["skipped"]), ("ok", ["b.pdf (it could not be read)"]))
+        self.assertEqual(self.documents(source.id), {"a.md": "1"})
+        self.assertEqual(self.fresh(source.id).error, "1 skipped: b.pdf (it could not be read)")
+
+    def test_one_sync_at_a_time(self):
+        source = self.source()
+        self.assertTrue(knowledge_sync.claim(self.session, source.id))
+        self.assertFalse(knowledge_sync.claim(self.session, source.id))
+        self.assertEqual(knowledge_sync.sync_source(source.id), {"status": "busy"})
+        # A claim left by a sync that died is taken over
+        self.session.query(KnowledgeSource).filter_by(id=source.id).update(
+            {"sync_started_at": knowledge_sync._now() - timedelta(hours=3)})
+        self.session.commit()
+        with listing(("a.md", "1", "Alpha")):
+            self.assertEqual(knowledge_sync.sync_source(source.id)["status"], "ok")
+
+    def test_the_schedule(self):
+        due = self.source(name="due", schedule="0 3 * * *", next_sync_at=datetime(2026, 1, 1))
+        later = self.source(name="later", schedule="0 3 * * *", next_sync_at=datetime(2999, 1, 1))
+        unscheduled = self.source(name="manual")
+        with listing(("a.md", "1", "Alpha")):
+            self.assertEqual(knowledge_sync.run_due(), 1)
+        self.assertEqual(self.fresh(due.id).status, "ok")
+        self.assertGreater(self.fresh(due.id).next_sync_at, datetime(2026, 1, 1))
+        self.assertEqual((self.fresh(later.id).status, self.fresh(unscheduled.id).status), ("idle", "idle"))
+
+    def test_a_closed_workspace_isnt_synced(self):
+        source = self.source()
+        with patch("shared.utils.workspaces.project_is_open", return_value=False), listing(("a.md", "1", "A")):
+            report = knowledge_sync.sync_source(source.id)
+        self.assertEqual(report["status"], "error")
+        self.assertEqual(self.documents(source.id), {})
+
+    def test_naming_a_model_embeds_in_the_sync(self):
+        source = self.source(kind="upload")
+        knowledge_sync.add_upload(self.session, source, "notes.txt", b"Some notes")
+        self.session.commit()
+        source.embedding_model = "test/embedder"
+        self.session.commit()
+        with patch("shared.utils.embedding_service.embed_texts", return_value=[[1.0, 0.0]]):
+            report = knowledge_sync.sync_source(source.id)
+        self.assertEqual((report["status"], report["embedded"]), ("ok", 1))
+        # An upload source keeps its documents: the sync lists nothing
+        self.assertEqual(self.documents(source.id), {"notes.txt": None})
+
+    def test_an_upload(self):
+        source = self.source(kind="upload")
+        document, changed = knowledge_sync.add_upload(self.session, source, "../dir/Notes.docx",
+                                                      docx("Line one", "Line two"))
+        self.assertEqual((document.external_id, changed), ("Notes.docx", True))
+        for name, data in (("a.png", b"x"), ("empty.txt", b"  ")):
+            with self.subTest(name=name), self.assertRaises(SourceError):
+                knowledge_sync.add_upload(self.session, source, name, data)
+
+
+class TestRoutes(_Database, unittest.TestCase):
+
+    def setUp(self):
+        super().setUp()
+        app = FastAPI()
+        app.include_router(router)
+        as_caller(app, "admin", True)
+        self.client = TestClient(app)
+        self.audit = patch("shared.utils.audit_service.log").start()
+        self.started = patch.object(knowledge_sync, "start_sync").start()
+        self.addCleanup(patch.stopall)
+
+    def create(self, **body) -> Dict[str, Any]:
+        response = self.client.post("/dashboard/api/knowledge/sources", json={
+            "project_id": self.project_id, "name": "Docs", **body})
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.json()
+
+    def test_credentials_are_written_and_never_read(self):
+        made = self.create(kind="s3", config={"bucket": "docs"},
+                           credentials={"access_key_id": "AK", "secret_access_key": "SECRET"}, schedule="0 3 * * *")
+        self.assertTrue(made["has_credentials"])
+        self.assertIsNotNone(made["next_sync_at"])
+        for response in (self.client.get(f"/dashboard/api/knowledge/sources/{made['id']}"),
+                         self.client.get("/dashboard/api/knowledge/sources"),
+                         self.client.put(f"/dashboard/api/knowledge/sources/{made['id']}",
+                                         json={"config": {"bucket": "docs", "prefix": "kb/"}})):
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertNotIn("SECRET", response.text)
+        # Stored encrypted where a key is set, kept by an edit that leaves them out
+        self.session.expire_all()
+        stored = self.session.get(KnowledgeSource, made["id"])
+        self.assertEqual(json.loads(stored.credentials)["secret_access_key"], "SECRET")
+        self.assertEqual(json.loads(stored.config), {"bucket": "docs", "prefix": "kb/"})
+        self.assertNotIn("SECRET", json.dumps([c.kwargs for c in self.audit.call_args_list], default=str))
+
+    def test_what_is_refused(self):
+        for body, status in (({"kind": "site", "config": {"url": "ftp://x"}}, 400),
+                             ({"kind": "upload", "schedule": "nope"}, 400),
+                             ({"kind": "upload", "project_id": 999999}, 404),
+                             ({"kind": "upload", "name": ""}, 400)):
+            with self.subTest(body=body):
+                response = self.client.post("/dashboard/api/knowledge/sources",
+                                            json={"project_id": self.project_id, "name": "Docs", **body})
+                self.assertEqual(response.status_code, status, response.text)
+
+    def test_upload_sync_documents_search_and_delete(self):
+        made = self.create(kind="upload")
+        path = f"/dashboard/api/knowledge/sources/{made['id']}"
+        uploaded = self.client.post(f"{path}/files", files={"file": ("refunds.md", b"Refunds take five days.")})
+        self.assertEqual(uploaded.status_code, 201, uploaded.text)
+        self.assertEqual(self.client.post(f"{path}/files", files={"file": ("a.png", b"x")}).status_code, 400)
+        documents = self.client.get(f"{path}/documents").json()
+        self.assertEqual([(d["title"], d["chunks"]) for d in documents["documents"]], [("refunds.md", 1)])
+
+        found = self.client.post("/dashboard/api/knowledge/search",
+                                 json={"project_id": self.project_id, "query": "refunds"}).json()
+        self.assertEqual([r["title"] for r in found["results"]], ["refunds.md"])
+
+        self.assertEqual(self.client.post(f"{path}/sync").status_code, 202)
+        self.started.assert_called_once_with(made["id"])
+        self.assertEqual(self.client.post(f"{path}/sync").status_code, 409)
+        self.assertEqual(self.client.delete(path).status_code, 409)
+        self.session.query(KnowledgeSource).filter_by(id=made["id"]).update({"status": "ok"})
+        self.session.commit()
+
+        document_id = documents["documents"][0]["id"]
+        self.assertEqual(self.client.delete(f"{path}/documents/{document_id}").status_code, 200)
+        self.assertEqual(self.client.get(f"{path}/documents").json()["total"], 0)
+        self.assertEqual(self.client.delete(path).status_code, 200)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        actions = [c.args[1] for c in self.audit.call_args_list]
+        self.assertEqual(actions, ["knowledge_source.create", "knowledge_source.upload", "knowledge_source.sync",
+                                   "knowledge_source.delete_document", "knowledge_source.delete"])
+
+    def test_a_new_embedding_model_starts_a_sync(self):
+        made = self.create(kind="upload")
+        response = self.client.put(f"/dashboard/api/knowledge/sources/{made['id']}",
+                                   json={"embedding_model": "ollama/nomic-embed-text"})
+        self.assertEqual(response.json()["effective_embedding_model"], "ollama/nomic-embed-text")
+        self.started.assert_called_once_with(made["id"])
+
+    def test_another_workspaces_source_is_a_404(self):
+        other = self.session.query(Workspace.id).filter(Workspace.id != DEFAULT_WORKSPACE_ID).first()
+        source = self.source(kind="upload")
+        source.workspace_id = (other[0] if other else 999)
+        self.session.commit()
+        for method in ("get", "delete"):
+            self.assertEqual(getattr(self.client, method)(f"/dashboard/api/knowledge/sources/{source.id}").status_code,
+                             404)
+
+
+class _Site(BaseHTTPRequestHandler):
+    PAGES = {"/": '<a href="/a">A</a><a href="/b.png">img</a><a href="http://elsewhere.invalid/">x</a>Home page',
+             "/a": "<title>Page A</title><p>About refunds</p>"}
+
+    def do_GET(self):
+        body = self.PAGES.get(self.path)
+        self.send_response(200 if body else 404)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write((body or "").encode())
+
+    def log_message(self, *args):
+        pass
+
+
+class TestBrowserCrawl(unittest.TestCase):
+    """The real browser on a local site, where Playwright's Chromium is installed."""
+
+    def setUp(self):
+        try:
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as p:
+                p.chromium.launch().close()
+        except Exception as e:
+            if os.getenv("MATE_BROWSER_TESTS"):
+                raise  # CI's browser job has it: a skip there would hide a broken crawl
+            self.skipTest(f"no Chromium for Playwright: {e}")
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Site)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}/"
+
+    def crawl(self, workspace_id: int) -> List[Entry]:
+        result: List[Entry] = []
+
+        def run():  # Playwright's sync API wants a thread without an event loop
+            with knowledge_sync.BrowserFetcher(workspace_id) as fetch:
+                result.extend(knowledge_sync.crawl(self.base, 10, fetch))
+        thread = threading.Thread(target=run)
+        thread.start()
+        thread.join(60)
+        return result
+
+    def test_the_default_workspace_crawls_a_local_site(self):
+        entries = self.crawl(DEFAULT_WORKSPACE_ID)
+        self.assertEqual([(e.external_id, e.title) for e in entries],
+                         [(self.base, self.base), (self.base + "a", "Page A")])
+        self.assertIn("About refunds", entries[1].read())
+
+    def test_another_workspace_cant_reach_the_servers_network(self):
+        with patch.dict(os.environ, {"OUTBOUND_ALLOW_PRIVATE_NETWORK": "false"}):
+            self.assertEqual(self.crawl(2), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

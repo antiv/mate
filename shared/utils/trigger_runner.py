@@ -235,6 +235,27 @@ class TriggerRunner:
         self._register_user_cleanup()
         self._register_alert_evaluation()
         self._register_approval_expiry()
+        self._register_knowledge_sync()
+
+    def _register_knowledge_sync(self) -> None:
+        """Every minute: sync the knowledge sources whose schedule is due
+        (knowledge_sync.run_due), one after another."""
+        try:
+            from apscheduler.triggers.interval import IntervalTrigger
+            from .knowledge_sync import run_due
+            with self._scheduler_lock:
+                if not self._scheduler:
+                    return
+                self._scheduler.add_job(
+                    run_due,
+                    trigger=IntervalTrigger(seconds=60),
+                    id="knowledge_sync",
+                    replace_existing=True,
+                    max_instances=1,
+                )
+            logger.info("TriggerRunner: registered knowledge sync every 60s")
+        except Exception as exc:
+            logger.warning("Could not register knowledge sync: %s", exc)
 
     def _register_approval_expiry(self) -> None:
         """Every minute: expire the inbox's approval requests that are due, and

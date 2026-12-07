@@ -46,7 +46,7 @@ from .agent_config_identity import config_snapshot
 from .config_secrets import agent_without_secrets, without_secrets
 from .models import (
     AgentConfig, AgentConfigVersion, AgentFileSearchStore, AgentMove, AgentTrigger, AlertRule,
-    ApprovalRequest, ChannelIntegration, FileSearchStore, LangGraphSession, Project,
+    ApprovalRequest, ChannelIntegration, FileSearchStore, KnowledgeSource, LangGraphSession, Project,
     MemoryBlock, MemoryBlockVersion, RateLimitConfig, TestCase, WidgetApiKey, WizardSession, Workspace,
     WorkspaceMember, parse_roles,
 )
@@ -401,7 +401,8 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
     leave it: its file-search stores (a remote store answers to the source's key),
     widget keys and integrations, its budgets and alert rules, which count the agents
     of the project and now count none, and the history of the memory blocks deleted
-    there. Logs keep pointing at it. {"error", "status_code"} for a project that can't be moved at all."""
+    there, and its knowledge sources, whose credentials are the source workspace's.
+    Logs keep pointing at it. {"error", "status_code"} for a project that can't be moved at all."""
     project = session.get(Project, project_id)
     if project is None:
         return {"error": "Project not found", "status_code": 404}
@@ -443,6 +444,8 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
     blocks = session.query(MemoryBlock).filter(MemoryBlock.project_id == project_id).all()
     stores = session.query(FileSearchStore.display_name).filter(
         FileSearchStore.project_id == project_id).order_by(FileSearchStore.display_name).all()
+    knowledge = session.query(KnowledgeSource.name).filter(
+        KnowledgeSource.project_id == project_id).order_by(KnowledgeSource.name).all()
     project_budgets = session.query(func.count(RateLimitConfig.id)).filter(
         RateLimitConfig.scope == "project", RateLimitConfig.scope_id == str(project_id)).scalar() or 0
     project_rules = session.query(AlertRule.name).filter(
@@ -456,6 +459,7 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
         deleted_memory_blocks_left=deleted_blocks,
         template_unlinked=project.template_id,
         file_search_stores_left=[name for (name,) in stores],
+        knowledge_sources_left=[name for (name,) in knowledge],
         project_budget_left=bool(project_budgets),
         project_alert_rules_left=[name for (name,) in project_rules],
     )

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Before upgrading,** an installation that searches memory blocks by meaning without having set `EMBEDDING_MODEL` sets it to `gemini/gemini-embedding-001`, the model it was using. Unset, it is now `off`, and memory search matches by keyword. Reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: numpy and sqlite-vec are new. The first start adds V068, new tables only.
+**Before upgrading,** an installation that searches memory blocks by meaning without having set `EMBEDDING_MODEL` sets it to `gemini/gemini-embedding-001`, the model it was using. Unset, it is now `off`, and memory search matches by keyword. Reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: numpy and sqlite-vec are new. The first start adds V068 and V069: new tables, and new columns on them.
 
 ### Changed
 
@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Knowledge sources and their sync** (#555, step 2.1): a project's sources of four kinds. An upload takes .txt, .md, .csv, .json, .html, .pdf and .docx files. A site is crawled with the server's browser on one host, within a path, up to a number of pages. A Google Drive folder is read with the source's own service account, and an S3 bucket (or an S3-compatible endpoint) under a prefix with the source's own access key; the installation's credentials are never used. A source syncs on a cron schedule, checked every minute by the trigger engine, or when an admin asks. A sync reads only documents whose version changed, re-embeds only those whose text changed, and removes the documents the source no longer has once its listing is complete. A crawl and an S3 endpoint keep to the outbound rules of the source's workspace. Admin routes under `/dashboard/api/knowledge` create, edit, delete and sync sources, take uploads, list documents and try a search; credentials are written and never read back, and every change is audited. Deleting a project deletes its sources; moving one leaves them in the source workspace. Migration V069. The Knowledge page comes in 2.3 and the agent's tool in 2.2. See `docs/dev/knowledge-store.md`
 - **The knowledge store** (#555, step 2.0): a project's documents as chunks, searched by meaning and by keyword, on SQLite, PostgreSQL and MySQL (migration V068). A chunk is embedded with its source's model, else `KNOWLEDGE_EMBEDDING_MODEL`, which is apart from `EMBEDDING_MODEL` and `off` by default: a source without a model is searched by keyword only, and naming one later embeds its chunks. The nearest chunks are found with pgvector where PostgreSQL has it (a side table MATE makes when it finds the extension), with sqlite-vec where SQLite loads it, and otherwise by a scan limited to `KNOWLEDGE_SCAN_MAX_CHUNKS` (20,000) embedded chunks a project. Sources, their sync and an agent tool come next; nothing is on a page yet. See `docs/dev/knowledge-store.md`
 
 ## [2.3.1] - 2026-12-06

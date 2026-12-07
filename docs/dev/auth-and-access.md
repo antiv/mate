@@ -533,8 +533,8 @@ Every path that makes agent names keeps to the same rules:
   `workspace_targets()`: another workspace the caller is an owner or admin of, every
   one for a platform administrator. The project is checked with
   `_require_in_workspace` (404). The project row doesn't move, because what hangs on
-  its id has to stay in the source: file-search stores (the source's key), widget
-  keys, channel integrations, project-scope budgets and alert rules (which count the
+  its id has to stay in the source: file-search stores (the source's key), knowledge
+  sources (their credentials are the source's), widget keys, channel integrations, project-scope budgets and alert rules (which count the
   project's agents and now count none), and the logs' `project_id`. A new project
   with the same name, description and template fields is made in the target, made
   by `_move_agents`'s `new_project` once the plan is counted and nothing is in the

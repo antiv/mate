@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**51** tables defined in `shared/utils/models.py`; migrations are at **V068**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**51** tables defined in `shared/utils/models.py`; migrations are at **V069**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -86,6 +86,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V066 | online eval scores | ✓ | ✓ | ✓ |
 | V067 | run origin | ✓ | ✓ | ✓ |
 | V068 | knowledge store | ✓ | ✓ | ✓ |
+| V069 | knowledge sources | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -953,7 +954,7 @@ Model `LangGraphEvent`. Completed events for a LangGraph session, stored in ADK 
 
 ## `knowledge_sources`
 
-Model `KnowledgeSource`. A source of a project's knowledge: an upload, a site, a drive or a bucket (V068).
+Model `KnowledgeSource`. A source of a project's knowledge: an upload, a site, a drive or a bucket (V068, V069).
 
 | Column | Type | Constraints | Default | Notes |
 |---|---|---|---|---|
@@ -963,12 +964,21 @@ Model `KnowledgeSource`. A source of a project's knowledge: an upload, a site, a
 | `kind` | `String(20)` | not null | — | upload \| site \| gdrive \| s3 |
 | `name` | `String(255)` | not null | — | — |
 | `embedding_model` | `String(255)` | — | — | — |
+| `config` | `Text` | — | — | The kind's settings, JSON: a site's url, a folder id, a bucket and prefix |
+| `credentials` | `EncryptedText` | — | — | The kind's secrets, JSON, encrypted with MATE_SECRET_KEY; never sent back |
+| `schedule` | `String(100)` | — | — | A five-field cron expression (UTC); NULL syncs only when asked |
+| `next_sync_at` | `DateTime` | — | — | — |
+| `last_sync_at` | `DateTime` | — | — | — |
+| `sync_started_at` | `DateTime` | — | — | — |
+| `status` | `String(20)` | not null | `'idle'` | idle \| syncing \| ok \| error |
+| `error` | `Text` | — | — | — |
+| `created_by` | `String(255)` | — | — | — |
 | `created_at` | `DateTime` | not null | `(computed)` | — |
 | `updated_at` | `DateTime` | not null | `(computed)` | — |
 
 ## `knowledge_documents`
 
-Model `KnowledgeDocument`. One file or page of a knowledge source (V068).
+Model `KnowledgeDocument`. One file or page of a knowledge source (V068, V069).
 
 | Column | Type | Constraints | Default | Notes |
 |---|---|---|---|---|
@@ -980,6 +990,7 @@ Model `KnowledgeDocument`. One file or page of a knowledge source (V068).
 | `title` | `String(500)` | — | — | — |
 | `url` | `String(2000)` | — | — | — |
 | `content_hash` | `String(64)` | — | — | sha256 of the document's text, so an unchanged document isn't embedded again |
+| `version` | `String(255)` | — | — | What the source says of its version (modified time, ETag), so an unchanged document isn't read again; NULL where the source says nothing |
 | `created_at` | `DateTime` | not null | `(computed)` | — |
 | `updated_at` | `DateTime` | not null | `(computed)` | — |
 

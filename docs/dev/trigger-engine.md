@@ -102,7 +102,7 @@ job store, then calls `sync_cron_jobs()`.
 > workers starts a scheduler in each, and every cron trigger fires once per worker.
 > Run a single worker when cron triggers are in use.
 
-`start()` also registers four system jobs on the same scheduler:
+`start()` also registers five system jobs on the same scheduler:
 
 | Job id | Schedule | Enabled by |
 |---|---|---|
@@ -110,8 +110,9 @@ job store, then calls `sync_cron_jobs()`.
 | `wizard_trial_cleanup` | daily 03:00 UTC | `WIZARD_CLEANUP_ENABLED` (default on) |
 | `user_cleanup` | daily 03:30 UTC | `CLEANUP_USER_ENABLED` (default on) |
 | `approval_expiry` | every 60 s | always: expires the inbox's approval requests past `expires_at` and resumes their runs with a rejection |
+| `knowledge_sync` | every 60 s, one at a time | always: syncs the knowledge sources whose schedule is due ([Knowledge store](knowledge-store.md#when-it-runs)) |
 
-`auth_server.py` adds a fifth once the dashboard is up, through `register_online_evals()`:
+`auth_server.py` adds a sixth once the dashboard is up, through `register_online_evals()`:
 
 | Job id | Schedule | Enabled by |
 |---|---|---|

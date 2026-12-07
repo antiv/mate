@@ -1954,10 +1954,12 @@ class LangGraphEvent(Base):
 
 
 class KnowledgeSource(Base):
-    """A source of a project's knowledge: an upload, a site, a drive or a bucket (V068).
+    """A source of a project's knowledge: an upload, a site, a drive or a bucket (V068,
+    V069).
 
     embedding_model is the source's own; NULL follows KNOWLEDGE_EMBEDDING_MODEL, and a
-    source with no model is searched by keyword. See shared/utils/knowledge_store.py.
+    source with no model is searched by keyword. See shared/utils/knowledge_store.py,
+    and knowledge_sync.py for config, credentials, the schedule and the sync's state.
     """
 
     __tablename__ = 'knowledge_sources'
@@ -1969,6 +1971,19 @@ class KnowledgeSource(Base):
     kind = Column(String(20), nullable=False)
     name = Column(String(255), nullable=False)
     embedding_model = Column(String(255), nullable=True)
+    # The kind's settings, JSON: a site's url, a folder id, a bucket and prefix
+    config = Column(Text, nullable=True)
+    # The kind's secrets, JSON, encrypted with MATE_SECRET_KEY; never sent back
+    credentials = Column(EncryptedText, nullable=True)
+    # A five-field cron expression (UTC); NULL syncs only when asked
+    schedule = Column(String(100), nullable=True)
+    next_sync_at = Column(DateTime, nullable=True)
+    last_sync_at = Column(DateTime, nullable=True)
+    sync_started_at = Column(DateTime, nullable=True)
+    # idle | syncing | ok | error
+    status = Column(String(20), nullable=False, default='idle')
+    error = Column(Text, nullable=True)
+    created_by = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
                         onupdate=lambda: datetime.now(timezone.utc), nullable=False)
@@ -1977,7 +1992,7 @@ class KnowledgeSource(Base):
 
 
 class KnowledgeDocument(Base):
-    """One file or page of a knowledge source (V068)."""
+    """One file or page of a knowledge source (V068, V069)."""
 
     __tablename__ = 'knowledge_documents'
 
@@ -1991,6 +2006,9 @@ class KnowledgeDocument(Base):
     url = Column(String(2000), nullable=True)
     # sha256 of the document's text, so an unchanged document isn't embedded again
     content_hash = Column(String(64), nullable=True)
+    # What the source says of its version (modified time, ETag), so an unchanged
+    # document isn't read again; NULL where the source says nothing
+    version = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
                         onupdate=lambda: datetime.now(timezone.utc), nullable=False)

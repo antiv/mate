@@ -310,6 +310,7 @@ function moveSections(data) {
             ...(data.deleted_memory_blocks_left
                 ? [`${data.deleted_memory_blocks_left} deleted memory block(s), with their history`] : []),
             ...(data.file_search_stores_left || []).map(s => `File-search store ${s}`),
+            ...(data.knowledge_sources_left || []).map(s => `Knowledge source ${s}`),
             ...(data.project_budget_left ? [`The project's budget`] : []),
             ...(data.project_alert_rules_left || []).map(n => `Alert rule ${n}`));
     }

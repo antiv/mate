@@ -1116,6 +1116,10 @@ class DashboardServer:
                 MemoryBlockVersion.project_id == project_id
             ).delete(synchronize_session=False)
 
+            # 3b. Delete knowledge sources, their documents and chunks
+            from shared.utils.knowledge_store import delete_project_knowledge
+            delete_project_knowledge(session, project_id)
+
             # 4. Delete Widget API Keys
             session.query(self.WidgetApiKey).filter(
                 self.WidgetApiKey.project_id == project_id
