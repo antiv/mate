@@ -19,7 +19,7 @@ from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.base_toolset import BaseToolset
 from google.adk.tools.function_tool import FunctionTool
 
-from ..approval_rules import ASK, REFUSE, Rule, ask_hint, decide, refusal
+from ..approval_rules import ASK, ASK_DETAIL_KEY, REFUSE, Rule, ask_detail, ask_hint, decide, refusal
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,8 @@ def _ruled(tool: BaseTool, rules: List[Rule], listed: bool, agent_name: str) -> 
             # As FunctionTool and McpTool ask, with the rule's hint
             confirmation = tool_context.tool_confirmation
             if not confirmation:
-                tool_context.request_confirmation(hint=ask_hint(tool.name, decision))
+                tool_context.request_confirmation(hint=ask_hint(tool.name, decision),
+                                                  payload={ASK_DETAIL_KEY: ask_detail(decision)})
                 tool_context.actions.skip_summarization = True
                 return {"error": "This tool call requires confirmation, please approve or reject."}
             if not confirmation.confirmed:

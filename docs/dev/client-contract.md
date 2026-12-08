@@ -32,7 +32,8 @@ needs no sign-in, and answers:
 
 ```json
 {"server": "mate", "version": "2.2.2", "contract": 1,
- "features": ["app_sign_in", "client_tools", "memories", "notifications"]}
+ "features": ["app_sign_in", "client_tool_rules", "client_tools", "memories",
+              "notifications"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -42,7 +43,9 @@ needs no sign-in, and answers:
 - `features` lists what a client can't assume of every server of this contract. A
   server older than a feature doesn't list it, so check the list, not the version.
   `app_sign_in` is [signing in from an app](app-sign-in.md), `client_tools` is
-  [client tools](#client-tools) on `/run_sse`, `memories` is
+  [client tools](#client-tools) on `/run_sse`, `client_tool_rules` that the agent's
+  approval rules apply to them and that a card says what made it ask
+  ([Approvals](#approvals)), `memories` is
   [what the agents remember about the person](#memories), and `notifications` is
   [what the app polls for](#notifications).
 
@@ -242,6 +245,20 @@ or has the setting; LangGraph builds the tools a request declares
 A tool call that needs a person's approval pauses the run with an event whose part is a
 `functionCall` named `adk_request_confirmation`. Its `args.originalFunctionCall` names
 the tool and its arguments.
+
+`args.toolConfirmation.payload.mateAsk` says what made the call ask, on a server that
+lists `client_tool_rules`:
+
+- `{"by": "rule", "reason": "Code runs on your computer"}`: a rule on the call's
+  arguments asked, for that reason.
+- `{"by": "rule"}`: a rule asked, and gave no reason.
+- `{"by": "rule", "undecided": true}`: an argument a rule needs is missing or of another
+  type, so it asks to be safe.
+- `{"by": "tool"}`: the agent asks for every call of this tool.
+
+It never holds the rule's condition, so a card doesn't show the person the threshold.
+A card without `mateAsk` asks on every call of its tool, or comes from an older server.
+`args.toolConfirmation.hint` has the same in words.
 
 - **In the chat:** when the agent's settings let the chat answer, the app answers with
   the call's id on `/run_sse`:

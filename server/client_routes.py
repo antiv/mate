@@ -23,7 +23,9 @@ CONTRACT = 1
 
 # What a client can't assume of every server of this contract. A server older than a
 # feature doesn't list it.
-FEATURES = ("app_sign_in", "client_tools", "memories", "notifications")
+# client_tool_rules: the agent's require_confirmation applies to client tools (#555, 3.2), and
+# a card says why it asks (toolConfirmation.payload.mateAsk)
+FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "memories", "notifications")
 
 
 @router.get("/info")

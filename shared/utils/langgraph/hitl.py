@@ -20,7 +20,7 @@ import logging
 import uuid
 from typing import Annotated, Any, Callable, Dict, List, Optional
 
-from shared.utils.approval_rules import ASK, REFUSE, Rule, ask_hint, decide, refusal
+from shared.utils.approval_rules import ASK, ASK_DETAIL_KEY, REFUSE, Rule, ask_detail, ask_hint, decide, refusal
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +48,12 @@ def confirmation_call_id(tool_call_id: str, tool_name: str, args: Dict[str, Any]
     return f"adk-confirm-{hashlib.sha256(call.encode('utf-8')).hexdigest()[:32]}"
 
 
-def _approved(call_id: str, tool_name: str, args: Dict[str, Any], hint: Optional[str] = None) -> bool:
+def _approved(call_id: str, tool_name: str, args: Dict[str, Any], hint: Optional[str] = None,
+              payload: Any = None) -> bool:
     """Pause the run for this tool call until it is answered; whether it may run."""
     confirmed = wait_for_decision(confirmation_call_id(call_id, tool_name, args), call_id, tool_name, args,
-                                  hint=hint or f"Please approve or reject the execution of '{tool_name}'.")
+                                  hint=hint or f"Please approve or reject the execution of '{tool_name}'.",
+                                  payload=payload)
     if not confirmed:
         logger.info(f"HITL: user rejected tool '{tool_name}'")
     return confirmed
@@ -90,7 +92,8 @@ async def _decided(call_id: str, tool_name: str, args: Any, rules: Optional[List
     """None when the call may run; otherwise what the agent is told instead. Without
     rules the call asks; with them, they decide (approval_rules.decide)."""
     if not rules:
-        return None if _approved(call_id, tool_name, args) else _rejection(tool_name)
+        return None if _approved(call_id, tool_name, args, payload={ASK_DETAIL_KEY: {"by": "tool"}}) \
+            else _rejection(tool_name)
     decision = decide(rules, args, listed)
     if decision.outcome == REFUSE:
         from shared.utils.approval_service import log_refusal
@@ -101,7 +104,8 @@ async def _decided(call_id: str, tool_name: str, args: Any, rules: Optional[List
             user_id=getattr(run, "user_id", None), session_id=getattr(run, "session_id", None),
             tool_name=tool_name, args=args, rule=decision.rule)
         return refusal(tool_name, decision)
-    if decision.outcome == ASK and not _approved(call_id, tool_name, args, ask_hint(tool_name, decision)):
+    if decision.outcome == ASK and not _approved(call_id, tool_name, args, ask_hint(tool_name, decision),
+                                                 {ASK_DETAIL_KEY: ask_detail(decision)}):
         return _rejection(tool_name)
     return None
 
