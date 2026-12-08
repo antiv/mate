@@ -28,8 +28,10 @@ and the client is handed a call only once it may run:
 import asyncio
 import logging
 import threading
+from collections import OrderedDict
 from typing import Any, Dict, Iterable, List, Optional, Set
 
+from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.base_toolset import BaseToolset
 from google.adk.tools.long_running_tool import LongRunningFunctionTool
@@ -39,6 +41,19 @@ logger = logging.getLogger(__name__)
 
 # Must match server.openai_translate.CLIENT_TOOL_METADATA_KEY.
 CLIENT_TOOL_METADATA_KEY = "mate_client_tools"
+
+# The runtime's own function names: adk_request_confirmation, adk_request_credential,
+# adk_request_input and the like, and transfer_to_agent. A client tool of such a name
+# would let the model make what reads as the runtime's own call: an approval request
+# with the tool, arguments and reason it makes up, recorded and shown as a real one.
+_RUNTIME_PREFIX = "adk_"
+_RUNTIME_NAMES = frozenset({"transfer_to_agent"})
+
+
+def is_runtime_name(name: Any) -> bool:
+    """Whether name is one the runtime uses for its own calls, which no client tool may take."""
+    return isinstance(name, str) and (name.lower().startswith(_RUNTIME_PREFIX)
+                                      or name.lower() in _RUNTIME_NAMES)
 
 _JSON_TYPE_TO_SCHEMA_TYPE = {
     "string": "STRING",
@@ -132,6 +147,8 @@ def _client_tool_stub(**kwargs: Any) -> None:
 _approved: Dict[str, Dict[str, types.FunctionCall]] = {}
 _handed: Dict[str, Set[str]] = {}
 _lock = threading.Lock()
+# Invocations whose own tool names a ClientToolset keeps (own_names)
+_OWN_NAMES_KEPT = 256
 
 
 def take_approved(invocation_id: Optional[str]) -> List[types.FunctionCall]:
@@ -243,23 +260,36 @@ class ClientToolset(BaseToolset):
     """
 
     def __init__(self, reserved_names: Optional[Any] = None, approvals: Any = None,
-                 agent_name: str = "") -> None:
+                 agent_name: str = "", own_toolsets: Optional[Iterable[BaseToolset]] = None) -> None:
         super().__init__()
         # The agent's own tools win a name collision — the operator configured
-        # those deliberately, and the agent's instruction may depend on them.
+        # those deliberately, and the agent's instruction may depend on them. A
+        # toolset's (MCP, skills) are known only by listing them (own_names): ADK
+        # keeps the last tool of a name, so a client tool of the same name would
+        # take the agent's calls, and the run resumed after an approval too.
         self._reserved_names = frozenset(reserved_names or ())
+        self._own_toolsets = tuple(own_toolsets or ())
+        self._own_by_invocation: "OrderedDict[Any, frozenset]" = OrderedDict()
         # The agent's require_confirmation (approval_config.ApprovalConfig), by declared name
         self._approvals = approvals
         self._agent_name = agent_name
 
     async def get_tools(self, readonly_context: Any = None) -> List[BaseTool]:
         declarations = self._declarations(readonly_context)
+        if not declarations:
+            return []
+        try:
+            own = await self.own_names(readonly_context)
+        except Exception as e:
+            # Fail closed: no client tool may take the name of one the agent may have
+            logger.warning("The agent's tools could not be listed; no client tools this time: %s", e)
+            return []
         tools: List[BaseTool] = []
         for declaration in declarations:
             name = declaration.get("name")
-            if not name:
+            if not name or is_runtime_name(name):
                 continue
-            if name in self._reserved_names:
+            if name in own:
                 logger.warning("Client tool '%s' collides with a tool the agent already "
                                "has; keeping the agent's own tool", name)
                 continue
@@ -297,10 +327,34 @@ class ClientToolset(BaseToolset):
         return bool(self._approvals) and bool(name) and (
             name in self._approvals.rules or name in self._approvals.tools)
 
-    def is_client_tool(self, context: Any, name: Optional[str]) -> bool:
-        """Whether name is a tool this run's client declared, and not the agent's own."""
-        return bool(name) and name not in self._reserved_names and any(
-            d.get("name") == name for d in self._declarations(context))
+    async def own_names(self, context: Any) -> frozenset:
+        """The names of the agent's own tools, its toolsets' included; listed once an
+        invocation, as ADK lists the toolsets again on every model call."""
+        if not self._own_toolsets:
+            return self._reserved_names
+        readonly = context if isinstance(context, ReadonlyContext) else ReadonlyContext(context)
+        key = readonly.invocation_id
+        if key in self._own_by_invocation:
+            return self._own_by_invocation[key]
+        names = set(self._reserved_names)
+        for toolset in self._own_toolsets:
+            names.update(t.name for t in await toolset.get_tools(readonly))
+        self._own_by_invocation[key] = frozenset(names)
+        while len(self._own_by_invocation) > _OWN_NAMES_KEPT:
+            self._own_by_invocation.popitem(last=False)
+        return self._own_by_invocation[key]
+
+    async def is_client_tool(self, context: Any, name: Optional[str]) -> bool:
+        """Whether name is a tool this run's client declared, and not the agent's own.
+        False when the agent's toolsets can't be listed: the agent's own approver then
+        decides, which is the stricter."""
+        if not name or not any(d.get("name") == name for d in self._declarations(context)):
+            return False
+        try:
+            return name not in await self.own_names(context)
+        except Exception as e:
+            logger.warning("The agent's tools could not be listed; '%s' is decided as its own: %s", name, e)
+            return False
 
     def _ruled_tool(self, name: Optional[str]) -> Optional[ClientTool]:
         """A ClientTool deciding by the agent's rules, for a name they cover; None otherwise."""

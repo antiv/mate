@@ -177,7 +177,8 @@ file they allowed, or a local MCP server. Each run request declares them:
 ```
 
 1. The agent's model is offered them beside the agent's own tools. Only the root agent
-   gets them, and the agent's own tool wins a name clash.
+   gets them, and the agent's own tool wins a name clash, an MCP server's included: the
+   client's tool of that name is left out.
 2. A call to one pauses the run. The event has a `functionCall` with the call's `id`,
    `name` and `args`, and its `id` is in the event's `longRunningToolIds`. The server
    doesn't run it. Run only a call whose `id` is in its event's `longRunningToolIds`:
@@ -196,14 +197,20 @@ file they allowed, or a local MCP server. Each run request declares them:
    ```
 
    The run resumes. A tool that failed answers `{"error": "..."}`. Several calls in one
-   turn are answered together, one part each.
+   turn are answered together, one part each. Only a call the client was handed, marked
+   in `longRunningToolIds`, takes a result, and only one: a result for a call that asks,
+   was refused or was answered already doesn't reach the agent. On ADK it is taken out
+   of the message, and the agent is told a result wasn't passed on; on LangGraph the run
+   answers that the conversation isn't waiting on a tool result.
 
 **Which agents.** A root agent whose `tool_config` has `"client_tools": true`; the
 Desktop Assistant template has it. A request with `client_tools` to any other agent
 answers 403. The widget never passes client tools.
 
 **Limits.** At most 64 tools, each at most 16 KB as JSON, named with 1 to 64 letters,
-digits, `_`, `.` or `-` (starting with a letter or `_`), no name twice. A result is at
+digits, `_`, `.` or `-` (starting with a letter or `_`), no name twice. A name that
+starts with `adk_`, in any case, or is `transfer_to_agent` is the runtime's own and
+answers 400 (`adk_request_confirmation` is the approval card). A result is at
 most 256 KB, and names a tool the same request declares. Past a limit the request
 answers 400, or 413 for a result.
 

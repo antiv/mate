@@ -41,7 +41,7 @@ Details worth knowing:
 
 * **Both tool sets are live.** The model may call the client's `read` and MATE's `memory_blocks` in the same conversation. MATE's own tool calls execute server-side and are never shown to the client — it cannot run them, and offering them would deadlock the conversation.
 * **Only the exposed root agent gets client tools.** Sub-agents keep exactly the tools their configuration gives them; a sub-agent must never hold more than its parent.
-* **Name collisions go to the agent.** If the client declares a tool whose name the agent already has, the agent's own tool wins and the client's is not declared. Rename the tool on the client side if you need both.
+* **Name collisions go to the agent.** If the client declares a tool whose name the agent already has, an MCP server's included, the agent's own tool wins and the client's is not declared. Rename the tool on the client side if you need both. A tool named with `adk_` in front, or `transfer_to_agent`, is not declared either: those are the runtime's own calls.
 * **`tool_choice`**: `"none"` withdraws the client's tools for that request, and `{"type": "function", "function": {"name": "..."}}` narrows to that one. `"auto"` and `"required"` pass everything through — MATE cannot force the model to call a tool.
 * **Parallel calls** are supported: the model may request several tools in one turn, and the client returns all the results in one follow-up request.
 * **Requests without `tools` behave exactly as before** — plain chat against the agent, with the agent using only its own tools.

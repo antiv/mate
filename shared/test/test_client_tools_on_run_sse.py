@@ -128,6 +128,15 @@ class TestClientToolsOnRunSse(_DesktopClient):
             self.assertEqual(resp.status_code, 400, tools if len(str(tools)) < 200 else len(tools))
         self.assertEqual(self._runs(), [])
 
+    def test_no_name_the_runtime_uses_for_its_own_calls(self):
+        # A client tool named adk_request_confirmation would let the model make up an
+        # approval request (shared/utils/tools/client_toolset.py, is_runtime_name)
+        for name in ("adk_request_confirmation", "adk_request_credential", "ADK_anything", "transfer_to_agent"):
+            resp = self._run(client_tools=[{"name": name}])
+            self.assertEqual(resp.status_code, 400, name)
+            self.assertIn("runtime's own", resp.text)
+        self.assertEqual(self._runs(), [])
+
     def test_as_many_as_allowed(self):
         resp = self._run(client_tools=[{"name": f"t{i}"} for i in range(MAX_TOOLS)])
         self.assertEqual(resp.status_code, 200, resp.text)

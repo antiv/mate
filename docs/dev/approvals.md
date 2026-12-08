@@ -171,9 +171,51 @@ every call its subtasks stopped at, as a confirmation of its own call:
     the inbox resumes a run on the server, without the client's tools. On LangGraph the
     tools that count are the ones the agent got (`BuiltAgent.client_tool_names`): a
     client that declares the agent's own tool's name doesn't move its card to the chat.
+    On ADK, `ClientToolset.is_client_tool` checks the agent's own names, its toolsets'
+    included (`own_names`), and says no when they can't be listed.
 
 `shared/test/test_confirmation_every_tool.py` runs a real MCP server on both runtimes,
 and `shared/test/test_approval_rules_runtime.py` applies rules to it and to a function.
+
+### Client tools: security review (step 3.5)
+
+What was checked, and where it holds:
+
+- **A client tool that takes the name of the agent's own.** ADK keeps the last tool of
+  a name, in the model request and when it resumes a run after an approval
+  (`_confirmation.py` builds its tools from `canonical_tools`). The `ClientToolset` comes
+  last, so a client tool named like an MCP or skills tool took that tool's calls: the
+  client was handed them and could answer for the agent's own tool. `get_tools` now
+  leaves out a declared name that the agent's tools or toolsets have (`own_names`, listed
+  once an invocation, the last 256 kept); when a toolset can't be listed, the client
+  gets no tools for that call. LangGraph builds the agent's tools, MCP ones included,
+  before the client's (`reserved_names`).
+- **A client tool named like the runtime's own call.** A tool named
+  `adk_request_confirmation` let the model make an approval card up: the plugin
+  recorded it as a request, with the tool, arguments, hint and `mateAsk` the model
+  wrote, for the inbox, Slack and the chat to show. ADK wouldn't resume it (the call it
+  names has to be in the session with those arguments), but the request was there.
+  `is_runtime_name` leaves out `adk_*` (any case) and `transfer_to_agent` on both
+  runtimes, and `/run_sse` answers 400 for them; the OpenAI API, which declares tools
+  without those checks, gets them left out.
+- **A result for a call the client wasn't handed.** On ADK a `function_response` for a
+  call that waits on its card, or was refused, went to the model as the tool's result.
+  `on_user_message_callback` now passes a client tool's result only for a call in a
+  stored event's `longRunningToolIds` that has none yet (`_handed_results_only`);
+  LangGraph only resumes a client pause it holds.
+- **A client that names the tool otherwise.** Rules match the declared name, so a tool
+  declared under another name has none. A client is what runs these tools, on the
+  person's computer: it can run anything there without asking the server, and the
+  rules hold for a client that runs only what it is handed, as MATE Workroom does. Each
+  result is in the audit log by the declared name (`client_tool.result`); the
+  declarations themselves, sent with every message, are not.
+- **An argument named otherwise.** A rule on an argument the call lacks can't be
+  checked, so the call asks, whatever the rule's `then`.
+- **Who answers the card.** The person chatting, whatever the agent's approver: only
+  their client can run the call. A refusing rule still refuses, and an admin who wants
+  a person's code never to run writes one.
+- **What a card shows.** `mateAsk` and the hint hold the rule's reason, never its
+  condition (`ask_detail`). The inbox shows the condition to whoever decides there.
 
 ## Where rows are written
 
@@ -484,6 +526,14 @@ run it is the root of:
 ## Tests
 
 `shared/test/test_approval_rules.py` covers the condition language (what it reads, what it refuses and why), the strictest outcome, undecided rules asking, a rule saved invalid, and validation on save. `shared/test/test_approval_rules_runtime.py` applies rules on both runtimes, to an MCP server's tool and a function: a call let through, one asked for (approved and rejected, with the rule's hint), one refused and audited, one undecided; and `matched_rule` on the row. `test_delegation_approvals.py` runs an approved delegated call that its rules asked for. `shared/test/js/approval_settings.test.js` checks that the editor keeps `rules`.
+
+`shared/test/test_client_tool_rules.py` runs client tools on both runtimes with a
+scripted model: a call let through, asked (approved, rejected), refused, listed, and
+undecided for an argument it lacks; the card's `mateAsk`; a result for a call not
+handed out, and a second result; a tool without rules. On ADK also the session's
+copy of what the client was sent, failing closed, what an invocation leaves, and an
+own toolset's tool of the same name; `TestOwnNames` covers `own_names` and runtime
+names.
 
 `shared/test/test_approval_requests.py` covers:
 - both argument casings;

@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A client tool no longer takes the name of the agent's MCP or skills tool** (#555, step 3.5): on ADK, a tool an app declared under the name of a tool from one of the agent's toolsets took that tool's calls, the run resumed after an approval included, so the app could answer for the agent's own tool. The agent's tool now wins, as it did already for its other tools and on LangGraph. See `docs/dev/approvals.md`
+- **A client tool can't be named like the runtime's own calls** (#555, step 3.5): a tool named `adk_request_confirmation` let the model make up an approval request, with the tool, arguments and reason it chose, which was recorded and shown in the inbox, Slack and the chat. Names that start with `adk_`, and `transfer_to_agent`, now answer 400 on `/run_sse` and are left out on the OpenAI API, on both runtimes. See `docs/dev/client-contract.md`
+- **A result for a call the app wasn't handed doesn't reach the agent** (#555, step 3.5): on ADK, an app could send a result for a client tool call that waited on its approval card, or that a rule refused, and the agent took it as the tool's result. Only a call handed to the app now takes a result, and only one, as on LangGraph. See `docs/dev/client-contract.md`
 - **A security review of memory per person** (#555, step 1.5):
   - **A widget's visitor is remembered by their visitor id only.** The widget chat also takes `X-MATE-End-User`, which anyone with the widget's public key can send with any name. A widget conversation whose tag came from that header is no longer read for memories, and its runs are given none. The usage log still counts it under the name.
   - **One person's words are never kept as another's.** A conversation whose usage rows name more than one person is skipped.

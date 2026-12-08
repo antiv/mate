@@ -85,6 +85,13 @@ sees them beside its own.
   person's computer**: `local_run_code`, `local_write_file`, `local_read_file`,
   `local_list_directory` and `get_local_time`. Click one to add it to the tools that ask
   first; the rule and **Try** fields suggest the names too.
+- **The agent's own tools keep their names.** An app's tool named like one of the
+  agent's tools, an MCP server's included, is left out, and the agent's tool runs.
+- **What the rules can't do.** They decide which calls the server hands the app. An
+  app that runs a call it wasn't handed does so on the person's computer, without the
+  server, and its result doesn't reach the agent. A tool the app declares under another
+  name has no rules under that name; the audit log records each result by the name the
+  app gave.
 - **Only on the agent you tick.** Root agents only: a sub-agent never gets them. The
   chat widget on a website never passes them. The **Desktop Assistant** and
   **MATE Workroom Showcase** templates have them ticked, and ask before every

@@ -16,6 +16,8 @@ import json
 import logging
 from typing import Annotated, Any, Dict, List, Optional, Set
 
+from shared.utils.tools.client_toolset import is_runtime_name
+
 logger = logging.getLogger(__name__)
 
 # Marks an interrupt raised by a client tool, so the executor can tell it apart
@@ -103,7 +105,7 @@ def build_client_tools(declarations: Optional[List[Dict[str, Any]]],
         if not isinstance(declaration, dict):
             continue
         name = declaration.get("name")
-        if not name:
+        if not name or is_runtime_name(name):
             continue
         if name in reserved:
             logger.warning("Client tool '%s' collides with a tool the agent already has; "
