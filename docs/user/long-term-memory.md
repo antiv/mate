@@ -62,7 +62,8 @@ Only people the agent knows by an id:
   nobody is its owner, so an app that serves many people must name each one, or they
   are one person to the agent;
 - [widget](widget.md) visitors, by the id their browser keeps. In another browser, or
-  after clearing it, they are a new person.
+  after clearing it, they are a new person. A name a site sends with the widget's key
+  in `X-MATE-End-User` is not remembered: anyone with the key could send it.
 
 Nobody else is remembered: widget visitors without an id, triggers, Slack, A2A calls and
 evals.
@@ -95,18 +96,24 @@ code made from who they are, never by a name or an id, which MATE doesn't keep.
   undone. It is written to the audit log as `person_memory.delete`, with the person's
   code and how many, never the facts.
 
+**A warning under a person** an app names means more than 50 conversations in the last
+day. That is more than one person has: the app probably calls with one token and names
+nobody, so its users are all this person, and each is given what the others said. Have
+the app name its users, and delete this person's memories.
+
 The tab shows whether memory is on and for how many days. Turned off, it still lists
 what was kept, and **Delete all** removes it before it expires.
 
 **The person themselves** can see and delete what the agents keep of them, in each
-workspace:
+workspace, through an app that offers it. The server has the routes
+([A client's contract](../dev/client-contract.md#memories)); the dashboard, MATE
+Workroom and the widget's chat don't show them yet.
 
-- **A signed-in user** through an app such as MATE Workroom, which calls
-  `/api/client/memories` ([A client's contract](../dev/client-contract.md#memories)).
-- **A user an app names** through that app, which sends the same request with their
-  name in `X-MATE-End-User`.
-- **A widget visitor** through the site, which calls `/widget/api/memories` with the
-  visitor's id.
+- **A signed-in user:** an app signed in as them calls `/api/client/memories`.
+- **A user an app names:** that app sends the same request with their name in
+  `X-MATE-End-User`.
+- **A widget visitor:** an app that gives the widget its own visitor ids calls
+  `/widget/api/memories` with the visitor's id. See [Website widget](widget.md).
 
 Each sees only their own facts. Their deletions are written to the audit log too.
 

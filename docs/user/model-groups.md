@@ -153,6 +153,8 @@ the key and address the call would go with, and is left out when it would leave:
 | The summary of a long conversation | `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | The root agent's own model summarizes |
 | Memory search | `EMBEDDING_MODEL` | Keyword search. Memory blocks are the project's, so this holds for every agent of a project that has such an agent |
 | Knowledge search | the source's model, or `KNOWLEDGE_EMBEDDING_MODEL` | Keyword search, for the same reason |
+| [Long-term memory](long-term-memory.md): what to remember | the memory settings' model, else the agent's | Nothing is remembered from the conversation |
+| Long-term memory: finding the closest facts | `KNOWLEDGE_EMBEDDING_MODEL` | Keyword search, for the same reason as memory search |
 | The hallucination guardrail | the guardrail's model | The check is skipped, and its log says why |
 | An eval judged by a model | the case's judge, or `EVAL_JUDGE_MODEL` | The case is skipped, and its result says why |
 | Suggesting a fix to the instruction | `EVAL_IMPROVE_MODEL` | Refused, with the reason |

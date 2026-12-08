@@ -59,7 +59,8 @@ async def memory_recall_callback(callback_context: CallbackContext,
             block = _recalled[invocation_id]
         else:
             block = await asyncio.to_thread(person_memory.recall_block, _root_name(callback_context),
-                                            person, _query(callback_context, llm_request))
+                                            person, _query(callback_context, llm_request),
+                                            callback_context.user_id)
             _recalled[invocation_id] = block
             while len(_recalled) > _MAX_RECALLED:
                 _recalled.popitem(last=False)

@@ -863,7 +863,10 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
             filtered: () => memorySearch !== null,
             columns: [
                 { key: 'person', label: 'Person', render: (p) => `<code>${esc(p.person.slice(3, 15))}…</code>` },
-                { key: 'via', label: 'Came as', render: (p) => esc(viaText(p)) },
+                { key: 'via', label: 'Came as', render: (p) => esc(viaText(p)) + (p.busy
+                    ? `<div class="agent-memory-busy"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> `
+                      + `${esc(String(p.conversations_today))} conversations in the last day. If the app doesn't name `
+                      + `its users, they are all this one person, and each is given the others' memories.</div>` : '') },
                 { key: 'memories', label: 'Memories', align: 'right' },
                 { key: 'updated_at', label: 'Last updated', render: (p) => when(p.updated_at) },
                 { label: 'Open', align: 'right', render: (p) => `<button type="button" class="m-btn m-btn-ghost m-btn-sm" `

@@ -93,7 +93,17 @@ person came, from the session's `user_id`:
 
 A token used without `user` or `X-MATE-End-User` is its owner. That is right for MATE
 Workroom and a person's own script. An app that serves many people through one token must
-name them, or they are one person to memory.
+name them, or they are one person to memory. The Memory tab flags such a person (below).
+
+**A widget's visitor only by their visitor id** (`person_of_run`). The widget chat also
+takes `X-MATE-End-User`, and its tag is then the name keyed with `widget_<key>`. Anyone
+with the widget's public key can send any name, so a run or a conversation whose session
+`user_id` is `widget_<key>_<visitor>` counts only when its tag is that user id's own.
+Otherwise extraction skips it and recall gives nothing. The usage log keeps the named tag.
+
+A user id can't look like a widget visitor's: `is_reserved_user_id` refuses ids starting
+`widget_` when a user is created, signs in with SSO or accepts an invitation. So the
+known tag of `widget_<key>_<visitor>` is only ever the visitor's.
 
 ## The tables (V070)
 
@@ -143,13 +153,17 @@ which reads a session from either runtime, as for online evals.
 3. **Claim.** A new row is inserted as `running`. The unique pair makes a second process
    skip it. An existing row is moved to `running` by a conditional `UPDATE`, unless it is
    `running` with a claim younger than `STALE` (30 minutes).
-4. **The person.** The latest `id:` tag on the session's usage rows. Without one, the row
-   is `skipped`.
+4. **The person.** The `id:` tag on the session's usage rows (`person_of`). Without one,
+   or with more than one, the row is `skipped`: what one person said is never kept as
+   another's. A widget session whose tag isn't its visitor id's is `skipped` too.
 5. **The transcript.** The session's visible `User:` and `Agent:` turns: no partial
    events, no thoughts, no tool calls or results.
    - It starts with the turns after `events_read`, and the `CONTEXT_TURNS` (4) before
      them, separated by `NEW_MARKER`.
    - It is cut to its last `MAX_TRANSCRIPT` (20,000) characters.
+   - `<conversation>` and `</conversation>` in a turn get a space (`</ conversation>`),
+     so text a page or a tool's result put in the agent's reply can't close the markers
+     the prompt keeps the transcript between.
    - If the session has fewer turns than `events_read` (it was rewound), it is read
      from the start.
 6. **The model** (`model_for`):
@@ -203,12 +217,13 @@ the row's other changes until its last commit. The usage is logged after that co
 ## Recall
 
 Before a model call, the root agent's memories of the person go into the system
-instruction. Both runtimes use `person_memory.recall_block(agent_name, person, query)`,
+instruction. Both runtimes use `person_memory.recall_block(agent_name, person, query, user_id)`,
 on a database session of its own, in a worker thread. It never raises: a run goes on
 without its memories.
 
 - **Nothing is added** when the run's tag (`custom_metadata["mate_end_user"]`) isn't an
-  `id:` tag, when the agent has memory off, or when the person has no memories left that
+  `id:` tag, when it is a widget run's tag other than its visitor id's (`person_of_run`,
+  with the session's `user_id`), when the agent has memory off, or when the person has no memories left that
   haven't expired.
 - **Which ones** (`recall`, `ranked`): up to `RECALL_LIMIT` (10) of the person's memories
   of this root agent in its project's workspace that haven't expired.
@@ -248,7 +263,7 @@ filters by the caller's workspace and the agent.
 
 | Route | Does |
 |---|---|
-| `GET …/memories` | The people (`person_memory.people`): tag, `via`, `via_id`, count, last update; a widget key's label. `offset`, `limit` (at most 200). Also `enabled` and `retention_days`. |
+| `GET …/memories` | The people (`person_memory.people`): tag, `via`, `via_id`, count, last update; a widget key's label. For a `via` `app` person, `conversations_today` (the sessions on their usage rows in the last 24 hours, with any agent) and `busy` when it is over `BUSY_CONVERSATIONS` (50), which the tab shows as a warning: an app that names nobody. `offset`, `limit` (at most 200). Also `enabled` and `retention_days`. |
 | `GET …/memories?user_id=` | One person: the tag made from a user id (`person_of_user`). Also `widget_key_id` and `visitor_id` (the key must be the workspace's; the tag of `widget_<key>_<visitor>`), or `app_user_id` and `end_user` (`person_named_by`: the named value keyed with the token owner). One kind at a time, else 400. |
 | `GET …/memories/{person}` | The person's memories, expired ones too, with `expires_at`. |
 | `DELETE …/memories` | All of the agent's in the workspace. |
@@ -311,6 +326,38 @@ through `knowledge_store._embed` and on the workspace's key.
 A person has at most 100 memories of an agent, so recall compares them all with numpy.
 It doesn't use the knowledge store's indexes.
 
+Both the memories and the recall query are embedded with the agent's project as context.
+So `aside_refusal` leaves out a hosted embedding model when an agent of the project keeps
+conversations on its own servers, and the memories are found by keyword.
+
+## Security review (step 1.5)
+
+What was checked, and where it holds:
+
+- **The tag recall and extraction use is the auth server's.** Each entry point stamps
+  `mate_end_user` in place of the caller's (`end_users.stamp`): the proxy's `/run` and
+  `/run_sse`, the OpenAI API and the widget chat. The agent server listens only on
+  `ADK_HOST`. `/run_live` and the A2A executor build their `RunConfig` without the
+  caller's top-level metadata. Triggers, Slack and evals stamp nothing.
+- **Another person's memories through recall.** `recall` filters by the agent, its
+  project's workspace and the tag; a non-admin's run is under their own user id
+  (`_non_admin_refusal`). A widget run is recalled by its visitor id only (above).
+- **Another person's words in someone's memories.** A conversation with more than one
+  tag is skipped. Sessions of the same id under different users are read by id, so they
+  would mix; ids are random, and a non-admin can't see another person's.
+- **Through the routes.** The Memory tab is admin-only and scoped by workspace
+  (`test_cross_workspace.py`). `/api/client/memories` and `/widget/api/memories` take
+  only the caller's own tag; an id that isn't theirs is a 404.
+- **An injected "remember that …".** In the person's own messages it reaches only their
+  own memories, and an instruction to the agent is outside what the prompt lets the
+  model keep. A page or a tool's result reaches the transcript only through the agent's
+  reply, which the prompt says not to keep, and which can't close the markers. Every
+  text is checked for secrets and goes through the agent's output guardrails. In recall,
+  each memory is one line under a header that says it is data.
+- **What is logged.** No log line, row error or audit entry holds a memory's text. A
+  guardrail that blocks one records its match in `guardrail_logs`, as for the agent's
+  replies.
+
 ## Tests
 
 `shared/test/test_memory_extraction.py` covers the settings, what may be stored, the
@@ -321,6 +368,8 @@ choice and refusals, errors, embeddings and the job's registration.
 with embeddings on and off, the block, and both runtimes: the ADK callback and plugin,
 and the LangGraph executor and prompt. `shared/test/test_memory_settings.py` covers the
 validation on save and the moved expiry, through the ORM, the agent page's save and a
-rollback. `shared/test/test_memory_deleting.py` covers the Memory tab's routes and where
-memories go. All four pass on SQLite, on PostgreSQL 18 with pgvector, on PostgreSQL 15
+rollback. `shared/test/test_memory_deleting.py` covers the Memory tab's routes, the busy flag, the
+person's own routes and where memories go; the security review's cases (a widget's named
+person, two people in one conversation, the markers) are in the extraction and recall
+tests. All four pass on SQLite, on PostgreSQL 18 with pgvector, on PostgreSQL 15
 and on MySQL 8. `test_cross_workspace.py` has a memory of workspace B.

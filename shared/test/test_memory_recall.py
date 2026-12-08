@@ -138,6 +138,16 @@ class TestTheBlock(_Memories):
         self._set(ident, expires_at=NOW + timedelta(days=3650))
         self.assertEqual(recall_block(AGENT, self.person, "food"), f"{RECALL_HEADER}\n- Is vegetarian.")
 
+    def test_a_widget_run_only_by_its_visitor_id(self):
+        visitor = "widget_7_abc"
+        visitors = tag(None, "", visitor, None)
+        named = tag("customer-42", "widget_7", visitor, None)
+        for person in (visitors, named):
+            ident = self._memory(f"Fact of {person[:8]}.", person=person)
+            self._set(ident, expires_at=NOW + timedelta(days=3650))
+        self.assertEqual(recall_block(AGENT, visitors, "", visitor), f"{RECALL_HEADER}\n- Fact of {visitors[:8]}.")
+        self.assertIsNone(recall_block(AGENT, named, "", visitor))
+
     def test_never_raises(self):
         with patch.object(person_memory, "recall", side_effect=RuntimeError("db down")):
             self.assertIsNone(recall_block(AGENT, self.person, "food"))
@@ -145,7 +155,7 @@ class TestTheBlock(_Memories):
 
 # ------------------------------------------------------------------ ADK
 
-def _adk_call(person, invocation_id="inv-1", agent="child", root=AGENT, text="What can I eat?"):
+def _adk_call(person, invocation_id="inv-1", agent="child", root=AGENT, text="What can I eat?", user_id="u1"):
     from google.adk.models.llm_request import LlmRequest
     from google.genai import types
 
@@ -153,7 +163,7 @@ def _adk_call(person, invocation_id="inv-1", agent="child", root=AGENT, text="Wh
     root_agent = SimpleNamespace(name=root)
     context = SimpleNamespace(
         run_config=SimpleNamespace(custom_metadata={METADATA_KEY: person} if person else None),
-        invocation_id=invocation_id, user_content=content,
+        invocation_id=invocation_id, user_content=content, user_id=user_id,
         _invocation_context=SimpleNamespace(agent=SimpleNamespace(name=agent, root_agent=root_agent)))
     request = LlmRequest(contents=[content])
     request.config.system_instruction = "You help."
@@ -177,7 +187,7 @@ class TestOnADK(unittest.TestCase):
             self.assertIsNone(self._run(context, request))
         self.assertEqual(request.config.system_instruction, "You help.\n\nBLOCK")
         # A sub-agent is given its root agent's
-        recalled.assert_called_once_with(AGENT, self.person, "What can I eat?")
+        recalled.assert_called_once_with(AGENT, self.person, "What can I eat?", "u1")
 
     def test_read_once_per_invocation(self):
         with patch.object(person_memory, "recall_block", return_value="BLOCK") as recalled:
@@ -281,7 +291,7 @@ class TestOnLangGraph(unittest.TestCase):
         person = "id:" + "a" * 32
         seen, recalled = self._execute(person)
         self.assertEqual(seen, ["BLOCK"])
-        recalled.assert_called_once_with("root", person, "What can I eat?")
+        recalled.assert_called_once_with("root", person, "What can I eat?", "u1")
 
     def test_nothing_without_a_person(self):
         seen, recalled = self._execute("ip:" + "b" * 32)
