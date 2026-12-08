@@ -117,6 +117,9 @@ ACTION_SKILL_CREATE = "skill.create"
 ACTION_SKILL_UPDATE = "skill.update"
 ACTION_SKILL_DELETE = "skill.delete"
 
+# An agent's memories of people (server/memory_routes.py): resource agent, no content
+ACTION_PERSON_MEMORY_DELETE = "person_memory.delete"
+
 RESOURCE_MODEL_GROUP = "model_group"
 ACTION_MODEL_GROUP_CREATE = "model_group.create"
 ACTION_MODEL_GROUP_UPDATE = "model_group.update"

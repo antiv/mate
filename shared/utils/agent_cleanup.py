@@ -9,7 +9,9 @@ name, which may belong to another project and another admin:
   project's stores), widget keys, chat integrations and triggers, which would
   expose or run the new agent; its budgets, alert rules and eval test cases;
 - what its users left with it: stored OAuth credentials (Google Drive, Calendar),
-  conversations on both runtimes, the memory built from them, and app-wide state.
+  conversations on both runtimes, the memory built from them, and app-wide state;
+- what it remembers of the people it talked to (person_memories), and how far it read
+  their conversations (memory_extractions).
 
 A rename is the same problem: the old name is free afterwards. rename_agent_rows()
 moves every row delete_agent_rows() would remove, and the agent's ratings in its
@@ -101,6 +103,9 @@ def delete_agent_rows(session: Session, agent_names: Iterable[str]) -> Dict[str,
         delete("lg_events", session.query(LangGraphEvent).filter(LangGraphEvent.session_id.in_(threads)))
         delete("lg_sessions", session.query(LangGraphSession).filter(LangGraphSession.id.in_(threads)))
     removed["langgraph_threads"] = threads
+    # The memories of people (person_memory.py), and how far their conversations were read
+    from .person_memory import delete_of_agents
+    removed.update(delete_of_agents(session, names))
 
     # Its approval requests still waiting: cancelled, kept as history
     from .approval_service import cancel_in_transaction
@@ -201,6 +206,9 @@ def rename_agent_rows(session: Session, old_name: str, new_name: str) -> Dict[st
         AlertRule.scope == "agent", AlertRule.scope_id == old_name), AlertRule.scope_id)
 
     moved.update(move_conversations(session, old_name, new_name))
+    # Its memories of people, which are the workspace's (person_memory.py)
+    from .person_memory import rename_agent
+    moved.update(rename_agent(session, workspace_id, old_name, new_name))
     return moved
 
 

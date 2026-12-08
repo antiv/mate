@@ -63,7 +63,7 @@ from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
     AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, AppToken, ApprovalRequest, AuditLog, Base,
     ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, KnowledgeChunk, KnowledgeDocument, KnowledgeSource,
-    LangGraphSession, MemoryBlock, MemoryBlockVersion,
+    LangGraphSession, MemoryBlock, MemoryBlockVersion, PersonMemory,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, Skill, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
 )
@@ -240,8 +240,10 @@ COVERED_BY_TEST: Dict[Route, str] = {
 }
 
 # A row of workspace B for each path parameter of a scoped route, set by the fixture
+B_PERSON = "id:" + "b" * 32
 B_IDS: Dict[str, str] = {"agent_name": B_ROOT, "build_id": "build-of-b",
-                         "scope": "agent", "scope_id": B_ROOT, "provider": "openrouter"}
+                         "scope": "agent", "scope_id": B_ROOT, "provider": "openrouter",
+                         "person": B_PERSON}
 
 
 def _api_routes() -> List[APIRoute]:
@@ -401,6 +403,10 @@ class _TwoWorkspaces(unittest.TestCase):
                                access_hash="a" * 64, refresh_hash="r" * 64,
                                access_expires_at=datetime.now(timezone.utc).replace(tzinfo=None),
                                refresh_expires_at=datetime.now(timezone.utc).replace(tzinfo=None)),
+            # What B's agent remembers of a person (shared/utils/person_memory.py)
+            "memory_id": PersonMemory(workspace_id=B, project_id=self.ids["project_b"], agent_name=B_ROOT,
+                                      person=B_PERSON, via="user", content=f"Likes {B_MARKER}.",
+                                      expires_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1)),
             # B's own provider key: A never sees it, nor its base URL
             "provider_key_id": WorkspaceProviderKey(workspace_id=B, provider="openrouter",
                                                     api_key=f"sk-{B_MARKER}-key",

@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **338** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **343** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 315 routes.
+Port 8000. Everything a browser or an external client talks to. 320 routes.
 
 ### Authentication
 
@@ -214,6 +214,16 @@ Documentation pages and search, served from the docs/ folder.
 | `POST` | `/dashboard/api/members/leave` | Leave the current workspace | server/member_routes.py · leave_workspace |
 | `DELETE` | `/dashboard/api/members/{user_id}` | Remove a member from the workspace | server/member_routes.py · remove_member |
 | `PUT` | `/dashboard/api/members/{user_id}` | Change a member's role, agent roles or both | server/member_routes.py · update_member |
+
+### Dashboard - Memory
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `DELETE` | `/dashboard/api/agents/{agent_name}/memories` | Deletes every memory the agent has in the workspace | server/memory_routes.py · delete_all |
+| `GET` | `/dashboard/api/agents/{agent_name}/memories` | The people the agent remembers, the most recently updated first, with the agent's memory settings | server/memory_routes.py · list_people |
+| `DELETE` | `/dashboard/api/agents/{agent_name}/memories/{person}` | Deletes the person's memories of the agent | server/memory_routes.py · delete_person |
+| `GET` | `/dashboard/api/agents/{agent_name}/memories/{person}` | The person's memories of the agent, the most recently updated first | server/memory_routes.py · list_memories |
+| `DELETE` | `/dashboard/api/agents/{agent_name}/memories/{person}/{memory_id}` | Deletes one of the person's memories of the agent | server/memory_routes.py · delete_memory |
 
 ### Dashboard - Memory Blocks
 

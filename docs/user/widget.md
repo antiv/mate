@@ -104,7 +104,9 @@ the widget directly. To cap what such a caller can cost you, set
 [rate limits](rate-limits.md).
 
 To replace a key, generate a new one, update the snippet on your site, then delete
-the old key.
+the old key. Deleting a key also deletes what the agent remembers of the visitors who
+came through it ([Long-term memory](long-term-memory.md)): with the new key they are
+new people to it.
 
 ## What visitors see when something fails
 
@@ -133,5 +135,5 @@ confirmation, clears the chat and minimises the widget.
 
 Each visitor gets an anonymous id stored in their browser, and a user record with
 the `widget` role, so they are recognised when they return in the same browser.
-Records of visitors who have been inactive for five days are removed
-automatically; see [Users and roles](users-and-roles.md#users-you-did-not-create).
+Their records are removed every night; see
+[Users and roles](users-and-roles.md#users-you-did-not-create).

@@ -7,6 +7,7 @@ covers:
   - shared/utils/person_memory.py
   - shared/utils/memory_extraction.py
   - shared/callbacks/memory_recall_callback.py
+  - server/memory_routes.py
   - shared/utils/models.py::PersonMemory
   - shared/utils/models.py::MemoryExtraction
   - shared/sql/migrations/*/V070__person_memories.sql
@@ -20,8 +21,9 @@ ends, never during a reply. The design, and why it is built this way, is in
 `documents/design/memory-per-person.md` (#555, part 1).
 
 This guide covers what is built so far: the tables, extraction (step 1.1), recall (step
-1.2) and the settings with their editor on the agent page (step 1.3). The user guide is
-`docs/user/long-term-memory.md`.
+1.2), the settings with their editor on the agent page (step 1.3), and listing and
+deleting, with where memories go when what they belong to changes (step 1.4). The user
+guide is `docs/user/long-term-memory.md`.
 
 ## The settings
 
@@ -234,6 +236,48 @@ without its memories.
   - It isn't put in the graph's config, which LangGraph could copy into checkpoint
     metadata.
 
+## Listing and deleting
+
+`server/memory_routes.py` serves the agent page's **Memory** tab (`startMemory` in
+`agent-page.js`, root agents only). The routes are under
+`/dashboard/api/agents/{agent_name}/memories`, admin-only by `DashboardAuthzMiddleware`.
+An agent that isn't in a project of the caller's workspace is a 404, and every query
+filters by the caller's workspace and the agent.
+
+| Route | Does |
+|---|---|
+| `GET …/memories` | The people (`person_memory.people`): tag, `via`, `via_id`, count, last update; a widget key's label. `offset`, `limit` (at most 200). Also `enabled` and `retention_days`. |
+| `GET …/memories?user_id=` | One person: the tag made from a user id (`person_of_user`). Also `widget_key_id` and `visitor_id` (the key must be the workspace's; the tag of `widget_<key>_<visitor>`), or `app_user_id` and `end_user` (`person_named_by`: the named value keyed with the token owner). One kind at a time, else 400. |
+| `GET …/memories/{person}` | The person's memories, expired ones too, with `expires_at`. |
+| `DELETE …/memories` | All of the agent's in the workspace. |
+| `DELETE …/memories/{person}` | The person's; 404 when there were none. |
+| `DELETE …/memories/{person}/{id}` | One; 404 when it isn't that person's. |
+
+The value typed to find someone only makes the tag; nothing of it is stored or logged.
+Each deletion is an audit entry `person_memory.delete` on the agent, with `scope`
+(`memory`, `person` or `agent`), the tag and the count or id, never the text.
+Datetimes are sent as UTC (`+00:00`).
+
+**Where memories go** (all in the caller's transaction, none commits):
+
+| When | What | Where |
+|---|---|---|
+| An agent is deleted, alone or with its project | its memories and `memory_extractions`, in every workspace, as agent names are unique | `delete_of_agents`, from `agent_cleanup.delete_agent_rows` |
+| An agent is renamed | its memories in its workspace, and its `memory_extractions`, to the new name | `rename_agent`, from `rename_agent_rows` |
+| A tree or a project moves to another workspace | its memories, to the target workspace and project. The preview counts them (`person_memories_moved`) | `move_agents`, from `agent_move._move_agents` |
+| A user is deleted on the Users page | the memories with their tag, and those with `via` `app` and their user id | `delete_of_user`, from `_delete_user` |
+| A widget key is deleted | the memories with `via` `widget` and its id | `delete_of_widget_key`, from `delete_widget_key` |
+| A workspace is closed | what is left in it | `delete_of_workspace`, from `_set_state` |
+
+`user_cleanup.py` doesn't delete memories: a widget visitor's record goes every night,
+and the same visitor id makes the same tag. It no longer reads `memory_sessions` as a
+user's activity: nothing writes that table (`DBMemoryService` has no caller). It decides
+by when the record was made, as it already did for every user, since the table was
+empty.
+
+Copies, exports, templates and imports don't carry memories: they are keyed by an
+agent's name in a workspace, and none of them writes `person_memories`.
+
 ## Embeddings
 
 A memory is embedded with `KNOWLEDGE_EMBEDDING_MODEL`, the same as knowledge sources,
@@ -257,5 +301,6 @@ choice and refusals, errors, embeddings and the job's registration.
 with embeddings on and off, the block, and both runtimes: the ADK callback and plugin,
 and the LangGraph executor and prompt. `shared/test/test_memory_settings.py` covers the
 validation on save and the moved expiry, through the ORM, the agent page's save and a
-rollback. All three pass on SQLite, on PostgreSQL 18 with pgvector, on PostgreSQL 15
-and on MySQL 8.
+rollback. `shared/test/test_memory_deleting.py` covers the Memory tab's routes and where
+memories go. All four pass on SQLite, on PostgreSQL 18 with pgvector, on PostgreSQL 15
+and on MySQL 8. `test_cross_workspace.py` has a memory of workspace B.

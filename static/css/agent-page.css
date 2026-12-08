@@ -86,3 +86,7 @@
 }
 .agent-usage-numbers > summary { font-size: 12.5px; color: var(--text-secondary); cursor: pointer; }
 .agent-usage-numbers[open] > summary { margin-bottom: 8px; }
+
+/* The Memory tab's search: its fields side by side, wrapping */
+.agent-memory-find { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.agent-memory-find .m-field { margin: 0; min-width: 180px; }

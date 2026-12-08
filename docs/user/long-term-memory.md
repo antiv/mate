@@ -4,6 +4,7 @@ summary: Let an agent remember short facts about each person it talks to, across
 audience: user
 order: 41
 covers:
+  - server/memory_routes.py
   - shared/utils/person_memory.py
   - shared/utils/memory_extraction.py
   - shared/callbacks/memory_recall_callback.py
@@ -75,8 +76,43 @@ evals.
   The facts already kept stay until they expire, and come back if you turn it on again
   before then.
 
-There is no page yet that lists the facts an agent keeps, or deletes them before they
-expire.
+## See and delete what is kept
+
+The agent page's **Memory** tab, for a root agent, lists the people the agent
+remembers, the most recently updated first: how they came (a signed-in user, a widget
+visitor with the key's name, or a user an app names, with the token's owner), how many
+facts it keeps of them, and when it last changed. A person is shown by the start of a
+code made from who they are, never by a name or an id, which MATE doesn't keep.
+
+- **Find a person** by what they are known by: a user's id; a widget key and the
+  visitor's id; or the user id of the app token's owner and the name the app gives its
+  user. What you type makes the code and is not kept. **Show everyone** goes back to
+  the list.
+- **Memories** shows a person's facts, when each was last said or confirmed, and when
+  it expires.
+- **Delete** removes one fact, **Delete this person's memories** all of a person's,
+  and **Delete all**, at the top, everything the agent keeps. A deletion can't be
+  undone. It is written to the audit log as `person_memory.delete`, with the person's
+  code and how many, never the facts.
+
+The tab shows whether memory is on and for how many days. Turned off, it still lists
+what was kept, and **Delete all** removes it before it expires.
+
+## What else deletes it
+
+- **Deleting the agent** or its project deletes everything the agent kept.
+- **Deleting a user** on the **Users** page deletes what every agent kept of them, and
+  of the people their apps' tokens named.
+- **Deleting a widget key** deletes what the agent kept of the visitors who came
+  through it.
+- **Closing a workspace** deletes what is still kept in it.
+
+**Renaming the agent** keeps its memories. **Moving it**, or its project, to another
+workspace takes them along. **Copy**, **Export**, templates and imports never take
+them.
+
+The nightly cleanup of temporary users doesn't delete them: a visitor or an app's user
+who comes back with the same id is the same person.
 
 ## Where the conversation goes
 

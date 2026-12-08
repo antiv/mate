@@ -334,7 +334,8 @@ function moveSections(data) {
 function moveSummary(data, done) {
     const p = document.createElement('p');
     const agents = data.agents.length ? `: ${data.agents.join(', ')}` : '';
-    const along = `${data.test_cases_moved} test case(s) and ${data.triggers_moved} trigger(s) (disabled)`;
+    const memories = data.person_memories_moved ? `, ${data.person_memories_moved} memories of people` : '';
+    const along = `${data.test_cases_moved} test case(s)${memories} and ${data.triggers_moved} trigger(s) (disabled)`;
     if (data.project) {
         p.textContent = `${done ? 'Moved' : 'Moves'} ${data.agents.length} agent(s)${agents}, `
             + `${data.memory_blocks_moved} memory block(s), ${along} to a new project `

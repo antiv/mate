@@ -24,9 +24,9 @@ def cleanup_inactive_users(ttl_days: int = None) -> Dict[str, Any]:
     - Users with admin role
     - Users with active Personal Access Tokens (PATs)
     
-    For candidate temporary users:
-    - If they have memory sessions: delete if all their sessions are older than ttl_days.
-    - If they have no memory sessions: delete if the user record is older than ttl_days.
+    For candidate temporary users: delete a widget visitor's record, and any other
+    once it is older than ttl_days. Their memories (person_memories) stay until they
+    expire: a visitor or a user named again by the same id is the same person.
     """
     if ttl_days is None:
         try:
@@ -64,27 +64,15 @@ def cleanup_inactive_users(ttl_days: int = None) -> Dict[str, Any]:
             if candidate.user_id in users_with_pats:
                 continue
 
-            # Query their memory sessions
-            user_sessions = session.query(MemorySession).filter(
-                MemorySession.user_id == candidate.user_id
-            ).all()
+            # By when the record was made. memory_sessions, which this read as their
+            # activity, is never written (DBMemoryService has no caller) and goes in a
+            # later release
+            created_time = candidate.created_at
+            if created_time.tzinfo is None:
+                created_time = created_time.replace(tzinfo=timezone.utc)
 
-            if user_sessions:
-                # Find the newest session update time
-                newest_session_time = max(s.updated_at for s in user_sessions)
-                if newest_session_time.tzinfo is None:
-                    newest_session_time = newest_session_time.replace(tzinfo=timezone.utc)
-
-                if newest_session_time < cutoff:
-                    users_to_delete.append(candidate.user_id)
-            else:
-                # No sessions: check user creation time
-                created_time = candidate.created_at
-                if created_time.tzinfo is None:
-                    created_time = created_time.replace(tzinfo=timezone.utc)
-
-                if candidate.user_id.startswith("widget_") or created_time < cutoff:
-                    users_to_delete.append(candidate.user_id)
+            if candidate.user_id.startswith("widget_") or created_time < cutoff:
+                users_to_delete.append(candidate.user_id)
 
         if not users_to_delete:
             return {"removed_users": 0}
