@@ -15,6 +15,7 @@ from typing import Any, AsyncGenerator, AsyncIterator, Dict, Iterator, Optional,
 
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
+from shared.utils.langgraph.client_tools import CLIENT_TOOL_INTERRUPT_KEY
 from shared.utils.langgraph.hitl import CONFIRMATION_ID_KEY
 
 logger = logging.getLogger(__name__)
@@ -134,9 +135,18 @@ def model_response_events(
 
 
 def interrupt_to_event(interrupt_value: Any, author: str, invocation_id: str) -> Dict[str, Any]:
-    """HITL: a paused require_confirmation tool → adk_request_confirmation functionCall."""
+    """A pause as the client is sent it. A client tool's: the call, its id in
+    longRunningToolIds, as ADK emits a long-running call, so the client runs it. Any
+    other (a require_confirmation tool's): an adk_request_confirmation functionCall."""
     payload = interrupt_value if isinstance(interrupt_value, dict) else {"value": interrupt_value}
     event = _new_event(author, invocation_id)
+    client_call = payload.get(CLIENT_TOOL_INTERRUPT_KEY)
+    if isinstance(client_call, dict) and client_call.get("id"):
+        event["content"] = {"role": "model", "parts": [{"functionCall": {
+            "id": client_call["id"], "name": client_call.get("name"), "args": client_call.get("args") or {},
+        }}]}
+        event["longRunningToolIds"] = [client_call["id"]]
+        return event
     event["content"] = {"role": "model", "parts": [{"functionCall": {
         "id": payload.get(CONFIRMATION_ID_KEY) or str(uuid.uuid4()),
         "name": CONFIRMATION_CALL_NAME,

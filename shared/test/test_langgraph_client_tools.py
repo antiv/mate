@@ -8,6 +8,7 @@ addressed by interrupt id, so the mapping from the tool call id the caller
 answers back to that interrupt is what these guard.
 """
 
+import asyncio
 import os
 import sys
 import unittest
@@ -225,6 +226,103 @@ class TestParallelCallsDrainInOneRoundTrip(unittest.TestCase):
         graph, _ = self._graph()
         config = {"configurable": {"thread_id": "t-idle"}}
         self.assertEqual(asyncio.run(_resume_map(graph, config, {"call_9": "x"})), {})
+
+
+def _graph(calls):
+    """A react agent that makes these client tool calls, then answers "done"."""
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.prebuilt import create_react_agent
+
+    from shared.utils.langgraph.agent_builder import BuiltAgent
+
+    class _Model(GenericFakeChatModel):
+        def bind_tools(self, tools, **kwargs):
+            return self
+
+    model = _Model(messages=iter([AIMessage(content="", tool_calls=calls), AIMessage(content="done")]),
+                   disable_streaming=True)
+    graph = create_react_agent(model, tools=build_client_tools([READ]), checkpointer=InMemorySaver())
+    return BuiltAgent("root", graph, "openai/x", {"name": "root"})
+
+
+class TestWhatTheClientIsSent(unittest.TestCase):
+    """
+    The client contract on /run_sse: the client runs a call that is in its event's
+    longRunningToolIds, as ADK emits a long-running call. LangGraph sent the pause as an
+    adk_request_confirmation card naming a "clientToolCall", so a client found nothing to
+    run, and showed a card that named no tool.
+    """
+
+    def _turn(self, built, parts):
+        from unittest.mock import MagicMock, patch
+
+        from shared.utils.langgraph import executor
+        builder = MagicMock()
+
+        async def get(app_name, client_tools=None):
+            return built
+        builder.get = get
+        self.recorded = []
+
+        async def collect():
+            return [event async for event in executor.execute_run(
+                "root", "u1", "s1", {"role": "user", "parts": parts}, "inv-1")
+                if not event.get("partial")]
+        with patch.object(executor, "get_agent_builder", return_value=builder), \
+                patch.object(executor, "get_session_store", return_value=MagicMock()), \
+                patch("shared.utils.langgraph.hooks.check_rbac", return_value=None), \
+                patch("shared.utils.langgraph.hooks.check_input_guardrails", return_value=None), \
+                patch("shared.utils.approval_service.record_request",
+                      side_effect=lambda **kw: self.recorded.append(kw)), \
+                patch.object(executor, "_log_token_usage"):
+            return asyncio.run(collect())
+
+    @staticmethod
+    def _sent(events):
+        """(kind, id, long-running) of each function part, in order."""
+        out = []
+        for event in events:
+            for part in (event.get("content") or {}).get("parts") or []:
+                item = part.get("functionCall") or part.get("functionResponse")
+                if item:
+                    kind = item["name"] if item["name"] == "adk_request_confirmation" else \
+                        "call" if "functionCall" in part else "result"
+                    out.append((kind, item["id"], item["id"] in (event.get("longRunningToolIds") or ())))
+        return out
+
+    @staticmethod
+    def _result(call_id):
+        return {"function_response": {"id": call_id, "name": "read", "response": {"result": "text"}}}
+
+    def test_a_call_is_sent_as_the_call_the_client_runs(self):
+        events = self._turn(_graph([{"id": "c1", "name": "read", "args": {"path": "a"}}]),
+                            [{"text": "go"}])
+        # The model's call, then the pause on it: the call, long-running
+        self.assertEqual(self._sent(events), [("call", "c1", False), ("call", "c1", True)])
+        self.assertEqual(events[-1]["content"]["parts"][0]["functionCall"]["args"], {"path": "a"})
+        self.assertEqual(self.recorded, [])
+
+    def test_the_result_resumes_the_run(self):
+        built = _graph([{"id": "c1", "name": "read", "args": {"path": "a"}}])
+        self._turn(built, [{"text": "go"}])
+        events = self._turn(built, [self._result("c1")])
+        self.assertEqual(self._sent(events), [("result", "c1", False)])
+        self.assertEqual(events[-1]["content"]["parts"], [{"text": "done"}])
+
+    def test_answering_one_of_two_calls_does_not_send_the_other_again(self):
+        built = _graph([{"id": "c1", "name": "read", "args": {"path": "a"}},
+                        {"id": "c2", "name": "read", "args": {"path": "b"}}])
+        first = self._turn(built, [{"text": "go"}])
+        self.assertEqual([s for s in self._sent(first) if s[2]], [("call", "c1", True), ("call", "c2", True)])
+        # c2 pauses again: the client has it already, and would run it twice
+        second = self._turn(built, [self._result("c1")])
+        self.assertEqual(self._sent(second), [("result", "c1", False)])
+        # c1's result came already
+        third = self._turn(built, [self._result("c2")])
+        self.assertEqual(self._sent(third), [("result", "c2", False)])
+        self.assertEqual(third[-1]["content"]["parts"], [{"text": "done"}])
 
 
 if __name__ == "__main__":

@@ -171,6 +171,13 @@ class TestRepeatedPause(unittest.TestCase):
         self.assertTrue(_repeats_what_was_sent(result, {"call_1"}))
         self.assertFalse(_repeats_what_was_sent(result, {"call_2"}))
 
+    def test_a_client_call_the_caller_already_has_is_dropped_but_not_its_result(self):
+        call = {"content": {"parts": [{"functionCall": {"id": "call_1", "name": "read", "args": {}}}]}}
+        result = {"content": {"parts": [{"functionResponse": {"id": "call_1", "name": "read",
+                                                               "response": {"result": "x"}}}]}}
+        self.assertTrue(_repeats_what_was_sent(call, set(), {"call_1"}))
+        self.assertFalse(_repeats_what_was_sent(result, set(), {"call_1"}))
+
     def test_text_is_kept(self):
         text = {"content": {"parts": [{"text": "done"}]}}
         self.assertFalse(_repeats_what_was_sent(text, {"adk-confirm-a"}))

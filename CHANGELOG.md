@@ -48,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   See `docs/dev/knowledge-store.md`
 
+### Fixed
+
+- **Client tools on LangGraph** (#555, step 3.1): a call to a tool the client declared on `/run_sse` reached the client as an approval card (`adk_request_confirmation` with a `clientToolCall`), so MATE Workroom found nothing to run and showed a card that named no tool. It is now the call, with its id in `longRunningToolIds`, as on ADK. When the client answers one of several calls, the others are not sent again, which a client would run twice. The OpenAI API hands back only a call the runtime paused on, so LangGraph's calls come back once. See `docs/dev/client-contract.md`
+
 ## [2.3.1] - 2026-12-06
 
 No migration and no change in what a route answers: upgrade without other steps.

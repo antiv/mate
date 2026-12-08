@@ -177,7 +177,8 @@ file they allowed, or a local MCP server. Each run request declares them:
    gets them, and the agent's own tool wins a name clash.
 2. A call to one pauses the run. The event has a `functionCall` with the call's `id`,
    `name` and `args`, and its `id` is in the event's `longRunningToolIds`. The server
-   doesn't run it.
+   doesn't run it. Run only a call whose `id` is in its event's `longRunningToolIds`:
+   on LangGraph the model's call comes first, unmarked, and the pause on it follows.
 3. The client runs the tool and sends the result on `/run_sse` as a `function_response`
    with the call's `id` and the tool's `name`, declaring its tools again:
 
