@@ -41,7 +41,7 @@ from server.pat_auth import verify_pat_hash
 from shared.utils import database_client, rate_limit_service, token_usage_service, user_service
 from shared.utils.auth_utils import revoke_token
 from shared.utils.models import (
-    AgentConfig, ApprovalRequest, Base, PersonalAccessToken, Project, ResponseFeedback,
+    AgentConfig, ApprovalRequest, Base, PersonalAccessToken, PersonMemory, Project, ResponseFeedback,
     TokenUsageLog, User, WidgetApiKey, Workspace, WorkspaceMember,
 )
 from shared.version import VERSION
@@ -124,6 +124,17 @@ class _ClientContract(unittest.TestCase):
 
 def _basic(username: str, password: str) -> dict:
     return {"Authorization": "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()}
+
+
+def _remember(person: str, content: str, workspace_id: int = 1, project_id: int = 1) -> None:
+    """A memory of the agent about a person, as extraction writes it."""
+    now = datetime(2026, 12, 5, 10, 0)
+    session = database_client.get_database_client().get_session()
+    session.add(PersonMemory(workspace_id=workspace_id, project_id=project_id, agent_name=AGENT, person=person,
+                             via="user", content=content, created_at=now, updated_at=now,
+                             expires_at=datetime(2027, 6, 3, 10, 0)))
+    session.commit()
+    session.close()
 
 
 class TestOpenAIApiWithToken(_ClientContract):
@@ -210,6 +221,23 @@ class TestWidget(_ClientContract):
                                 headers={"X-Widget-Key": "wk_nope"})
         self.assertEqual(resp.status_code, 401)
 
+    def test_what_the_agent_remembers_about_a_visitor(self):
+        from shared.utils.person_memory import person_of_user
+        session = database_client.get_database_client().get_session()
+        key_id = session.query(WidgetApiKey).filter_by(api_key=WIDGET_KEY).one().id
+        session.close()
+        _remember(person_of_user(f"widget_{key_id}_visitor-7"), "Prefers short answers.")
+        headers = {"X-Widget-Key": WIDGET_KEY, "Origin": "https://client.example"}
+        resp = self.client.get("/widget/api/memories?user_id=visitor-7", headers=headers)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        (memory,) = resp.json()["memories"]
+        self.assertEqual((memory["agent"], memory["content"]), (AGENT, "Prefers short answers."))
+        self.assertEqual(set(memory), {"id", "agent", "content", "created_at", "updated_at", "expires_at"})
+        resp = self.client.delete(f"/widget/api/memories/{memory['id']}?user_id=visitor-7", headers=headers)
+        self.assertEqual(resp.json(), {"deleted": 1})
+        resp = self.client.delete("/widget/api/memories?user_id=visitor-7", headers=headers)
+        self.assertEqual(resp.json(), {"deleted": 0})
+
 
 class TestRunSseThroughTheProxy(_ClientContract):
 
@@ -265,6 +293,7 @@ class TestClientInfo(_ClientContract):
         self.assertEqual(body["contract"], 1)
         self.assertIn("app_sign_in", body["features"])
         self.assertIn("client_tools", body["features"])
+        self.assertIn("memories", body["features"])
         self.assertIn("notifications", body["features"])
 
     def test_the_version_is_the_newest_release(self):
@@ -603,6 +632,28 @@ class TestDesktopClient(_DesktopClient):
         (changed,) = body["sessions"]
         self.assertEqual((changed["id"], changed["agent"], changed["title"]), (SESSION_ID, AGENT, "Today"))
         self.assertIn("updated_at", changed)
+
+    def test_what_the_agents_remember_about_the_person(self):
+        from shared.utils.person_memory import person_of_user
+        _remember(person_of_user(MEMBER), "Works from Belgrade.")
+        _remember(person_of_user("someone-else"), "Not theirs.")
+        resp = self.client.get("/api/client/memories", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        (memory,) = resp.json()["memories"]
+        self.assertEqual((memory["agent"], memory["content"]), (AGENT, "Works from Belgrade."))
+        self.assertEqual(set(memory), {"id", "agent", "content", "created_at", "updated_at", "expires_at"})
+        self.assertEqual(self.client.get(f"/api/client/memories?agent={AGENT}", headers=self._headers()).json(),
+                         resp.json())
+        self.assertEqual(self.client.get("/api/client/memories?agent=nope", headers=self._headers()).status_code, 404)
+        resp = self.client.delete(f"/api/client/memories/{memory['id']}", headers=self._headers())
+        self.assertEqual(resp.json(), {"deleted": 1})
+        _remember(person_of_user(MEMBER), "Has a dog.")
+        resp = self.client.delete("/api/client/memories", headers=self._headers())
+        self.assertEqual(resp.json(), {"deleted": 1})
+        self.assertEqual(self.client.get("/api/client/memories", headers=self._headers()).json(), {"memories": []})
+
+    def test_memories_need_a_sign_in(self):
+        self.assertEqual(self.client.get("/api/client/memories").status_code, 401)
 
 
 class TestDesktopClientSettings(_DesktopClient):

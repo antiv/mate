@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **343** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **349** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 320 routes.
+Port 8000. Everything a browser or an external client talks to. 326 routes.
 
 ### Authentication
 
@@ -52,6 +52,9 @@ Bearer token generation and management endpoints.
 |---|---|---|---|
 | `GET` | `/api/client/info` | The server's version and what it supports, for a client to tell an older server before it signs in | server/client_routes.py · client_info |
 | `GET` | `/api/client/me` | The caller's user id, which their sessions are under (/apps/{agent}/users/{user_id}), and the workspace the request works in: X-MATE-Workspace's, else their default | server/client_routes.py · client_me |
+| `DELETE` | `/api/client/memories` | Deletes what the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget |
+| `GET` | `/api/client/memories` | What the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names, the most recently updated first | server/client_routes.py · client_memories |
+| `DELETE` | `/api/client/memories/{memory_id}` | Deletes one memory about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget_one |
 | `GET` | `/api/client/notifications` | The approvals waiting on the caller, the decisions on their own runs and their sessions that changed after since (ISO 8601), in the request's workspace | server/client_routes.py · client_notifications |
 
 ### Dashboard - Agent Versions
@@ -565,6 +568,9 @@ Embeddable chat widget endpoints (public, authenticated via widget API key).
 | `POST` | `/widget/api/chat` | SSE streaming chat — proxies to ADK /run_sse scoped to the widget's agent | server/widget_routes.py · widget_chat |
 | `GET` | `/widget/api/config` | Return widget configuration (agent name, greeting, theme) | server/widget_routes.py · widget_config |
 | `POST` | `/widget/api/feedback` | Record a visitor's thumbs up/down on one agent response | server/widget_routes.py · widget_feedback |
+| `DELETE` | `/widget/api/memories` | Deletes what the key's agent remembers about a visitor | server/widget_routes.py · widget_forget |
+| `GET` | `/widget/api/memories` | What the key's agent remembers about a visitor (#555, 1.4), by the visitor id /api/chat takes, the most recently updated first | server/widget_routes.py · widget_memories |
+| `DELETE` | `/widget/api/memories/{memory_id}` | Deletes one memory the key's agent has of a visitor | server/widget_routes.py · widget_forget_one |
 | `GET` | `/widget/chat` | Serve the lightweight chat page (loaded inside an iframe) | server/widget_routes.py · widget_chat_page |
 | `GET` | `/widget/mate-widget.js` | Serve the embeddable widget JavaScript | server/widget_routes.py · serve_widget_js |
 | `GET` | `/widget/public-config` | Return lightweight appearance config (button_color, theme) without full auth | server/widget_routes.py · widget_public_config |

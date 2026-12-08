@@ -5,11 +5,12 @@ The routes it uses after that are its contract: docs/dev/client-contract.md.
     GET /api/client/info   the server's version and what it supports; no sign-in
     GET /api/client/me              who the caller is, and in which workspace
     GET /api/client/notifications   what to tell the person (server/client_notifications.py)
+    GET, DELETE /api/client/memories   what the agents remember about the person (#555, 1.4)
 """
 
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from server.request_context import RequestContext, get_api_request_context
 from shared.version import VERSION
@@ -22,7 +23,7 @@ CONTRACT = 1
 
 # What a client can't assume of every server of this contract. A server older than a
 # feature doesn't list it.
-FEATURES = ("app_sign_in", "client_tools", "notifications")
+FEATURES = ("app_sign_in", "client_tools", "memories", "notifications")
 
 
 @router.get("/info")
@@ -53,3 +54,64 @@ def client_notifications(request: Request, since: Optional[str] = None,
     except ValueError:
         raise HTTPException(status_code=400, detail="since must be an ISO 8601 time")
     return notifications(getattr(request.app.state, "dashboard_server", None), ctx, after)
+
+
+def _own_person(request: Request, ctx: RequestContext) -> str:
+    """The caller's tag, as their own runs get it: the person X-MATE-End-User names,
+    keyed with the caller, else the caller. Blocking."""
+    from server.openai_translate import END_USER_HEADER
+    from shared.utils.end_users import tag
+    person = tag(request.headers.get(END_USER_HEADER), ctx.user_id, ctx.user_id, None)
+    if not person:
+        raise HTTPException(status_code=503, detail="The end-user key is not available")
+    return person
+
+
+def _workspace_agent(ctx: RequestContext, agent: Optional[str]) -> Optional[str]:
+    """The agent named, which must be of the request's workspace. Blocking."""
+    if agent is None:
+        return None
+    from server.member_routes import open_session
+    from shared.utils.models import AgentConfig, Project
+    session = open_session()
+    try:
+        found = session.query(AgentConfig.name).join(Project, Project.id == AgentConfig.project_id).filter(
+            AgentConfig.name == agent, Project.workspace_id == ctx.workspace_id).first()
+    finally:
+        session.close()
+    if found is None:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return found[0]
+
+
+@router.get("/memories")
+def client_memories(request: Request, agent: Optional[str] = Query(None, max_length=255),
+                    ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """What the agents of the request's workspace remember about the caller, or about
+    the person X-MATE-End-User names, the most recently updated first. With agent, that
+    agent's only."""
+    from server.memory_routes import own_memories
+    agent_name = _workspace_agent(ctx, agent)
+    return {"memories": own_memories(ctx.workspace_id, _own_person(request, ctx), agent_name)}
+
+
+@router.delete("/memories")
+def client_forget(request: Request, agent: Optional[str] = Query(None, max_length=255),
+                  ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """Deletes what the agents of the request's workspace remember about the caller, or
+    about the person X-MATE-End-User names. With agent, that agent's only."""
+    from server.memory_routes import forget_own
+    agent_name = _workspace_agent(ctx, agent)
+    deleted = forget_own(ctx.user_id, ctx.workspace_id, _own_person(request, ctx), request, agent_name)
+    return {"deleted": deleted}
+
+
+@router.delete("/memories/{memory_id}")
+def client_forget_one(memory_id: int, request: Request,
+                      ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """Deletes one memory about the caller, or about the person X-MATE-End-User names.
+    Another person's is a 404."""
+    from server.memory_routes import forget_own
+    if not forget_own(ctx.user_id, ctx.workspace_id, _own_person(request, ctx), request, memory_id=memory_id):
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"deleted": 1}
