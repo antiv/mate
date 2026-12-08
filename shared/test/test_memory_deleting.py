@@ -31,7 +31,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from shared.test.request_context_helpers import as_caller
 from shared.utils import database_client, person_memory
 from shared.utils.models import (
-    AgentConfig, AgentMove, AuditLog, MemoryExtraction, PersonMemory, Project, User, WidgetApiKey, Workspace,
+    AgentConfig, AgentMove, AuditLog, MemoryExtraction, PersonMemory, Project, TokenUsageLog, User, WidgetApiKey,
+    Workspace,
 )
 
 ROOT = "md_root"
@@ -99,6 +100,7 @@ class _Memories(unittest.TestCase):
         session.query(PersonMemory).filter(PersonMemory.agent_name.like("md_%")).delete(synchronize_session=False)
         session.query(MemoryExtraction).filter(MemoryExtraction.agent_name.like("md_%")).delete(synchronize_session=False)
         session.query(AuditLog).filter(AuditLog.resource_id.like("md_%")).delete(synchronize_session=False)
+        session.query(TokenUsageLog).filter(TokenUsageLog.request_id.like("md-r%")).delete(synchronize_session=False)
         session.query(WidgetApiKey).filter(WidgetApiKey.api_key.like("wk_md%")).delete(synchronize_session=False)
         session.query(AgentMove).filter(AgentMove.agent_name.like("md_%")).delete(synchronize_session=False)
         session.query(AgentConfig).filter(AgentConfig.name.like("md_%")).delete(synchronize_session=False)
@@ -155,6 +157,29 @@ class TestRoutes(_Memories):
         self.assertEqual((people[self.app_person]["via"], people[self.app_person]["via_id"]), ("app", "md-owner"))
         self.assertEqual([p["person"] for p in self.client.get(self._url(), params={"limit": 1, "offset": 1}).json()["people"]],
                          [body["people"][1]["person"]])
+
+    def test_an_apps_person_with_many_conversations(self):
+        session = _db()
+        for i in range(51):
+            session.add(TokenUsageLog(request_id=f"md-r{i}", session_id=f"md-s{i}", user_id="md-owner", agent_name=ROOT,
+                                      model_name="openai/m", timestamp=NOW - timedelta(minutes=i), end_user=self.app_person))
+        # A day ago, and another person's: not counted
+        session.add(TokenUsageLog(request_id="md-r-old", session_id="md-s-old", user_id="md-owner", agent_name=ROOT,
+                                  model_name="openai/m", timestamp=NOW - timedelta(days=2), end_user=self.app_person))
+        session.add(TokenUsageLog(request_id="md-r-ana", session_id="md-s-ana", user_id="md-ana", agent_name=ROOT,
+                                  model_name="openai/m", timestamp=NOW, end_user=self.ana))
+        session.commit()
+        session.close()
+        people = {p["person"]: p for p in self.client.get(self._url()).json()["people"]}
+        self.assertEqual((people[self.app_person]["conversations_today"], people[self.app_person]["busy"]), (51, True))
+        self.assertNotIn("busy", people[self.ana])
+        session = _db()
+        session.query(TokenUsageLog).filter(TokenUsageLog.request_id.like("md-r%"), TokenUsageLog.session_id != "md-s0").delete(
+            synchronize_session=False)
+        session.commit()
+        session.close()
+        people = {p["person"]: p for p in self.client.get(self._url()).json()["people"]}
+        self.assertEqual((people[self.app_person]["conversations_today"], people[self.app_person]["busy"]), (1, False))
 
     def test_found(self):
         for params, person in (({"user_id": "md-ana"}, self.ana),

@@ -90,3 +90,6 @@
 /* The Memory tab's search: its fields side by side, wrapping */
 .agent-memory-find { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .agent-memory-find .m-field { margin: 0; min-width: 180px; }
+/* An app's person with more conversations a day than one person has */
+.agent-memory-busy { margin-top: 4px; max-width: 46ch; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); white-space: normal; }
+.agent-memory-busy i { color: var(--warning-hover); }

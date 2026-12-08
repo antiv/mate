@@ -18,7 +18,7 @@ The work is in shared/utils/person_memory.py.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -100,6 +100,18 @@ def _via_labels(session: Session, people: list) -> None:
             p["widget_key_label"] = labels.get(int(p["via_id"]))
 
 
+def _busy(session: Session, people: list) -> None:
+    """An app's person with more conversations in the last day than one person has: the
+    app may not name its users, who then share one memory."""
+    apps = [p["person"] for p in people if p["via"] == person_memory.VIA_APP]
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=1)
+    counts = person_memory.conversations_since(session, apps, since)
+    for p in people:
+        if p["via"] == person_memory.VIA_APP:
+            p["conversations_today"] = counts.get(p["person"], 0)
+            p["busy"] = p["conversations_today"] > person_memory.BUSY_CONVERSATIONS
+
+
 def _audit(ctx: RequestContext, agent: _Agent, request: Request, details: Dict[str, Any]) -> None:
     audit_service.log(ctx.user_id, audit_service.ACTION_PERSON_MEMORY_DELETE, audit_service.RESOURCE_AGENT,
                       resource_id=agent.name, details=details, request=request,
@@ -123,6 +135,7 @@ def list_people(agent_name: str, ctx: RequestContext = Depends(get_api_request_c
         person = _found(session, ctx, user_id, widget_key_id, visitor_id, app_user_id, end_user)
         people, total = person_memory.people(session, ctx.workspace_id, agent.name, person, offset, limit)
         _via_labels(session, people)
+        _busy(session, people)
         settings = person_memory.parse_settings(agent.tool_config)
         retention = person_memory.retention_of(agent.tool_config)
     finally:

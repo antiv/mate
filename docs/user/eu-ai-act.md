@@ -9,6 +9,7 @@ covers:
   - shared/utils/audit_service.py
   - server/widget_routes.py::_agent_disclosure
   - shared/utils/tools/image_tools.py
+  - shared/utils/memory_extraction.py
 ---
 
 # EU AI Act support in MATE
@@ -128,6 +129,39 @@ widget visitors wrote. The judge runs on the agent's workspace key, and for an a
 whose model group keeps calls on your own servers, a judge outside them is not called.
 If your users are told who processes their conversations, name the judge's provider
 too. Online evals are off unless you turn them on for an agent.
+
+## Long-term memory of people
+
+An agent with [long-term memory](long-term-memory.md) on keeps short facts about the
+people it talks to, such as "Is vegetarian.", and gives them to its model in later
+conversations. This is personal data, and the people it is about may ask what is kept.
+What MATE does:
+
+- **What is stored:** facts the person said about themselves, one short sentence each,
+  at most 100 per person and agent. Not the conversation, not what a tool or a page
+  said, nothing that looks like a password, key or card number, and nothing the agent's
+  output guardrails block. The person is kept as a code made from who they are, never by
+  name or id.
+- **Who is remembered:** signed-in users, the users an app names, and widget visitors by
+  the id their browser keeps. Anonymous visitors, triggers, Slack and A2A calls never.
+- **For how long:** 180 days after a fact was last said or confirmed, unless the agent's
+  settings say otherwise. Then it is deleted.
+- **Who reads the conversation:** after a conversation ends, a model reads it to pick
+  the facts. It is the memory settings' model, else the agent's own, on the workspace's
+  key. Its provider gets the conversation's text, as the agent's own provider does.
+  With `KNOWLEDGE_EMBEDDING_MODEL` set, the facts go to that model's provider too. See
+  [What leaves your server](what-leaves-your-server.md).
+- **Seeing and deleting:** the workspace's admins see and delete them on the agent
+  page's **Memory** tab. The server has routes for the person to see and delete their
+  own ([A client's contract](../dev/client-contract.md#memories)), for an app signed in
+  as them or the app that names them; no app MATE ships calls them yet. Deleting a
+  user, a widget key or the agent deletes theirs. Every deletion is written to the
+  audit log as `person_memory.delete`, without the facts.
+
+What MATE doesn't do: it doesn't tell people that the agent remembers them, and neither
+the Work Room, MATE Workroom nor the widget's chat shows a person their memories. If you
+turn memory on, say so where you tell people they are talking to an AI, and name the
+provider of the model that reads the conversations. Memory is off unless you turn it on for an agent.
 
 ## What MATE does not do
 

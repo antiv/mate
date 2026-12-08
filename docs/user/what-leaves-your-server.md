@@ -5,6 +5,7 @@ audience: user
 order: 168
 covers:
   - shared/utils/embedding_service.py
+  - shared/utils/memory_extraction.py
   - shared/utils/model_pricing.py
   - shared/utils/tools/google_tools.py::google_search
   - shared/utils/template_service.py
@@ -66,6 +67,8 @@ set it.
 |---|---|---|
 | Memory search | `EMBEDDING_MODEL` | `off`: keyword search, and nothing is sent |
 | Knowledge search | the source's model, or `KNOWLEDGE_EMBEDDING_MODEL` | `off`: keyword search, and nothing is sent |
+| [Long-term memory](long-term-memory.md): what to remember about a person | the memory settings' model, else the agent's own | Nothing is remembered. Off unless turned on for the agent |
+| Long-term memory: the facts kept, and the person's latest message, to find the closest | `KNOWLEDGE_EMBEDDING_MODEL` | `off`: found by keyword, and nothing is sent |
 | A conversation's title in the Work Room | `TITLE_GEN_MODEL` | The title is its first words |
 | Summary of a long conversation | `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | The root agent's own model |
 | An eval judged by a model | the case's judge, or `EVAL_JUDGE_MODEL` | The case is skipped |
@@ -79,6 +82,11 @@ provider to be embedded**, whatever model the agents are on. Name a local one, s
 `ollama/nomic-embed-text`, to keep them on your server. Before 2.4, `EMBEDDING_MODEL`
 was `gemini/gemini-embedding-001` when unset, so a server with a Google key sent memory
 blocks to Google.
+
+**Long-term memory** sends a finished conversation's text, without tool calls or
+results, to the model that picks the facts, on the workspace's key. What it keeps are
+those short facts, on your server, never the conversation. Before each reply, up to ten
+of them go to the agent's own model with the conversation.
 
 For an agent on a group with **Own servers only**, MATE leaves out each of these features
 when its model would leave. See [What else MATE sends a conversation

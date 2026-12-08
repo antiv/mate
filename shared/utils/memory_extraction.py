@@ -22,6 +22,7 @@ a reply. Design: documents/design/memory-per-person.md.
 
 import json
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -135,11 +136,12 @@ def due(session: Any, agent_name: str, now: datetime) -> List[Dict[str, Any]]:
 
 
 def person_of(session: Any, session_id: str) -> Optional[str]:
-    """The person a conversation was with: the latest id: tag on its usage rows."""
-    rows = (session.query(TokenUsageLog.end_user)
+    """The person a conversation was with: the id: tag on its usage rows. None when they
+    have none, or more than one: what one person said is never kept as another's."""
+    rows = (session.query(TokenUsageLog.end_user).distinct()
             .filter(TokenUsageLog.session_id == session_id, TokenUsageLog.end_user.like("id:%"))
-            .order_by(TokenUsageLog.timestamp.desc()).limit(1).all())
-    tag = rows[0][0] if rows else None
+            .limit(2).all())
+    tag = rows[0][0] if len(rows) == 1 else None
     return tag if person_memory.is_person(tag) else None
 
 
@@ -186,9 +188,15 @@ def turns_of(events: List[Dict[str, Any]]) -> List[str]:
     return turns
 
 
+_CONVERSATION_TAG = re.compile(r"<\s*(/?)\s*conversation\s*>", re.I)
+
+
 def transcript_of(turns: List[str], start: int) -> str:
     """The turns from `start`, after the CONTEXT_TURNS before them and the marker; its end
     when long."""
+    # A turn can't close the conversation's markers: what a page or a tool's result put in
+    # the agent's reply stays inside them
+    turns = [_CONVERSATION_TAG.sub(r"<\1 conversation>", turn) for turn in turns]
     earlier = turns[max(0, start - CONTEXT_TURNS):start]
     transcript = "\n\n".join(earlier + [NEW_MARKER] + turns[start:])
     if len(transcript) > MAX_TRANSCRIPT:
@@ -382,9 +390,12 @@ def read(session: Any, agent: AgentConfig, settings: Settings, row: MemoryExtrac
             return
         person = person_of(session, row.session_id)
         if not person:
-            row.status, row.error = SKIPPED, "No person: the conversation names nobody"
+            row.status, row.error = SKIPPED, "No person: the conversation names nobody, or more than one"
             return
         # Reads the end-user key, which a first use writes through a session of its own
+        if person_memory.person_of_run(person, conversation.get("user_id")) is None:
+            row.status, row.error = SKIPPED, "A widget's visitor is remembered by their visitor id only"
+            return
         via = person_memory.via_of(person, conversation.get("user_id"))
         row.person = person
         # SQLite: nothing of this session's is held while the model is asked and while
