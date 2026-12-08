@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Before upgrading,** an installation that searches memory blocks by meaning without having set `EMBEDDING_MODEL` sets it to `gemini/gemini-embedding-001`, the model it was using. Unset, it is now `off`, and memory search matches by keyword. Reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: numpy and sqlite-vec are new. The first start adds V068, V069 and V070: new tables, and new columns on them.
+## [2.4.0] - 2026-12-08
+
+**Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: numpy and sqlite-vec are new. The first start adds V068, V069 and V070: new tables, and new columns on them. No existing row changes.
+
+- **`EMBEDDING_MODEL` is `off` when unset**, and memory search matches by keyword. An installation that searches memory blocks by meaning without having set it sets it to `gemini/gemini-embedding-001`, the model it was using.
+- **The dashboard no longer makes File Search stores**, and `POST /dashboard/api/file-search/stores/create` is gone. The stores already made keep working; new documents go into a source on the Knowledge page.
+- **An app's client tool can't be named like the runtime's own calls**: a tool whose name starts with `adk_`, or `transfer_to_agent`, answers 400 on `/run_sse` and is left out on the OpenAI API. A client tool named like one of the agent's MCP or skills tools is not offered to the model; the agent's own tool is.
+- **The agents' browser goes through a proxy of MATE's** that checks every address it connects to, a redirect's included. An installation whose agents browse its own network sets `BROWSER_ALLOW_PRIVATE_NETWORK=true`, as it needed to before for the first address.
 
 ### Changed
 
