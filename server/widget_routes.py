@@ -16,7 +16,7 @@ import os
 import secrets
 import tempfile
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -668,6 +668,64 @@ async def widget_approvals(user_id: str = Query("anonymous"), session_id: str = 
     from shared.utils.approval_chat import chat_view, parse_calls
     return await chat_view((wk.agent_name or "").strip(), f"widget_{wk.id}_{user_id}", session_id,
                            parse_calls(calls))
+
+
+def _visitor_memories(wk: WidgetApiKey, user_id: str) -> Optional[tuple]:
+    """The workspace, agent and tag of a visitor, as /api/chat makes it, or None for an
+    anonymous one, whom no agent remembers. Blocking."""
+    from shared.utils.end_users import ANONYMOUS
+    from shared.utils.person_memory import person_of_user
+    if not user_id.strip() or user_id.strip() in ANONYMOUS:
+        return None
+    db = get_database_client()
+    session = db.get_session()
+    try:
+        project = session.query(Project).filter(Project.id == wk.project_id).first()
+        workspace_id = project.workspace_id if project else None
+    finally:
+        session.close()
+    if workspace_id is None:
+        return None
+    person = person_of_user(f"widget_{wk.id}_{user_id}")
+    if not person:
+        raise HTTPException(status_code=503, detail="The end-user key is not available")
+    return workspace_id, (wk.agent_name or "").strip(), person
+
+
+@router.get("/api/memories")
+def widget_memories(user_id: str = Query(..., max_length=255),
+                    wk: WidgetApiKey = Depends(verify_widget_key)) -> Dict[str, Any]:
+    """What the key's agent remembers about a visitor (#555, 1.4), by the visitor id
+    /api/chat takes, the most recently updated first."""
+    from server.memory_routes import own_memories
+    found = _visitor_memories(wk, user_id)
+    if found is None:
+        return {"memories": []}
+    workspace_id, agent_name, person = found
+    return {"memories": own_memories(workspace_id, person, agent_name)}
+
+
+@router.delete("/api/memories")
+def widget_forget(request: Request, user_id: str = Query(..., max_length=255),
+                  wk: WidgetApiKey = Depends(verify_widget_key)) -> Dict[str, Any]:
+    """Deletes what the key's agent remembers about a visitor."""
+    from server.memory_routes import forget_own
+    found = _visitor_memories(wk, user_id)
+    if found is None:
+        return {"deleted": 0}
+    workspace_id, agent_name, person = found
+    return {"deleted": forget_own(f"widget_{wk.id}", workspace_id, person, request, agent_name)}
+
+
+@router.delete("/api/memories/{memory_id}")
+def widget_forget_one(memory_id: int, request: Request, user_id: str = Query(..., max_length=255),
+                      wk: WidgetApiKey = Depends(verify_widget_key)) -> Dict[str, Any]:
+    """Deletes one memory the key's agent has of a visitor. Another's is a 404."""
+    from server.memory_routes import forget_own
+    found = _visitor_memories(wk, user_id)
+    if found is None or not forget_own(f"widget_{wk.id}", found[0], found[2], request, found[1], memory_id):
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"deleted": 1}
 
 
 async def _create_adk_session(app_name: str, user_id: str) -> str:

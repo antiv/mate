@@ -137,3 +137,15 @@ Each visitor gets an anonymous id stored in their browser, and a user record wit
 the `widget` role, so they are recognised when they return in the same browser.
 Their records are removed every night; see
 [Users and roles](users-and-roles.md#users-you-did-not-create).
+
+When the agent has [long-term memory](long-term-memory.md) on, it remembers facts about
+a visitor by that id. The chat doesn't show them yet. An app that calls the widget's
+API with visitor ids of its own (`user_id` on `/widget/api/chat`) can let a visitor see
+and delete theirs with `GET` and `DELETE /widget/api/memories?user_id=<the visitor's
+id>` and the widget's key in `X-Widget-Key`. Each visitor reaches only their own, of
+the key's agent; see [A client's contract](../dev/client-contract.md#memories) for the
+answers. A browser page can only `GET` them, and only from an origin in
+`ALLOWED_ORIGINS`: the server lets browsers on other origins send `GET` and `POST`, not
+`DELETE`, so deleting goes through the app's server.
+
+Deleting the key deletes what the agent kept of its visitors.

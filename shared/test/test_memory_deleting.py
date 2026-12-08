@@ -6,6 +6,10 @@ The Memory tab's routes (server/memory_routes.py): the people an agent remembers
 found by what runs know them by, their memories, and deleting one, a person's or all,
 each with an audit entry without the text; another workspace's agent is a 404.
 
+The person's own routes: /api/client/memories for a signed-in user or the person an
+app's token names (X-MATE-End-User), and /widget/api/memories for a widget visitor.
+Each reaches only that person's memories in the request's workspace.
+
 Where memories go with what they belong to: deleting or renaming an agent, moving it or
 its project to another workspace, deleting a user, a widget key, or closing a
 workspace. The nightly cleanup of temporary users leaves them.
@@ -336,6 +340,109 @@ class TestWhereTheyGo(_Memories):
         finally:
             session.close()
         self.assertEqual(len(self._contents()), 5)
+
+
+class TestOwnRoutes(_Memories):
+
+    def _client(self, user_id="md-ana", workspace_id=1):
+        from server.client_routes import router as client_router
+        from server.widget_routes import router as widget_router
+        app = FastAPI()
+        app.include_router(client_router)
+        app.include_router(widget_router)
+        as_caller(app, user_id, False, workspace_id)
+        return TestClient(app)
+
+    def _audits(self):
+        session = _db()
+        try:
+            return [(a.actor, a.resource_id, json.loads(a.details) if isinstance(a.details, str) else a.details)
+                    for a in session.query(AuditLog).filter(AuditLog.action == "person_memory.delete",
+                                                            AuditLog.resource_id.like("md_%")).order_by(AuditLog.id)]
+        finally:
+            session.close()
+
+    def test_mine(self):
+        body = self._client().get("/api/client/memories").json()
+        self.assertEqual([m["content"] for m in body["memories"]], ["Fact 0 of user.", "Fact 1 of user."])
+        self.assertEqual(set(body["memories"][0]), {"id", "agent", "content", "created_at", "updated_at", "expires_at"})
+        self.assertEqual(body["memories"][0]["agent"], ROOT)
+        self.assertTrue(body["memories"][0]["expires_at"].endswith("+00:00"))
+        # In the other workspace, that one's
+        other = self._client(workspace_id=self.other).get("/api/client/memories").json()
+        self.assertEqual([m["content"] for m in other["memories"]], ["Elsewhere."])
+        # Someone with none
+        self.assertEqual(self._client("md-nobody").get("/api/client/memories").json(), {"memories": []})
+
+    def test_of_one_agent(self):
+        client = self._client()
+        self.assertEqual(len(client.get("/api/client/memories", params={"agent": ROOT}).json()["memories"]), 2)
+        self.assertEqual(client.get("/api/client/memories", params={"agent": CHILD}).json(), {"memories": []})
+        for agent in ("md_elsewhere", "md_missing"):
+            self.assertEqual(client.get("/api/client/memories", params={"agent": agent}).status_code, 404, agent)
+            self.assertEqual(client.delete("/api/client/memories", params={"agent": agent}).status_code, 404, agent)
+
+    def test_the_person_an_app_names(self):
+        client = self._client("md-owner")
+        named = client.get("/api/client/memories", headers={"X-MATE-End-User": "42"}).json()
+        self.assertEqual([m["content"] for m in named["memories"]], ["Fact 0 of app."])
+        # The token's owner themselves, and another token's person of the same name
+        self.assertEqual(client.get("/api/client/memories").json(), {"memories": []})
+        self.assertEqual(self._client("md-someone").get(
+            "/api/client/memories", headers={"X-MATE-End-User": "42"}).json(), {"memories": []})
+        self.assertEqual(client.delete("/api/client/memories", headers={"X-MATE-End-User": "42"}).json(), {"deleted": 1})
+        self.assertEqual(self._contents(workspace_id=1), ["Fact 0 of user.", "Fact 0 of widget.", "Fact 1 of user."])
+
+    def test_forget_one(self):
+        client = self._client()
+        mine = client.get("/api/client/memories").json()["memories"][0]["id"]
+        visitors = self._client(workspace_id=1).get(
+            "/widget/api/memories", params={"user_id": "v1"}, headers={"X-Widget-Key": "wk_md"}).json()["memories"][0]["id"]
+        self.assertEqual(client.delete(f"/api/client/memories/{visitors}").status_code, 404)
+        self.assertEqual(client.delete(f"/api/client/memories/{mine}").json(), {"deleted": 1})
+        self.assertEqual(client.delete(f"/api/client/memories/{mine}").status_code, 404)
+        self.assertEqual(self._contents(workspace_id=1), ["Fact 0 of app.", "Fact 0 of widget.", "Fact 1 of user."])
+        self.assertEqual(self._audits(), [("md-ana", ROOT, {"scope": "own", "person": self.ana, "deleted": 1,
+                                                             "memory_id": mine})])
+
+    def test_forget_all(self):
+        self.assertEqual(self._client().delete("/api/client/memories").json(), {"deleted": 2})
+        self.assertEqual(self._contents(workspace_id=1), ["Fact 0 of app.", "Fact 0 of widget."])
+        # The other workspace's stay
+        self.assertEqual(self._contents(workspace_id=self.other), ["Elsewhere."])
+        self.assertEqual(self._client().delete("/api/client/memories").json(), {"deleted": 0})
+        self.assertEqual(self._audits(), [("md-ana", ROOT, {"scope": "own", "person": self.ana, "deleted": 2})])
+
+    def test_a_widget_visitor(self):
+        client = self._client()
+        key = {"X-Widget-Key": "wk_md"}
+        body = client.get("/widget/api/memories", params={"user_id": "v1"}, headers=key).json()
+        self.assertEqual([(m["content"], m["agent"]) for m in body["memories"]], [("Fact 0 of widget.", ROOT)])
+        for visitor in ("v2", "anonymous", " "):
+            self.assertEqual(client.get("/widget/api/memories", params={"user_id": visitor}, headers=key).json(),
+                             {"memories": []}, visitor)
+        self.assertEqual(client.get("/widget/api/memories", params={"user_id": "v1"},
+                                    headers={"X-Widget-Key": "wk_nope"}).status_code, 401)
+        # Another person's memory under this visitor
+        anas = client.get("/api/client/memories").json()["memories"][0]["id"]
+        self.assertEqual(client.delete(f"/widget/api/memories/{anas}", params={"user_id": "v1"}, headers=key).status_code, 404)
+        self.assertEqual(client.delete("/widget/api/memories", params={"user_id": "anonymous"}, headers=key).json(),
+                         {"deleted": 0})
+        self.assertEqual(client.delete("/widget/api/memories", params={"user_id": "v1"}, headers=key).json(),
+                         {"deleted": 1})
+        self.assertEqual(self._contents(workspace_id=1), ["Fact 0 of app.", "Fact 0 of user.", "Fact 1 of user."])
+        self.assertEqual(self._audits(), [(f"widget_{self.key_id}", ROOT,
+                                           {"scope": "own", "person": self.visitor, "deleted": 1})])
+
+    def test_a_widget_visitor_forgets_one(self):
+        client = self._client()
+        key = {"X-Widget-Key": "wk_md"}
+        memory_id = client.get("/widget/api/memories", params={"user_id": "v1"}, headers=key).json()["memories"][0]["id"]
+        self.assertEqual(client.delete(f"/widget/api/memories/{memory_id}", params={"user_id": "v2"},
+                                       headers=key).status_code, 404)
+        self.assertEqual(client.delete(f"/widget/api/memories/{memory_id}", params={"user_id": "v1"},
+                                       headers=key).json(), {"deleted": 1})
+        self.assertNotIn("Fact 0 of widget.", self._contents())
 
 
 if __name__ == "__main__":

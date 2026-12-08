@@ -401,6 +401,37 @@ def delete_memories(session: Any, workspace_id: int, agent_name: str, person: Op
     return query.delete(synchronize_session=False) or 0
 
 
+def _of_person(session: Any, workspace_id: int, person: str, agent_name: Optional[str] = None,
+               memory_id: Optional[int] = None) -> Any:
+    query = session.query(PersonMemory).filter(
+        PersonMemory.workspace_id == workspace_id, PersonMemory.person == person)
+    if agent_name is not None:
+        query = query.filter(PersonMemory.agent_name == agent_name)
+    if memory_id is not None:
+        query = query.filter(PersonMemory.id == memory_id)
+    return query
+
+
+def memories_of_person(session: Any, workspace_id: int, person: str,
+                       agent_name: Optional[str] = None) -> List[PersonMemory]:
+    """A person's memories in the workspace, of every agent or of one, expired ones too,
+    the most recently updated first."""
+    return _of_person(session, workspace_id, person, agent_name).order_by(
+        PersonMemory.updated_at.desc(), PersonMemory.id.desc()).all()
+
+
+def delete_of_person(session: Any, workspace_id: int, person: str, agent_name: Optional[str] = None,
+                     memory_id: Optional[int] = None) -> Dict[str, int]:
+    """Deletes a person's memories in the workspace: of every agent, of one, or one
+    memory. Returns how many, by agent."""
+    from sqlalchemy import func
+    counts = dict(_of_person(session, workspace_id, person, agent_name, memory_id).with_entities(
+        PersonMemory.agent_name, func.count(PersonMemory.id)).group_by(PersonMemory.agent_name).all())
+    if counts:
+        _of_person(session, workspace_id, person, agent_name, memory_id).delete(synchronize_session=False)
+    return counts
+
+
 def delete_of_agents(session: Any, agent_names: List[str]) -> Dict[str, int]:
     """With the agents: their memories and how far their conversations were read, in
     every workspace, as agent names are unique."""

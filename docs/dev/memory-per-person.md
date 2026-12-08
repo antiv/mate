@@ -8,6 +8,8 @@ covers:
   - shared/utils/memory_extraction.py
   - shared/callbacks/memory_recall_callback.py
   - server/memory_routes.py
+  - server/client_routes.py
+  - server/widget_routes.py
   - shared/utils/models.py::PersonMemory
   - shared/utils/models.py::MemoryExtraction
   - shared/sql/migrations/*/V070__person_memories.sql
@@ -257,6 +259,24 @@ The value typed to find someone only makes the tag; nothing of it is stored or l
 Each deletion is an audit entry `person_memory.delete` on the agent, with `scope`
 (`memory`, `person` or `agent`), the tag and the count or id, never the text.
 Datetimes are sent as UTC (`+00:00`).
+
+**The person's own routes** reach only the caller's tag, in one workspace:
+
+| Route | Whose | Where |
+|---|---|---|
+| `GET`, `DELETE /api/client/memories`, `DELETE /api/client/memories/{id}` | the caller's: `tag(X-MATE-End-User, caller, caller)`, the tag their own runs get. With the header, the person it names keyed with the caller; else the caller themself | `server/client_routes.py`, in the request's workspace (`X-MATE-Workspace`) |
+| `GET`, `DELETE /widget/api/memories?user_id=`, `DELETE /widget/api/memories/{id}?user_id=` | a visitor's: the tag of `widget_<key>_<user_id>`, as `/widget/api/chat` makes it, with the key's agent only | `server/widget_routes.py`, in the workspace of the key's project; the public key and its origin check (`verify_widget_key`) |
+
+- `agent` on the client routes limits them to one agent, which must be of the
+  workspace (404 otherwise). A widget's is always the key's agent.
+- The list has expired memories too, with `expires_at`, as the Memory tab has: they are
+  kept until the nightly pass deletes them.
+- An anonymous visitor (`user_id` empty or `anonymous`) has none: the list is empty and
+  a deletion deletes nothing. Deleting an id that isn't the person's is a 404.
+- `own_memories` and `forget_own` in `memory_routes.py` do the work for both
+  (`person_memory.memories_of_person`, `delete_of_person`). A deletion writes a
+  `person_memory.delete` entry per agent with `scope` `own`, the tag and the count (and
+  `memory_id` for one), by the caller, or by `widget_<key id>` for a visitor.
 
 **Where memories go** (all in the caller's transaction, none commits):
 

@@ -32,7 +32,7 @@ needs no sign-in, and answers:
 
 ```json
 {"server": "mate", "version": "2.2.2", "contract": 1,
- "features": ["app_sign_in", "client_tools", "notifications"]}
+ "features": ["app_sign_in", "client_tools", "memories", "notifications"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -42,7 +42,8 @@ needs no sign-in, and answers:
 - `features` lists what a client can't assume of every server of this contract. A
   server older than a feature doesn't list it, so check the list, not the version.
   `app_sign_in` is [signing in from an app](app-sign-in.md), `client_tools` is
-  [client tools](#client-tools) on `/run_sse`, and `notifications` is
+  [client tools](#client-tools) on `/run_sse`, `memories` is
+  [what the agents remember about the person](#memories), and `notifications` is
   [what the app polls for](#notifications).
 
 A server that answers 404 here predates the contract (2.2 and older).
@@ -304,6 +305,40 @@ come twice: key on its `id` (and a session on its `updated_at`).
 The answer is read from the database each time, so it is the same whichever server
 process answers. It is a few small queries; polling once every 30 to 60 seconds is
 enough.
+
+## Memories
+
+An agent with long-term memory keeps short facts about the people it talks to
+([Long-term memory](../user/long-term-memory.md)). The person can see and delete them:
+
+```
+GET /api/client/memories[?agent=bot]
+```
+
+answers what the agents of the request's workspace remember about the person, the most
+recently updated first:
+
+```json
+{"memories": [{"id": 7, "agent": "bot", "content": "Works from Belgrade.",
+               "created_at": "...", "updated_at": "...", "expires_at": "2027-06-03T10:00:00+00:00"}]}
+```
+
+```
+DELETE /api/client/memories[?agent=bot]     {"deleted": 2}
+DELETE /api/client/memories/{id}            {"deleted": 1}
+```
+
+- **The person** is the one the request's runs are for: the person signed in, or, with
+  `X-MATE-End-User`, the person an app's token names, as on `/run_sse`. Only their
+  memories are listed or deleted; another person's `id` answers 404.
+- With `agent`, that agent's only. An agent of another workspace answers 404.
+- `expires_at` is when the fact is forgotten unless the person says it again. A fact
+  past it may be listed until the server's nightly pass deletes it.
+- Each deletion is in the audit log, without the facts.
+
+A widget has the same under `/widget/api/memories`, with the widget's key and the
+visitor's id as `user_id` (`?user_id=...` on each of the three), for the key's agent
+only.
 
 ## Ratings, usage, connected apps and search
 

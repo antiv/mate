@@ -10,6 +10,10 @@ value it was made from is not stored, so finding someone makes the tag from what
 admin types, and keeps nothing of it. Every deletion writes an audit entry with the
 person's tag and how many were deleted, never the memories' text.
 
+The person's own routes, GET and DELETE /api/client/memories (server/client_routes.py)
+and the widget's /widget/api/memories (server/widget_routes.py), use own_memories and
+forget_own below.
+
 The work is in shared/utils/person_memory.py.
 """
 
@@ -195,3 +199,39 @@ def delete_memory(agent_name: str, person: str, memory_id: int, request: Request
         raise HTTPException(status_code=404, detail="Memory not found")
     _audit(ctx, agent, request, {"scope": "memory", "person": person, "memory_id": memory_id})
     return {"success": True, "deleted": deleted}
+
+
+# The person's own memories: /api/client/memories and /widget/api/memories
+
+
+def own_memories(workspace_id: int, person: str, agent_name: Optional[str] = None) -> list:
+    """A person's memories in the workspace, of every agent or of one, as the person's
+    own routes answer them. Blocking."""
+    session = open_session()
+    try:
+        memories = person_memory.memories_of_person(session, workspace_id, person, agent_name)
+        return [{"id": m.id, "agent": m.agent_name, "content": m.content,
+                 "created_at": _when(m.created_at), "updated_at": _when(m.updated_at),
+                 "expires_at": _when(m.expires_at)} for m in memories]
+    finally:
+        session.close()
+
+
+def forget_own(actor: str, workspace_id: int, person: str, request: Request,
+               agent_name: Optional[str] = None, memory_id: Optional[int] = None) -> int:
+    """Deletes a person's memories in the workspace, of every agent, of one, or one
+    memory, at their own request, with an audit entry for each agent. Returns how many.
+    Blocking."""
+    session = open_session()
+    try:
+        counts = person_memory.delete_of_person(session, workspace_id, person, agent_name, memory_id)
+        session.commit()
+    finally:
+        session.close()
+    for name, deleted in counts.items():
+        details: Dict[str, Any] = {"scope": "own", "person": person, "deleted": deleted}
+        if memory_id is not None:
+            details["memory_id"] = memory_id
+        audit_service.log(actor, audit_service.ACTION_PERSON_MEMORY_DELETE, audit_service.RESOURCE_AGENT,
+                          resource_id=name, details=details, request=request, workspace_id=workspace_id)
+    return sum(counts.values())

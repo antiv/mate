@@ -98,6 +98,18 @@ code made from who they are, never by a name or an id, which MATE doesn't keep.
 The tab shows whether memory is on and for how many days. Turned off, it still lists
 what was kept, and **Delete all** removes it before it expires.
 
+**The person themselves** can see and delete what the agents keep of them, in each
+workspace:
+
+- **A signed-in user** through an app such as MATE Workroom, which calls
+  `/api/client/memories` ([A client's contract](../dev/client-contract.md#memories)).
+- **A user an app names** through that app, which sends the same request with their
+  name in `X-MATE-End-User`.
+- **A widget visitor** through the site, which calls `/widget/api/memories` with the
+  visitor's id.
+
+Each sees only their own facts. Their deletions are written to the audit log too.
+
 ## What else deletes it
 
 - **Deleting the agent** or its project deletes everything the agent kept.
