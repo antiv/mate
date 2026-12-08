@@ -17,6 +17,13 @@
                 <p id="approvalSettingsToolsHint" class="m-hint">The tools' function names, separated by commas. They ask before every call. Leave this and the rules empty to turn approvals off.</p>
             </div>
 
+            <div class="m-field" id="approvalSettingsClientField" role="group" aria-labelledby="approvalSettingsClientLabel" hidden>
+                <span id="approvalSettingsClientLabel" class="m-label">Tools on the person's computer</span>
+                <p class="m-hint">This agent takes the tools an app such as MATE Workroom runs on the person's computer. These are MATE Workroom's: add one to the tools that ask first, or name it in a rule. The person chatting answers their requests, whoever decides the others.</p>
+                <div id="approvalSettingsClientTools" class="m-row"></div>
+            </div>
+            <datalist id="approvalSettingsToolNames"></datalist>
+
             <div class="m-field" role="group" aria-labelledby="approvalSettingsRulesLabel">
                 <span id="approvalSettingsRulesLabel" class="m-label">Rules on arguments</span>
                 <p class="m-hint">A rule decides a tool's calls by their arguments: it asks, or refuses the call. The strictest matching rule counts, and a rule that can't be checked (an argument missing or of another type) asks. With no rule matching, the call runs, or asks if the tool is also listed above.</p>
@@ -33,7 +40,7 @@
                 <span id="approvalSettingsTryLabel" class="m-label">Try a call</span>
                 <div class="m-row">
                     <input type="text" id="approvalSettingsTryTool" class="m-input m-input-sm m-input-mono" autocomplete="off"
-                           placeholder="issue_refund" aria-label="Tool">
+                           placeholder="issue_refund" list="approvalSettingsToolNames" aria-label="Tool">
                     <input type="text" id="approvalSettingsTryArgs" class="m-input m-input-sm m-input-mono m-grow" autocomplete="off"
                            placeholder='{"amount": 150, "currency": "EUR"}' aria-label="Arguments, as JSON">
                     <button type="button" data-click="mateApprovalSettings.tryRules" class="m-btn m-btn-secondary m-btn-sm">Try</button>

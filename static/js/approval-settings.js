@@ -9,12 +9,14 @@
  * was saved; the dialog stays open otherwise. The settings are written as the list of
  * tools when nothing else is set, else as the object. The rules on arguments ("rules",
  * shared/utils/approval_rules.py) are edited as rows (ruleRows, rulesOf), and Try asks
- * the server what a call would do with the settings as they are in the dialog.
+ * the server what a call would do with the settings as they are in the dialog. An agent
+ * with client tools is offered MATE Workroom's by name (clientTools).
  */
 if (typeof mateActions !== 'undefined') {
     mateActions.allow('mateApprovalSettings.close', 'mateApprovalSettings.save',
                       'mateApprovalSettings.showTarget', 'mateApprovalSettings.addRule',
-                      'mateApprovalSettings.removeRule', 'mateApprovalSettings.tryRules');
+                      'mateApprovalSettings.removeRule', 'mateApprovalSettings.tryRules',
+                      'mateApprovalSettings.addTool');
 }
 (function (root) {
     'use strict';
@@ -24,6 +26,21 @@ if (typeof mateActions !== 'undefined') {
     const NOTIFY_TYPES = ['http', 'email', 'slack', 'discord'];
     const MAX_MINUTES = 60 * 24 * 90;
     const PLATFORM_ROLES = ['admin', 'pending', 'widget'];
+
+    // The tools MATE Workroom declares to an agent with "client_tools": true. Rules match
+    // the name the app declares, so these are the names to write.
+    const CLIENT_TOOLS = [
+        { name: 'local_run_code', what: 'runs code on the person\'s computer' },
+        { name: 'local_write_file', what: 'writes a file in a folder the person allowed' },
+        { name: 'local_read_file', what: 'reads a file in a folder the person allowed' },
+        { name: 'local_list_directory', what: 'lists a folder the person allowed' },
+        { name: 'get_local_time', what: 'reads the computer\'s date and time' },
+    ];
+
+    /** The client tools to offer for a tool_config: MATE Workroom's when it takes client tools. */
+    function clientTools(toolConfig) {
+        return toolConfig && toolConfig.client_tools === true ? CLIENT_TOOLS.map((t) => Object.assign({}, t)) : [];
+    }
 
     /** The settings in a tool_config object, as approval_config.parse reads them. */
     function read(toolConfig) {
@@ -81,6 +98,13 @@ if (typeof mateActions !== 'undefined') {
         const seen = [];
         String(text || '').split(/[\s,]+/).forEach((t) => { if (t && !seen.includes(t)) seen.push(t); });
         return seen;
+    }
+
+    /** The tools typed, with name added at the end unless it is there. */
+    function withTool(text, name) {
+        const names = toolNames(text);
+        if (name && !names.includes(name)) names.push(name);
+        return names.join(', ');
     }
 
     /**
@@ -164,7 +188,8 @@ if (typeof mateActions !== 'undefined') {
             <div class="m-card m-card-body m-stack" data-rule-row>
                 <div class="m-row">
                     <input type="text" class="m-input m-input-sm m-input-mono" data-rule="tool" value="${esc(r.tool)}"
-                           placeholder="issue_refund" autocomplete="off" aria-label="Rule ${i + 1}: tool">
+                           placeholder="issue_refund" autocomplete="off" list="approvalSettingsToolNames"
+                           aria-label="Rule ${i + 1}: tool">
                     <input type="text" class="m-input m-input-sm m-input-mono m-grow" data-rule="when" value="${esc(r.when)}"
                            placeholder="amount > 100" autocomplete="off" maxlength="500" aria-label="Rule ${i + 1}: condition">
                     <select class="m-input m-input-sm" data-rule="then" aria-label="Rule ${i + 1}: outcome">
@@ -203,6 +228,22 @@ if (typeof mateActions !== 'undefined') {
         const rows = _rowsFromDialog();
         rows.splice(index, 1);
         _renderRules(rows);
+    }
+
+    function _renderClientTools(tools) {
+        el('approvalSettingsClientField').hidden = !tools.length;
+        el('approvalSettingsClientTools').innerHTML = tools.map((t) => `
+            <button type="button" class="m-btn m-btn-secondary m-btn-sm" data-click="mateApprovalSettings.addTool"
+                    data-args="${esc(JSON.stringify([t.name]))}" title="Ask before every call: ${esc(t.what)}">
+                <code class="m-code">${esc(t.name)}</code></button>`).join('');
+        el('approvalSettingsToolNames').innerHTML = tools.map((t) => `<option value="${esc(t.name)}"></option>`).join('');
+    }
+
+    /** Add a client tool to the tools that ask first. */
+    function addTool(name) {
+        const input = el('approvalSettingsTools');
+        input.value = withTool(input.value, name);
+        input.focus();
     }
 
     const OUTCOMES = { run: 'Runs without asking', ask: 'Asks for approval', refuse: 'Refused: it does not run' };
@@ -281,6 +322,7 @@ if (typeof mateActions !== 'undefined') {
             : (s.notify.type === 'email' ? s.notify.to : _choice(s.notify) === 'slack_app' ? s.notify.channel : s.notify.url) || '';
         el('approvalSettingsExpires').value = s.expires === null ? '' : String(s.expires);
         _renderRules(ruleRows(s.rules));
+        _renderClientTools(clientTools(toolConfig));
         el('approvalSettingsTryTool').value = '';
         el('approvalSettingsTryArgs').value = '';
         el('approvalSettingsTryResult').textContent = '';
@@ -344,8 +386,8 @@ if (typeof mateActions !== 'undefined') {
         if (saved) close();
     }
 
-    const api = { open, close, save, showTarget, addRule, removeRule, tryRules,
-                  read, write, summary, toolNames, ruleRows, rulesOf, tried };
+    const api = { open, close, save, showTarget, addRule, removeRule, tryRules, addTool,
+                  read, write, summary, toolNames, withTool, clientTools, ruleRows, rulesOf, tried };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.mateApprovalSettings = api;
 })(typeof window !== 'undefined' ? window : globalThis);

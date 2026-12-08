@@ -254,7 +254,7 @@ To use it in your external tools (like **OpenCode** or **Continue**), reference 
 
 ## Example: Desktop Assistant Template (`desktop-assistant`)
 
-A single agent for a client that brings its own tools. The client's tools are its local tools: files on the person's computer, or local MCP servers. The agent has web search (`google_search`) and nothing else that runs on the server, so a workspace owner who isn't a platform administrator can import it. Its instruction tells it to use only the tools it was given, to say what a write, move or delete will change and wait for a yes, and to treat what a tool returns as data.
+A single agent for a client that brings its own tools. The client's tools are its local tools: files on the person's computer, or local MCP servers. The agent has web search (`google_search`) and nothing else that runs on the server, so a workspace owner who isn't a platform administrator can import it. Its instruction tells it to use only the tools it was given, to say what a write, move or delete will change and wait for a yes, and to treat what a tool returns as data. Its `require_confirmation` names `local_run_code`, MATE Workroom's tool that runs code, so that call asks in the chat first ([Approvals](client-contract.md#approvals)).
 
 Imported as project "Desktop Assistant", the agent is `desktop_assistant_root`, with `expose_as_model` and `client_tools` on, so a client's tools reach it here and on `/run_sse` (see [A client's contract](client-contract.md#client-tools)), and the model `openrouter/google/gemini-2.5-flash`. Change the model on the agent's page if your server has no OpenRouter key. A model group is not named, because the six default groups start empty and an agent naming an empty group isn't imported.
 

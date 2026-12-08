@@ -115,9 +115,18 @@ class TestAgentTemplatesFeature(unittest.TestCase):
         # Client tools: on the OpenAI API for an agent exposed as a model, and on /run_sse
         # (MATE Workroom) for one with client_tools on
         self.assertTrue(root["expose_as_model"])
-        self.assertEqual(json.loads(root["tool_config"]), {"google_search": True, "client_tools": True})
+        self.assertEqual(json.loads(root["tool_config"]), {"google_search": True, "client_tools": True,
+                                                           "require_confirmation": ["local_run_code"]})
+        self._asks_before_running_code(root)
         # A workspace owner who is no platform administrator can import it
         self.assertEqual(features_added(root), set())
+
+    def _asks_before_running_code(self, root):
+        """MATE Workroom's local_run_code asks first, by the name the app declares."""
+        from shared.utils import approval_config
+
+        self.assertEqual(approval_config.validate(root["tool_config"]), [])
+        self.assertEqual(approval_config.parse(root["tool_config"]).tools, ["local_run_code"])
 
     def test_mate_workroom_showcase_template(self):
         from shared.utils.platform_only import features_added
@@ -132,7 +141,9 @@ class TestAgentTemplatesFeature(unittest.TestCase):
         self.assertEqual(set(agents), {"showcase_root", "showcase_researcher", "showcase_coder"})
         root = agents["showcase_root"]
         self.assertTrue(root["expose_as_model"])
-        self.assertEqual(json.loads(root["tool_config"]), {"google_search": True, "client_tools": True})
+        self.assertEqual(json.loads(root["tool_config"]), {"google_search": True, "client_tools": True,
+                                                           "require_confirmation": ["local_run_code"]})
+        self._asks_before_running_code(root)
         for name, agent in agents.items():
             # A model, not a group: the default groups start empty
             self.assertFalse(agent["model_name"].startswith("group/"), name)
