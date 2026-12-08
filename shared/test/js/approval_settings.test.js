@@ -119,3 +119,21 @@ test('what Try shows', () => {
     assert.match(settings.tried({ outcome: 'refuse', rule: { when: 'x' }, message: 'refused: Only EUR' }),
         /^Refused: it does not run · rule: x · the agent is told: "refused: Only EUR"$/);
 });
+
+test('an agent with client tools is offered MATE Workroom\'s by name', () => {
+    const names = settings.clientTools({ client_tools: true }).map((t) => t.name);
+    assert.ok(names.includes('local_run_code'));
+    assert.ok(names.includes('local_write_file'));
+    assert.deepEqual(settings.clientTools({}), []);
+    assert.deepEqual(settings.clientTools({ client_tools: 'yes' }), []);
+    assert.deepEqual(settings.clientTools(null), []);
+    // Each call gets its own copies
+    settings.clientTools({ client_tools: true })[0].name = 'x';
+    assert.equal(settings.clientTools({ client_tools: true })[0].name, 'local_run_code');
+});
+
+test('adding a tool keeps what was typed and adds it once', () => {
+    assert.equal(settings.withTool('', 'local_run_code'), 'local_run_code');
+    assert.equal(settings.withTool('issue_refund,  local_run_code', 'local_run_code'), 'issue_refund, local_run_code');
+    assert.equal(settings.withTool('issue_refund', 'local_write_file'), 'issue_refund, local_write_file');
+});

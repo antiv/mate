@@ -80,10 +80,17 @@ sees them beside its own.
   The card says why it asks: the rule's reason, never its condition, or that the tool
   always asks. A call a rule refuses never reaches the app, and the agent is told the rule's reason.
   The person chatting answers these cards, whatever **Who approves** says: only the app
-  can run the tool. What the app asks on its own comes on top.
+  can run the tool. What the app asks on its own comes on top. For an agent with
+  client tools ticked, the approvals dialog lists MATE Workroom's under **Tools on the
+  person's computer**: `local_run_code`, `local_write_file`, `local_read_file`,
+  `local_list_directory` and `get_local_time`. Click one to add it to the tools that ask
+  first; the rule and **Try** fields suggest the names too.
 - **Only on the agent you tick.** Root agents only: a sub-agent never gets them. The
   chat widget on a website never passes them. The **Desktop Assistant** and
-  **MATE Workroom Showcase** templates have them ticked. The showcase is a root agent
+  **MATE Workroom Showcase** templates have them ticked, and ask before every
+  `local_run_code`, so code runs on the person's computer only once they approve the
+  card, whatever MATE Workroom is set to ask. A project made from an earlier version
+  gets this with **Check for Updates**. The showcase is a root agent
   with a researcher and a coder under it, and MATE Workroom opens it first when it
   connects to a server that has it.
 - **What comes back is checked.** A result goes through the agent's
