@@ -67,7 +67,10 @@ on the machine it runs on. MATE accepts them and hands the calls back:
 1. The client sends `tools` with the request.
 2. MATE offers them to the agent's model next to the agent's own tools.
 3. When the model calls a client tool, MATE does not run it. The turn pauses and
-   the response carries `tool_calls` with `finish_reason: "tool_calls"`.
+   the response carries `tool_calls` with `finish_reason: "tool_calls"`. A call is
+   handed back once the runtime has paused on it: its id is in the event's
+   `longRunningToolIds`, so the model's own event on LangGraph, which precedes the
+   pause, doesn't hand it back twice.
 4. The client runs the tool and sends the result as a `role: "tool"` message.
 5. MATE resumes the paused turn with that result.
 

@@ -11,7 +11,7 @@ import base64
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, AsyncGenerator, Dict, List, Optional
+from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 
 from langchain_core.messages import HumanMessage
 
@@ -203,37 +203,42 @@ async def _resume_map(graph: Any, config: Dict[str, Any],
     return resume_map
 
 
-async def _already_sent_ids(graph: Any, config: Dict[str, Any]) -> set:
+async def _already_sent(graph: Any, config: Dict[str, Any]) -> Tuple[set, set]:
     """
-    Ids of what the caller already has before this turn resumes the graph: the
-    confirmations it is paused on, and the tool calls that have finished.
+    What the caller already has before this turn resumes the graph: the ids of the
+    confirmations it is paused on and of the tool calls that have finished, and the
+    ids of the client tool calls it is paused on, which the caller has as calls only.
     """
-    from shared.utils.langgraph.client_tools import finished_tool_call_ids
+    from shared.utils.langgraph.client_tools import finished_tool_call_ids, pending_client_calls
     from shared.utils.langgraph.hitl import pending_confirmations
     try:
         state = await graph.aget_state(config)
     except Exception:
-        return set()
-    return ({p["confirmation_id"] for p in pending_confirmations(state)}
-            | finished_tool_call_ids(state))
+        return set(), set()
+    return ({p["confirmation_id"] for p in pending_confirmations(state)} | finished_tool_call_ids(state),
+            {c["id"] for c in pending_client_calls(state) if c.get("id")})
 
 
-def _repeats_what_was_sent(event: Dict[str, Any], already_sent: set) -> bool:
+def _repeats_what_was_sent(event: Dict[str, Any], already_sent: set, calls_sent: Optional[set] = None) -> bool:
     """
-    An event made only of calls or results the caller already has.
+    An event made only of calls or results the caller already has: ids in
+    already_sent, or calls (not their results) in calls_sent.
 
     Resuming one of several paused calls re-runs the others, and each pauses
-    again for its own answer: the chat already shows a card for it. Once the
-    last one is answered, the results of the ones answered earlier come again.
+    again for its own answer: the chat already shows a card for it, or the client
+    already has the call to run. Once the last one is answered, the results of the
+    ones answered earlier come again.
     """
     parts = (event.get("content") or {}).get("parts") or []
     ids = []
     for part in parts:
-        item = part.get("functionCall") or part.get("functionResponse")
+        call = part.get("functionCall")
+        item = call or part.get("functionResponse")
         if not item:
             return False
-        ids.append(item.get("id"))
-    return bool(ids) and all(i in already_sent for i in ids)
+        ids.append((item.get("id"), bool(call)))
+    return bool(ids) and all(i in already_sent or is_call and i in (calls_sent or ())
+                             for i, is_call in ids)
 
 
 async def _record_requests(event: Dict[str, Any], app_name: str, user_id: str, session_id: str,
@@ -355,6 +360,7 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
     decisions = extract_confirmation_responses(new_message)
     tool_responses = extract_client_tool_responses(new_message)
     already_sent: set = set()
+    calls_sent: set = set()
     if decisions or tool_responses:
         # The caller answered what the graph paused on: decisions for
         # require_confirmation tools, results for client tools. Resume values
@@ -363,8 +369,8 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
         from langgraph.types import Command
         answers.update({r["id"]: r["result"] for r in tool_responses if r.get("id")})
         answered_approval = bool(decisions)
+        already_sent, calls_sent = await _already_sent(built.graph, config)
         if decisions:
-            already_sent = await _already_sent_ids(built.graph, config)
             # Only the answers to what the graph is paused on, and only as gate_answer
             # allows: once, and by whoever may give them
             asked = {cid: ok for cid, ok in decisions.items() if cid in already_sent}
@@ -415,7 +421,7 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
             )
             async for event, is_complete in translate_stream(
                     stream, author=built.name, invocation_id=invocation_id):
-                if already_sent and _repeats_what_was_sent(event, already_sent):
+                if _repeats_what_was_sent(event, already_sent, calls_sent):
                     continue
                 if is_complete:
                     _apply_output_guardrails(event, built.guardrail_engines, meta)

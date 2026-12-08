@@ -285,12 +285,15 @@ async def _stream_turn(client: httpx.AsyncClient, payload: Dict[str, Any],
                                             or event.get("invocation_id")
                                             or outcome.get("invocation_id"))
                 author = event.get("author") or ""
+                # A call the caller runs is one the runtime paused on: long-running.
+                # LangGraph also sends the model's call before it pauses on it.
+                paused_on = set(event.get("longRunningToolIds") or event.get("long_running_tool_ids") or ())
 
                 for part in event_parts(event):
                     function_call = part_function_call(part)
                     if function_call:
                         name = function_call.get("name")
-                        if name in client_tool_names:
+                        if name in client_tool_names and function_call.get("id") in paused_on:
                             tracker.reset_segment()
                             outcome["called_client_tool"] = True
                             yield "tool_call", {

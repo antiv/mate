@@ -151,7 +151,9 @@ every call its subtasks stopped at, as a confirmation of its own call:
   refuses, pauses with the rule's hint, or lets the call run.
 - **A named tool that can't ask is left out,** so it never runs without asking: one run by the model's provider, with no `run_async` of its own, such as ADK's built-in Google Search.
 - Client tools (ADK's `ClientToolset`, `client_tools.py`) run in the caller's program and
-  aren't asked about.
+  aren't asked about. A client tool named in `require_confirmation` changes nothing, on
+  either runtime: the client's tools are added after the agent's are wrapped
+  (`agent_manager.py` on ADK, `AgentBuilder._build_react_agent` on LangGraph).
 
 `shared/test/test_confirmation_every_tool.py` runs a real MCP server on both runtimes,
 and `shared/test/test_approval_rules_runtime.py` applies rules to it and to a function.

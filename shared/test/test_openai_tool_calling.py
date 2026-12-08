@@ -221,6 +221,21 @@ class TestClientToolRoundTrip(StubRuntimeCase):
         self.assertEqual(call["function"]["name"], "read")
         self.assertEqual(json.loads(call["function"]["arguments"]), {"path": "a.py"})
 
+    def test_only_a_call_the_runtime_paused_on_comes_back(self):
+        # LangGraph sends the model's call, then the pause on it, long-running; a call
+        # the runtime has not paused on is not the caller's to run yet
+        SCRIPT["turns"] = [[
+            {"author": "coder", "invocationId": "e-1",
+             "content": {"role": "model", "parts": [
+                 {"functionCall": {"id": "c1", "name": "read", "args": {"path": "a.py"}}}]}},
+            {"author": "coder", "invocationId": "e-1",
+             "content": {"role": "model", "parts": [
+                 {"functionCall": {"id": "c1", "name": "read", "args": {"path": "a.py"}}}]},
+             "longRunningToolIds": ["c1"]},
+        ]]
+        choice = self._post([{"role": "user", "content": "read a.py"}], tools=[READ_TOOL]).json()["choices"][0]
+        self.assertEqual([c["id"] for c in choice["message"]["tool_calls"]], ["c1"])
+
     def test_returning_the_result_resumes_the_turn(self):
         # The tool result is a single runtime turn: the paused invocation resumes
         # and finishes with an answer.
@@ -320,7 +335,8 @@ class TestClientToolRoundTrip(StubRuntimeCase):
         SCRIPT["turns"] = [[
             {"author": "coder", "invocationId": "e-1",
              "content": {"role": "model", "parts": [
-                 {"functionCall": {"id": "adk-1", "name": "read", "args": {"path": "a.py"}}}]}},
+                 {"functionCall": {"id": "adk-1", "name": "read", "args": {"path": "a.py"}}}]},
+             "longRunningToolIds": ["adk-1"]},
         ]]
         response = self._post([{"role": "user", "content": "read"}],
                               tools=[READ_TOOL], stream=True)
