@@ -76,6 +76,12 @@ class _Recorded:
                 and part["functionCall"]["name"] != CONFIRMATION]
 
     @staticmethod
+    def card(events: List[Dict[str, Any]]) -> Dict[str, Any]:
+        return next(part["functionCall"] for event in events
+                    for part in (event.get("content") or {}).get("parts") or []
+                    if (part.get("functionCall") or {}).get("name") == CONFIRMATION)
+
+    @staticmethod
     def card_id(events: List[Dict[str, Any]]) -> str:
         return next(part["functionCall"]["id"] for event in events
                     for part in (event.get("content") or {}).get("parts") or []
@@ -115,6 +121,9 @@ class _Recorded:
         self.assertEqual(self.handed_out(events), [])
         self.assertIn(("card", "local_run_code"), self.sent(events))
         # The chat answers it, whatever the agent's approver
+        # Why it asks, for the client to show: a rule, and its reason (3.3)
+        self.assertEqual(self.card(events)["args"]["toolConfirmation"]["payload"],
+                         {"mateAsk": {"by": "rule", "reason": "Code runs on your computer"}})
         request, = self.requests
         self.assertTrue(request["chat_only"])
         self.assertIn("Code runs on your computer", json.dumps(request["args"]))
@@ -141,6 +150,7 @@ class _Recorded:
     def test_a_tool_listed_asks_on_every_call(self) -> None:
         events = self.start("ls", rules=LISTED)
         self.assertEqual(self.handed_out(events), [])
+        self.assertEqual(self.card(events)["args"]["toolConfirmation"]["payload"], {"mateAsk": {"by": "tool"}})
         self.assertIn(("card", "local_run_code"), self.sent(events))
 
 

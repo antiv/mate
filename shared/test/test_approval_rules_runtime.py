@@ -125,6 +125,9 @@ class TestOnAdk(_Audited, unittest.TestCase):
             out = self._run({"order": "7"}, mcp=mcp)
             self.assertEqual(RAN, [], mcp)
             self.assertIn("need a manager", out["asked"][0].args["toolConfirmation"]["hint"])
+            # What a client shows beside the card: a rule asked, and its reason (#555, 3.3)
+            self.assertEqual(out["asked"][0].args["toolConfirmation"]["payload"],
+                             {"mateAsk": {"by": "rule", "reason": "Refunds of orders 7 and 8 need a manager"}})
             self.assertEqual(out["asked"][0].args["originalFunctionCall"]["args"], {"order": "7"})
             RAN.clear()
             self._run({"order": "8"}, answer=True, mcp=mcp)
@@ -153,6 +156,8 @@ class TestOnAdk(_Audited, unittest.TestCase):
             out = self._run({"order": "1"}, mcp=mcp, rules=UNDECIDED)
             self.assertEqual(RAN, [], mcp)
             self.assertIn("couldn't be checked", out["asked"][0].args["toolConfirmation"]["hint"])
+            self.assertEqual(out["asked"][0].args["toolConfirmation"]["payload"],
+                             {"mateAsk": {"by": "rule", "undecided": True}})
 
 
 class TestOnLangGraph(_Audited, unittest.TestCase):
@@ -190,6 +195,7 @@ class TestOnLangGraph(_Audited, unittest.TestCase):
             state = await graph.aget_state(config)
             pending = pending_confirmations(state)
             hints = [i.value["toolConfirmation"]["hint"] for t in state.tasks for i in t.interrupts]
+            self.payloads = [i.value["toolConfirmation"].get("payload") for t in state.tasks for i in t.interrupts]
             if answer is not None:
                 self.assertEqual(RAN, [], "ran before it was answered")
                 await graph.ainvoke(Command(resume={pending[0]["interrupt_id"]: {
@@ -212,6 +218,8 @@ class TestOnLangGraph(_Audited, unittest.TestCase):
             out = self._run({"order": "7"}, mcp=mcp)
             self.assertEqual((RAN, len(out["pending"])), ([], 1), mcp)
             self.assertIn("need a manager", out["hints"][0])
+            self.assertEqual(self.payloads,
+                             [{"mateAsk": {"by": "rule", "reason": "Refunds of orders 7 and 8 need a manager"}}])
             RAN.clear()
             self._run({"order": "8"}, answer=True, mcp=mcp)
             self.assertEqual(RAN, ["refund 8"], mcp)
@@ -234,6 +242,7 @@ class TestOnLangGraph(_Audited, unittest.TestCase):
             out = self._run({"order": "1"}, mcp=mcp, rules=UNDECIDED)
             self.assertEqual((RAN, len(out["pending"])), ([], 1), mcp)
             self.assertIn("couldn't be checked", out["hints"][0])
+            self.assertEqual(self.payloads, [{"mateAsk": {"by": "rule", "undecided": True}}])
 
 
 class TestTheRequestRecordsTheRule(_Database):

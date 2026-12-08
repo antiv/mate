@@ -293,6 +293,7 @@ class TestClientInfo(_ClientContract):
         self.assertEqual(body["contract"], 1)
         self.assertIn("app_sign_in", body["features"])
         self.assertIn("client_tools", body["features"])
+        self.assertIn("client_tool_rules", body["features"])
         self.assertIn("memories", body["features"])
         self.assertIn("notifications", body["features"])
 

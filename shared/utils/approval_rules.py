@@ -312,6 +312,24 @@ def ask_hint(tool_name: str, decision: Decision) -> str:
     return f"Approve or reject '{tool_name}': a rule on its arguments asks for approval."
 
 
+# The key of the confirmation payload that says why a call asks (ask_detail)
+ASK_DETAIL_KEY = "mateAsk"
+
+
+def ask_detail(decision: Decision) -> Dict[str, Any]:
+    """Why a call asks, for a client to show beside the card: {"by": "rule"}, with the
+    rule's "reason" when it has one, or "undecided": true when it couldn't be checked;
+    {"by": "tool"} for a tool that asks on every call. Never the rule's condition, as
+    the hint never has it (ask_hint)."""
+    if decision.rule is None:
+        return {"by": "tool"}
+    if decision.why:
+        return {"by": "rule", "undecided": True}
+    if decision.rule.reason:
+        return {"by": "rule", "reason": decision.rule.reason}
+    return {"by": "rule"}
+
+
 def decide(rules: List[Rule], args: Any, listed: bool = False) -> Decision:
     """The outcome of a call with these arguments: the strictest its rules give. listed:
     the tool is in "tools" as well, so a call no rule matches asks rather than runs."""

@@ -15,7 +15,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from shared.utils import approval_config
-from shared.utils.approval_rules import (ASK, REFUSE, RUN, ConditionError, decide, evaluate,
+from shared.utils.approval_rules import (ASK, REFUSE, RUN, ConditionError, ask_detail, decide, evaluate,
                                          parse_condition, read_rule)
 
 REFUND_RULES = [read_rule({"when": "amount > 100", "then": "ask"}),
@@ -113,6 +113,27 @@ class TestDecide(unittest.TestCase):
             rule = read_rule(raw)
             self.assertEqual(rule.then, ASK, raw)
             self.assertEqual(decide([rule], {"amount": 0}).outcome, ASK, raw)
+
+
+class TestAskDetail(unittest.TestCase):
+    """What a client shows beside a card (#555, 3.3): never the condition."""
+
+    def test_a_rule_with_a_reason(self):
+        reasoned = [read_rule({"when": "amount > 1", "then": "ask", "reason": "Over one"})]
+        self.assertEqual(ask_detail(decide(reasoned, {"amount": 2})), {"by": "rule", "reason": "Over one"})
+
+    def test_a_rule_that_cant_be_decided(self):
+        rules = [read_rule({"when": "amount > 1", "then": "refuse"})]
+        self.assertEqual(ask_detail(decide(rules, {})), {"by": "rule", "undecided": True})
+
+    def test_a_tool_that_asks_every_time(self):
+        self.assertEqual(ask_detail(decide([], {}, listed=True)), {"by": "tool"})
+
+    def test_the_condition_is_never_in_it(self):
+        rules = [read_rule({"when": "amount > 100", "then": "ask"})]
+        detail = ask_detail(decide(rules, {"amount": 500}))
+        self.assertEqual(detail, {"by": "rule"})
+        self.assertNotIn("100", json.dumps(detail))
 
 
 class TestShapedArguments(unittest.TestCase):

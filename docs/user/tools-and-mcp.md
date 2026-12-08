@@ -77,7 +77,8 @@ sees them beside its own.
   `require_confirmation`, or give it [rules on its arguments](#rules-on-arguments), by
   the name the app gives it, such as `local_run_code`. A call that asks shows the
   approval card first, and the app is handed the call only once the person approves it.
-  A call a rule refuses never reaches the app, and the agent is told the rule's reason.
+  The card says why it asks: the rule's reason, never its condition, or that the tool
+  always asks. A call a rule refuses never reaches the app, and the agent is told the rule's reason.
   The person chatting answers these cards, whatever **Who approves** says: only the app
   can run the tool. What the app asks on its own comes on top.
 - **Only on the agent you tick.** Root agents only: a sub-agent never gets them. The
