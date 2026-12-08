@@ -90,6 +90,12 @@ class TestToolConstruction(unittest.TestCase):
     def test_the_agents_own_tool_wins_a_name_collision(self):
         self.assertEqual(build_client_tools([READ], reserved_names={"read"}), [])
 
+    def test_no_name_the_runtime_uses_for_its_own_calls(self):
+        # Declared on the OpenAI API, which doesn't refuse them as /run_sse does
+        names = [t.name for t in build_client_tools(
+            [{"name": "adk_request_confirmation"}, {"name": "transfer_to_agent"}, READ])]
+        self.assertEqual(names, ["read"])
+
     def test_no_declarations_build_nothing(self):
         self.assertEqual(build_client_tools(None), [])
 

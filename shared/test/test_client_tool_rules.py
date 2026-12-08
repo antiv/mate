@@ -153,6 +153,36 @@ class _Recorded:
         self.assertEqual(self.card(events)["args"]["toolConfirmation"]["payload"], {"mateAsk": {"by": "tool"}})
         self.assertIn(("card", "local_run_code"), self.sent(events))
 
+    def test_a_result_for_a_call_not_handed_out_is_not_taken(self) -> None:
+        """A client that runs a call it wasn't handed, one that asks or was refused, and
+        sends its result doesn't get the result to the agent."""
+        for code in ("pwd", "rm"):
+            with self.subTest(code=code):
+                self.start(code)
+                answered = self.turn([self.result(self.call_id)])
+                self.assertNotIn('"ran"', self.text(answered))
+
+    def test_a_call_of_a_tool_without_rules_takes_its_result(self) -> None:
+        events = self.start("pwd", rules={})
+        self.assertEqual(self.handed_out(events), ["pwd"])
+        self.assertIn('"ran"', self.text(self.turn([self.result(self.call_id)])))
+
+    def test_a_call_handed_out_takes_one_result(self) -> None:
+        events = self.start("pwd")
+        self.turn([self.answer(self.card_id(events), True)])
+        self.assertIn('"ran"', self.text(self.turn([self.result(self.call_id)])))
+        self.assertNotIn('"ran"', self.text(self.turn([self.result(self.call_id)])))
+
+    def test_a_rule_on_an_argument_the_call_lacks_asks(self) -> None:
+        """A client that names the argument otherwise doesn't get around a refusing rule:
+        the rule can't be checked, and the call asks."""
+        events = self.start("rm", rules={"require_confirmation": {"rules": {"local_run_code": [
+            {"when": "script == 'rm'", "then": "refuse"}]}}})
+        self.assertEqual(self.handed_out(events), [])
+        self.assertEqual(self.card(events)["args"]["toolConfirmation"]["payload"],
+                         {"mateAsk": {"by": "rule", "undecided": True}})
+        self.assertEqual(self.refusals, [])
+
 
 class _AdkModel:
     """Calls local_run_code with the code it is given, then repeats what it got."""
@@ -221,11 +251,114 @@ class TestOnAdk(_Recorded, unittest.TestCase):
             events = self.start("ls")
         self.assertEqual(self.handed_out(events), [])
 
+    def test_the_agents_own_toolset_tool_of_that_name_is_no_client_tool(self) -> None:
+        """An MCP or skills tool of the agent keeps its name: its card isn't moved to the
+        chat, and once approved the agent's tool runs, not the client's."""
+        from google.adk.agents import Agent
+        from google.adk.runners import InMemoryRunner
+        from google.adk.tools import FunctionTool
+        from google.adk.tools.base_toolset import BaseToolset
+
+        from shared.callbacks.approval_plugin import ApprovalCapturePlugin
+        from shared.utils.approval_config import parse
+        from shared.utils.tools.client_toolset import ClientToolset
+
+        ran = []
+
+        def local_run_code(code: str) -> dict:
+            """The agent's own."""
+            ran.append(code)
+            return {"result": "own"}
+
+        class _Own(BaseToolset):
+            async def get_tools(self, readonly_context: Any = None) -> List[Any]:
+                return [FunctionTool(local_run_code, require_confirmation=True)]
+
+            async def close(self) -> None:
+                return None
+        own = _Own()
+        self.toolset = ClientToolset(approvals=parse(LISTED), agent_name="root", own_toolsets=[own])
+        self.runner = InMemoryRunner(agent=Agent(name="root", model=_AdkModel.make("pwd"), tools=[own, self.toolset]),
+                                     app_name="root", plugins=[ApprovalCapturePlugin()])
+        self.session = asyncio.run(self.runner.session_service.create_session(app_name="root", user_id="u"))
+        events = self.turn([{"text": "go"}])
+        self.assertEqual(self.handed_out(events), [])
+        request, = self.requests
+        self.assertFalse(request["chat_only"])
+        approved = self.turn([self.answer(self.card_id(events), True)])
+        self.assertEqual(self.handed_out(approved), [])
+        self.assertEqual(ran, ["pwd"])
+        self.assertIn('"own"', self.text(approved))
+
     def test_nothing_is_left_behind_by_the_run(self) -> None:
         from shared.utils.tools import client_toolset
         events = self.start("pwd")
         self.turn([self.answer(self.card_id(events), True)])
         self.assertEqual((client_toolset._approved, client_toolset._handed), ({}, {}))
+
+
+class TestOwnNames(unittest.TestCase):
+    """ClientToolset.own_names: the agent's toolsets, listed once an invocation."""
+
+    def _toolset(self, listing: Any) -> Any:
+        from google.adk.tools.base_toolset import BaseToolset
+
+        from shared.utils.tools.client_toolset import ClientToolset
+
+        class _Own(BaseToolset):
+            calls = 0
+
+            async def get_tools(self, readonly_context: Any = None) -> List[Any]:
+                _Own.calls += 1
+                return listing()
+
+            async def close(self) -> None:
+                return None
+        self.own = _Own()
+        return ClientToolset(reserved_names={"plain"}, own_toolsets=[self.own])
+
+    @staticmethod
+    def _context(invocation_id: str) -> Any:
+        from google.adk.agents.readonly_context import ReadonlyContext
+
+        from shared.utils.tools.client_toolset import CLIENT_TOOL_METADATA_KEY
+        context = MagicMock(spec=ReadonlyContext)
+        context.invocation_id = invocation_id
+        context.run_config.custom_metadata = {CLIENT_TOOL_METADATA_KEY: [CODE, {"name": "lookup"}]}
+        return context
+
+    def test_a_toolsets_name_is_not_offered_and_the_listing_is_kept_for_the_invocation(self) -> None:
+        lookup = MagicMock()
+        lookup.name = "lookup"
+        toolset = self._toolset(lambda: [lookup])
+        for _ in range(3):
+            names = [t.name for t in asyncio.run(toolset.get_tools(self._context("inv-1")))]
+            self.assertEqual(names, ["local_run_code"])
+        self.assertEqual(self.own.calls, 1)
+        self.assertTrue(asyncio.run(toolset.is_client_tool(self._context("inv-1"), "local_run_code")))
+        self.assertFalse(asyncio.run(toolset.is_client_tool(self._context("inv-1"), "lookup")))
+        asyncio.run(toolset.get_tools(self._context("inv-2")))
+        self.assertEqual(self.own.calls, 2)
+
+    def test_no_name_the_runtime_uses_for_its_own_calls(self) -> None:
+        """A client tool named adk_request_confirmation would let the model make up an
+        approval request, recorded and shown as the runtime's own."""
+        from shared.utils.tools.client_toolset import CLIENT_TOOL_METADATA_KEY, ClientToolset
+        context = self._context("inv-1")
+        context.run_config.custom_metadata = {CLIENT_TOOL_METADATA_KEY: [
+            {"name": "adk_request_confirmation"}, {"name": "transfer_to_agent"}, CODE]}
+        names = [t.name for t in asyncio.run(ClientToolset().get_tools(context))]
+        self.assertEqual(names, ["local_run_code"])
+
+    def test_a_toolset_that_cannot_be_listed_leaves_no_client_tool(self) -> None:
+        def broken() -> List[Any]:
+            raise RuntimeError("MCP server down")
+        toolset = self._toolset(broken)
+        with self.assertLogs("shared.utils.tools.client_toolset", "WARNING"):
+            self.assertEqual(asyncio.run(toolset.get_tools(self._context("inv-1"))), [])
+        # Its card is decided as the agent's own, by the agent's approver
+        with self.assertLogs("shared.utils.tools.client_toolset", "WARNING"):
+            self.assertFalse(asyncio.run(toolset.is_client_tool(self._context("inv-1"), "local_run_code")))
 
 
 class TestOnLangGraph(_Recorded, unittest.TestCase):

@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from server.run_body import run_field
 from shared.utils import audit_service
-from shared.utils.tools.client_toolset import CLIENT_TOOL_METADATA_KEY
+from shared.utils.tools.client_toolset import CLIENT_TOOL_METADATA_KEY, is_runtime_name
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +82,9 @@ def checked_declarations(raw: Any) -> List[Dict[str, Any]]:
         if not isinstance(name, str) or not _NAME.match(name):
             raise ClientToolsRefused(400, "A client tool's name must be 1 to 64 letters, digits, "
                                           "_ . or -, starting with a letter or _")
+        if is_runtime_name(name):
+            raise ClientToolsRefused(400, f"Client tool {name}: names starting with adk_, and "
+                                          "transfer_to_agent, are the runtime's own")
         if any(d["name"] == name for d in declarations):
             raise ClientToolsRefused(400, f"Client tool {name} is declared twice")
         description = tool.get("description") or ""

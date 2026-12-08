@@ -25,12 +25,15 @@ Client tools with rules (#555, 3.2; tools/client_toolset.py):
   approver: only the client can run it, and only on a run that declares it.
 - before_model_callback: once a call is approved, the next model step is the call
   itself, long-running, so the client runs it; the model is not called.
+- on_user_message_callback: a client tool's result goes on only for a call the client
+  was handed (in a stored event's longRunningToolIds) and has sent no result for yet. A result for a call that asks, was refused or was never made is taken
+  out, as on LangGraph, so a client can't answer for a call it wasn't handed.
 - after_run_callback: drops what an invocation left of that.
 """
 
 import asyncio
 import logging
-from typing import Dict, Optional
+from typing import Dict, Iterable, Optional, Set
 
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.invocation_context import InvocationContext
@@ -48,11 +51,51 @@ logger = logging.getLogger(__name__)
 APPROVER_ARG = "mateApprover"
 DROPPED_TEXT = ("(An answer to an approval request was not passed on: the request is decided "
                 "in the approvals inbox, or was answered already.)")
+RESULT_DROPPED_TEXT = ("(A tool result was not passed on: the call was not handed to the app to run, "
+                       "or has its result already.)")
 
 
 def _is_answer(part: types.Part) -> bool:
     response = part.function_response
     return bool(response and response.name == approval_service.CONFIRMATION_CALL_NAME)
+
+
+def _is_result(part: types.Part) -> bool:
+    response = part.function_response
+    return bool(response and response.name != approval_service.CONFIRMATION_CALL_NAME)
+
+
+def _open_client_calls(events: Iterable[Event]) -> Set[str]:
+    """The ids of the calls handed to the client and not answered yet. Handed is in a
+    stored event's longRunningToolIds, which on_event_callback leaves only to calls the
+    client may run; an approval card is no call to answer with a result."""
+    open_calls: Set[str] = set()
+    for event in events:
+        marked = set(event.long_running_tool_ids or ())
+        for call in event.get_function_calls():
+            if call.id in marked and call.name != approval_service.CONFIRMATION_CALL_NAME:
+                open_calls.add(call.id)
+        if event.author == "user":
+            for response in event.get_function_responses():
+                open_calls.discard(response.id)
+    return open_calls
+
+
+def _handed_results_only(message: types.Content, events: Iterable[Event]) -> types.Content:
+    """The message without the tool results for calls the client wasn't handed, or has
+    answered already."""
+    open_calls = _open_client_calls(events)
+    parts = []
+    for part in message.parts or ():
+        if _is_result(part):
+            response = part.function_response
+            if response.id not in open_calls:
+                continue
+            open_calls.discard(response.id)
+        parts.append(part)
+    if len(parts) == len(message.parts or ()):
+        return message
+    return types.Content(role=message.role or "user", parts=parts or [types.Part(text=RESULT_DROPPED_TEXT)])
 
 
 def _decisions(content: Optional[types.Content]) -> Dict[str, bool]:
@@ -120,8 +163,14 @@ class ApprovalCapturePlugin(BasePlugin):
     async def on_user_message_callback(
         self, *, invocation_context: InvocationContext, user_message: types.Content
     ) -> Optional[types.Content]:
+        original = user_message
+        if _client_toolset(invocation_context) and any(_is_result(p) for p in (original.parts or ())):
+            session = getattr(invocation_context, "session", None)
+            user_message = _handed_results_only(original, getattr(session, "events", None) or ())
+            if user_message is not original:
+                logger.warning("A client tool result for a call the client wasn't handed was dropped")
         if not any(_is_answer(p) for p in (user_message.parts if user_message and user_message.parts else ())):
-            return None
+            return None if user_message is original else user_message
         allowed: Dict[str, Optional[bool]] = {}
         try:
             session_id = invocation_context.session.id
@@ -158,7 +207,7 @@ class ApprovalCapturePlugin(BasePlugin):
                         invocation_id=invocation_context.invocation_id,
                         trigger_id=trigger_id, source=surface,
                         a2a_task_id=run_surface.current_task(),
-                        chat_only=bool(toolset) and toolset.is_client_tool(
+                        chat_only=bool(toolset) and await toolset.is_client_tool(
                             invocation_context, original.get("name")))
                     answered_in = await asyncio.to_thread(approval_service.answering, request_id)
                     if answered_in != "chat" and isinstance(call.args, dict):
