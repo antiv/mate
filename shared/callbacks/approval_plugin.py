@@ -15,18 +15,33 @@ every surface: A2A and MCP calls never reach the auth server
   taken out of the message, and a message left empty says so in text. Every
   answer that goes on is rewritten as a plain {"confirmed": ...}, so ADK reads
   exactly what the gate allowed; when the check fails, no answer goes on.
+
+Client tools with rules (#555, 3.2; tools/client_toolset.py):
+
+- on_event_callback: a model event keeps a client tool's call in longRunningToolIds
+  only when the rules let it run, so the client doesn't run a call that asks or is
+  refused. When that can't be decided, the calls of client tools with rules are left
+  out. A request for a client tool is answered in the chat, whatever the agent's
+  approver: only the client can run it, and only on a run that declares it.
+- before_model_callback: once a call is approved, the next model step is the call
+  itself, long-running, so the client runs it; the model is not called.
+- after_run_callback: drops what an invocation left of that.
 """
 
 import asyncio
 import logging
 from typing import Dict, Optional
 
+from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.invocation_context import InvocationContext
 from google.adk.events.event import Event
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
 from google.adk.plugins.base_plugin import BasePlugin
 from google.genai import types
 
 from ..utils import approval_service
+from ..utils.tools import client_toolset
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +84,33 @@ def _rewritten(message: types.Content, allowed: Dict[str, Optional[bool]]) -> ty
     return types.Content(role=message.role or "user", parts=parts)
 
 
+def _client_toolset(invocation_context: InvocationContext) -> Optional[client_toolset.ClientToolset]:
+    """The ClientToolset of the agent the invocation runs, if it has one."""
+    for tool in getattr(getattr(invocation_context, "agent", None), "tools", None) or ():
+        if isinstance(tool, client_toolset.ClientToolset):
+            return tool
+    return None
+
+
+def _client_long_running(invocation_context: InvocationContext, event: Event) -> Optional[Event]:
+    """The model event with only the client calls its rules let run left long-running;
+    None when it has nothing to change."""
+    marked = set(event.long_running_tool_ids or ())
+    toolset = _client_toolset(invocation_context) if marked else None
+    if toolset is None:
+        return None
+    calls = event.get_function_calls()
+    try:
+        kept = toolset.long_running_ids(invocation_context, calls, marked)
+    except Exception as e:
+        # Fail closed: no call of a client tool with rules is handed out
+        logger.warning("Client tool calls could not be decided; those with rules are not handed out: %s", e)
+        kept = {i for i in marked if not any(c.id == i and toolset.has_rules(c.name) for c in calls)}
+    if kept == marked:
+        return None
+    return event.model_copy(update={"long_running_tool_ids": kept})
+
+
 class ApprovalCapturePlugin(BasePlugin):
     """Records approval requests, and lets each one be answered once, by whoever may."""
 
@@ -97,6 +139,7 @@ class ApprovalCapturePlugin(BasePlugin):
     async def on_event_callback(
         self, *, invocation_context: InvocationContext, event: Event
     ) -> Optional[Event]:
+        modified = _client_long_running(invocation_context, event)
         try:
             calls = [fc for fc in event.get_function_calls()
                      if fc.name == approval_service.CONFIRMATION_CALL_NAME]
@@ -105,18 +148,34 @@ class ApprovalCapturePlugin(BasePlugin):
                 session = invocation_context.session
                 trigger_id = (session.state or {}).get(approval_service.TRIGGER_STATE_KEY)
                 surface = run_surface.current()
+                toolset = _client_toolset(invocation_context)
                 for call in calls:
+                    original = (call.args or {}).get("originalFunctionCall") or {}
                     request_id = await asyncio.to_thread(
                         approval_service.record_request, confirmation_call_id=call.id, args=call.args,
                         agent_name=event.author, app_name=invocation_context.app_name,
                         user_id=invocation_context.user_id, session_id=session.id,
                         invocation_id=invocation_context.invocation_id,
                         trigger_id=trigger_id, source=surface,
-                        a2a_task_id=run_surface.current_task())
+                        a2a_task_id=run_surface.current_task(),
+                        chat_only=bool(toolset) and toolset.is_client_tool(
+                            invocation_context, original.get("name")))
                     answered_in = await asyncio.to_thread(approval_service.answering, request_id)
                     if answered_in != "chat" and isinstance(call.args, dict):
                         # In place: the runner appends and streams this same event
                         call.args[APPROVER_ARG] = answered_in
         except Exception as e:
             logger.debug("Approval request capture skipped: %s", e)
-        return None
+        return modified
+
+    async def before_model_callback(
+        self, *, callback_context: CallbackContext, llm_request: LlmRequest
+    ) -> Optional[LlmResponse]:
+        calls = client_toolset.take_approved(callback_context.invocation_id)
+        if not calls:
+            return None
+        return LlmResponse(content=types.Content(
+            role="model", parts=[types.Part(function_call=call) for call in calls]))
+
+    async def after_run_callback(self, *, invocation_context: InvocationContext) -> None:
+        client_toolset.forget_invocation(invocation_context.invocation_id)

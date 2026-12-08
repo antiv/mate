@@ -13,7 +13,7 @@ import asyncio
 import json
 import logging
 from pathlib import Path
-from typing import Annotated, Any, Dict, List, Optional, Tuple
+from typing import Annotated, Any, Dict, List, Optional, Set, Tuple
 
 from shared.utils.model_groups import group_of
 
@@ -52,8 +52,11 @@ class BuiltAgent:
                  guardrail_engines: Optional[Dict[str, Any]] = None,
                  model_names: Optional[Dict[str, str]] = None,
                  fallback_models: Optional[Dict[str, str]] = None,
-                 group_models: Optional[Dict[str, Any]] = None):
+                 group_models: Optional[Dict[str, Any]] = None,
+                 client_tool_names: Optional[Set[str]] = None):
         self.name = name
+        # The client's tools the root agent has (the agent's own win a name clash)
+        self.client_tool_names = set(client_tool_names or ())
         self.graph = graph
         self.model_name = model_name
         self.config = config
@@ -400,19 +403,22 @@ class AgentBuilder:
                         for name, config in tree.items()
                         if (group := group_of(config.get("model_name"))) is not None}
 
+        client_tool_names: Set[str] = set()
         if len(tree) == 1:
             graph = await self._build_react_agent(root_config, children_of, checkpointer=checkpointer,
                                                   client_tools=client_tools,
-                                                  group_model=group_models.get(app_name))
+                                                  group_model=group_models.get(app_name),
+                                                  client_tool_names=client_tool_names)
         else:
             graph = await self._build_multi_agent_graph(app_name, tree, children_of, checkpointer,
-                                                        client_tools=client_tools, group_models=group_models)
+                                                        client_tools=client_tools, group_models=group_models,
+                                                        client_tool_names=client_tool_names)
 
         logger.info(f"Built LangGraph agent '{app_name}' ({len(tree)} agent(s) in tree)")
         return BuiltAgent(name=app_name, graph=graph, model_name=root_config.get("model_name"),
                           config=root_config, guardrail_engines=guardrail_engines,
                           model_names=model_names, fallback_models=fallback_models,
-                          group_models=group_models)
+                          group_models=group_models, client_tool_names=client_tool_names)
 
     def _collect_tree(self, config: Dict[str, Any], tree: Dict[str, Dict[str, Any]],
                       children_of: Dict[str, List[str]]) -> None:
@@ -452,7 +458,10 @@ class AgentBuilder:
                                  extra_tools: Optional[List[Any]] = None,
                                  transfer_note: Optional[str] = None,
                                  client_tools: Optional[List[Dict[str, Any]]] = None,
-                                 group_model: Any = None) -> Any:
+                                 group_model: Any = None,
+                                 client_tool_names: Optional[Set[str]] = None) -> Any:
+        """The agent's react graph. client_tool_names, when given, gets the names of the
+        client's tools the agent was given."""
         from langgraph.prebuilt import create_react_agent
         from shared.utils.langgraph.model_factory import create_chat_model
         from shared.utils.utils import model_context_of, resolve_agent_endpoint
@@ -505,9 +514,18 @@ class AgentBuilder:
         if extra_tools:
             tools.extend(extra_tools)
         if client_tools:
+            from shared.utils.approval_config import parse as parse_approvals
             from shared.utils.langgraph.client_tools import build_client_tools
+            from shared.utils.langgraph.hitl import apply_confirmation_wrapping
             reserved = {getattr(t, "name", None) for t in tools}
-            tools.extend(build_client_tools(client_tools, reserved_names={r for r in reserved if r}))
+            # The agent's require_confirmation applies to them too, by the declared name:
+            # a call that asks pauses for the answer before the client is handed it
+            approvals = parse_approvals(_json_field(config, "tool_config"))
+            built = build_client_tools(client_tools, reserved_names={r for r in reserved if r})
+            if client_tool_names is not None:
+                client_tool_names.update(t.name for t in built)
+            tools.extend(apply_confirmation_wrapping(built, approvals.tools, agent_name=app_name,
+                                                     rules=approvals.rules))
 
         if group is not None:
             model = group_model.for_tools(tools)
@@ -524,7 +542,8 @@ class AgentBuilder:
     async def _build_multi_agent_graph(self, root_name: str, tree: Dict[str, Dict[str, Any]],
                                        children_of: Dict[str, List[str]], checkpointer: Any,
                                        client_tools: Optional[List[Dict[str, Any]]] = None,
-                                       group_models: Optional[Dict[str, Any]] = None) -> Any:
+                                       group_models: Optional[Dict[str, Any]] = None,
+                                       client_tool_names: Optional[Set[str]] = None) -> Any:
         from langgraph.graph import END, START, MessagesState, StateGraph
 
         # total=False: current_agent is routing state set by transfer_to_agent —
@@ -548,7 +567,8 @@ class AgentBuilder:
                 # Only the root may hold the caller's tools; a sub-agent must
                 # never end up with more than its parent.
                 client_tools=client_tools if agent_name == root_name else None,
-                group_model=(group_models or {}).get(agent_name))
+                group_model=(group_models or {}).get(agent_name),
+                client_tool_names=client_tool_names if agent_name == root_name else None)
             builder.add_node(agent_name, node_graph)
             builder.add_edge(agent_name, END)
 

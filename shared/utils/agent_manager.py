@@ -454,10 +454,14 @@ class AgentManager:
             if ((config.get('expose_as_model') or _takes_client_tools(config.get('tool_config')))
                     and not config.get('parent_agents')):
                 try:
+                    from .approval_config import parse as parse_approvals
                     from .tools.client_toolset import ClientToolset
                     reserved = {getattr(t, 'name', None) or getattr(t, '__name__', None)
                                 for t in tools}
-                    tools = tools + [ClientToolset(reserved_names={r for r in reserved if r})]
+                    # The agent's require_confirmation applies to them too, by the declared name
+                    tools = tools + [ClientToolset(reserved_names={r for r in reserved if r},
+                                                   approvals=parse_approvals(config.get('tool_config')),
+                                                   agent_name=agent_name)]
                     logger.info(f"Agent {agent_name} accepts client-declared tools")
                 except Exception as e:
                     logger.warning(f"Could not attach the client toolset to {agent_name}: {e}")

@@ -73,6 +73,13 @@ sees them beside its own.
 
 - **The app runs them, not the server.** When the agent calls one, the app runs it,
   usually after asking the person, and sends back the result. The agent then goes on.
+- **The agent's approvals apply to them.** Name a client tool under
+  `require_confirmation`, or give it [rules on its arguments](#rules-on-arguments), by
+  the name the app gives it, such as `local_run_code`. A call that asks shows the
+  approval card first, and the app is handed the call only once the person approves it.
+  A call a rule refuses never reaches the app, and the agent is told the rule's reason.
+  The person chatting answers these cards, whatever **Who approves** says: only the app
+  can run the tool. What the app asks on its own comes on top.
 - **Only on the agent you tick.** Root agents only: a sub-agent never gets them. The
   chat widget on a website never passes them. The **Desktop Assistant** and
   **MATE Workroom Showcase** templates have them ticked. The showcase is a root agent

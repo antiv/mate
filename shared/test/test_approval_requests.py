@@ -203,6 +203,31 @@ class TestRecordDecision(_Database):
         self.assertEqual(self.rows(AuditLog), [])
 
 
+class TestClientToolRequest(_Database):
+    """A client tool's request is answered in the chat (#555, 3.2): only the client runs
+    it, and the inbox resumes the run on the server, without the client's tools."""
+
+    def setUp(self):
+        super().setUp()
+        session = self.Session()
+        agent = session.query(AgentConfig).filter_by(name="refunds").one()
+        agent.tool_config = json.dumps({"require_confirmation": {
+            "tools": ["issue_refund"], "approver": "inbox", "approver_role": "finance"}})
+        session.commit()
+        session.close()
+
+    def test_the_agents_approver_answers_its_own_tools(self):
+        self.record()
+        row, = self.rows()
+        self.assertEqual((row.approver, row.approver_role), ("inbox", "finance"))
+
+    def test_the_chat_answers_a_client_tool(self):
+        request_id = self.record(chat_only=True)
+        row, = self.rows()
+        self.assertEqual((row.approver, row.approver_role), ("chat", None))
+        self.assertEqual(approval_service.answering(request_id), "chat")
+
+
 class TestAdkPlugin(_Database):
     """ApprovalCapturePlugin sees the pause as an event and the answer as a user message."""
 
