@@ -150,10 +150,26 @@ every call its subtasks stopped at, as a confirmation of its own call:
   an MCP server's, pause with `interrupt()` before they run. With `rules`, `_decided`
   refuses, pauses with the rule's hint, or lets the call run.
 - **A named tool that can't ask is left out,** so it never runs without asking: one run by the model's provider, with no `run_async` of its own, such as ADK's built-in Google Search.
-- Client tools (ADK's `ClientToolset`, `client_tools.py`) run in the caller's program and
-  aren't asked about. A client tool named in `require_confirmation` changes nothing, on
-  either runtime: the client's tools are added after the agent's are wrapped
-  (`agent_manager.py` on ADK, `AgentBuilder._build_react_agent` on LangGraph).
+- **Client tools** run in the caller's program, and the rules apply to them by the
+  declared name. The client runs only a call in its event's `longRunningToolIds`
+  ([A client's contract](client-contract.md#client-tools)), so a call is marked only
+  once it may run:
+  - **ADK** (`tools/client_toolset.py`): `ClientToolset` takes the agent's approvals.
+    `ApprovalCapturePlugin.on_event_callback` keeps a call in the model event's
+    `longRunningToolIds` only when the rules let it run (`long_running_ids`); when that
+    raises, every call of a client tool with rules is left out. `ClientTool.run_async`
+    decides the call as `_ruled` does: refused, asked, or let through. An approved call
+    is kept by invocation id (`_approved`), and the plugin's `before_model_callback`
+    answers the next model step with the call itself (`take_approved`), which ADK marks
+    long-running; the tool lets it through without asking again (`_handed`), and
+    `after_run_callback` drops what is left.
+  - **LangGraph**: `_build_react_agent` wraps the client's tools with
+    `apply_confirmation_wrapping`, so a call pauses on the card before the client tool's
+    own pause, which is what hands the call to the client.
+  - A request for a client tool is answered in the chat (`record_request(chat_only=True)`):
+    the inbox resumes a run on the server, without the client's tools. On LangGraph the
+    tools that count are the ones the agent got (`BuiltAgent.client_tool_names`): a
+    client that declares the agent's own tool's name doesn't move its card to the chat.
 
 `shared/test/test_confirmation_every_tool.py` runs a real MCP server on both runtimes,
 and `shared/test/test_approval_rules_runtime.py` applies rules to it and to a function.

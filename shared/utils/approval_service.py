@@ -259,9 +259,13 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
                    app_name: str, user_id: str, session_id: str,
                    invocation_id: Optional[str] = None,
                    trigger_id: Any = None, source: Optional[str] = None,
-                   a2a_task_id: Optional[str] = None) -> Optional[int]:
+                   a2a_task_id: Optional[str] = None, chat_only: bool = False) -> Optional[int]:
     """
     Write a pending row for a confirmation call; returns its id.
+
+    chat_only: a call of a client tool, answered in the chat whatever the agent's
+    approver: only the client can run it, on a run that declares it, and the inbox
+    resumes the run on the server, without the client's tools.
 
     Writing the same call twice (same session and confirmation id) leaves the first
     row and returns its id. source overrides what the user and session ids say
@@ -305,8 +309,8 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
             trigger_id=trigger,
             a2a_task_id=str(a2a_task_id)[:255] if a2a_task_id else None,
             matched_rule=_matched_rule(config, parsed["tool_name"], parsed["tool_args"]),
-            approver=config.approver,
-            approver_role=config.approver_role,
+            approver=APPROVER_CHAT if chat_only else config.approver,
+            approver_role=None if chat_only else config.approver_role,
             expires_at=_now() + timedelta(minutes=config.expires_after_minutes or expire_minutes()),
         )
         session.add(row)

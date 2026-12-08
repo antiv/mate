@@ -11,10 +11,24 @@ function response, which resumes the invocation.
 Resolved through a toolset rather than baked into the agent because
 BaseToolset.get_tools() is re-evaluated on every LLM step, so a per-request tool
 set needs no agent rebuild and no cache invalidation.
+
+The agent's require_confirmation applies to them by the declared name (#555, 3.2),
+and the client is handed a call only once it may run:
+
+- the model's event keeps a call in longRunningToolIds only when its rules let it
+  run (long_running_ids, applied by ApprovalCapturePlugin.on_event_callback), so
+  the client never sees a call that asks or is refused as one to run;
+- the tool decides each call when ADK runs it (ClientTool.run_async): refused, the
+  agent is told why; asked, the approval card, as the agent's own tools ask;
+- once approved, the call is handed to the client in an event of its own: the next
+  model step answers with the call itself (take_approved, from the plugin's
+  before_model_callback), long-running, and the tool lets it through (_handed).
 """
 
+import asyncio
 import logging
-from typing import Any, Dict, List, Optional
+import threading
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.base_toolset import BaseToolset
@@ -113,10 +127,52 @@ def _client_tool_stub(**kwargs: Any) -> None:
     return None
 
 
-class ClientTool(LongRunningFunctionTool):
-    """A single caller-executed tool, declared from the caller's JSON Schema."""
+# Calls approved in an invocation, not yet handed to the client, and calls handed to
+# it, which the tool lets through without deciding again; by invocation id
+_approved: Dict[str, Dict[str, types.FunctionCall]] = {}
+_handed: Dict[str, Set[str]] = {}
+_lock = threading.Lock()
 
-    def __init__(self, name: str, description: str, parameters: Any) -> None:
+
+def take_approved(invocation_id: Optional[str]) -> List[types.FunctionCall]:
+    """The calls approved in this invocation and not yet handed out; from now on handed."""
+    with _lock:
+        calls = list((_approved.pop(invocation_id, None) or {}).values())
+        if calls:
+            _handed.setdefault(invocation_id, set()).update(c.id for c in calls)
+    return calls
+
+
+def _handed_out(invocation_id: Optional[str], call_id: Optional[str]) -> bool:
+    with _lock:
+        return call_id in _handed.get(invocation_id, ())
+
+
+def _take_handed(invocation_id: Optional[str], call_id: Optional[str]) -> bool:
+    with _lock:
+        handed = _handed.get(invocation_id)
+        if not handed or call_id not in handed:
+            return False
+        handed.discard(call_id)
+        if not handed:
+            _handed.pop(invocation_id, None)
+        return True
+
+
+def forget_invocation(invocation_id: Optional[str]) -> None:
+    """Drop what an invocation left: it ended before handing out or running a call."""
+    with _lock:
+        _approved.pop(invocation_id, None)
+        _handed.pop(invocation_id, None)
+
+
+class ClientTool(LongRunningFunctionTool):
+    """A single caller-executed tool, declared from the caller's JSON Schema. With
+    rules (or listed in require_confirmation), each call is decided before the
+    client is handed it."""
+
+    def __init__(self, name: str, description: str, parameters: Any,
+                 rules: Optional[List[Any]] = None, listed: bool = False, agent_name: str = "") -> None:
         stub = _client_tool_stub
         super().__init__(func=stub)
         # FunctionTool takes its identity from the wrapped function; these tools
@@ -124,6 +180,50 @@ class ClientTool(LongRunningFunctionTool):
         self.name = name
         self.description = description or f"Tool '{name}' executed by the calling client."
         self._client_parameters = parameters
+        self._rules = list(rules or ())
+        self._listed = listed
+        self._agent_name = agent_name
+
+    @property
+    def ruled(self) -> bool:
+        return bool(self._rules) or self._listed
+
+    def decision(self, args: Any) -> Any:
+        from ..approval_rules import decide
+        return decide(self._rules, args, self._listed)
+
+    async def run_async(self, *, args: Dict[str, Any], tool_context: Any) -> Any:
+        if not self.ruled:
+            return await super().run_async(args=args, tool_context=tool_context)
+        from ..approval_rules import ASK, REFUSE, ask_hint, refusal
+        invocation_id = getattr(tool_context, "invocation_id", None)
+        call_id = getattr(tool_context, "function_call_id", None)
+        if _take_handed(invocation_id, call_id):
+            return None
+        decision = self.decision(args)
+        if decision.outcome == REFUSE:
+            from ..approval_service import log_refusal
+            invocation = getattr(tool_context, "_invocation_context", None)
+            session = getattr(invocation, "session", None)
+            await asyncio.to_thread(
+                log_refusal, agent_name=self._agent_name,
+                app_name=getattr(invocation, "app_name", None) or self._agent_name,
+                user_id=getattr(invocation, "user_id", None), session_id=getattr(session, "id", None),
+                tool_name=self.name, args=args, rule=decision.rule)
+            return {"error": refusal(self.name, decision)}
+        if decision.outcome == ASK:
+            confirmation = tool_context.tool_confirmation
+            if not confirmation:
+                tool_context.request_confirmation(hint=ask_hint(self.name, decision))
+                tool_context.actions.skip_summarization = True
+                return {"error": "This tool call requires confirmation, please approve or reject."}
+            if not confirmation.confirmed:
+                return {"error": "This tool call is rejected."}
+            # Approved: the next model step hands it to the client (take_approved)
+            with _lock:
+                _approved.setdefault(invocation_id, {})[call_id] = types.FunctionCall(
+                    id=call_id, name=self.name, args=dict(args or {}))
+        return None
 
     def _get_declaration(self) -> Optional[types.FunctionDeclaration]:
         return types.FunctionDeclaration(
@@ -141,11 +241,15 @@ class ClientToolset(BaseToolset):
     nothing, so attaching it to an agent does not change existing behaviour.
     """
 
-    def __init__(self, reserved_names: Optional[Any] = None) -> None:
+    def __init__(self, reserved_names: Optional[Any] = None, approvals: Any = None,
+                 agent_name: str = "") -> None:
         super().__init__()
         # The agent's own tools win a name collision — the operator configured
         # those deliberately, and the agent's instruction may depend on them.
         self._reserved_names = frozenset(reserved_names or ())
+        # The agent's require_confirmation (approval_config.ApprovalConfig), by declared name
+        self._approvals = approvals
+        self._agent_name = agent_name
 
     async def get_tools(self, readonly_context: Any = None) -> List[BaseTool]:
         declarations = self._declarations(readonly_context)
@@ -162,8 +266,48 @@ class ClientToolset(BaseToolset):
                 name=name,
                 description=declaration.get("description") or "",
                 parameters=declaration.get("parameters"),
+                rules=self._approvals.rules.get(name) if self._approvals else None,
+                listed=bool(self._approvals) and name in self._approvals.tools,
+                agent_name=self._agent_name,
             ))
         return tools
+
+    def long_running_ids(self, invocation_context: Any, calls: Iterable[types.FunctionCall],
+                         marked: Iterable[str]) -> Set[str]:
+        """Of the ids a model event marks long-running, those the client may run: a call
+        of a client tool with rules stays only when they let it run, or when it is an
+        approved call being handed out."""
+        declared = {d.get("name") for d in self._declarations(invocation_context)}
+        invocation_id = getattr(invocation_context, "invocation_id", None)
+        kept = set(marked)
+        for call in calls:
+            if call.id not in kept or call.name not in declared:
+                continue
+            tool = self._ruled_tool(call.name)
+            if tool is None or _handed_out(invocation_id, call.id):
+                continue
+            from ..approval_rules import RUN
+            if tool.decision(call.args or {}).outcome != RUN:
+                kept.discard(call.id)
+        return kept
+
+    def has_rules(self, name: Optional[str]) -> bool:
+        """Whether the agent's require_confirmation covers this name."""
+        return bool(self._approvals) and bool(name) and (
+            name in self._approvals.rules or name in self._approvals.tools)
+
+    def is_client_tool(self, context: Any, name: Optional[str]) -> bool:
+        """Whether name is a tool this run's client declared, and not the agent's own."""
+        return bool(name) and name not in self._reserved_names and any(
+            d.get("name") == name for d in self._declarations(context))
+
+    def _ruled_tool(self, name: Optional[str]) -> Optional[ClientTool]:
+        """A ClientTool deciding by the agent's rules, for a name they cover; None otherwise."""
+        if not self.has_rules(name) or name in self._reserved_names:
+            return None
+        return ClientTool(name=name, description="", parameters=None,
+                          rules=self._approvals.rules.get(name), listed=name in self._approvals.tools,
+                          agent_name=self._agent_name)
 
     async def close(self) -> None:
         return None

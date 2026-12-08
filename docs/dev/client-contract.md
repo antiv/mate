@@ -179,6 +179,10 @@ file they allowed, or a local MCP server. Each run request declares them:
    `name` and `args`, and its `id` is in the event's `longRunningToolIds`. The server
    doesn't run it. Run only a call whose `id` is in its event's `longRunningToolIds`:
    on LangGraph the model's call comes first, unmarked, and the pause on it follows.
+   The agent's `require_confirmation` applies to client tools by the declared name. A
+   call that asks pauses on an [approval card](#approvals) instead, answered in the
+   chat, and comes marked once approved; one a rule refuses never does, and the agent
+   gets the rule's reason as the call's result.
 3. The client runs the tool and sends the result on `/run_sse` as a `function_response`
    with the call's `id` and the tool's `name`, declaring its tools again:
 

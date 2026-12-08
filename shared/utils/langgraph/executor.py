@@ -242,11 +242,12 @@ def _repeats_what_was_sent(event: Dict[str, Any], already_sent: set, calls_sent:
 
 
 async def _record_requests(event: Dict[str, Any], app_name: str, user_id: str, session_id: str,
-                           invocation_id: str, state: Any) -> None:
+                           invocation_id: str, state: Any, client_tool_names: Optional[set] = None) -> None:
     """
     A pending approval row for each adk_request_confirmation call in event. A call
     the chat may not answer gets "mateApprover" in its args, as on ADK
     (shared/callbacks/approval_plugin.py), so call this before the event is stored.
+    One for a client tool is answered in the chat (record_request's chat_only).
     """
     import asyncio
 
@@ -260,10 +261,17 @@ async def _record_requests(event: Dict[str, Any], app_name: str, user_id: str, s
         request_id = await asyncio.to_thread(
             approval_service.record_request, confirmation_call_id=call["id"], args=call["args"],
             agent_name=event.get("author"), app_name=app_name, user_id=user_id,
-            session_id=session_id, invocation_id=invocation_id, trigger_id=trigger_id)
+            session_id=session_id, invocation_id=invocation_id, trigger_id=trigger_id,
+            chat_only=_names_client_tool(call["args"], client_tool_names))
         answered_in = await asyncio.to_thread(approval_service.answering, request_id)
         if answered_in != "chat" and isinstance(call["args"], dict):
             call["args"]["mateApprover"] = answered_in
+
+
+def _names_client_tool(args: Any, client_tool_names: Optional[set]) -> bool:
+    """Whether a confirmation call asks about a tool the client declared."""
+    original = args.get("originalFunctionCall") if isinstance(args, dict) else None
+    return bool(client_tool_names) and isinstance(original, dict) and original.get("name") in client_tool_names
 
 
 async def _gate_decisions(decisions: Dict[str, bool], app_name: str, user_id: str,
@@ -400,6 +408,8 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
         graph_input = {"messages": [_new_message_to_human_message(
             new_message, text_override=meta.get("redacted_text"))]}
 
+    # The client's tools as the agent has them: its own win a name clash
+    built_client_tool_names = getattr(built, "client_tool_names", None) or set()
     from shared.utils.langgraph.tool_adapter import RunContext, reset_run_context, set_run_context
     run_context = RunContext(app_name=app_name, user_id=user_id, session_id=session_id,
                              agent_name=built.name, state=store.get_state(session_id))
@@ -434,7 +444,7 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
                     if state_delta:
                         store.update_state(session_id, state_delta)
                     await _record_requests(event, app_name, user_id, session_id, invocation_id,
-                                           run_context.state)
+                                           run_context.state, built_client_tool_names)
                     store.append_event(session_id, event)
                     _log_token_usage(event, app_name, user_id, session_id, built.model_names,
                                      built.fallback_models, built.group_models, end_user)

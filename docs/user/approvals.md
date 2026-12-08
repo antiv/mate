@@ -21,6 +21,9 @@ person chatting answers. Requests wait on the **Approvals** page instead when:
 - the agent's `approver` is `either`: an administrator or the person chatting,
   whoever answers first.
 
+A tool the person's app runs on their computer, such as MATE Workroom's, is always
+answered in the chat: see [Tools an app runs on your computer](tools-and-mcp.md#tools-an-app-runs-on-your-computer).
+
 In the Work Room and the widget, the card shows the decision when it is made here, with
 **Approved**, **Rejected** or **Expired**, and the agent's reply follows below it, as if
 the person chatting had answered. That takes a few seconds: the chat asks every 3 seconds
