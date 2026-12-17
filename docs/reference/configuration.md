@@ -10,7 +10,7 @@ generated: true
 
 # Configuration reference
 
-Every environment variable the code reads: **150** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
+Every environment variable the code reads: **151** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
 
 | Variable | Default | Description | Read in |
 |---|---|---|---|
@@ -143,6 +143,7 @@ Every environment variable the code reads: **150** in total. Descriptions come f
 | `TIKTOKEN_CACHE_DIR` | — | — | `build_standalone_agent.py` |
 | `TITLE_GEN_MODEL` | — | Model that names Work Room conversations (unset = their first words) | `shared/utils/dashboard/dashboard_server.py`, `shared/utils/wizard/site_analyzer.py` |
 | `TOKEN_TTL_HOURS` | `24` | Lifetime of bearer tokens from POST /auth/token. | `shared/utils/auth_utils.py` |
+| `TRIGGER_RUNNER_ENABLED` | `true` | false: this process runs none of it | `auth_server.py` |
 | `TRUSTED_PROXY_HOSTS` | `*` | Comma-separated proxy IPs to trust for X-Forwarded-*. Restrict in production — "*" lets any client spoof them, and audit logs then fall back to the socket peer address. | `auth_server.py`, `shared/utils/audit_service.py` |
 | `WIDGET_LEGACY_ADMIN_KEY` | `false` | true = the public widget key still works on /widget/api admin routes. Transitional only; keep false. | `server/widget_routes.py` |
 | `WIDGET_ORIGIN_STRICT` | `false` | true = reject widget requests whose Origin is not in the key's allowlist. false only logs what would be rejected. Covers the chat page, the loader's public-config call and the admin routes. Browser-enforced only: it stops the key being embedded on another site, not scripted calls with a forged/absent Origin — use RATE_LIMIT_ENABLED for those. Entries are matched on scheme+host+port; list apex and www separately, or use *.example.com. | `server/widget_routes.py` |

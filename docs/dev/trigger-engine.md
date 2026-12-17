@@ -27,7 +27,11 @@ This page covers how they work and where the code is.
 
 The runner starts in the **auth server** process (`initialize_trigger_runner()` in
 `auth_server.py`) and in `standalone_server.py`. It does not run inside the agent
-server; it calls the agent server over HTTP.
+server; it calls the agent server over HTTP. With `TRIGGER_RUNNER_ENABLED=false` the
+auth server starts no scheduler, so none of its jobs run in that process. The tests set
+it (`shared/test/__init__.py`): a job runs in a thread of its own on whatever database
+client a test has patched in at that moment, and on a test's single-connection SQLite
+(`StaticPool`), the job closing its session rolls back what the test was writing.
 
 ## Execution path
 

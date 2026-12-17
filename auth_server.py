@@ -208,6 +208,11 @@ def initialize_dashboard_server():
 
 
 def initialize_trigger_runner():
+    # Off in the tests (shared/test/__init__.py): the scheduler's jobs would run in a
+    # thread of their own, on the database a test is using at that moment
+    if os.getenv("TRIGGER_RUNNER_ENABLED", "true").lower() != "true":
+        logger.info("TriggerRunner not started (TRIGGER_RUNNER_ENABLED)")
+        return
     try:
         from shared.utils.trigger_runner import get_trigger_runner
         get_trigger_runner().start()

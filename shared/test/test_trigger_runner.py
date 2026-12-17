@@ -116,5 +116,27 @@ class TestExecuteTriggerSync(unittest.TestCase):
         self.assertEqual(result["agent_response"], "partial")
 
 
+class TestNoSchedulerInTheTests(unittest.TestCase):
+    """The tests run with TRIGGER_RUNNER_ENABLED=false (shared/test/__init__.py): a job
+    of a running scheduler would roll back what a test writes on its single-connection
+    SQLite."""
+
+    def test_importing_the_auth_server_starts_no_scheduler(self):
+        if os.getenv("TRIGGER_RUNNER_ENABLED") != "false":
+            self.skipTest("run as the shared.test package (-t .)")
+        with patch.dict(os.environ):
+            import auth_server  # noqa: F401  (starts the scheduler when enabled)
+        from shared.utils.trigger_runner import get_trigger_runner
+        scheduler = get_trigger_runner()._scheduler
+        self.assertFalse(scheduler is not None and scheduler.running)
+
+    def test_off_starts_nothing(self):
+        with patch.dict(os.environ, {"TRIGGER_RUNNER_ENABLED": "false"}), \
+                patch("shared.utils.trigger_runner.TriggerRunner.start") as start:
+            import auth_server
+            auth_server.initialize_trigger_runner()
+        start.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
