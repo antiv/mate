@@ -19,7 +19,7 @@ Every environment variable the code reads: **150** in total. Descriptions come f
 | `ADK_HOST` | `127.0.0.1` | — | `shared/utils/utils.py` |
 | `ADK_PORT` | `8001` | — | `shared/utils/utils.py` |
 | `AGENTS_LIST` | — | — | `shared/utils/langgraph/studio_graph.py` |
-| `AGENT_FRAMEWORK` | `adk` | Server Configuration Agent runtime framework on port ADK_PORT: adk (Google ADK, default) or langgraph | `shared/utils/eval_agent_runner.py`, `shared/utils/server_control_service.py` |
+| `AGENT_FRAMEWORK` | `adk` | Server Configuration Agent runtime framework on port ADK_PORT: adk (Google ADK, default) or langgraph | `server/client_context.py`, `shared/utils/eval_agent_runner.py`, `shared/utils/server_control_service.py` |
 | `ALERTS_ENABLED` | `false` | Evaluate alert rules on a schedule | `shared/utils/alert_service.py` |
 | `ALERTS_INTERVAL_SECONDS` | `60` | Seconds between alert rule evaluations (minimum 10) | `shared/utils/trigger_runner.py` |
 | `ALLOWED_API_ROLES` | — | Comma-separated roles allowed on the OpenAI-compatible API (empty = admin,developer) | `server/pat_auth.py` |
@@ -99,7 +99,7 @@ Every environment variable the code reads: **150** in total. Descriptions come f
 | `MATE_SECRET_KEY` | — | Encrypts stored secrets: Slack bot tokens and signing secrets, trigger signing secrets, agent model keys, the keys of MCP servers and webhooks. Also seals what a delegation keeps while it waits for an approval. Unset = stored in the clear, with a startup warning; MATE_ENV=production refuses to start without it. Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" Keep it: secrets stored with it cannot be read without it. | `shared/utils/secret_box.py`, `shared/utils/tools/subagent_delegation_tool.py` |
 | `MCP_EXPOSED_AGENTS` | — | Agents to expose as MCP servers at /agents/<name>/mcp (none when unset) | `shared/utils/mcp/agent_mcp_manager.py` |
 | `MEMORY_SERVICE` | `database` | database; any other value keeps memory in RAM (lost on restart) | `adk_main.py` |
-| `MODEL_NAME` | — | Model assumed for attachment handling when an agent has none (decides if PDFs/images are converted to text) | `server/proxy_routes.py`, `server/widget_routes.py` |
+| `MODEL_NAME` | — | Model assumed for attachment handling when an agent has none (decides if PDFs/images are converted to text) | `server/client_context.py`, `server/proxy_routes.py`, `server/widget_routes.py` |
 | `MYSTERY_GEN_MODEL` | — | Model for the mystery-game generator (falls back to default) | `shared/utils/tools/mystery_game.py` |
 | `NEW_USER_NOTIFY_TO` | — | ...the address for email | `shared/utils/signup_notify.py` |
 | `NEW_USER_NOTIFY_TYPE` | — | Where a new sign-up waiting to be let in is announced (http, email, slack, discord) | `shared/utils/signup_notify.py` |

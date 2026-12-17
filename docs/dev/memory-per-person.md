@@ -292,6 +292,10 @@ Datetimes are sent as UTC (`+00:00`).
   (`person_memory.memories_of_person`, `delete_of_person`). A deletion writes a
   `person_memory.delete` entry per agent with `scope` `own`, the tag and the count (and
   `memory_id` for one), by the caller, or by `widget_<key id>` for a visitor.
+- `GET /api/client/context` estimates the tokens of the same person's recall block
+  (`memories_tokens`): `block_of` over their `RECALL_LIMIT` most recently updated
+  memories that haven't expired, since it has no query to rank them by
+  (`server/client_context.py`, [A client's contract](client-contract.md#an-agents-context)).
 
 **Where memories go** (all in the caller's transaction, none commits):
 

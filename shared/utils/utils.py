@@ -555,6 +555,36 @@ def reload_agent_cache(
         }
 
 
+def context_cache_settings() -> Dict[str, int]:
+    """The context cache create_app_with_context_caching() gives an agent's App when its
+    arguments don't say otherwise, from CONTEXT_CACHE_*."""
+    return {"min_tokens": int(os.getenv("CONTEXT_CACHE_MIN_TOKENS", "2048")),
+            "ttl_seconds": int(os.getenv("CONTEXT_CACHE_TTL_SECONDS", "600")),
+            "cache_intervals": int(os.getenv("CONTEXT_CACHE_INTERVALS", "5"))}
+
+
+def compaction_settings() -> Dict[str, Any]:
+    """The event compaction create_app_with_context_caching() gives an agent's App when
+    its arguments don't say otherwise, from CONTEXT_COMPACTION_*. The rest is read only
+    when CONTEXT_COMPACTION_ENABLED is true, and is None otherwise. summarizer_model is
+    None for ADK's own summarizer, on the root agent's model."""
+    if not _compaction_enabled():
+        return {"enabled": False, "interval": None, "overlap_size": None, "summarizer_model": None}
+    return {"enabled": True, **_compaction_values()}
+
+
+def _compaction_enabled() -> bool:
+    return os.getenv("CONTEXT_COMPACTION_ENABLED", "false").lower() == "true"
+
+
+def _compaction_values() -> Dict[str, Any]:
+    """CONTEXT_COMPACTION_INTERVAL, _OVERLAP_SIZE and _SUMMARIZER_MODEL. Raises ValueError
+    on a number that isn't one: read them only for an App that compacts."""
+    return {"interval": int(os.getenv("CONTEXT_COMPACTION_INTERVAL", "3")),
+            "overlap_size": int(os.getenv("CONTEXT_COMPACTION_OVERLAP_SIZE", "1")),
+            "summarizer_model": os.getenv("CONTEXT_COMPACTION_SUMMARIZER_MODEL") or None}
+
+
 def create_app_with_context_caching(
     root_agent: Any,
     app_name: Optional[str] = None,
@@ -600,9 +630,10 @@ def create_app_with_context_caching(
     
     # Configure context caching if available
     if CONTEXT_CACHING_AVAILABLE:
-        effective_min_tokens = min_tokens or int(os.getenv("CONTEXT_CACHE_MIN_TOKENS", "2048"))
-        effective_ttl = ttl_seconds or int(os.getenv("CONTEXT_CACHE_TTL_SECONDS", "600"))
-        effective_intervals = cache_intervals or int(os.getenv("CONTEXT_CACHE_INTERVALS", "5"))
+        settings = context_cache_settings()
+        effective_min_tokens = min_tokens or settings["min_tokens"]
+        effective_ttl = ttl_seconds or settings["ttl_seconds"]
+        effective_intervals = cache_intervals or settings["cache_intervals"]
         
         context_cache_config = ContextCacheConfig(
             min_tokens=effective_min_tokens,
@@ -631,12 +662,13 @@ def create_app_with_context_caching(
     if compaction_available:
         # Check if compaction should be enabled
         if enable_compaction is None:
-            enable_compaction = os.getenv("CONTEXT_COMPACTION_ENABLED", "false").lower() == "true"
+            enable_compaction = _compaction_enabled()
         
         if enable_compaction:
-            effective_interval = compaction_interval or int(os.getenv("CONTEXT_COMPACTION_INTERVAL", "3"))
-            effective_overlap = compaction_overlap_size or int(os.getenv("CONTEXT_COMPACTION_OVERLAP_SIZE", "1"))
-            effective_summarizer_model = compaction_summarizer_model or os.getenv("CONTEXT_COMPACTION_SUMMARIZER_MODEL")
+            settings = _compaction_values()
+            effective_interval = compaction_interval or settings["interval"]
+            effective_overlap = compaction_overlap_size or settings["overlap_size"]
+            effective_summarizer_model = compaction_summarizer_model or settings["summarizer_model"]
             
             compaction_config_kwargs = {
                 'compaction_interval': effective_interval,

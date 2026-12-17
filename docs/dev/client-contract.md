@@ -7,6 +7,8 @@ covers:
   - server/client_routes.py
   - server/client_tools.py
   - server/client_notifications.py
+  - server/client_context.py
+  - shared/utils/agent_setup.py
   - shared/version.py
   - shared/test/test_client_contract.py
 ---
@@ -33,7 +35,7 @@ needs no sign-in, and answers:
 ```json
 {"server": "mate", "version": "2.2.2", "contract": 1,
  "features": ["app_sign_in", "client_tool_rules", "client_tools", "memories",
-              "notifications"]}
+              "notifications", "session_context"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -46,8 +48,9 @@ needs no sign-in, and answers:
   [client tools](#client-tools) on `/run_sse`, `client_tool_rules` that the agent's
   approval rules apply to them and that a card says what made it ask
   ([Approvals](#approvals)), `memories` is
-  [what the agents remember about the person](#memories), and `notifications` is
-  [what the app polls for](#notifications).
+  [what the agents remember about the person](#memories), `notifications` is
+  [what the app polls for](#notifications), and `session_context` is
+  [what an agent's model calls hold](#an-agents-context).
 
 A server that answers 404 here predates the contract (2.2 and older).
 
@@ -368,6 +371,52 @@ DELETE /api/client/memories/{id}            {"deleted": 1}
 A widget has the same under `/widget/api/memories`, with the widget's key and the
 visitor's id as `user_id` (`?user_id=...` on each of the three), for the key's agent
 only.
+
+## An agent's context
+
+```
+GET /api/client/context?agent=bot
+```
+
+answers what one of the root agents the person may chat with holds in each of its model
+calls before the conversation, and how the server keeps its context. An agent of another
+workspace, a sub-agent, or one the person's roles don't allow, answers 404.
+
+```json
+{"agent": "bot", "model": "gemini/gemini-2.5-flash", "context_window": 1048576,
+ "compaction": {"enabled": true, "mode": "invocations", "interval": 3, "overlap_size": 1,
+                "token_threshold": null, "summarizer_model": "gemini/gemini-2.5-flash"},
+ "cache": {"enabled": true, "min_tokens": 2048, "ttl_seconds": 600, "cache_intervals": 5},
+ "setup_breakdown": {"system_prompt_tokens": 620, "server_tool_catalog_tokens": 5500,
+                     "server_mcp_tokens": 1200, "skills_tokens": 2800, "memories_tokens": 450}}
+```
+
+- `model` is the model a call would go to now: for an agent on a
+  [model group](../user/model-groups.md), the group's first usable one. `context_window`
+  is its input window from LiteLLM's model list, null when the list doesn't know the
+  model.
+- `compaction` and `cache` are what the agent's App is given, from
+  `CONTEXT_COMPACTION_*` and `CONTEXT_CACHE_*`. MATE sets only ADK's sliding window, so
+  `mode` is `invocations` and `token_threshold` null: after `interval` new invocations
+  ADK summarizes them, keeping `overlap_size` of the ones before.
+  `summarizer_model` is `CONTEXT_COMPACTION_SUMMARIZER_MODEL`, or the root agent's
+  model when that is unset or [may not be sent the conversation](../user/what-leaves-your-server.md). The LangGraph
+  runtime does neither, and answers `enabled: false` for both.
+- `setup_breakdown` is estimated, at four characters a token. The instruction is the
+  agent's own, without what ADK adds about its sub-agents. The tools are measured on
+  the agent server, where the agent is built: the declarations of its own tools, of its
+  MCP servers' tools, and of its skills with the guidance ADK's skill toolset adds to the
+  system instruction. The agent server lists the toolsets at once, without a run's
+  context; a kind is null when one of its toolsets fails or doesn't list its tools
+  within 10 seconds, on the LangGraph runtime, or when the agent server doesn't answer.
+  A measure with nothing null is kept until the agent is reloaded, so the MCP servers
+  aren't listed on each request (`shared/utils/agent_setup.py`).
+  `memories_tokens` is the block a call would get about the person (the same person as
+  for [memories](#memories)): their most recently updated memories, as many as a call
+  gets, and 0 when the agent has memory off.
+- The conversation itself isn't here: a client counts it from the session's events,
+  their `usageMetadata` and `actions.compaction`. That count tells it how many
+  invocations remain before the next compaction.
 
 ## Ratings, usage, connected apps and search
 

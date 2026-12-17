@@ -131,9 +131,9 @@ def workspace_names(session: Session, agents: List[AgentConfig]) -> Dict[int, st
                 .filter(Project.id.in_(projects))) if projects else {}
 
 
-def known_abilities(model_name: str) -> Dict[str, Optional[bool]]:
-    """{"tools", "images"}: what LiteLLM's price list says the model does, None where it
-    says nothing. Read from the list itself: get_model_info() asks an Ollama server."""
+def model_cost_entry(model_name: str) -> Optional[Dict[str, Any]]:
+    """The model's entry in LiteLLM's price list, or None. Read from the list itself:
+    get_model_info() asks an Ollama server."""
     import litellm
     if _is_gemini_model(model_name):
         keys, provider = [f"gemini/{model_name.removeprefix('models/')}"], "gemini"
@@ -144,7 +144,16 @@ def known_abilities(model_name: str) -> Dict[str, Optional[bool]]:
         entry = litellm.model_cost.get(key)
         # "gpt-4o" under groq/ would be another provider's model
         if entry and (key == model_name or entry.get("litellm_provider") == provider):
-            return {need: entry.get(field) for need, field in NEEDS.items()}
+            return entry
+    return None
+
+
+def known_abilities(model_name: str) -> Dict[str, Optional[bool]]:
+    """{"tools", "images"}: what LiteLLM's price list says the model does, None where it
+    says nothing."""
+    entry = model_cost_entry(model_name)
+    if entry:
+        return {need: entry.get(field) for need, field in NEEDS.items()}
     return dict.fromkeys(NEEDS)
 
 
