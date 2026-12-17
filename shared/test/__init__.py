@@ -10,7 +10,11 @@ any test module is imported:
 - .env is not loaded (PYTHON_DOTENV_DISABLED), as in CI, where there is none: a
   developer's settings (rate limits, MATE_ENV, provider keys) do not change what
   the tests see;
-- the database is a SQLite file in a temporary directory, removed at exit.
+- the database is a SQLite file in a temporary directory, removed at exit;
+- importing auth_server starts no scheduler (TRIGGER_RUNNER_ENABLED). Its jobs would
+  run every minute in a thread of their own, on the database client a test has
+  patched in at that moment: on a test's single-connection SQLite (StaticPool), a
+  job closing its session rolls back what the test was writing.
 
 A test that makes an agent's folder makes it in a temporary project root
 (patch dashboard_server.project_root). One that wrote into the repository's
@@ -34,6 +38,7 @@ atexit.register(shutil.rmtree, _tmp, ignore_errors=True)
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 os.environ["DB_TYPE"] = "sqlite"
 os.environ["DB_PATH"] = os.path.join(_tmp, "mate.db")
+os.environ["TRIGGER_RUNNER_ENABLED"] = "false"
 
 _AGENTS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "agents")
 
