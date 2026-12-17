@@ -6,6 +6,7 @@ The routes it uses after that are its contract: docs/dev/client-contract.md.
     GET /api/client/me              who the caller is, and in which workspace
     GET /api/client/notifications   what to tell the person (server/client_notifications.py)
     GET, DELETE /api/client/memories   what the agents remember about the person (#555, 1.4)
+    GET /api/client/context   what an agent's model calls hold before the conversation
 """
 
 from typing import Any, Dict, Optional
@@ -25,7 +26,9 @@ CONTRACT = 1
 # feature doesn't list it.
 # client_tool_rules: the agent's require_confirmation applies to client tools (#555, 3.2), and
 # a card says why it asks (toolConfirmation.payload.mateAsk)
-FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "memories", "notifications")
+# session_context: GET /api/client/context
+FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "memories", "notifications",
+            "session_context")
 
 
 @router.get("/info")
@@ -117,3 +120,24 @@ def client_forget_one(memory_id: int, request: Request,
     if not forget_own(ctx.user_id, ctx.workspace_id, _own_person(request, ctx), request, memory_id=memory_id):
         raise HTTPException(status_code=404, detail="Memory not found")
     return {"deleted": 1}
+
+
+@router.get("/context")
+def client_context(request: Request, agent: str = Query(..., max_length=255),
+                   ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """What one of the root agents the caller may chat with holds in each model call
+    before the conversation, estimated in tokens, and how the server keeps its context:
+    its model and window, compaction and caching (server/client_context.py). Memories
+    are the caller's, or those of the person X-MATE-End-User names."""
+    from server.client_context import AgentNotFound, context
+    dashboard = getattr(request.app.state, "dashboard_server", None)
+    if dashboard is None:
+        raise HTTPException(status_code=503, detail="The dashboard is not available")
+    try:
+        person = _own_person(request, ctx)
+    except HTTPException:
+        person = ""
+    try:
+        return context(dashboard, ctx, agent, person)
+    except AgentNotFound:
+        raise HTTPException(status_code=404, detail="Agent not found")

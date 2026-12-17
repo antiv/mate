@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **349** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **352** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 326 routes.
+Port 8000. Everything a browser or an external client talks to. 327 routes.
 
 ### Authentication
 
@@ -50,6 +50,7 @@ Bearer token generation and management endpoints.
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `GET` | `/api/client/context` | What one of the root agents the caller may chat with holds in each model call before the conversation, estimated in tokens, and how the server keeps its context: its model and w | server/client_routes.py · client_context |
 | `GET` | `/api/client/info` | The server's version and what it supports, for a client to tell an older server before it signs in | server/client_routes.py · client_info |
 | `GET` | `/api/client/me` | The caller's user id, which their sessions are under (/apps/{agent}/users/{user_id}), and the workspace the request works in: X-MATE-Workspace's, else their default | server/client_routes.py · client_me |
 | `DELETE` | `/api/client/memories` | Deletes what the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget |
@@ -634,12 +635,13 @@ Widget admin API for agent, memory blocks, and file management.
 
 ## Agent server: ADK runtime
 
-Internal, port 8001. Reached through the auth server's proxy, not exposed directly. 6 routes.
+Internal, port 8001. Reached through the auth server's proxy, not exposed directly. 7 routes.
 
 ### Other
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `GET` | `/api/agent-setup/{app_name}` | The estimated tokens of the root agent's tools, MCP tools and skills, for GET /api/client/context on the auth server (shared/utils/agent_setup.py) | adk_main.py · agent_setup |
 | `POST` | `/api/reload-agent/{agent_name}` | Reload a specific agent by clearing all caches, including all parent agents | adk_main.py · reload_agent_cache |
 | `POST` | `/api/reload-all-agents` | Reload all agents by clearing all caches | adk_main.py · reload_all_agents_cache |
 | `POST` | `/api/rename-artifacts` | Moves agents' artifacts to other app names: a moved agent's go to its archive name in the source workspace (shared/utils/artifacts/rename.py) | adk_main.py · rename_artifacts |
@@ -649,12 +651,13 @@ Internal, port 8001. Reached through the auth server's proxy, not exposed direct
 
 ## Agent server: LangGraph runtime
 
-Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the same HTTP/SSE contract. 14 routes.
+Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the same HTTP/SSE contract. 15 routes.
 
 ### Other
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `GET` | `/api/agent-setup/{app_name}` | The estimated tokens of the root agent's tools, MCP tools and skills, for GET /api/client/context on the auth server (AgentBuilder.setup_of) | shared/utils/langgraph/api.py · agent_setup |
 | `POST` | `/api/reload-agent/{agent_name}` | — | shared/utils/langgraph/api.py · reload_agent |
 | `POST` | `/api/reload-all-agents` | — | shared/utils/langgraph/api.py · reload_all_agents |
 | `POST` | `/api/rename-artifacts` | Moves agents' artifacts to other app names: a moved agent's go to its archive name in the source workspace (shared/utils/artifacts/rename.py) | shared/utils/langgraph/api.py · rename_artifacts |

@@ -106,7 +106,7 @@ Unlike ADK, an agent that appears under multiple parents is a single node (no
 - File Search: the stores assigned to an agent in the dashboard are added to its
   `tool_config` before ToolFactory runs, as on ADK (`add_assigned_stores`,
   `shared/test/test_file_search_assigned_stores.py`)
-- Skills: `AgentBuilder._build_tools` takes `skills` out of the `tool_config` and adds
+- Skills: `AgentBuilder._local_tools` (for `_build_tools`) takes `skills` out of the `tool_config` and adds
   `list_skills`, `load_skill` and `load_skill_resource` of its own, and
   `run_skill_script` for an agent that may run scripts, since ADK's
   `SkillToolset` is skipped here ([Skills](skills.md#skills-on-an-agent),
@@ -120,6 +120,15 @@ Unlike ADK, an agent that appears under multiple parents is a single node (no
   per run onto `RunContext.memories`, and every agent's prompt gets them
   ([Memory per person](memory-per-person.md#recall))
 - Token usage tracking (`token_usage_logs`, same fields, `end_user` included)
+- `GET /api/agent-setup/{app_name}`, which `GET /api/client/context` asks: the estimated
+  tokens of the root agent's own tools, skill functions and MCP servers' tools
+  (`AgentBuilder.setup_of`, from the same pieces as `_build_tools`: `_local_tools`, built
+  on the event loop as for a run, and `mcp_client.tools_by_server`, which lists each
+  server at once and gives None for one that fails or doesn't answer; the SDK stops a
+  stdio server whose listing timed out). The tools are counted after
+  `apply_confirmation_wrapping`, so a tool it leaves out isn't; the tools the graph adds
+  (`set_model_response`, `transfer_to_agent`) aren't either. Kept until `invalidate`. See
+  [A client's contract](client-contract.md#an-agents-context)
 - Human-in-the-loop `require_confirmation` (approve/reject round-trip)
 - Evals against a stored version and "Check against suite" (see [Evals](evals.md))
 - `output_schema`, `input_schema` and `include_contents`, as on ADK (below)
