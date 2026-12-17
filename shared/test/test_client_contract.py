@@ -17,7 +17,7 @@ release notes.
 
 import base64
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 import re
@@ -126,13 +126,14 @@ def _basic(username: str, password: str) -> dict:
     return {"Authorization": "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()}
 
 
-def _remember(person: str, content: str, workspace_id: int = 1, project_id: int = 1) -> None:
+def _remember(person: str, content: str, workspace_id: int = 1, project_id: int = 1,
+              expires_at: datetime = datetime(2027, 6, 3, 10, 0)) -> None:
     """A memory of the agent about a person, as extraction writes it."""
     now = datetime(2026, 12, 5, 10, 0)
     session = database_client.get_database_client().get_session()
     session.add(PersonMemory(workspace_id=workspace_id, project_id=project_id, agent_name=AGENT, person=person,
                              via="user", content=content, created_at=now, updated_at=now,
-                             expires_at=datetime(2027, 6, 3, 10, 0)))
+                             expires_at=expires_at))
     session.commit()
     session.close()
 
@@ -296,6 +297,7 @@ class TestClientInfo(_ClientContract):
         self.assertIn("client_tool_rules", body["features"])
         self.assertIn("memories", body["features"])
         self.assertIn("notifications", body["features"])
+        self.assertIn("session_context", body["features"])
 
     def test_the_version_is_the_newest_release(self):
         # Cutting a release names it in CHANGELOG.md and in shared/version.py
@@ -655,6 +657,64 @@ class TestDesktopClient(_DesktopClient):
 
     def test_memories_need_a_sign_in(self):
         self.assertEqual(self.client.get("/api/client/memories").status_code, 401)
+
+    def test_what_an_agents_calls_hold_before_the_conversation(self):
+        from shared.utils.person_memory import person_of_user
+        session = database_client.get_database_client().get_session()
+        session.query(AgentConfig).filter_by(name=AGENT).update(
+            {"instruction": "x" * 400, "tool_config": json.dumps({"memory": {"enabled": True}})})
+        session.commit()
+        session.close()
+        # The route leaves out what has expired by now
+        _remember(person_of_user(MEMBER), "Works from Belgrade.", expires_at=datetime.utcnow() + timedelta(days=30))
+        measured = {"server_tool_catalog_tokens": 120, "server_mcp_tokens": 30, "skills_tokens": 5}
+        asked = []
+
+        def agent_server(url, timeout):
+            asked.append(url)
+            return httpx.Response(200, json=measured, request=httpx.Request("GET", url))
+
+        with patch("server.client_context.httpx.get", side_effect=agent_server), \
+                patch.dict(os.environ, {"CONTEXT_COMPACTION_ENABLED": "true", "CONTEXT_COMPACTION_INTERVAL": "4",
+                                        "CONTEXT_COMPACTION_OVERLAP_SIZE": "2", "AGENT_FRAMEWORK": "adk"}):
+            os.environ.pop("CONTEXT_COMPACTION_SUMMARIZER_MODEL", None)
+            resp = self.client.get(f"/api/client/context?agent={AGENT}", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertEqual(set(body), {"agent", "model", "context_window", "compaction", "cache", "setup_breakdown"})
+        self.assertEqual((body["agent"], body["model"]), (AGENT, "gemini/gemini-2.5-flash"))
+        self.assertEqual(body["context_window"], 1048576)
+        self.assertEqual(body["compaction"], {"enabled": True, "mode": "invocations", "interval": 4,
+                                              "overlap_size": 2, "token_threshold": None,
+                                              "summarizer_model": "gemini/gemini-2.5-flash"})
+        self.assertEqual(set(body["cache"]), {"enabled", "min_tokens", "ttl_seconds", "cache_intervals"})
+        breakdown = body["setup_breakdown"]
+        self.assertEqual(breakdown["system_prompt_tokens"], 100)
+        self.assertEqual({k: breakdown[k] for k in measured}, measured)
+        self.assertGreater(breakdown["memories_tokens"], 0)
+        self.assertTrue(asked[0].endswith(f"/api/agent-setup/{AGENT}"))
+
+    def test_context_without_the_agent_servers_measure(self):
+        with patch("server.client_context.httpx.get", side_effect=httpx.ConnectError("down")):
+            resp = self.client.get(f"/api/client/context?agent={AGENT}", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        breakdown = resp.json()["setup_breakdown"]
+        self.assertIsNone(breakdown["server_tool_catalog_tokens"])
+        self.assertEqual(breakdown["memories_tokens"], 0)
+
+    def test_context_of_an_agent_they_may_not_chat_with(self):
+        self.assertEqual(self.client.get("/api/client/context?agent=nope", headers=self._headers()).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/client/context?agent={AGENT}", headers=self._headers("99")).status_code,
+                         404)
+        # A sub-agent is not one they chat with
+        session = database_client.get_database_client().get_session()
+        session.query(AgentConfig).filter_by(name=AGENT).update({"parent_agents": '["root"]'})
+        session.commit()
+        session.close()
+        self.assertEqual(self.client.get(f"/api/client/context?agent={AGENT}", headers=self._headers()).status_code, 404)
+
+    def test_context_needs_a_sign_in(self):
+        self.assertEqual(self.client.get(f"/api/client/context?agent={AGENT}").status_code, 401)
 
 
 class TestDesktopClientSettings(_DesktopClient):

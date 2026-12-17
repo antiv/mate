@@ -390,6 +390,17 @@ try:
         return {"success": True,
                 "moved": {old: rename_app_artifacts(artifact_service, old, new) for old, new in names.items()}}
 
+    @app.get("/api/agent-setup/{app_name}")
+    async def agent_setup(app_name: str):
+        """The estimated tokens of the root agent's tools, MCP tools and skills, for
+        GET /api/client/context on the auth server (shared/utils/agent_setup.py)."""
+        from fastapi import HTTPException
+        from shared.utils.agent_setup import setup_of
+        try:
+            return await setup_of(agent_loader, app_name)
+        except LookupError:
+            raise HTTPException(status_code=404, detail="Agent not found")
+
     print(f"✅ Added agent reload endpoints to ADK app")
     
     # Add builder endpoints (for ADK UI agent builder)
