@@ -628,10 +628,14 @@ class AgentBuilder:
 
     async def setup_of(self, app_name: str) -> Dict[str, Optional[int]]:
         """The estimated tokens of the root agent's own tools, its MCP servers' tools and
-        its skill functions (shared/utils/agent_setup.py), for GET /api/agent-setup. A
-        kind is None when one of its MCP servers failed or didn't answer. A measure with
-        nothing None is kept until invalidate(). Raises AgentNotFoundError."""
+        its skill functions (shared/utils/agent_setup.py), for GET /api/agent-setup: the
+        tools _build_tools gives it, after the approval wrapping, which leaves out a tool
+        that must ask and can't. Not the tools the graph adds (set_model_response,
+        transfer_to_agent), as on ADK. A kind is None when one of its MCP servers failed
+        or didn't answer. A measure with nothing None is kept until invalidate(). Raises
+        AgentNotFoundError."""
         from shared.utils.agent_setup import MCP, SKILLS, TOOLS, TOOLSET_TIMEOUT_SECONDS, langchain_tokens
+        from shared.utils.langgraph.hitl import apply_confirmation_wrapping
         from shared.utils.langgraph.mcp_client import tools_by_server
 
         if app_name in self._setup:
@@ -639,12 +643,18 @@ class AgentBuilder:
         config = await asyncio.to_thread(_load_agent_config, app_name)
         if config is None:
             raise AgentNotFoundError(f"No enabled agent config found for '{app_name}'")
-        own, skills, mcp_config, _ = await asyncio.to_thread(self._local_tools, config)
+        # On the event loop, as _build_tools builds them
+        own, skills, mcp_config, approvals = self._local_tools(config)
         servers = await tools_by_server(mcp_config, app_name, config.get("project_id"), TOOLSET_TIMEOUT_SECONDS)
+
+        def sent(tools: List[Any]) -> int:
+            return langchain_tokens(apply_confirmation_wrapping(tools, approvals.tools, agent_name=app_name,
+                                                                rules=approvals.rules))
+
         found: Dict[str, Optional[int]] = {
-            TOOLS: langchain_tokens(own), SKILLS: langchain_tokens(skills),
+            TOOLS: sent(own), SKILLS: sent(skills),
             MCP: None if any(tools is None for tools in servers.values())
-            else sum(langchain_tokens(tools) for tools in servers.values())}
+            else sum(sent(tools) for tools in servers.values())}
         if None not in found.values():
             self._setup[app_name] = found
         return dict(found)

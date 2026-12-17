@@ -122,9 +122,12 @@ Unlike ADK, an agent that appears under multiple parents is a single node (no
 - Token usage tracking (`token_usage_logs`, same fields, `end_user` included)
 - `GET /api/agent-setup/{app_name}`, which `GET /api/client/context` asks: the estimated
   tokens of the root agent's own tools, skill functions and MCP servers' tools
-  (`AgentBuilder.setup_of`, from the same pieces as `_build_tools`: `_local_tools` and
-  `mcp_client.tools_by_server`, which lists each server at once and gives None for one
-  that fails). Kept until `invalidate`. See
+  (`AgentBuilder.setup_of`, from the same pieces as `_build_tools`: `_local_tools`, built
+  on the event loop as for a run, and `mcp_client.tools_by_server`, which lists each
+  server at once and gives None for one that fails or doesn't answer; the SDK stops a
+  stdio server whose listing timed out). The tools are counted after
+  `apply_confirmation_wrapping`, so a tool it leaves out isn't; the tools the graph adds
+  (`set_model_response`, `transfer_to_agent`) aren't either. Kept until `invalidate`. See
   [A client's contract](client-contract.md#an-agents-context)
 - Human-in-the-loop `require_confirmation` (approve/reject round-trip)
 - Evals against a stored version and "Check against suite" (see [Evals](evals.md))
