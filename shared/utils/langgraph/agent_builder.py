@@ -339,15 +339,19 @@ class AgentBuilder:
 
     def __init__(self, require_run_context: bool = True):
         self._cache: Dict[Tuple[str, str], BuiltAgent] = {}
+        # app name -> setup_of()'s measure
+        self._setup: Dict[str, Dict[str, Optional[int]]] = {}
         # False only for LangGraph Studio: see _make_handoff_tool
         self._require_run_context = require_run_context
 
     def invalidate(self, agent_name: str) -> None:
         for key in [k for k in self._cache if k[0] == agent_name]:
             self._cache.pop(key, None)
+        self._setup.pop(agent_name, None)
 
     def invalidate_all(self) -> None:
         self._cache.clear()
+        self._setup.clear()
 
     async def get(self, app_name: str,
                   client_tools: Optional[List[Dict[str, Any]]] = None) -> BuiltAgent:
@@ -587,10 +591,21 @@ class AgentBuilder:
         not wrap tools in ADK FunctionTool — the LangGraph HITL wrapper is applied
         here instead.
         """
-        from shared.utils.tools.tool_factory import get_tool_factory
-        from shared.utils.langgraph.tool_adapter import adapt_tools
         from shared.utils.langgraph.mcp_client import create_mcp_tools
         from shared.utils.langgraph.hitl import apply_confirmation_wrapping
+
+        app_name = config.get("name", "unknown")
+        own, skills, mcp_config, approvals = self._local_tools(config)
+        tools = own + skills
+        tools.extend(await create_mcp_tools(mcp_config, agent_name=app_name,
+                                            project_id=config.get("project_id")))
+        return apply_confirmation_wrapping(tools, approvals.tools, agent_name=app_name, rules=approvals.rules)
+
+    def _local_tools(self, config: Dict[str, Any]) -> Tuple[List[Any], List[Any], Any, Any]:
+        """(the agent's ToolFactory tools, its skill functions, its mcp_servers_config, its
+        approval settings), the first two adapted for LangGraph. Blocking."""
+        from shared.utils.tools.tool_factory import get_tool_factory
+        from shared.utils.langgraph.tool_adapter import adapt_tools
 
         app_name = config.get("name", "unknown")
         factory_config = dict(config)
@@ -608,11 +623,31 @@ class AgentBuilder:
                                                config.get("project_id"), app_name)
         factory_config["tool_config"] = json.dumps(tool_config) if tool_config else None
 
-        raw_tools = get_tool_factory().create_tools(factory_config)
-        tools = adapt_tools(raw_tools + skill_tools.langgraph_skill_tools(skills, config))
-        tools.extend(await create_mcp_tools(mcp_config, agent_name=app_name,
-                                            project_id=config.get("project_id")))
-        return apply_confirmation_wrapping(tools, approvals.tools, agent_name=app_name, rules=approvals.rules)
+        own = adapt_tools(get_tool_factory().create_tools(factory_config))
+        return own, adapt_tools(skill_tools.langgraph_skill_tools(skills, config)), mcp_config, approvals
+
+    async def setup_of(self, app_name: str) -> Dict[str, Optional[int]]:
+        """The estimated tokens of the root agent's own tools, its MCP servers' tools and
+        its skill functions (shared/utils/agent_setup.py), for GET /api/agent-setup. A
+        kind is None when one of its MCP servers failed or didn't answer. A measure with
+        nothing None is kept until invalidate(). Raises AgentNotFoundError."""
+        from shared.utils.agent_setup import MCP, SKILLS, TOOLS, TOOLSET_TIMEOUT_SECONDS, langchain_tokens
+        from shared.utils.langgraph.mcp_client import tools_by_server
+
+        if app_name in self._setup:
+            return dict(self._setup[app_name])
+        config = await asyncio.to_thread(_load_agent_config, app_name)
+        if config is None:
+            raise AgentNotFoundError(f"No enabled agent config found for '{app_name}'")
+        own, skills, mcp_config, _ = await asyncio.to_thread(self._local_tools, config)
+        servers = await tools_by_server(mcp_config, app_name, config.get("project_id"), TOOLSET_TIMEOUT_SECONDS)
+        found: Dict[str, Optional[int]] = {
+            TOOLS: langchain_tokens(own), SKILLS: langchain_tokens(skills),
+            MCP: None if any(tools is None for tools in servers.values())
+            else sum(langchain_tokens(tools) for tools in servers.values())}
+        if None not in found.values():
+            self._setup[app_name] = found
+        return dict(found)
 
 
 _agent_builder: Optional[AgentBuilder] = None

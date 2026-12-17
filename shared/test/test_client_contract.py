@@ -694,6 +694,20 @@ class TestDesktopClient(_DesktopClient):
         self.assertGreater(breakdown["memories_tokens"], 0)
         self.assertTrue(asked[0].endswith(f"/api/agent-setup/{AGENT}"))
 
+    def test_context_on_the_langgraph_runtime(self):
+        measured = {"server_tool_catalog_tokens": 7, "server_mcp_tokens": 0, "skills_tokens": 0}
+
+        def agent_server(url, timeout):
+            return httpx.Response(200, json=measured, request=httpx.Request("GET", url))
+
+        with patch("server.client_context.httpx.get", side_effect=agent_server), \
+                patch.dict(os.environ, {"AGENT_FRAMEWORK": "langgraph", "CONTEXT_COMPACTION_ENABLED": "true"}):
+            body = self.client.get(f"/api/client/context?agent={AGENT}", headers=self._headers()).json()
+        # It neither compacts nor caches, and measures the tools as ADK does
+        self.assertFalse(body["compaction"]["enabled"])
+        self.assertFalse(body["cache"]["enabled"])
+        self.assertEqual({k: body["setup_breakdown"][k] for k in measured}, measured)
+
     def test_context_without_the_agent_servers_measure(self):
         with patch("server.client_context.httpx.get", side_effect=httpx.ConnectError("down")):
             resp = self.client.get(f"/api/client/context?agent={AGENT}", headers=self._headers())

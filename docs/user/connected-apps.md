@@ -68,8 +68,8 @@ in its context view. The server tells the app, for an agent you may chat with:
   what it [remembers about you](long-term-memory.md).
 
 The tool figures are left empty when the agent server can't list them, such as when an
-MCP server doesn't answer, and on the LangGraph runtime, which doesn't compact or cache
-either. The conversation itself the app counts from the session.
+MCP server doesn't answer. On the LangGraph runtime compaction and caching show as off,
+since it does neither. The conversation itself the app counts from the session.
 
 ## Seeing and signing out apps
 

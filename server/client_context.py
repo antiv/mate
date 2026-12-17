@@ -10,8 +10,9 @@ session's events (usageMetadata, actions.compaction).
   App, from the same environment (compaction_settings, context_cache_settings). The
   LangGraph runtime does neither.
 - setup_breakdown: estimated tokens (shared/utils/agent_setup.py). The instruction and
-  the caller's memories are read here; the tools are measured on the ADK agent server,
-  which has them built (GET /api/agent-setup/{app_name}). Null where they couldn't be.
+  the caller's memories are read here; the tools are measured on the agent server, ADK
+  or LangGraph, which builds them (GET /api/agent-setup/{app_name}). Null where they
+  couldn't be.
 """
 
 import logging
@@ -72,9 +73,8 @@ def _cache() -> Dict[str, Any]:
 
 
 def _tool_tokens(agent: str) -> Dict[str, Optional[int]]:
-    """The agent server's measure of the agent's tools; nulls on LangGraph or a failure."""
-    if not _on_adk():
-        return dict.fromkeys(_TOOL_FIELDS)
+    """The agent server's measure of the agent's tools, on either runtime; nulls when it
+    doesn't answer."""
     from shared.utils.utils import get_adk_config
     config = get_adk_config()
     url = f"http://{config['adk_host']}:{config['adk_port']}/api/agent-setup/{quote(agent, safe='')}"
