@@ -7,8 +7,12 @@ What GET /api/client/context reads of an agent: its tools measured on the agent 
 
 import asyncio
 import os
+import sys
+import tempfile
+import threading
 import time
 import unittest
+from types import SimpleNamespace
 from typing import Any, List, Optional
 from unittest.mock import patch
 
@@ -186,12 +190,67 @@ class TestLangGraph(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 0.8)
         self.assertEqual(found, {"up": [tool], "down": None, "slow": None, "slower": None})
 
-    def _setup(self, builder, own, skills, servers):
+    def _setup(self, builder, own, skills, servers, approvals=None, local_tools=None):
         from shared.utils.langgraph import agent_builder as module
+        approvals = approvals or SimpleNamespace(tools=[], rules={})
+        local_tools = local_tools or (lambda self, config: (own, skills, "{}", approvals))
         with patch.object(module, "_load_agent_config", return_value={"name": "bot", "project_id": 1}), \
-                patch.object(module.AgentBuilder, "_local_tools", return_value=(own, skills, "{}", None)), \
+                patch.object(module.AgentBuilder, "_local_tools", local_tools), \
                 patch("shared.utils.langgraph.mcp_client.tools_by_server", return_value=servers):
             return asyncio.run(builder.setup_of("bot"))
+
+    def test_the_tools_as_the_approval_wrapping_leaves_them(self):
+        from shared.utils.agent_setup import langchain_tokens
+        from shared.utils.langgraph.agent_builder import AgentBuilder
+        # A tool that asks keeps its declaration
+        asks = SimpleNamespace(tools=["lookup_order"], rules={})
+        self.assertEqual(self._setup(AgentBuilder(), [lookup_order], [], {}, asks)["server_tool_catalog_tokens"],
+                         langchain_tokens([lookup_order]))
+
+        # One the wrapping leaves out isn't counted
+        def leaves_out_cancel(tools, names, agent_name="unknown", rules=None):
+            return [t for t in tools if getattr(t, "__name__", None) != "cancel_order"]
+
+        with patch("shared.utils.langgraph.hitl.apply_confirmation_wrapping", side_effect=leaves_out_cancel):
+            found = self._setup(AgentBuilder(), [lookup_order, cancel_order], [], {})
+        self.assertEqual(found["server_tool_catalog_tokens"], langchain_tokens([lookup_order]))
+
+    def test_the_tools_are_built_on_the_event_loop(self):
+        from shared.utils.langgraph.agent_builder import AgentBuilder
+        threads = []
+
+        def local_tools(self, config):
+            threads.append(threading.current_thread())
+            return [lookup_order], [], "{}", SimpleNamespace(tools=[], rules={})
+
+        self._setup(AgentBuilder(), None, None, {}, local_tools=local_tools)
+        self.assertEqual(threads, [threading.main_thread()])
+
+    def test_no_mcp_servers(self):
+        from shared.utils.langgraph import mcp_client
+        for config in ('{"mcpServers": null}', '{"mcpServers": []}', '{"mcpServers": {}}', "{}", None):
+            self.assertEqual(mcp_client._connections(config, "bot", 1), {}, config)
+            self.assertEqual(asyncio.run(mcp_client.create_mcp_tools(config, "bot", 1)), [], config)
+
+    def test_a_stdio_server_that_never_answers_is_stopped(self):
+        from shared.utils.langgraph import mcp_client
+        with tempfile.TemporaryDirectory() as folder:
+            pid_file = os.path.join(folder, "pid")
+            script = os.path.join(folder, "server.py")
+            with open(script, "w") as f:
+                # Starts, never answers initialize
+                f.write(f"import os, time\nopen({pid_file!r}, 'w').write(str(os.getpid()))\ntime.sleep(60)\n")
+            connection = {"transport": "stdio", "command": sys.executable, "args": [script], "env": dict(os.environ)}
+            with patch.object(mcp_client, "_connections", return_value={"slow": connection}):
+                found = asyncio.run(mcp_client.tools_by_server("{}", "bot", 1, 1.0))
+            self.assertEqual(found, {"slow": None})
+            with open(pid_file) as f:
+                pid = int(f.read())
+        # Listing it timed out, and the SDK stopped the process on the way out
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and _alive(pid):
+            time.sleep(0.05)
+        self.assertFalse(_alive(pid))
 
     def test_the_agent_s_tools_by_kind(self):
         from shared.utils.agent_setup import langchain_tokens
@@ -241,6 +300,18 @@ class TestLangGraph(unittest.TestCase):
             client = TestClient(create_app())
             self.assertEqual(client.get("/api/agent-setup/bot").json(), measure)
             self.assertEqual(client.get("/api/agent-setup/nope").status_code, 404)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    # A child that exited but wasn't reaped yet still answers signal 0
+    try:
+        return os.waitpid(pid, os.WNOHANG) == (0, 0)
+    except ChildProcessError:
+        return True
 
 
 def StructuredToolOf(func: Any) -> Any:

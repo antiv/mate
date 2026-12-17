@@ -227,6 +227,8 @@ def _connections(mcp_servers_config: Any, agent_name: str,
         return {}
     servers_config = _parse_json_maybe(mcp_servers_config, {})
     mcp_servers = (servers_config or {}).get("mcpServers", {})
+    if not isinstance(mcp_servers, dict) or not mcp_servers:
+        return {}
     connections: Dict[str, Dict[str, Any]] = {}
     for server_name, server_config in mcp_servers.items():
         if server_config.get("url"):
