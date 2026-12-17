@@ -161,6 +161,94 @@ class TestSetupOf(unittest.TestCase):
         self.assertEqual(self._setup(loader)["server_mcp_tokens"], 0)
 
 
+class TestLangGraph(unittest.TestCase):
+    """The same measure on the LangGraph runtime: AgentBuilder.setup_of and its route."""
+
+    def _servers(self, answers: dict) -> dict:
+        from shared.utils.langgraph import mcp_client
+
+        async def server_tools(connection):
+            answer = answers[connection["name"]]
+            if answer == "hang":
+                await asyncio.sleep(10)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with patch.object(mcp_client, "_connections", return_value={n: {"name": n} for n in answers}), \
+                patch.object(mcp_client, "_server_tools", side_effect=server_tools):
+            return asyncio.run(mcp_client.tools_by_server("{}", "bot", 1, 0.3))
+
+    def test_each_mcp_server_is_listed_at_once(self):
+        tool = StructuredToolOf(cancel_order)
+        started = time.monotonic()
+        found = self._servers({"up": [tool], "down": ConnectionError("refused"), "slow": "hang", "slower": "hang"})
+        self.assertLess(time.monotonic() - started, 0.8)
+        self.assertEqual(found, {"up": [tool], "down": None, "slow": None, "slower": None})
+
+    def _setup(self, builder, own, skills, servers):
+        from shared.utils.langgraph import agent_builder as module
+        with patch.object(module, "_load_agent_config", return_value={"name": "bot", "project_id": 1}), \
+                patch.object(module.AgentBuilder, "_local_tools", return_value=(own, skills, "{}", None)), \
+                patch("shared.utils.langgraph.mcp_client.tools_by_server", return_value=servers):
+            return asyncio.run(builder.setup_of("bot"))
+
+    def test_the_agent_s_tools_by_kind(self):
+        from shared.utils.agent_setup import langchain_tokens
+        from shared.utils.langgraph.agent_builder import AgentBuilder
+        found = self._setup(AgentBuilder(), [lookup_order], [cancel_order],
+                            {"crm": [StructuredToolOf(cancel_order)]})
+        self.assertEqual(found, {"server_tool_catalog_tokens": langchain_tokens([lookup_order]),
+                                 "skills_tokens": langchain_tokens([cancel_order]),
+                                 "server_mcp_tokens": langchain_tokens([StructuredToolOf(cancel_order)])})
+        self.assertGreater(found["server_tool_catalog_tokens"], 0)
+
+    def test_an_mcp_server_that_failed_is_not_known_nor_kept(self):
+        from shared.utils.langgraph.agent_builder import AgentBuilder
+        builder = AgentBuilder()
+        self.assertIsNone(self._setup(builder, [lookup_order], [], {"crm": None, "erp": []})["server_mcp_tokens"])
+        self.assertEqual(self._setup(builder, [lookup_order], [], {"crm": []})["server_mcp_tokens"], 0)
+
+    def test_kept_until_the_agent_is_reloaded(self):
+        from shared.utils.langgraph.agent_builder import AgentBuilder
+        builder = AgentBuilder()
+        first = self._setup(builder, [lookup_order], [], {})
+        self.assertEqual(self._setup(builder, [lookup_order, cancel_order], [], {}), first)
+        builder.invalidate("bot")
+        self.assertGreater(self._setup(builder, [lookup_order, cancel_order], [], {})["server_tool_catalog_tokens"],
+                           first["server_tool_catalog_tokens"])
+
+    def test_an_agent_it_does_not_have(self):
+        from shared.utils.langgraph import agent_builder as module
+        with patch.object(module, "_load_agent_config", return_value=None):
+            with self.assertRaises(module.AgentNotFoundError):
+                asyncio.run(module.AgentBuilder().setup_of("nope"))
+
+    def test_the_route(self):
+        from fastapi.testclient import TestClient
+        from shared.utils.langgraph import agent_builder as module
+        from shared.utils.langgraph.api import create_app
+        measure = {"server_tool_catalog_tokens": 1, "server_mcp_tokens": 2, "skills_tokens": 3}
+        builder = module.AgentBuilder()
+
+        async def setup_of(app_name):
+            if app_name != "bot":
+                raise module.AgentNotFoundError(app_name)
+            return measure
+
+        with patch.object(module, "get_agent_builder", return_value=builder), \
+                patch.object(builder, "setup_of", side_effect=setup_of):
+            client = TestClient(create_app())
+            self.assertEqual(client.get("/api/agent-setup/bot").json(), measure)
+            self.assertEqual(client.get("/api/agent-setup/nope").status_code, 404)
+
+
+def StructuredToolOf(func: Any) -> Any:
+    """A LangChain tool, as an MCP server's tools are on LangGraph."""
+    from langchain_core.tools import StructuredTool
+    return StructuredTool.from_function(func)
+
+
 class TestAppSettings(unittest.TestCase):
 
     def test_compaction_is_off_by_default(self):

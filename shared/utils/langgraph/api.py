@@ -210,6 +210,16 @@ def create_app(allow_origins: Optional[List[str]] = None) -> FastAPI:
         logger.info("[LangGraph] Reloaded all agent caches")
         return {"success": True, "message": "All agent caches cleared. Agents will reload on next request."}
 
+    @app.get("/api/agent-setup/{app_name}")
+    async def agent_setup(app_name: str):
+        """The estimated tokens of the root agent's tools, MCP tools and skills, for
+        GET /api/client/context on the auth server (AgentBuilder.setup_of)."""
+        from shared.utils.langgraph.agent_builder import AgentNotFoundError, get_agent_builder
+        try:
+            return await get_agent_builder().setup_of(app_name)
+        except AgentNotFoundError:
+            raise HTTPException(status_code=404, detail="Agent not found")
+
     @app.post("/api/rename-artifacts")
     def rename_artifacts(names: Dict[str, str] = Body(..., embed=True)):
         """Moves agents' artifacts to other app names: a moved agent's go to its archive

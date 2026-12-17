@@ -72,7 +72,7 @@ object (`shared/utils/approval_config.py`):
 | `notify` | `{"type": "http" \| "email" \| "slack" \| "discord", "url" or "to", ...}`, as an alert rule's destination; shown masked, as that is |
 | `expires_after_minutes` | 1 to 129,600; else `APPROVALS_EXPIRE_MINUTES` |
 
-- **Both runtimes read `tools` and `rules` through `approval_config.parse`:** `ToolFactory._apply_confirmation_wrapping` on ADK, and `AgentBuilder._build_tools` on LangGraph ([Which tools ask](#which-tools-ask)). A value that doesn't validate is read with defaults, so an older agent still loads.
+- **Both runtimes read `tools` and `rules` through `approval_config.parse`:** `ToolFactory._apply_confirmation_wrapping` on ADK, and `AgentBuilder._local_tools` (for `_build_tools`) on LangGraph ([Which tools ask](#which-tools-ask)). A value that doesn't validate is read with defaults, so an older agent still loads.
 - **Saving checks it.** Creating, updating and importing an agent answer 400 with `approval_config.validate`'s messages (`_refuse_bad_approval_config`).
 - **The editor** is `static/js/approval-settings.js` with its dialog in `templates/dashboard/modals/approval_settings_modal.html`, opened from the Visual Builder's agent panel (**Approvals → Configure**).
   - `mateApprovalSettings.open(agent, onSave)` reads the agent's `tool_config`, and `write` puts the settings back into it, keeping its other keys.
