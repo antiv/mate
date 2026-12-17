@@ -5,6 +5,7 @@ audience: user
 order: 116
 covers:
   - server/app_auth_routes.py
+  - server/client_context.py
   - templates/app_authorize.html
   - templates/base.html
 ---
@@ -45,6 +46,30 @@ account is set back to waiting, or deleted, the app can no longer sign in.
 An app can also offer an agent the tools it runs on your computer, such as reading a
 file you allowed, when the agent has **Client Tools** ticked. See
 [Tools an app runs on your computer](tools-and-mcp.md#tools-an-app-runs-on-your-computer).
+
+## An agent's context in the app
+
+An app can show how full an agent's context is: how much of the model's window the
+conversation takes, and when the server will next shorten it. MATE Workroom shows this
+in its context view. The server tells the app, for an agent you may chat with:
+
+- **The model and its window**: the model the next message would go to (for an agent on
+  a [model group](model-groups.md), the group's first usable model), and how many
+  tokens it takes in. The window is left empty when MATE doesn't know the model.
+- **Compaction**: whether long conversations are summarized, and after how many
+  messages. An administrator turns it on with `CONTEXT_COMPACTION_ENABLED` and sets it
+  with `CONTEXT_COMPACTION_INTERVAL`, `CONTEXT_COMPACTION_OVERLAP_SIZE` and
+  `CONTEXT_COMPACTION_SUMMARIZER_MODEL`.
+- **Context caching**: whether the unchanged start of each request is cached, and for
+  how long (`CONTEXT_CACHE_MIN_TOKENS`, `CONTEXT_CACHE_TTL_SECONDS`,
+  `CONTEXT_CACHE_INTERVALS`).
+- **What every message carries before the conversation**, in estimated tokens: the
+  agent's instruction, its tools, its MCP servers' tools, its [skills](skills.md), and
+  what it [remembers about you](long-term-memory.md).
+
+The tool figures are left empty when the agent server can't list them, such as when an
+MCP server doesn't answer, and on the LangGraph runtime, which doesn't compact or cache
+either. The conversation itself the app counts from the session.
 
 ## Seeing and signing out apps
 

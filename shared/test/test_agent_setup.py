@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""
+What GET /api/client/context reads of an agent: its tools measured on the agent server
+(shared/utils/agent_setup.py), and the compaction and cache an agent's App gets
+(shared/utils/utils.py).
+"""
+
+import asyncio
+import os
+import time
+import unittest
+from typing import Any, List, Optional
+from unittest.mock import patch
+
+from google.adk.agents import LlmAgent
+from google.adk.skills.models import Frontmatter, Skill
+from google.adk.tools.base_toolset import BaseToolset
+from google.adk.tools.function_tool import FunctionTool
+from google.adk.tools.skill_toolset import SkillToolset
+
+from shared.utils import agent_setup
+from shared.utils.agent_setup import estimate_tokens, measure, setup_of
+
+
+def lookup_order(order_id: str) -> dict:
+    """Finds an order by its id."""
+    return {"id": order_id}
+
+
+def cancel_order(order_id: str, reason: str) -> dict:
+    """Cancels an order, giving the customer the reason."""
+    return {"id": order_id}
+
+
+class _FakeMcp(BaseToolset):
+    """An MCP server's tools, as McpToolset lists them."""
+
+    def __init__(self, tools: List[Any], fail: bool = False):
+        super().__init__()
+        self._tools, self._fail = tools, fail
+
+    async def get_tools(self, readonly_context: Optional[Any] = None) -> List[Any]:
+        if self._fail:
+            raise ConnectionError("MCP server down")
+        return self._tools
+
+
+def _measure(*tools: Any) -> dict:
+    agent = LlmAgent(name="bot", model="gemini-2.5-flash", instruction="Help.", tools=list(tools))
+    with patch("google.adk.tools.mcp_tool.mcp_toolset.McpToolset", _FakeMcp):
+        return asyncio.run(measure(agent))
+
+
+class TestMeasure(unittest.TestCase):
+
+    def test_estimate(self):
+        self.assertEqual((estimate_tokens(""), estimate_tokens("abcd"), estimate_tokens("abcde")), (0, 1, 2))
+
+    def test_function_tools(self):
+        one = _measure(lookup_order)
+        self.assertGreater(one["server_tool_catalog_tokens"], 0)
+        self.assertEqual((one["server_mcp_tokens"], one["skills_tokens"]), (0, 0))
+        both = _measure(lookup_order, FunctionTool(func=cancel_order))
+        self.assertGreater(both["server_tool_catalog_tokens"], one["server_tool_catalog_tokens"])
+
+    def test_mcp_tools_count_apart(self):
+        found = _measure(lookup_order, _FakeMcp([FunctionTool(func=cancel_order)]))
+        self.assertEqual(found["server_mcp_tokens"], _measure(cancel_order)["server_tool_catalog_tokens"])
+        self.assertEqual(found["server_tool_catalog_tokens"], _measure(lookup_order)["server_tool_catalog_tokens"])
+
+    def test_an_mcp_server_that_fails_is_not_known(self):
+        found = _measure(lookup_order, _FakeMcp([], fail=True))
+        self.assertIsNone(found["server_mcp_tokens"])
+        self.assertGreater(found["server_tool_catalog_tokens"], 0)
+        # One that answers doesn't make the other known
+        self.assertIsNone(_measure(_FakeMcp([FunctionTool(func=cancel_order)]),
+                                   _FakeMcp([], fail=True))["server_mcp_tokens"])
+
+    def test_mcp_servers_that_never_answer_are_waited_for_at_once(self):
+        class Hanging(_FakeMcp):
+            async def get_tools(self, readonly_context=None):
+                await asyncio.sleep(10)
+
+        with patch.object(agent_setup, "TOOLSET_TIMEOUT_SECONDS", 0.3):
+            started = time.monotonic()
+            found = _measure(Hanging([]), Hanging([]), Hanging([]), lookup_order)
+            took = time.monotonic() - started
+        self.assertIsNone(found["server_mcp_tokens"])
+        self.assertGreater(found["server_tool_catalog_tokens"], 0)
+        # Not one timeout after another
+        self.assertLess(took, 0.8)
+
+    def test_skills_count_their_tools_and_their_guidance(self):
+        skill = Skill(frontmatter=Frontmatter(name="pdf-tools", description="Reads PDFs."),
+                      instructions="Use pdftotext.")
+        found = _measure(SkillToolset(skills=[skill]))["skills_tokens"]
+        with patch.object(agent_setup, "_skill_instruction_tokens", return_value=0):
+            declarations = _measure(SkillToolset(skills=[skill]))["skills_tokens"]
+        self.assertGreater(declarations, 0)
+        # The guidance the toolset adds to the system instruction
+        self.assertGreater(found, declarations + 100)
+
+
+class _Loader:
+    """ADK's AgentLoader, as setup_of uses it."""
+
+    def __init__(self, loaded: Any):
+        self.loaded = loaded
+
+    def list_agents(self) -> List[str]:
+        return ["bot"]
+
+    def load_agent(self, name: str) -> Any:
+        return self.loaded
+
+
+class TestSetupOf(unittest.TestCase):
+
+    def setUp(self):
+        patcher = patch.object(agent_setup, "_measured", {})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _setup(self, loader: _Loader, name: str = "bot") -> dict:
+        with patch("google.adk.tools.mcp_tool.mcp_toolset.McpToolset", _FakeMcp):
+            return asyncio.run(setup_of(loader, name))
+
+    def test_an_agent_it_does_not_have(self):
+        with self.assertRaises(LookupError):
+            self._setup(_Loader(None), "nope")
+
+    def test_the_root_agent_of_an_app(self):
+        from google.adk.apps.app import App
+        agent = LlmAgent(name="bot", model="gemini-2.5-flash", tools=[lookup_order])
+        found = self._setup(_Loader(App(name="bot", root_agent=agent)))
+        self.assertEqual(found, _measure(lookup_order))
+
+    def test_kept_until_the_agent_is_built_anew(self):
+        mcp = _FakeMcp([FunctionTool(func=cancel_order)])
+        listed = []
+        real = mcp.get_tools
+
+        async def get_tools(readonly_context=None):
+            listed.append(1)
+            return await real(readonly_context)
+
+        mcp.get_tools = get_tools
+        loader = _Loader(LlmAgent(name="bot", model="gemini-2.5-flash", tools=[mcp]))
+        first = self._setup(loader)
+        self.assertEqual(self._setup(loader), first)
+        self.assertEqual(len(listed), 1)
+        # A reload builds another agent
+        loader.loaded = LlmAgent(name="bot", model="gemini-2.5-flash", tools=[lookup_order])
+        self.assertEqual(self._setup(loader)["server_mcp_tokens"], 0)
+
+    def test_a_measure_with_a_failure_is_not_kept(self):
+        mcp = _FakeMcp([], fail=True)
+        loader = _Loader(LlmAgent(name="bot", model="gemini-2.5-flash", tools=[mcp]))
+        self.assertIsNone(self._setup(loader)["server_mcp_tokens"])
+        mcp._fail = False
+        self.assertEqual(self._setup(loader)["server_mcp_tokens"], 0)
+
+
+class TestAppSettings(unittest.TestCase):
+
+    def test_compaction_is_off_by_default(self):
+        from shared.utils.utils import compaction_settings
+        with patch.dict(os.environ, clear=False):
+            for name in ("CONTEXT_COMPACTION_ENABLED", "CONTEXT_COMPACTION_INTERVAL",
+                         "CONTEXT_COMPACTION_OVERLAP_SIZE", "CONTEXT_COMPACTION_SUMMARIZER_MODEL"):
+                os.environ.pop(name, None)
+            self.assertEqual(compaction_settings(), {"enabled": False, "interval": None, "overlap_size": None,
+                                                     "summarizer_model": None})
+
+    def test_compaction_off_reads_nothing_else(self):
+        # A value left in .env that isn't a number doesn't stop the App being built
+        from shared.utils.utils import compaction_settings, create_app_with_context_caching
+        env = {"CONTEXT_COMPACTION_ENABLED": "false", "CONTEXT_COMPACTION_INTERVAL": "",
+               "CONTEXT_COMPACTION_OVERLAP_SIZE": "x"}
+        with patch.dict(os.environ, env):
+            self.assertFalse(compaction_settings()["enabled"])
+            app = create_app_with_context_caching(LlmAgent(name="bot", model="gemini-2.5-flash"), app_name="bot")
+        self.assertIsNone(app.events_compaction_config)
+
+    def test_the_app_gets_what_the_settings_say(self):
+        from shared.utils.utils import compaction_settings, context_cache_settings, create_app_with_context_caching
+        env = {"CONTEXT_COMPACTION_ENABLED": "true", "CONTEXT_COMPACTION_INTERVAL": "5",
+               "CONTEXT_COMPACTION_OVERLAP_SIZE": "2", "CONTEXT_CACHE_MIN_TOKENS": "4096",
+               "CONTEXT_CACHE_TTL_SECONDS": "900", "CONTEXT_CACHE_INTERVALS": "7"}
+        with patch.dict(os.environ, env):
+            os.environ.pop("CONTEXT_COMPACTION_SUMMARIZER_MODEL", None)
+            app = create_app_with_context_caching(LlmAgent(name="bot", model="gemini-2.5-flash"), app_name="bot")
+            compaction, cache = compaction_settings(), context_cache_settings()
+        self.assertEqual((app.events_compaction_config.compaction_interval,
+                          app.events_compaction_config.overlap_size),
+                         (compaction["interval"], compaction["overlap_size"]))
+        self.assertEqual(cache, {"min_tokens": 4096, "ttl_seconds": 900, "cache_intervals": 7})
+        self.assertEqual((app.context_cache_config.min_tokens, app.context_cache_config.ttl_seconds,
+                          app.context_cache_config.cache_intervals), (4096, 900, 7))
+
+
+if __name__ == "__main__":
+    unittest.main()
