@@ -9,6 +9,7 @@ covers:
   - server/client_notifications.py
   - server/client_context.py
   - shared/utils/agent_setup.py
+  - shared/utils/langgraph/api.py
   - shared/version.py
   - shared/test/test_client_contract.py
 ---
@@ -403,14 +404,16 @@ workspace, a sub-agent, or one the person's roles don't allow, answers 404.
   model when that is unset or [may not be sent the conversation](../user/what-leaves-your-server.md). The LangGraph
   runtime does neither, and answers `enabled: false` for both.
 - `setup_breakdown` is estimated, at four characters a token. The instruction is the
-  agent's own, without what ADK adds about its sub-agents. The tools are measured on
-  the agent server, where the agent is built: the declarations of its own tools, of its
-  MCP servers' tools, and of its skills with the guidance ADK's skill toolset adds to the
-  system instruction. The agent server lists the toolsets at once, without a run's
-  context; a kind is null when one of its toolsets fails or doesn't list its tools
-  within 10 seconds, on the LangGraph runtime, or when the agent server doesn't answer.
-  A measure with nothing null is kept until the agent is reloaded, so the MCP servers
-  aren't listed on each request (`shared/utils/agent_setup.py`).
+  agent's own, without what the runtime adds about its sub-agents. The tools are
+  measured on the agent server, ADK or LangGraph, where the agent's tools are built:
+  the declarations of its own tools, of its MCP servers' tools, and of its skills. On
+  ADK the skills also count the guidance ADK's skill toolset adds to the system
+  instruction; on LangGraph they are plain functions and add none. The agent server
+  lists the toolsets or MCP servers at once, without a run's context; a kind is null
+  when one of them fails or doesn't list its tools within 10 seconds, or when the agent
+  server doesn't answer. A measure with nothing null is kept until the agent is
+  reloaded, so the MCP servers aren't listed on each request
+  (`shared/utils/agent_setup.py`, `AgentBuilder.setup_of` on LangGraph).
   `memories_tokens` is the block a call would get about the person (the same person as
   for [memories](#memories)): their most recently updated memories, as many as a call
   gets, and 0 when the agent has memory off.

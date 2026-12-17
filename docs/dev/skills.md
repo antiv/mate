@@ -162,7 +162,7 @@ On each runtime:
 | Runtime | Gets |
 |---|---|
 | ADK | `ToolFactory` has a `skills` creator. It returns `_MateSkills`, a `SkillToolset` subclass in lazy discovery, with `tool_filter` set to `list_skills`, `load_skill` and `load_skill_resource`, plus `run_skill_script` when the agent may run scripts. `_offers_script_tool` answers that, not ADK's test of an ADK code executor on the agent, so the system instruction says whether scripts run. ADK's `RunSkillScriptTool` is swapped for `_RunScript`, which keeps its declaration and runs the script with `run_script`. |
-| LangGraph | `adapt_tools` skips ADK toolsets, so `AgentBuilder._build_tools` pops `skills` from the `tool_config`, as it does `require_confirmation`, and adds `langgraph_skill_tools(skills, config)`. These are three plain functions of the same names over the same `Skill` objects, and `run_skill_script(skill_name, file_path, args)` when the agent may run scripts. |
+| LangGraph | `adapt_tools` skips ADK toolsets, so `AgentBuilder._local_tools` (for `_build_tools`) pops `skills` from the `tool_config`, as it does `require_confirmation`, and adds `langgraph_skill_tools(skills, config)`. These are three plain functions of the same names over the same `Skill` objects, and `run_skill_script(skill_name, file_path, args)` when the agent may run scripts. |
 
 ### Scripts
 

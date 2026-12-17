@@ -17,6 +17,7 @@ Each call of a tool opens a session of its own. What the server marks as an erro
 given to the model as a failed tool call; a connection that fails raises.
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -219,16 +220,13 @@ async def _server_tools(connection: Dict[str, Any]) -> List[StructuredTool]:
     return [_langchain_tool(tool, connection) for tool in tools]
 
 
-async def create_mcp_tools(mcp_servers_config: Any, agent_name: str = "unknown",
-                           project_id: Optional[int] = None) -> List[Any]:
-    """Build LangChain tools for every configured MCP server, remote or stdio."""
+def _connections(mcp_servers_config: Any, agent_name: str,
+                 project_id: Optional[int]) -> Dict[str, Dict[str, Any]]:
+    """{server name: its connection} of every configured MCP server that may be reached."""
     if not mcp_servers_config:
-        return []
+        return {}
     servers_config = _parse_json_maybe(mcp_servers_config, {})
     mcp_servers = (servers_config or {}).get("mcpServers", {})
-    if not mcp_servers:
-        return []
-
     connections: Dict[str, Dict[str, Any]] = {}
     for server_name, server_config in mcp_servers.items():
         if server_config.get("url"):
@@ -237,7 +235,31 @@ async def create_mcp_tools(mcp_servers_config: Any, agent_name: str = "unknown",
             connection = _stdio_connection(server_name, server_config, agent_name, project_id)
         if connection is not None:
             connections[server_name] = connection
+    return connections
 
+
+async def tools_by_server(mcp_servers_config: Any, agent_name: str, project_id: Optional[int],
+                          timeout: float) -> Dict[str, Optional[List[Any]]]:
+    """{server name: its tools}, all servers listed at once, None for one that failed or
+    didn't answer within timeout seconds. For measuring an agent (agent_builder.setup_of)."""
+    connections = _connections(mcp_servers_config, agent_name, project_id)
+
+    async def listed(server_name: str) -> Optional[List[Any]]:
+        try:
+            return await asyncio.wait_for(_server_tools(connections[server_name]), timeout)
+        except Exception as e:
+            logger.warning(f"Tools of MCP server '{server_name}' of agent '{agent_name}' not listed: "
+                           f"{str(e) or type(e).__name__}")
+            return None
+
+    found = await asyncio.gather(*(listed(name) for name in connections))
+    return dict(zip(connections, found))
+
+
+async def create_mcp_tools(mcp_servers_config: Any, agent_name: str = "unknown",
+                           project_id: Optional[int] = None) -> List[Any]:
+    """Build LangChain tools for every configured MCP server, remote or stdio."""
+    connections = _connections(mcp_servers_config, agent_name, project_id)
     if not connections:
         return []
 

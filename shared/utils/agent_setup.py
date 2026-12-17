@@ -3,10 +3,13 @@ What an agent's tools put in each of its model calls before the conversation: th
 declarations of its own tools, of its MCP servers' tools and of its skills, with the
 skill guidance and catalog ADK's SkillToolset adds to the system instruction.
 
-Measured on the ADK agent server, where the agent is built and its MCP servers are
-connected (adk_main.py, GET /api/agent-setup/{app_name}, setup_of). The auth server asks
-it for GET /api/client/context (server/client_routes.py). Tokens are estimated, at
-CHARS_PER_TOKEN characters a token, from the JSON of each declaration.
+Measured on the agent server, where the agent's tools are built and its MCP servers
+are connected: GET /api/agent-setup/{app_name}, on ADK (adk_main.py, setup_of here) and
+on LangGraph (shared/utils/langgraph/api.py, AgentBuilder.setup_of, with
+langchain_tokens). The auth server asks it for GET /api/client/context
+(server/client_routes.py). Tokens are estimated, at CHARS_PER_TOKEN characters a token,
+from the JSON of each declaration. On LangGraph the skills are plain functions, with no
+guidance added to the system instruction.
 
 The toolsets are listed at once, each within TOOLSET_TIMEOUT_SECONDS, with no run's
 context: a toolset that fails or doesn't answer makes its kind null (not known), not 0.
@@ -30,6 +33,20 @@ TOOLS, MCP, SKILLS = "server_tool_catalog_tokens", "server_mcp_tokens", "skills_
 def estimate_tokens(text: str) -> int:
     """The tokens a text is estimated at: CHARS_PER_TOKEN characters a token, rounded up."""
     return -(-len(text or "") // CHARS_PER_TOKEN)
+
+
+def langchain_tokens(tools: List[Any]) -> int:
+    """The tokens of the declarations the LangGraph runtime binds for these tools
+    (LangChain's OpenAI tool schema, as ChatLiteLLM.bind_tools sends it)."""
+    import json
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+    total = 0
+    for tool in tools:
+        try:
+            total += estimate_tokens(json.dumps(convert_to_openai_tool(tool)))
+        except Exception as e:
+            logger.debug("No declaration for tool %s: %s", getattr(tool, "name", tool), e)
+    return total
 
 
 def _declaration_tokens(tool: Any) -> int:
