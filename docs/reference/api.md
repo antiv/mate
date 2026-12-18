@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **351** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **352** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -651,12 +651,13 @@ Internal, port 8001. Reached through the auth server's proxy, not exposed direct
 
 ## Agent server: LangGraph runtime
 
-Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the same HTTP/SSE contract. 14 routes.
+Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the same HTTP/SSE contract. 15 routes.
 
 ### Other
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `GET` | `/api/agent-setup/{app_name}` | The estimated tokens of the root agent's tools, MCP tools and skills, for GET /api/client/context on the auth server (AgentBuilder.setup_of) | shared/utils/langgraph/api.py · agent_setup |
 | `POST` | `/api/reload-agent/{agent_name}` | — | shared/utils/langgraph/api.py · reload_agent |
 | `POST` | `/api/reload-all-agents` | — | shared/utils/langgraph/api.py · reload_all_agents |
 | `POST` | `/api/rename-artifacts` | Moves agents' artifacts to other app names: a moved agent's go to its archive name in the source workspace (shared/utils/artifacts/rename.py) | shared/utils/langgraph/api.py · rename_artifacts |
