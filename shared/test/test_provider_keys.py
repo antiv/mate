@@ -755,6 +755,26 @@ class TestDirectCalls(_OverHttp):
 
 
 
+class TestUnsupportedParameters(_Workspaces):
+    """A fixed temperature doesn't fail the calls made through completion()."""
+
+    def test_a_temperature_the_model_refuses_is_left_out(self):
+        from shared.utils.provider_keys import completion
+        # LiteLLM's own check of the parameters runs; only the provider's reply is made up
+        for model in ("openai/gpt-5", "anthropic/claude-opus-4-7"):
+            with self.subTest(model), patch.object(provider_keys, "litellm_credentials",
+                                                   return_value=({"api_key": "k"}, None)):
+                reply = completion(ModelContext(), model=model, messages=[{"role": "user", "content": "q"}],
+                                   temperature=0.0, max_tokens=200, mock_response="ok")
+                self.assertEqual(reply.choices[0].message.content, "ok")
+
+    def test_a_model_that_takes_it_still_gets_it(self):
+        from litellm.utils import get_optional_params
+        sent = get_optional_params(model="gemini-2.5-flash", custom_llm_provider="gemini", temperature=0.0,
+                                   drop_params=True)
+        self.assertEqual(sent["temperature"], 0.0)
+
+
 class TestGuardrailChecks(unittest.TestCase):
 
     def test_a_check_without_a_context_parameter_still_runs(self):
