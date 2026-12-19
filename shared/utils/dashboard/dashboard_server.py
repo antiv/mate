@@ -1331,6 +1331,27 @@ class DashboardServer:
             return left_behind(session, name)
         return False
 
+    def _free_agent_name(self, base: str) -> str:
+        """base, or base_2, base_3, ...: the first that no agent has, with no folder in
+        agents/ and no rows left under it. Stricter than _check_agent_names, which lets a
+        platform administrator or the default workspace take such a name: nobody chose
+        this one, and the agent would run the folder's code or inherit the rows."""
+        from itertools import count
+        from shared.utils.agent_cleanup import left_behind
+        session = self.db_client.get_session() if self.db_client else None
+        if not session:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+        try:
+            name = base
+            for number in count(2):
+                if not (session.query(self.AgentConfig.id).filter(self.AgentConfig.name == name).first()
+                        or has_code_folder(self.project_root / "agents", name)
+                        or left_behind(session, name)):
+                    return name
+                name = f"{base}_{number}"
+        finally:
+            session.close()
+
     def _check_agent_names(self, ctx: RequestContext, name: str, parents: List[str],
                            config_id: Optional[int] = None) -> None:
         """D1: an agent name is unique across the installation, and parent_agents name
@@ -6977,6 +6998,43 @@ class DashboardServer:
                 audit_service.log(ctx.user_id, audit_service.ACTION_AGENT_CREATE, audit_service.RESOURCE_AGENT, resource_id=name, details={"project_id": config_data.get("project_id")}, request=request)
                 self._audit_disclosure_change(ctx.user_id, name, None, ai_disclosure_waiver, request)
             return {"success": success, "message": "Agent created successfully" if success else "Failed to create agent"}
+
+        @self.app.post("/dashboard/api/agents/generate", tags=["Dashboard - Agents"])
+        def generate_agent(ctx: RequestContext = Depends(get_request_context),
+                           request_raw: bytes = Depends(raw_body)):
+            """A draft agent from what it should do (`prompt`), written by the generator
+            model on the workspace's key, with the workspace's skills that fit it and a
+            name that is free. Saves nothing: the app shows it, and a person saves it with
+            `POST /dashboard/api/agents`. `project_id`, when given, must be the workspace's."""
+            if not ctx.is_admin:
+                raise HTTPException(status_code=403, detail="Forbidden")
+            from shared.utils import skills
+            from shared.utils.agent_generator import GenerateError, generate
+            try:
+                body = json.loads(request_raw)
+            except (ValueError, TypeError):
+                raise HTTPException(status_code=400, detail="The body must be JSON")
+            if not isinstance(body, dict) or not isinstance(body.get("prompt"), str):
+                raise HTTPException(status_code=400, detail="Say what the agent should do in prompt")
+            if body.get("project_id") is not None:
+                self._require_in_workspace(ctx, project_id=self._body_project_id(body["project_id"]))
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=503, detail="Database unavailable")
+            try:
+                available = skills.list_skills(session, ctx.workspace_id)
+            finally:
+                session.close()
+            try:
+                draft = generate(body["prompt"], ctx.workspace_id, available)
+            except GenerateError as e:
+                raise HTTPException(status_code=400, detail=str(e))
+            draft["name"] = self._free_agent_name(draft["name"])
+            notes = [f"Written by {draft['generator_model']} from your description: check that it does what "
+                     "you asked, and nothing else."]
+            notes += [f"The model gave the skill {name}, which was left out: the workspace has no such skill"
+                      for name in draft.pop("left_out")]
+            return {**draft, "notes": notes}
 
         @self.app.put("/dashboard/api/agents/{config_id}", tags=["Dashboard - Agents"])
         async def update_agent(
