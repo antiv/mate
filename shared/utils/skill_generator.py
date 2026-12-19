@@ -104,10 +104,10 @@ def generate(request: str, workspace_id: int, model: Optional[str] = None) -> Di
 
     from .provider_keys import completion
     try:
-        # On the key of the workspace the skill is for
+        # On the key of the workspace the skill is for. No temperature: some models take
+        # only their own, and LiteLLM refuses the call
         response = completion(ModelContext(workspace_id=workspace_id), model=model,
-                              messages=[{"role": "user", "content": PROMPT.format(request=request)}],
-                              temperature=0.3)
+                              messages=[{"role": "user", "content": PROMPT.format(request=request)}])
     except Exception as e:
         logger.error("Skill generator model %s failed: %s", model, e)
         raise GenerateError(f"The model {model} failed: {type(e).__name__}")
