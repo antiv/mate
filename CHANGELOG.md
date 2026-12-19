@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Generate a skill works on models that take only their default temperature**, such as `openai/gpt-5` and `anthropic/claude-opus-4-7`: no temperature is sent. LiteLLM refused every call to them before it went out.
+- **MATE's own model calls work on those models too**: the eval judge, suggested fixes, online evals, long-term memory's extraction, the hallucination guardrail, Work Room titles, the wizard's site analysis and the mystery game. They leave out a temperature the model doesn't take (LiteLLM's `drop_params`), and send it to every other model as before.
 
 ## [2.4.0] - 2026-12-08
 
