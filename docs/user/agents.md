@@ -95,6 +95,28 @@ agent copied, with `_copy` after the name and an empty **API key**, since the pa
 never shows a stored key. Creating a root agent asks whether to make a folder for it
 under the server's `agents/` folder.
 
+### Draft an agent from a description
+
+An app such as [MATE Workroom](connected-apps.md) can have a model draft an agent from
+what you say it should do, at most 4000 characters. The dashboard has no button for it.
+You need to be an owner or admin of the workspace.
+
+The model writes the name, the description and the instruction, and picks the
+[skills](skills.md) of this workspace that fit. Nothing is saved until you save the draft.
+Before you do, check:
+
+- **The instruction**: that it says what you asked, and nothing else.
+- **The model**: always the installation's default, so choose another if this workspace
+  has no key for it.
+- **The allowed roles**: the draft has none, which means only administrators can use the
+  agent. See [Who can use an agent](#who-can-use-an-agent).
+- **The tools**: the draft has none besides its skills. Add those it needs on the agent's
+  page.
+
+The server's administrator names the model that drafts, as for
+[Generate](skills.md#generate-a-skill) on the Skills page. Without one, the app gets an
+error that names the setting.
+
 ### The basics
 
 | Field | What to enter |

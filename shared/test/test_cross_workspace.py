@@ -176,6 +176,7 @@ BODIES_NAMING_B: Dict[Route, dict] = {
     ("POST", "/dashboard/api/agents"): {"data": {
         "name": "new_agent", "type": "llm", "project_id": "{project_id}",
         "description": "d", "instruction": "i"}},
+    ("POST", "/dashboard/api/agents/generate"): {"json": {"prompt": "p", "project_id": "{project_id}"}},
     ("POST", "/dashboard/api/agents/build-binary"): {"json": {"project_id": "{project_id}"}},
     ("POST", "/dashboard/api/templates/sync"): {"json": {"project_id": "{project_id}"}},
     ("POST", "/dashboard/api/knowledge/sources"): {"json": {
@@ -756,6 +757,24 @@ class TestLogsAndOperations(_TwoWorkspaces):
         session = self.Session()
         self.assertEqual(session.query(Skill).filter_by(name="tidy").count(), 0)
         session.close()
+
+    def test_an_agent_is_generated_with_the_current_workspaces_skills_and_key(self):
+        b_skill = self.b_ids()["skill_id"]
+        session = self.Session()
+        name = session.get(Skill, int(b_skill)).name
+        session.close()
+        reply = MagicMock()
+        reply.choices[0].message.content = json.dumps(
+            {"name": "tidier", "description": "Tidies.", "instruction": "Tidy.", "skills": [name]})
+        for workspace_id, skills in ((A, []), (B, [name])):
+            with patch.dict(os.environ, {"SKILL_GENERATOR_MODEL": "openai/gpt-test"}), \
+                    patch("shared.utils.provider_keys.completion", return_value=reply) as completion:
+                response = self.client.post("/dashboard/api/agents/generate", headers=_platform_admin(workspace_id),
+                                            json={"prompt": "Tidy text."})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["skills"], skills)
+            self.assertEqual(completion.call_args.args[0].workspace_id, workspace_id)
+            self.assertEqual(name in completion.call_args.kwargs["messages"][0]["content"], workspace_id == B)
 
     def test_a_token_acts_in_the_current_workspace(self):
         with patch("shared.utils.audit_service.log"):

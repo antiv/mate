@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **352** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **353** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 327 routes.
+Port 8000. Everything a browser or an external client talks to. 328 routes.
 
 ### Authentication
 
@@ -78,6 +78,7 @@ Agent configuration and management API endpoints.
 | `GET` | `/dashboard/api/agents/build-binary/{build_id}/download` | Download the completed binary | shared/utils/dashboard/dashboard_server.py · download_build |
 | `GET` | `/dashboard/api/agents/build-binary/{build_id}/status` | Poll the status of a background binary build | shared/utils/dashboard/dashboard_server.py · get_build_status |
 | `GET` | `/dashboard/api/agents/export` | Export agent configurations as JSON with optional filtering | shared/utils/dashboard/dashboard_server.py · export_agents |
+| `POST` | `/dashboard/api/agents/generate` | A draft agent from what it should do (`prompt`), written by the generator model on the workspace's key, with the workspace's skills that fit it and a name that is free | shared/utils/dashboard/dashboard_server.py · generate_agent |
 | `POST` | `/dashboard/api/agents/import` | Import agent configurations from JSON | shared/utils/dashboard/dashboard_server.py · import_agents |
 | `POST` | `/dashboard/api/agents/reinitialize-all` | Clear all cached agents to force reinitialization by proxying to ADK server | shared/utils/dashboard/dashboard_server.py · reinitialize_all_agents |
 | `POST` | `/dashboard/api/agents/{agent_name}/clone` | Deep-copy a root agent and its sub-agent tree into another project | shared/utils/dashboard/dashboard_server.py · clone_agent_tree |
