@@ -47,6 +47,8 @@ class TestGenerate(unittest.TestCase):
         prompt = completion.call_args.kwargs["messages"][0]["content"]
         self.assertIn("<request>\nAnswer questions about our returns.\n</request>", prompt)
         self.assertEqual(completion.call_args.kwargs["model"], "openai/gpt-test")
+        # LiteLLM refuses any but the default for some models (gpt-5, Claude Opus 4.7)
+        self.assertNotIn("temperature", completion.call_args.kwargs)
 
     def test_the_model_falls_back_to_the_improver(self):
         with patch.dict(os.environ, {"SKILL_GENERATOR_MODEL": "", "EVAL_IMPROVE_MODEL": "m-improve",
