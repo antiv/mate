@@ -102,6 +102,9 @@ The model is the one set in `SKILL_GENERATOR_MODEL` on the server, else
 The dialog names it. With none set, **Generate** is off. Only your description goes to
 the model.
 
+An app such as MATE Workroom can have the same model draft an agent, which may be given
+skills of this workspace. An owner or admin saves the draft; nothing is saved before that.
+
 Agents can't generate skills: it is a button on this page, not a tool. A skill steers
 every agent that uses it, so a person writes or accepts each one.
 
