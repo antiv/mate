@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Draft an agent from a description**: `POST /dashboard/api/agents/generate` has a model write an agent's name, description and instruction from `prompt` and pick from the workspace's skills, for an app such as MATE Workroom to show and save through `POST /dashboard/api/agents`. It saves nothing, gives the agent no tool but the skills, and uses the model of **Generate** on the Skills page (`SKILL_GENERATOR_MODEL`). See `docs/dev/skills.md`.
+
 ## [2.4.0] - 2026-12-08
 
 **Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: numpy and sqlite-vec are new. The first start adds V068, V069 and V070: new tables, and new columns on them. No existing row changes.

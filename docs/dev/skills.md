@@ -12,6 +12,7 @@ covers:
   - shared/utils/agent_move.py::_move_agents
   - templates/skill_catalog/**
   - shared/utils/skill_generator.py
+  - shared/utils/agent_generator.py
 ---
 
 # Skills
@@ -280,6 +281,44 @@ it is `create_skill`, as for any skill.
 The model's own-servers check (`aside_refusal`) doesn't apply: no conversation goes
 to the model, only the admin's text. No agent tool calls `generate`, so a
 conversation can't make a skill.
+
+### Drafting an agent
+
+`POST /dashboard/api/agents/generate` is the same for an agent, for an app such as MATE
+Workroom; the dashboard has no button for it. It is admin-only and saves nothing.
+
+```json
+{"prompt": "Review Flutter code against our style", "project_id": 1}
+```
+
+`prompt` is at most 4000 characters. `project_id` may be left out; one that isn't the
+workspace's answers 404 before the model is called. The answer:
+
+```json
+{"name": "flutter_reviewer", "type": "llm", "description": "...", "instruction": "...",
+ "model_name": "gemini-2.5-flash", "skills": ["dart-style"],
+ "tool_config": {"skills": ["dart-style"]},
+ "generator_model": "openai/gpt-4o", "notes": ["Written by openai/gpt-4o ..."]}
+```
+
+`shared/utils/agent_generator.py` takes only the name, description, instruction and
+skills from the model's reply:
+
+- **name** is made into one an agent can have (`agent_name`), and `_free_agent_name` adds
+  `_2`, `_3` and so on while an agent has it, `agents/` has a folder of it, or rows of an
+  old agent are left under it. The last two hold for every caller, unlike on a save,
+  since nobody chose the name.
+- **instruction**: a `{placeholder}` becomes `<placeholder>`, since ADK looks a name in
+  braces, or an artifact in `{artifact.<file name>}`, up in the session and fails the run
+  when it isn't there.
+- **skills** are picked from the workspace's, whose names and descriptions the prompt
+  lists. Any other name is left out, with a note.
+- **type** is always `llm`, **model_name** the installation's default (`GEMINI_MODEL`),
+  and **tool_config** holds the skills and no other tool.
+
+The model is `generator_model()`, on the workspace's key. To save the draft, the app
+sends the fields to `POST /dashboard/api/agents` as a form, with `project_id` and
+`tool_config` as JSON text. That route checks them as any agent's.
 
 ## The page
 

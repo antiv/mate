@@ -68,7 +68,7 @@ Every environment variable the code reads: **151** in total. Descriptions come f
 | `EVAL_REGRESSION_WEBHOOK_URL` | — | POST target for eval regression reports | `shared/utils/dashboard/dashboard_server.py` |
 | `EVENT_LOOP_LAG_WARN_MS` | `250` | Event loop lag: a warning in the log, with the requests in flight, when the auth server's event loop is held longer than this. While it is held, every request waits, a client's included. 0 turns the warning off; the Prometheus histogram mate_event_loop_lag_seconds stays. | `server/loop_monitor.py` |
 | `GEMINI_API_KEY` | — | Google Gemini key (falls back to GOOGLE_API_KEY) | `shared/utils/embedding_service.py`, `shared/utils/langgraph/model_factory.py`, `shared/utils/model_groups.py` +1 more |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Default Gemini model | `server/workspace_model_routes.py`, `shared/utils/langgraph/model_factory.py`, `shared/utils/tools/subagent_delegation_tool.py` +1 more |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Default Gemini model | `server/workspace_model_routes.py`, `shared/utils/agent_generator.py`, `shared/utils/langgraph/model_factory.py` +2 more |
 | `GITHUB_CLIENT_ID` | — | GitHub (OAuth 2.0) — create at https://github.com/settings/developers Authorization callback URL: https://<your-domain>/auth/callback/github | `server/oauth_routes.py` |
 | `GITHUB_CLIENT_SECRET` | — | — | `server/oauth_routes.py` |
 | `GOOGLE_API_KEY` | — | — | `shared/utils/embedding_service.py`, `shared/utils/langgraph/model_factory.py`, `shared/utils/model_groups.py` +2 more |
@@ -126,7 +126,7 @@ Every environment variable the code reads: **151** in total. Descriptions come f
 | `SECRET_KEY` | — | Signs the encrypted session cookie; set in production! | `auth_server.py` |
 | `SESSION_DB_URL` | `sqlite+aiosqlite:///standalone_session.db` | Session store URL (standalone builds) | `standalone_server.py` |
 | `SESSION_SECURE_COOKIE` | `false` | Set to true behind TLS in production | `auth_server.py` |
-| `SKILL_GENERATOR_MODEL` | — | Model that drafts a skill from its description (Generate on the Skills page); falls back to EVAL_IMPROVE_MODEL | `shared/utils/skill_generator.py` |
+| `SKILL_GENERATOR_MODEL` | — | Model that drafts a skill from its description (Generate on the Skills page), or an agent for an app; falls back to EVAL_IMPROVE_MODEL | `shared/utils/skill_generator.py` |
 | `SMTP_FROM` | `(computed)` | From address (defaults to SMTP_USER) | `shared/utils/notify.py`, `shared/utils/shop_service.py` |
 | `SMTP_HOST` | — | SMTP server for alert and trigger emails; empty disables sending | `server/invitation_routes.py`, `shared/utils/notify.py`, `shared/utils/shop_service.py` +1 more |
 | `SMTP_PASS` | — | SMTP login password | `shared/utils/notify.py`, `shared/utils/shop_service.py` |

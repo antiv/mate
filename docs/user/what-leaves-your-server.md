@@ -94,7 +94,9 @@ to](model-groups.md#what-else-mate-sends-a-conversation-to).
 
 **Generate** on the [Skills](skills.md#generate-a-skill) page sends the description you
 type, and nothing else, to `SKILL_GENERATOR_MODEL`, else `EVAL_IMPROVE_MODEL` or
-`EVAL_JUDGE_MODEL`, on the workspace's key. With none of them set, it is off.
+`EVAL_JUDGE_MODEL`, on the workspace's key. With none of them set, it is off. An app that
+drafts an agent from a description sends that description, and the names and descriptions
+of the workspace's skills, to the same model.
 
 ## Tools
 
