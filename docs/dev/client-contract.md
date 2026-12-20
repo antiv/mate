@@ -8,6 +8,7 @@ covers:
   - server/client_tools.py
   - server/client_notifications.py
   - server/client_context.py
+  - server/handoff_routes.py
   - shared/utils/agent_setup.py
   - shared/utils/langgraph/api.py
   - shared/version.py
@@ -19,8 +20,8 @@ covers:
 A client such as [MATE Workroom](https://github.com/antiv/mate_workroom), the desktop
 app, talks to a MATE server through the routes on this page. They are a contract:
 `shared/test/test_client_contract.py` (`TestClientInfo`, `TestDesktopClient`,
-`TestDesktopClientSettings`) calls each of them on the real auth server, so a release can't
-change one unnoticed. Nothing here is specific to one app.
+`TestDesktopClientSettings`, `TestOperatorClient`) calls each of them on the real auth
+server, so a release can't change one unnoticed. Nothing here is specific to one app.
 
 Every other route, the rest of `/dashboard/api/` included, belongs to the dashboard and
 may change in any release.
@@ -36,7 +37,7 @@ needs no sign-in, and answers:
 ```json
 {"server": "mate", "version": "2.2.2", "contract": 1,
  "features": ["app_sign_in", "client_tool_rules", "client_tools", "memories",
-              "notifications", "session_context"]}
+              "notifications", "operator_inbox", "session_context"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -50,7 +51,9 @@ needs no sign-in, and answers:
   approval rules apply to them and that a card says what made it ask
   ([Approvals](#approvals)), `memories` is
   [what the agents remember about the person](#memories), `notifications` is
-  [what the app polls for](#notifications), and `session_context` is
+  [what the app polls for](#notifications), `operator_inbox` is
+  [the conversations handed over to the team](#handed-over-conversations), the
+  `handoffs` of the notifications and their stream, and `session_context` is
   [what an agent's model calls hold](#an-agents-context).
 
 A server that answers 404 here predates the contract (2.2 and older).
@@ -315,7 +318,9 @@ for what to tell the person, in the request's workspace:
  "decisions": [{"id": 9, "agent_name": "bot", "tool_name": "refund", "session_id": "...",
                 "status": "approved", "decided_by": "boss@corp.com", "decided_at": "...",
                 "resume_status": "resumed"}],
- "sessions": [{"id": "...", "agent": "bot", "title": "Today", "updated_at": "..."}]}
+ "sessions": [{"id": "...", "agent": "bot", "title": "Today", "updated_at": "..."}],
+ "handoffs": [{"id": 4, "agent_name": "bot", "status": "waiting", "channel": "widget",
+               "new_messages": 0, "started_at": "...", "expires_at": "...", "taken_at": null}]}
 ```
 
 - `approvals` are the requests waiting now for the person to decide, as
@@ -329,6 +334,11 @@ for what to tell the person, in the request's workspace:
 - `sessions` are the person's sessions with the agents they may chat with that changed
   after `since`: a run that went on after a decision, or finished while the app wasn't
   reading it. Open the session for its events.
+- `handoffs`, on a server that lists `operator_inbox`, are the conversations handed
+  over to the team that the person operates: those that wait for an operator, and those
+  the person took. Like `approvals`, they are listed on every call while they are so,
+  without `since`. `new_messages` goes up when the person in the conversation writes
+  again. An older server leaves the key out.
 
 `since` is an ISO 8601 time; without a zone it is UTC. Without `since`, `decisions` and
 `sessions` are empty, so the first call only gives `next_since`. Each list has at most
@@ -338,6 +348,64 @@ come twice: key on its `id` (and a session on its `updated_at`).
 The answer is read from the database each time, so it is the same whichever server
 process answers. It is a few small queries; polling once every 30 to 60 seconds is
 enough.
+
+### Without waiting for the poll
+
+On a server that lists `operator_inbox`, the app can keep
+
+```
+GET /api/client/notifications/stream?since=<the last next_since>
+```
+
+open instead. It answers server-sent events (`server/client_notifications.py`,
+`stream`):
+
+- `event: notifications` with the answer above, at once, and then each time something
+  is new: a request or a hand-over that waits appeared or went, a hand-over was taken or
+  got a message, or a decision or a changed session came. Each decision and each session
+  change is sent once on a stream.
+- a comment line (`: alive`) when nothing was sent for 15 seconds;
+- `event: end` with `{"next_since": ...}` after 10 minutes, and the stream closes. The app
+  opens it again with that `next_since`, so a signed-out token stops it within 10
+  minutes.
+
+The server reads the database every 3 seconds for each open stream, so it works with any
+number of server processes. `GET /api/client/notifications` stays as it is.
+
+## Handed-over conversations
+
+An agent can hand a conversation to a person of the team ([Handing a conversation to a
+person](../user/handoff.md)). On a server that lists `operator_inbox`, the app can be
+the operator's inbox, with the routes the dashboard's **Handed over** page uses:
+
+```
+GET  /dashboard/api/handoffs?open=true
+GET  /dashboard/api/handoffs/{id}
+POST /dashboard/api/handoffs/{id}/take
+POST /dashboard/api/handoffs/{id}/answer      {"text": "..."}
+POST /dashboard/api/handoffs/{id}/hand-back
+```
+
+- The list answers `{"handoffs": [...], "total": n, "can_operate": true}`: with
+  `open=true`, the waiting and taken ones, oldest first; with `open=false`, all of them,
+  newest first. `can_operate` is false, with an empty list, for a person who operates
+  nothing. A hand-over has `id`, `status` (`waiting`, `taken`, `closed`, `expired`,
+  `cancelled`), `agent_name`, `channel` (`widget`, `slack`, `client`), `reason`,
+  `note`, `summary`, `operator`, `new_messages`, `started_at`, `expires_at` and
+  `taken_at`.
+- One hand-over answers `{"handoff": {...}, "events": [...]}`, with the conversation's
+  events as the agent server keeps them, or `events` null when they can't be read. An
+  operator's answer is an event with author `operator` and
+  `customMetadata.mate_operator`, the name the person sees.
+- Take answers `{"handoff": {...}}`, or 409 when another operator took it first or it
+  ended. Answer needs the conversation taken by the person (409 otherwise), at most
+  4,000 characters, and answers `{"handoff": {...}, "event": {...}}`. Hand back answers
+  `{"handoff": {...}}` with `status` `closed`.
+
+The person operates the hand-overs of their workspace when they are its owner or an
+admin, and else those of the agents whose settings name one of their agent roles as
+operators, not of their own conversations. Any other is a 404. The app hears of new ones
+in the [notifications](#notifications).
 
 ## Memories
 
@@ -484,7 +552,7 @@ workspace, or one the person may not chat with, answers 404.
 
 ## Changing the contract
 
-A change that makes a test of `TestDesktopClient`, `TestDesktopClientSettings` or
-`TestClientInfo` change is a
+A change that makes a test of `TestDesktopClient`, `TestDesktopClientSettings`,
+`TestOperatorClient` or `TestClientInfo` change is a
 breaking change for clients. It raises `CONTRACT` in `server/client_routes.py` and goes
 in the release notes. A new feature a client can check for goes in `FEATURES`.

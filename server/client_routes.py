@@ -5,6 +5,7 @@ The routes it uses after that are its contract: docs/dev/client-contract.md.
     GET /api/client/info   the server's version and what it supports; no sign-in
     GET /api/client/me              who the caller is, and in which workspace
     GET /api/client/notifications   what to tell the person (server/client_notifications.py)
+    GET /api/client/notifications/stream   the same, as server-sent events (#587, 4)
     GET, DELETE /api/client/memories   what the agents remember about the person (#555, 1.4)
     GET /api/client/context   what an agent's model calls hold before the conversation
 """
@@ -12,6 +13,7 @@ The routes it uses after that are its contract: docs/dev/client-contract.md.
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 
 from server.request_context import RequestContext, get_api_request_context
 from shared.version import VERSION
@@ -27,8 +29,10 @@ CONTRACT = 1
 # client_tool_rules: the agent's require_confirmation applies to client tools (#555, 3.2), and
 # a card says why it asks (toolConfirmation.payload.mateAsk)
 # session_context: GET /api/client/context
+# operator_inbox: the hand-over routes of /dashboard/api/handoffs, handoffs in the
+# notifications, and GET /api/client/notifications/stream (#587, 4)
 FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "memories", "notifications",
-            "session_context")
+            "operator_inbox", "session_context")
 
 
 @router.get("/info")
@@ -59,6 +63,21 @@ def client_notifications(request: Request, since: Optional[str] = None,
     except ValueError:
         raise HTTPException(status_code=400, detail="since must be an ISO 8601 time")
     return notifications(getattr(request.app.state, "dashboard_server", None), ctx, after)
+
+
+@router.get("/notifications/stream")
+def client_notifications_stream(request: Request, since: Optional[str] = None,
+                                ctx: RequestContext = Depends(get_api_request_context)) -> StreamingResponse:
+    """The notifications as server-sent events: the answer at once, then each time there
+    is something new, until the stream ends after a few minutes with its next_since."""
+    from server.client_notifications import parse_since, stream
+    try:
+        after = parse_since(since)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="since must be an ISO 8601 time")
+    events = stream(request, getattr(request.app.state, "dashboard_server", None), ctx, after)
+    return StreamingResponse(events, media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 def _own_person(request: Request, ctx: RequestContext) -> str:

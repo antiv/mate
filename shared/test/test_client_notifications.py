@@ -147,5 +147,75 @@ class TestClientNotifications(_DesktopClient):
         self.assertEqual([s["id"] for s in self._get(SINCE).json()["sessions"]], [SESSION_ID])
 
 
+class _Request:
+    """A request whose client goes away after `after` checks."""
+
+    def __init__(self, after=None):
+        self.after, self.checks = after, 0
+
+    async def is_disconnected(self):
+        self.checks += 1
+        return self.after is not None and self.checks > self.after
+
+
+def _answer(approvals=(), decisions=(), sessions=(), handoffs=()):
+    return {"next_since": "2026-12-05T10:00:00+00:00", "approvals": [{"id": i} for i in approvals],
+            "decisions": [{"id": i} for i in decisions],
+            "sessions": [{"id": i, "updated_at": u} for i, u in sessions],
+            "handoffs": [{"id": i, "status": st, "new_messages": n} for i, st, n in handoffs]}
+
+
+class TestTheStream(unittest.TestCase):
+    """GET /api/client/notifications/stream (#587, 4): what stream() sends of the answers
+    it reads."""
+
+    def _events(self, answers, request=None, **limits):
+        import asyncio
+        from unittest.mock import patch
+        from server import client_notifications as cn
+        answers = list(answers)
+        reads = iter(answers)
+        settings = {"CHECK_SECONDS": 0, "KEEPALIVE_SECONDS": 1000, "STREAM_SECONDS": 1000, **limits}
+
+        async def collect():
+            out = []
+            async for chunk in cn.stream(request or _Request(after=len(answers)), None, None, None):
+                out.append(chunk)
+            return out
+
+        with patch.multiple(cn, notifications=lambda *a: next(reads, answers[-1]), **settings):
+            return asyncio.run(collect())
+
+    def _names(self, chunks):
+        return [c.split("\n")[0] for c in chunks]
+
+    def test_the_first_answer_at_once_and_then_only_news(self):
+        chunks = self._events([_answer(approvals=[1]), _answer(approvals=[1]), _answer(approvals=[1, 2])])
+        self.assertEqual(self._names(chunks), ["event: notifications", "event: notifications"])
+
+    def test_a_hand_over_with_a_new_message_is_news(self):
+        chunks = self._events([_answer(handoffs=[(5, "waiting", 0)]), _answer(handoffs=[(5, "waiting", 0)]),
+                               _answer(handoffs=[(5, "taken", 0)]), _answer(handoffs=[(5, "taken", 1)])])
+        self.assertEqual(len(chunks), 3)
+
+    def test_a_decision_or_a_session_is_sent_once(self):
+        import json
+        chunks = self._events([_answer(), _answer(decisions=[9], sessions=[("s", "t1")]),
+                               _answer(decisions=[9], sessions=[("s", "t1")]),
+                               _answer(decisions=[9], sessions=[("s", "t2")])])
+        self.assertEqual(len(chunks), 3)
+        last = json.loads(chunks[-1].split("\n")[1][len("data: "):])
+        self.assertEqual((last["decisions"], last["sessions"]), ([], [{"id": "s", "updated_at": "t2"}]))
+
+    def test_it_ends_with_next_since(self):
+        chunks = self._events([_answer()], request=_Request(), STREAM_SECONDS=0.05)
+        self.assertEqual(self._names(chunks)[0], "event: notifications")
+        self.assertEqual(chunks[-1], 'event: end\ndata: {"next_since": "2026-12-05T10:00:00+00:00"}\n\n')
+
+    def test_a_comment_keeps_it_alive(self):
+        chunks = self._events([_answer(), _answer(), _answer()], KEEPALIVE_SECONDS=0)
+        self.assertEqual(chunks[1:], [": alive\n\n", ": alive\n\n"])
+
+
 if __name__ == "__main__":
     unittest.main()

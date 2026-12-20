@@ -41,7 +41,7 @@ from server.pat_auth import verify_pat_hash
 from shared.utils import database_client, rate_limit_service, token_usage_service, user_service
 from shared.utils.auth_utils import revoke_token
 from shared.utils.models import (
-    AgentConfig, ApprovalRequest, Base, PersonalAccessToken, PersonMemory, Project, ResponseFeedback,
+    AgentConfig, ApprovalRequest, Base, Handoff, PersonalAccessToken, PersonMemory, Project, ResponseFeedback,
     TokenUsageLog, User, WidgetApiKey, Workspace, WorkspaceMember,
 )
 from shared.version import VERSION
@@ -297,6 +297,7 @@ class TestClientInfo(_ClientContract):
         self.assertIn("client_tool_rules", body["features"])
         self.assertIn("memories", body["features"])
         self.assertIn("notifications", body["features"])
+        self.assertIn("operator_inbox", body["features"])
         self.assertIn("session_context", body["features"])
 
     def test_the_version_is_the_newest_release(self):
@@ -609,7 +610,9 @@ class TestDesktopClient(_DesktopClient):
         first = self.client.get("/api/client/notifications", headers=self._headers())
         self.assertEqual(first.status_code, 200, first.text)
         body = first.json()
-        self.assertEqual(set(body), {"next_since", "approvals", "decisions", "sessions"})
+        self.assertEqual(set(body), {"next_since", "approvals", "decisions", "sessions", "handoffs"})
+        # Not an operator of any agent
+        self.assertEqual(body["handoffs"], [])
         (waiting,) = body["approvals"]
         self.assertEqual((waiting["agent_name"], waiting["tool_name"]), (AGENT, "send_invoice"))
         self.assertEqual(set(waiting), {"id", "agent_name", "tool_name", "requested_at", "expires_at"})
@@ -729,6 +732,130 @@ class TestDesktopClient(_DesktopClient):
 
     def test_context_needs_a_sign_in(self):
         self.assertEqual(self.client.get(f"/api/client/context?agent={AGENT}").status_code, 401)
+
+
+VISITOR = "widget_1_visitor"
+VISITOR_SESSION = "s-visitor"
+VISITOR_PATH = f"/apps/{AGENT}/users/{VISITOR}/sessions/{VISITOR_SESSION}"
+VISITOR_EVENTS = [{"id": "e-1", "author": "user", "timestamp": 1764900000.0,
+                   "content": {"role": "user", "parts": [{"text": "I want a person"}]}}]
+
+
+class TestOperatorClient(_DesktopClient):
+    """MATE Workroom as the operator's client (#587, 4): the member's agent role is one
+    the agent hands conversations to."""
+
+    def setUp(self):
+        super().setUp()
+        session = database_client.get_database_client().get_session()
+        row = session.query(AgentConfig).filter_by(name=AGENT).first()
+        config = json.loads(row.tool_config)
+        config["handoff"] = {"operators": ["approver"], "team_name": "Support team"}
+        row.tool_config = json.dumps(config)
+        handoff = Handoff(agent_name=AGENT, app_name=AGENT, user_id=VISITOR, session_id=VISITOR_SESSION,
+                          open_session=VISITOR_SESSION, channel="widget", reason="tool",
+                          workspace_id=1, project_id=1, started_at=datetime(2026, 12, 5, 10, 0),
+                          expires_at=datetime(2026, 12, 5, 10, 15))
+        session.add(handoff)
+        session.commit()
+        self.handoff_id = handoff.id
+        session.close()
+        patcher = patch("shared.utils.handoff.write_event", return_value=True)
+        self.written = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _agent_server(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == VISITOR_PATH and request.method == "GET":
+            self.agent_server_saw.append((request.method, path, None))
+            return httpx.Response(200, json={"id": VISITOR_SESSION, "appName": AGENT, "userId": VISITOR,
+                                             "state": {}, "events": VISITOR_EVENTS})
+        if path == f"/api/operator-event/{AGENT}/{VISITOR}/{VISITOR_SESSION}":
+            self.agent_server_saw.append((request.method, path, json.loads(request.content)))
+            return httpx.Response(200, json={"ok": True})
+        return super()._agent_server(request)
+
+    def test_the_inbox(self):
+        listed = self.client.get("/dashboard/api/handoffs", headers=self._headers())
+        self.assertEqual(listed.status_code, 200, listed.text)
+        body = listed.json()
+        self.assertTrue(body["can_operate"])
+        (waiting,) = body["handoffs"]
+        self.assertEqual((waiting["id"], waiting["status"], waiting["agent_name"], waiting["channel"]),
+                         (self.handoff_id, "waiting", AGENT, "widget"))
+        for key in ("reason", "summary", "operator", "new_messages", "started_at", "expires_at"):
+            self.assertIn(key, waiting)
+
+        one = self.client.get(f"/dashboard/api/handoffs/{self.handoff_id}", headers=self._headers())
+        self.assertEqual(one.status_code, 200, one.text)
+        self.assertEqual(one.json()["events"], VISITOR_EVENTS)
+
+        # An answer before taking it
+        early = self.client.post(f"/dashboard/api/handoffs/{self.handoff_id}/answer",
+                                 headers=self._headers(), json={"text": "Hello"})
+        self.assertEqual(early.status_code, 409)
+
+        taken = self.client.post(f"/dashboard/api/handoffs/{self.handoff_id}/take", headers=self._headers())
+        self.assertEqual(taken.status_code, 200, taken.text)
+        self.assertEqual((taken.json()["handoff"]["status"], taken.json()["handoff"]["operator"]),
+                         ("taken", MEMBER))
+
+        answer = self.client.post(f"/dashboard/api/handoffs/{self.handoff_id}/answer",
+                                  headers=self._headers(), json={"text": "Hello, I'm here"})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        event = answer.json()["event"]
+        self.assertEqual(event["author"], "operator")
+        self.assertEqual(event["customMetadata"]["mate_operator"], "Support team")
+        (written,) = [b for m, p, b in self.agent_server_saw if p.startswith("/api/operator-event/")]
+        self.assertEqual(written["event"]["content"]["parts"][0]["text"], "Hello, I'm here")
+
+        back = self.client.post(f"/dashboard/api/handoffs/{self.handoff_id}/hand-back", headers=self._headers())
+        self.assertEqual(back.status_code, 200, back.text)
+        self.assertEqual(back.json()["handoff"]["status"], "closed")
+        self.assertEqual(self.client.get("/dashboard/api/handoffs", headers=self._headers()).json()["handoffs"], [])
+
+    def test_a_hand_over_of_another_workspace(self):
+        resp = self.client.get(f"/dashboard/api/handoffs/{self.handoff_id}", headers=self._headers("2"))
+        self.assertIn(resp.status_code, (403, 404))
+
+    def test_the_notifications_list_what_waits(self):
+        body = self.client.get("/api/client/notifications", headers=self._headers()).json()
+        (waiting,) = body["handoffs"]
+        self.assertEqual(set(waiting), {"id", "agent_name", "status", "channel", "new_messages",
+                                        "started_at", "expires_at", "taken_at"})
+        self.assertEqual((waiting["id"], waiting["status"]), (self.handoff_id, "waiting"))
+        # Taken by the person, it stays; by someone else, it goes
+        self.client.post(f"/dashboard/api/handoffs/{self.handoff_id}/take", headers=self._headers())
+        (taken,) = self.client.get("/api/client/notifications", headers=self._headers()).json()["handoffs"]
+        self.assertEqual(taken["status"], "taken")
+        session = database_client.get_database_client().get_session()
+        session.query(Handoff).filter_by(id=self.handoff_id).update({"operator": "someone@corp.com"})
+        session.commit()
+        session.close()
+        self.assertEqual(self.client.get("/api/client/notifications", headers=self._headers()).json()["handoffs"], [])
+
+    def test_the_stream(self):
+        from server import client_notifications
+        with patch.object(client_notifications, "STREAM_SECONDS", 0.2), \
+                patch.object(client_notifications, "CHECK_SECONDS", 0.05):
+            resp = self.client.get("/api/client/notifications/stream", headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertTrue(resp.headers["content-type"].startswith("text/event-stream"))
+        events = [block.split("\n") for block in resp.text.strip().split("\n\n")]
+        first, last = events[0], events[-1]
+        self.assertEqual(first[0], "event: notifications")
+        body = json.loads(first[1][len("data: "):])
+        self.assertEqual(set(body), {"next_since", "approvals", "decisions", "sessions", "handoffs"})
+        self.assertEqual(body["handoffs"][0]["id"], self.handoff_id)
+        # Nothing changed, so nothing more until the end
+        self.assertEqual(last[0], "event: end")
+        self.assertIn("next_since", json.loads(last[1][len("data: "):]))
+        self.assertEqual(len(events), 2)
+
+    def test_the_stream_needs_sign_in(self):
+        self.assertEqual(self.client.get("/api/client/notifications/stream").status_code, 401)
+        self.assertEqual(self.client.get("/api/client/notifications/stream?since=soon",
+                                         headers=self._headers()).status_code, 400)
 
 
 class TestDesktopClientSettings(_DesktopClient):
