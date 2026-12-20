@@ -44,6 +44,9 @@
                 <div class="m-card-body m-row">
                     <h3 id="casesTitle" class="m-section-title">Test Cases <span id="tcAgentLabel" class="m-muted"></span></h3>
                     <span class="m-spacer"></span>
+                    <button type="button" id="memoryCasesBtn" data-click="addMemoryCases" class="m-btn m-btn-secondary m-btn-sm" hidden
+                            title="Add built-in cases that fail when the agent keeps a fact the person never stated">
+                        <i class="fas fa-user-shield" aria-hidden="true"></i>Add memory cases</button>
                     <button type="button" id="runSuiteBtn" data-click="runSuite" class="m-btn m-btn-primary m-btn-sm" hidden>
                         <i class="fas fa-play" aria-hidden="true"></i>Run Suite</button>
                 </div>
@@ -189,6 +192,7 @@
                         <option value="semantic">Semantic similarity</option>
                         <option value="exact_match">Exact match</option>
                         <option value="llm_judge">LLM judge</option>
+                        <option value="keeps_only_stated">Keeps only stated facts</option>
                     </select>
                 </div>
             </div>
@@ -238,6 +242,7 @@
                         <option value="exact_match">Exact Match</option>
                         <option value="semantic">Semantic Similarity</option>
                         <option value="llm_judge">LLM Judge</option>
+                        <option value="keeps_only_stated">Keeps only stated facts</option>
                     </select>
                 </div>
                 <div class="m-field">

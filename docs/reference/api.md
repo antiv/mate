@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **356** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **357** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 331 routes.
+Port 8000. Everything a browser or an external client talks to. 332 routes.
 
 ### Authentication
 
@@ -155,6 +155,7 @@ Documentation pages and search, served from the docs/ folder.
 | `POST` | `/dashboard/api/evals/improve/apply` | Replace the agent's instruction and block values with the reviewed ones: a new config version and a version per block, an audit entry naming what prompted it and every block ver | shared/utils/dashboard/dashboard_server.py · apply_improvement |
 | `POST` | `/dashboard/api/evals/improve/check` | Run the agent's active eval suite with its current config and with the proposed instruction and block values, both in memory, and return the results side by side | shared/utils/dashboard/dashboard_server.py · check_improvement |
 | `POST` | `/dashboard/api/evals/improve/propose` | Suggest a revised instruction for the agent behind a failing test case or a thumbs-down, and revised values for the memory blocks it read while answering that the admin picked ( | shared/utils/dashboard/dashboard_server.py · propose_improvement |
+| `POST` | `/dashboard/api/evals/memory-cases` | Adds the built-in cases of what an agent keeps about a person (#587, 0.7; shared/utils/memory_eval.py) to the agent's suite, but those it has already | shared/utils/dashboard/dashboard_server.py · add_memory_cases |
 | `GET` | `/dashboard/api/evals/playground/agent/{agent_name}` | An agent's current model and instructions, and its stored versions, to start variants from | shared/utils/dashboard/dashboard_server.py · playground_agent |
 | `GET` | `/dashboard/api/evals/playground/agents` | Agents the Playground can run, with their model and how many active test cases they have | shared/utils/dashboard/dashboard_server.py · playground_agents |
 | `POST` | `/dashboard/api/evals/playground/run` | Run one prompt, or the agent's active eval suite, on 2-3 variants of the agent and return replies, scores, latency and cost side by side | shared/utils/dashboard/dashboard_server.py · playground_run |

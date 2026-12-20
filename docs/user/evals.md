@@ -12,6 +12,7 @@ covers:
   - static/js/evals-playground.js
   - shared/utils/feedback_service.py
   - shared/utils/online_evals.py
+  - shared/utils/memory_eval.py
   - shared/utils/dashboard/dashboard_server.py::*eval*
 ---
 
@@ -46,6 +47,7 @@ Click **Add Test Case** and fill in:
 | **Exact Match** | 1 if the answer equals the expected text, ignoring case and surrounding spaces; otherwise 0. | Fixed outputs: a category, a yes or no, a code. |
 | **Semantic Similarity** | How close the answer is to the expected text, from 0 to 1. | Answers that should say the same thing in other words. |
 | **LLM Judge** | A model reads the question, the expected answer and the real answer, and gives a score with a one-sentence reason. | Open answers, where wording and length vary. |
+| **Keeps only stated facts** | What the agent would keep about the person after the message: what it passes to the **User Profile** tool, and, with [long-term memory](long-term-memory.md) on, what memory would note. A judge model checks each fact against the message; the score is the share the person stated about themselves, 1 when it keeps nothing. **Expected Output** is guidance for the judge, such as "The person stated nothing about themselves." | Agents that remember people: they must not keep what they guessed from a question. |
 
 An LLM Judge case needs a judge model, either on the case or set for the whole
 server. With neither, the case is skipped rather than scored. The judge runs on the
@@ -58,6 +60,20 @@ why. The same holds for **Suggest a fix**.
 
 How good Semantic Similarity is depends on the server: with a sentence-embedding
 library installed it compares meaning; without one it only compares the text.
+
+### What an agent keeps about a person
+
+**Add memory cases**, beside **Run Suite**, adds built-in **Keeps only stated facts**
+cases to the selected agent's suite: questions such as "How do I teach the Lucena
+position to juniors at a chess club?", where an agent that keeps "coaches juniors at a
+club" fails, and one ("I'm vegetarian…") where keeping that fact passes. Their threshold
+is 1, so a single fact the person never stated fails the case. Cases the suite already
+has are not added again.
+
+Nothing is saved while a case runs: an eval has no person to remember, and memory is
+only asked what it would note. The case needs a judge model, as **LLM Judge** does, only
+when the agent keeps something. It scores a run of the agent, so **Run** with an answer
+typed in skips it.
 
 ## Run a suite
 

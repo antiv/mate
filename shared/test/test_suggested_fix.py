@@ -86,7 +86,7 @@ class FakeSnapshotAgent:
     async def __aexit__(self, *exc):
         return None
 
-    async def ask(self, input_text, timeout=120.0):
+    async def ask(self, input_text, timeout=120.0, events=None):
         return self.snapshot["instruction"]
 
 

@@ -8,6 +8,7 @@ covers:
   - shared/utils/eval_agent_runner.py
   - shared/utils/agent_improver.py
   - shared/utils/online_evals.py
+  - shared/utils/memory_eval.py
   - shared/utils/dashboard/dashboard_server.py::*eval*
   - shared/utils/guardrails/hallucination.py
 ---
@@ -96,6 +97,14 @@ Respond ONLY with valid JSON: {"score": <float 0.0-1.0>, "reasoning": "<brief ex
 ```
 
 The judge model comes from the test case, or from `EVAL_JUDGE_MODEL` when the case names none; with neither, the case is skipped rather than scored: its result has no score and no pass/fail, and reads "Skipped: EVAL_JUDGE_MODEL not configured". The call goes through `provider_keys.completion()` with the case's agent as context, so it runs on that agent's workspace key ([Agent runtime](agent-runtime.md#which-key-a-model-call-uses)); `propose_instruction()` takes the agent's context the same way. Any LiteLLM model string works (e.g. `openai/gpt-4o`, `anthropic/claude-haiku-4-5-20251001`). Markdown code fences are stripped before JSON parsing. The score is clamped to `[0.0, 1.0]`.
+
+### `keeps_only_stated`
+
+`memory_eval.score` (#587, 0.7). `score_output(test_case, actual_output, version_id, events, snapshot)` takes the run's events and the version's snapshot; the suite run, the single-case run, **Suggest a fix**'s check and the Playground pass them. Without events (an answer typed in) the case is skipped.
+
+- **The facts:** `kept_by_tools` reads the `fact` of each `remember_about_user` call (and `profile_data` of `update_user_profile`) in the events; an eval run has no person, so the tool itself keeps nothing. When the agent's `tool_config` has `memory` on, `kept_by_memory` sends `User: <input>` and the run's turns (`memory_extraction.turns_of`) to the extraction model (`model_for`, `ask`) with no earlier memories, and keeps the `add` and `update` texts that `person_memory.refusal` lets through. Nothing is written.
+- **The judge:** no facts scores `1.0` without a model call. Otherwise the case's `judge_model` or `EVAL_JUDGE_MODEL` (skipped with neither, or when `aside_refusal` refuses it) gets the input, the expected output as guidance and the numbered facts, and answers the numbers the person did not state. The score is the share stated; `details` lists the facts, marking the unstated ones.
+- **Built-in cases:** `POST /dashboard/api/evals/memory-cases` `{"agent_name"}` adds `BUILT_IN_CASES` with threshold `1.0` to the agent's suite in the caller's workspace, skipping inputs it has, and answers `{"added": n}`. **Add memory cases** on the Evals page calls it.
 
 ## Agent Auto-Invocation
 
