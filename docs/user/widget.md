@@ -150,3 +150,6 @@ answers. A browser page can only `GET` them, and only from an origin in
 `DELETE`, so deleting goes through the app's server.
 
 Deleting the key deletes what the agent kept of its visitors.
+
+When the agent can [hand a conversation to a person](handoff.md#in-the-widget), the
+widget shows the team's answers in it as they come, marked as a person's.

@@ -155,3 +155,16 @@ conversation of an own-servers-only group from another model. The call goes thro
 as user `handoff`. The summary, at most 1,500 characters, goes into `handoffs.summary`.
 A failure leaves it NULL and is logged; the notification has gone already.
 
+## The widget
+
+`GET /widget/api/handoff?user_id=&session_id=&since=` (`server/widget_routes.py`), scoped
+as `/widget/api/chat` is: the key's agent and `widget_<key>_<visitor>`. `open` is
+`handoff.is_open` for that agent, user and session; `events` are
+`handoff.for_the_person` of the session read from the agent server with the same user,
+so another visitor's session is a 404 there and gives nothing: operator events and the
+`back` and `expired` notices with a `timestamp` after `since`. The widget (`chat.js`)
+starts asking when a streamed event carries `customMetadata.mate_handoff: true`, keeps
+the timestamp of the last event drawn in `localStorage` (`<prefix>_handoff`) so a reload
+goes on, and stops once `open` is false. An operator's answer is stored in the
+history with author `operator:<label>`, which draws it as a person's answer.
+
