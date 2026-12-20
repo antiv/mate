@@ -70,7 +70,7 @@ def user_profile_context_callback(
 
 == END USER PROFILE ==
 
-Use this information to personalize your responses. You can update this profile using the update_user_profile tool when you learn new information about the user."""
+Use this information to personalize your responses."""
         
         # Inject profile as a system message at the beginning
         # Check if llm_request has contents

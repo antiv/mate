@@ -6,8 +6,9 @@ This module provides tools for agents to:
 - Update user profile data when learning new information about the user
 """
 
+import json
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from google.adk.tools.tool_context import ToolContext
 from ..user_service import get_user_service
 from ..context_values import user_id_of as _get_user_id_from_context
@@ -40,7 +41,7 @@ def get_user_profile(tool_context: ToolContext = None) -> str:
         if profile_data:
             return f"User Profile:\n\n{profile_data}"
         else:
-            return "No profile data available for this user. You can update the profile using update_user_profile tool when you learn information about the user."
+            return "No profile data available for this user."
     
     except Exception as e:
         logger.error(f"Error getting user profile: {e}", exc_info=True)
@@ -52,25 +53,17 @@ def update_user_profile(
     tool_context: ToolContext = None
 ) -> str:
     """
-    Update the current user's profile data AUTOMATICALLY without asking for permission.
-    
-    IMPORTANT: You MUST automatically update the user profile whenever you learn new information
-    about the user. DO NOT ask for permission - just update it directly. The user expects you
-    to remember information they share with you.
-    
-    Use this tool automatically when the user shares information about themselves that should
-    be remembered for future conversations. This includes:
-    - Personal information (name, occupation, location, education)
-    - Technical skills and experience
-    - Professional background
-    - Preferences and interests
-    - Goals and aspirations
-    - Any other relevant information about the user
-    
-    The profile data should be formatted as clear, structured text that can be
-    easily read by the agent in future conversations. Include ALL known information about
-    the user, not just the new information.
-    
+    Save the current user's profile: facts the user stated about themselves.
+
+    Use this only for what the user said about themselves in this conversation: their
+    name, role, background, skills, preferences or goals. Do not infer facts from a
+    question or a task. A question about a club, a job or a lesson does not mean the
+    user belongs to it or holds a role in it. When you are not sure the user meant a
+    fact about themselves, don't save it, or ask them first.
+
+    Include everything already in the profile together with the new facts, as clear,
+    structured text that can be read in later conversations.
+
     Args:
         profile_data: The complete profile data to save (as text). Should be well-formatted
                      and include ALL relevant information about the user, merging new information
@@ -125,8 +118,12 @@ def create_user_profile_tools_from_config(config: Dict[str, Any]) -> List[Any]:
         else:
             tool_config_dict = tool_config
         
+        # true, or an object without "enabled": false
         user_profile_config = tool_config_dict.get('user_profile')
-        if not user_profile_config or not user_profile_config.get('enabled'):
+        if isinstance(user_profile_config, dict):
+            if user_profile_config.get('enabled') is False:
+                return []
+        elif user_profile_config is not True:
             return []
         
         # Add both tools
@@ -140,3 +137,64 @@ def create_user_profile_tools_from_config(config: Dict[str, Any]) -> List[Any]:
     
     return tools
 
+
+
+# The migration that made the tools an option per agent: before it every agent had them
+PROFILE_OPT_IN_MIGRATION = "071"
+
+
+def _as_dict(tool_config: Any) -> Optional[Dict[str, Any]]:
+    """A tool_config as a dict: {} when empty, None when it isn't a JSON object."""
+    if not tool_config:
+        return {}
+    if isinstance(tool_config, dict):
+        return tool_config
+    if isinstance(tool_config, str):
+        try:
+            parsed = json.loads(tool_config)
+        except json.JSONDecodeError:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
+def keep_agents_profile_choice(template_tool_config: Any, agent_tool_config: Any) -> Any:
+    """
+    A template's tool_config for an agent made from it, with the agent's user_profile
+    value added when the template doesn't name one. Agents of a template that predates
+    the option got "user_profile": true from V071; a template sync must neither list
+    that as a change nor take it away. Returned in the form it came in.
+    """
+    if not template_tool_config:
+        return template_tool_config  # a sync leaves the agent's tool_config as it is
+    template = _as_dict(template_tool_config)
+    agent = _as_dict(agent_tool_config)
+    if template is None or not agent or "user_profile" not in agent or "user_profile" in template:
+        return template_tool_config
+    merged = {**template, "user_profile": agent["user_profile"]}
+    return json.dumps(merged) if isinstance(template_tool_config, str) else merged
+
+
+def snapshot_with_profile_tools(session: Any, snapshot: Dict[str, Any], saved_at: Any) -> Dict[str, Any]:
+    """
+    An agent version's snapshot to restore, with "user_profile": true added when the
+    version was saved before V071, as V071 did to the agent: until then every agent had
+    the tools, whatever its tool_config said.
+    """
+    tool_config = _as_dict(snapshot.get("tool_config"))
+    if tool_config is None or "user_profile" in tool_config or saved_at is None:
+        return snapshot
+    from sqlalchemy import inspect, text
+    if not inspect(session.get_bind()).has_table("schema_migrations"):
+        return snapshot  # a database made from the models, not by the migrations
+    applied_at = session.execute(text("SELECT applied_at FROM schema_migrations WHERE version = :v"),
+                                 {"v": PROFILE_OPT_IN_MIGRATION}).scalar()
+    if applied_at is None:
+        return snapshot
+    if isinstance(applied_at, str):
+        from datetime import datetime
+        applied_at = datetime.fromisoformat(applied_at)
+    # Both are UTC; one may carry its zone and the other not
+    if saved_at.replace(tzinfo=None) >= applied_at.replace(tzinfo=None):
+        return snapshot
+    return {**snapshot, "tool_config": json.dumps({**tool_config, "user_profile": True})}

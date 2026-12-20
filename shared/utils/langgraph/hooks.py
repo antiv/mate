@@ -228,8 +228,8 @@ def get_user_profile_block(user_id: Optional[str]) -> Optional[str]:
         return (
             "== USER PROFILE ==\n\n"
             f"{profile_data}\n\n"
-            "Use this information to personalize your responses. You can update this "
-            "profile using the update_user_profile tool when you learn new information about the user."
+            "== END USER PROFILE ==\n\n"
+            "Use this information to personalize your responses."
         )
     except Exception as e:
         logger.debug(f"User profile injection skipped: {e}")

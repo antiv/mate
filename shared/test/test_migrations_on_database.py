@@ -6,6 +6,7 @@ On SQLite in the ordinary tests. CI runs it on PostgreSQL and MySQL too, with
 MATE_MIGRATIONS_URL set to a server on which it may create and drop databases.
 """
 
+import json
 import os
 import sys
 import tempfile
@@ -89,7 +90,48 @@ class TestMigrationsOnDatabase(unittest.TestCase):
         before = self._fill()
         self._migrate()
         self._assert_holds_the_models()
-        self.assertEqual(self._rows(before), before)
+        after = self._rows(before)
+        # V071 turns the user profile tools on for every agent that existed
+        for row in after["agents_config"]:
+            config = json.loads(row["tool_config"])
+            self.assertIs(config.pop("user_profile"), True, row["name"])
+            row["tool_config"] = config
+        for row in before["agents_config"]:
+            row["tool_config"] = json.loads(row["tool_config"] or "{}")
+        self.assertEqual(after, before)
+
+    def test_agents_of_the_last_release_keep_the_profile_tools(self) -> None:
+        """V071: "user_profile": true is added to each agent's tool_config, whatever its shape."""
+        self._migrate(up_to=RELEASED)
+        stored = {
+            "none": None,
+            "empty": "",
+            "empty_object": "{}",
+            "spaced_object": "{ \n }",
+            "compact": '{"memory_blocks":true}',
+            "pretty": '{\n  "memory_blocks": true,\n  "mcp": {"a": "b"}\n}',
+            "own_choice": '{"user_profile": {"enabled": false}}',
+        }
+        with self.engine.begin() as db:
+            project = db.execute(text("SELECT MIN(id) FROM projects")).scalar()
+            for name, tool_config in stored.items():
+                db.execute(text("INSERT INTO agents_config (name, type, model_name, project_id, tool_config) "
+                                "VALUES (:name, 'llm', 'openrouter/x/y', :project, :tool_config)"),
+                           {"name": f"v71_{name}", "project": project, "tool_config": tool_config})
+        self._migrate()
+        with self.engine.connect() as db:
+            found = dict(db.execute(text("SELECT name, tool_config FROM agents_config "
+                                         "WHERE name LIKE 'v71_%'")).all())
+        configs = {name[len("v71_"):]: json.loads(value) for name, value in found.items()}
+        self.assertEqual(configs, {
+            "none": {"user_profile": True},
+            "empty": {"user_profile": True},
+            "empty_object": {"user_profile": True},
+            "spaced_object": {"user_profile": True},
+            "compact": {"user_profile": True, "memory_blocks": True},
+            "pretty": {"user_profile": True, "memory_blocks": True, "mcp": {"a": "b"}},
+            "own_choice": {"user_profile": {"enabled": False}},
+        })
 
     def _fill(self) -> Dict[str, List[Dict[str, Any]]]:
         """Rows in the tables a migration is likely to change. Only the columns this

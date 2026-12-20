@@ -8,12 +8,17 @@
  */
 // Keys that the checkbox UI owns: these are rebuilt from checkbox state below (and removed
 // when unchecked). Every OTHER key in the JSON (e.g. shop, google_search, file_search,
-// supabase_storage, user_profile, custom_functions) is preserved as-is.
+// supabase_storage, custom_functions) is preserved as-is.
 const CHECKBOX_MANAGED_TOOL_KEYS = [
     'google_drive', 'google_calendar', 'browser', 'cv_tools', 'image_tools',
     'memory_blocks', 'create_agent', 'code_executor', 'image_data_extraction', 'shop',
-    'subagent_delegation', 'client_tools', 'knowledge',
+    'subagent_delegation', 'client_tools', 'knowledge', 'user_profile',
 ];
+
+/** Whether tool_config.user_profile turns the profile tools on (shared/utils/tools/user_profile_tools.py) */
+function _userProfileOn(value) {
+    return value === true || (!!value && typeof value === 'object' && value.enabled !== false);
+}
 
 function syncToolConfigToJson(prefix = '') {
     // Start from the existing JSON so keys without a checkbox survive; only the
@@ -33,6 +38,7 @@ function syncToolConfigToJson(prefix = '') {
     const existingShop = (config.shop && typeof config.shop === 'object') ? config.shop : null;
     const existingSubagentDelegation = (config.subagent_delegation && typeof config.subagent_delegation === 'object') ? config.subagent_delegation : null;
     const existingKnowledge = config.knowledge;
+    const existingUserProfile = config.user_profile;
     CHECKBOX_MANAGED_TOOL_KEYS.forEach(function (k) { delete config[k]; });
 
     // Check each tool checkbox
@@ -78,6 +84,12 @@ function syncToolConfigToJson(prefix = '') {
     }
     if (memoryBlocks && memoryBlocks.checked) {
         config.memory_blocks = true;
+    }
+    const userProfile = document.getElementById(prefix + 'UserProfile');
+    if (userProfile && userProfile.checked) {
+        // Keep an object form ({"enabled": true, ...}) as it was
+        config.user_profile = _userProfileOn(existingUserProfile) && typeof existingUserProfile === 'object'
+            ? existingUserProfile : true;
     }
     
     if (createAgent && createAgent.checked) {
@@ -303,6 +315,8 @@ function syncJsonToToolConfig(prefix = '') {
             if (results) results.value = Number.isInteger(max) ? max : '';
             loadKnowledgeChoices(prefix);
         }
+        const userProfile = document.getElementById(prefix + 'UserProfile');
+        if (userProfile) userProfile.checked = _userProfileOn(config.user_profile);
         if (memoryBlocks) {
             memoryBlocks.checked = config.memory_blocks === true ||
                 (config.memory_blocks && typeof config.memory_blocks === 'object' && config.memory_blocks.enabled !== false);
@@ -556,7 +570,8 @@ function setupToolListeners(prefix) {
                     prefix + 'Shop',
                     prefix + 'SubagentDelegation',
                     prefix + 'ClientTools',
-                    prefix + 'Knowledge'
+                    prefix + 'Knowledge',
+                    prefix + 'UserProfile'
                 ];
 
                 if (toolCheckboxIds.includes(checkboxId)) {
@@ -598,7 +613,8 @@ function setupToolListeners(prefix) {
             prefix + 'ImageDataExtraction',
             prefix + 'Shop',
             prefix + 'SubagentDelegation',
-            prefix + 'ClientTools'
+            prefix + 'ClientTools',
+            prefix + 'UserProfile'
         ];
 
         toolCheckboxes.forEach(checkboxId => {

@@ -116,6 +116,7 @@ class TestAgentTemplatesFeature(unittest.TestCase):
         # (MATE Workroom) for one with client_tools on
         self.assertTrue(root["expose_as_model"])
         self.assertEqual(json.loads(root["tool_config"]), {"google_search": True, "client_tools": True,
+                                                           "user_profile": True,
                                                            "require_confirmation": ["local_run_code"]})
         self._asks_before_running_code(root)
         # A workspace owner who is no platform administrator can import it

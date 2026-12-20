@@ -46,7 +46,7 @@ class TestCodeExecutorWidgetGuard(unittest.TestCase):
 
         self.factory = ToolFactory()
         self.config = {"name": "agent_with_executor",
-                       "tool_config": json.dumps({"code_executor": True})}
+                       "tool_config": json.dumps({"code_executor": True, "user_profile": True})}
 
     def tearDown(self):
         self.patcher.stop()
@@ -105,8 +105,7 @@ class TestCodeExecutorWidgetGuard(unittest.TestCase):
         self._add_widget_key("agent_with_executor")
         tools = self.factory.create_tools(self.config)
         names = {getattr(t, "__name__", str(t)) for t in tools}
-        # user_profile tools are added to every agent; the refusal must not
-        # take the rest of the agent's toolset down with it.
+        # The refusal must not take the rest of the agent's toolset down with it.
         self.assertIn("get_user_profile", names)
 
 

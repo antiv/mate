@@ -118,28 +118,6 @@ class ToolFactory:
             except json.JSONDecodeError:
                 logger.warning(f"Invalid JSON in tool_config for agent {config.get('name', 'unknown')}")
         
-        # Automatically add user_profile update tool to all agents
-        # Note: get_user_profile is not needed since profile is automatically injected in context
-        # but we keep update_user_profile for agents to save new information
-        existing_tool_names = {getattr(t, "__name__", str(t)) for t in tools}
-        if "update_user_profile" not in existing_tool_names:
-            try:
-                from .user_profile_tools import update_user_profile
-                tools.append(update_user_profile)
-                logger.debug(f"Automatically added update_user_profile tool to agent {config.get('name', 'unknown')}")
-            except Exception as e:
-                logger.warning(f"Failed to automatically add update_user_profile tool: {e}")
-        
-        # Also add get_user_profile if not present (for edge cases where agent wants to explicitly read)
-        # but it's usually not needed since profile is in context
-        if "get_user_profile" not in existing_tool_names:
-            try:
-                from .user_profile_tools import get_user_profile
-                tools.append(get_user_profile)
-                logger.debug(f"Automatically added get_user_profile tool to agent {config.get('name', 'unknown')} (optional, profile already in context)")
-            except Exception as e:
-                logger.warning(f"Failed to automatically add get_user_profile tool: {e}")
-        
         # Wrap tools with tracing when enabled
         agent_name = config.get("name")
         try:
