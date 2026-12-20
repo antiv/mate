@@ -147,6 +147,7 @@ class SessionStore:
                 content=json.dumps(event["content"]) if event.get("content") else None,
                 actions=json.dumps(event["actions"]) if event.get("actions") else None,
                 usage_metadata=json.dumps(event["usageMetadata"]) if event.get("usageMetadata") else None,
+                custom_metadata=json.dumps(event["customMetadata"]) if event.get("customMetadata") else None,
                 timestamp=event.get("timestamp") or datetime.now(timezone.utc).timestamp(),
             )
             db.add(row)

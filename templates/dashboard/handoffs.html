@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Handed over - MATE{% endblock %}
+
+{% block content %}
+<div class="m-stack" id="handoffsPage" data-me="{{ username }}">
+
+    <div class="m-page-head">
+        <div>
+            <h2 class="m-page-title">Handed over</h2>
+            <p class="m-page-subtitle">Conversations agents passed to a person of the team. While one is here, the agent doesn't answer in it.</p>
+        </div>
+    </div>
+
+    <div class="m-tabs" role="tablist" data-m-tabs aria-label="Handed over">
+        <button type="button" class="m-tab" role="tab" id="tab-open" aria-controls="panel-open" aria-selected="true">
+            With the team <span id="openCount" class="m-count" hidden></span>
+        </button>
+        <button type="button" class="m-tab" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false">
+            History
+        </button>
+    </div>
+
+    <div id="panel-open" role="tabpanel" aria-labelledby="tab-open">
+        <div id="openTable"></div>
+    </div>
+
+    <div id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+        <div id="historyTable"></div>
+    </div>
+</div>
+
+<!-- One conversation: its history, Take, the answer box and Hand back -->
+<div id="handoffDialog" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="handoffDialogTitle">
+        <div class="m-dialog-head">
+            <h3 id="handoffDialogTitle" class="m-dialog-title">Conversation</h3>
+            <button type="button" aria-label="Close" data-click="HandoffsPage.closeDialog" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <dl id="handoffDetails" class="m-details"></dl>
+            <div class="m-field">
+                <span class="m-label" id="handoffHistoryLabel">The conversation</span>
+                <div id="handoffHistory" class="m-stack handoff-history" aria-labelledby="handoffHistoryLabel" aria-live="polite"></div>
+            </div>
+            <div id="handoffAnswerField" class="m-field" hidden>
+                <label for="handoffAnswer">Your answer</label>
+                <textarea id="handoffAnswer" rows="3" maxlength="4000" class="m-input"
+                    placeholder="The person sees it under the team's name"></textarea>
+            </div>
+        </div>
+        <div class="m-dialog-foot">
+            <button type="button" id="handoffHandBack" data-click="HandoffsPage.handBack" class="m-btn m-btn-ghost">
+                <i class="fas fa-robot" aria-hidden="true"></i>Hand back to the agent
+            </button>
+            <span class="m-spacer"></span>
+            <button type="button" id="handoffTake" data-click="HandoffsPage.take" class="m-btn m-btn-primary">
+                <i class="fas fa-hand" aria-hidden="true"></i>Take
+            </button>
+            <button type="button" id="handoffSend" data-click="HandoffsPage.send" class="m-btn m-btn-primary">
+                <i class="fas fa-paper-plane" aria-hidden="true"></i>Send
+            </button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/js/handoffs-page.js?v=1"></script>
+{% endblock %}

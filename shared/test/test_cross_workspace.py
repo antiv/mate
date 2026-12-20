@@ -63,7 +63,7 @@ from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
     AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, AppToken, ApprovalRequest, AuditLog, Base,
     ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, KnowledgeChunk, KnowledgeDocument, KnowledgeSource,
-    LangGraphSession, MemoryBlock, MemoryBlockVersion, PersonMemory,
+    Handoff, LangGraphSession, MemoryBlock, MemoryBlockVersion, PersonMemory,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, Skill, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
 )
@@ -381,6 +381,12 @@ class _TwoWorkspaces(unittest.TestCase):
                                            confirmation_call_id=f"{B_MARKER}-call", tool_name=B_MARKER,
                                            tool_args=json.dumps({"order": B_MARKER}), source="trigger",
                                            project_id=self.ids["project_b"], workspace_id=B),
+            # A conversation of B handed to its team
+            "handoff_id": Handoff(status="waiting", workspace_id=B, project_id=self.ids["project_b"],
+                                  agent_name=B_ROOT, app_name=B_ROOT, user_id=BOB,
+                                  session_id=f"{B_MARKER}-handoff", open_session=f"{B_MARKER}-handoff",
+                                  reason="tool", note=B_MARKER,
+                                  started_at=datetime.now(timezone.utc).replace(tzinfo=None)),
             "trigger_id": AgentTrigger(name=f"{B_MARKER}-trigger", agent_name=B_ROOT,
                                        project_id=self.ids["project_b"], prompt=B_MARKER),
             "rule_id": AlertRule(name=f"{B_MARKER}-rule", scope="agent", scope_id=B_ROOT,

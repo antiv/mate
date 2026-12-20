@@ -2030,6 +2030,7 @@ class LangGraphEvent(Base):
     content = Column(Text, nullable=True)  # JSON: {role, parts:[...]}
     actions = Column(Text, nullable=True)  # JSON: {transfer_to_agent, escalate, artifact_delta, state_delta}
     usage_metadata = Column(Text, nullable=True)  # JSON: {prompt_token_count, candidates_token_count, total_token_count}
+    custom_metadata = Column(Text, nullable=True)  # JSON: customMetadata, e.g. mate_handoff, mate_operator (V075)
     timestamp = Column(Float, nullable=False, default=lambda: datetime.now(timezone.utc).timestamp())
 
     session = relationship("LangGraphSession", back_populates="events")
@@ -2058,6 +2059,12 @@ class LangGraphEvent(Base):
             usage = None
         if usage:
             event['usageMetadata'] = usage
+        try:
+            custom = json.loads(self.custom_metadata) if self.custom_metadata else None
+        except json.JSONDecodeError:
+            custom = None
+        if custom:
+            event['customMetadata'] = custom
         return event
 
 

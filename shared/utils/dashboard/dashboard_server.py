@@ -4326,11 +4326,12 @@ class DashboardServer:
         # ...the installation's own pages only to platform administrators, and the
         # workspace switcher to a user with more than one workspace
         from server.auth import is_admin_user
-        from server.workspace_routes import decides_approvals, switcher_for
+        from server.workspace_routes import decides_approvals, operates_handoffs, switcher_for
         self.templates.env.globals["is_platform_admin"] = is_admin_user
         self.templates.env.globals["workspace_switcher"] = switcher_for
         # ...and Approvals to a member whose agent role decides requests
         self.templates.env.globals["decides_approvals"] = decides_approvals
+        self.templates.env.globals["operates_handoffs"] = operates_handoffs
         # ...and the wizard's and the shop's pages only when they are in use
         from shared.utils.features_in_use import in_use
         self.templates.env.globals["features_in_use"] = in_use
@@ -4901,10 +4902,11 @@ class DashboardServer:
             """An invitation to a workspace, to accept as the signed-in user
             (server/invitation_routes.py). Signing in first comes back here."""
             from server.invitation_routes import invitation_for_page
-            from server.workspace_routes import decides_approvals
+            from server.workspace_routes import decides_approvals, operates_handoffs
             invitation = await asyncio.to_thread(invitation_for_page, token, ctx.user_id)
             is_admin = await asyncio.to_thread(lambda: ctx.is_admin)
             await asyncio.to_thread(decides_approvals, request)  # base.html asks; not on the loop
+            await asyncio.to_thread(operates_handoffs, request)
             response = self.templates.TemplateResponse(request, "dashboard/invitation.html", {
                 "request": request,
                 "page_title": "Invitation",
@@ -10152,6 +10154,20 @@ class DashboardServer:
                 "username": ctx.user_id,
                 "statuses": list(approval_service.STATUSES),
                 "sources": list(approval_service.SOURCES),
+                "is_admin": ctx.is_admin,
+            })
+
+        @self.app.get("/dashboard/handoffs", response_class=HTMLResponse, tags=["Dashboard - Pages"])
+        def dashboard_handoffs(request: Request, ctx: RequestContext = Depends(get_request_context)):
+            """The operator inbox: conversations agents handed to a person (server/handoff_routes.py)."""
+            from server.workspace_routes import operates_handoffs
+            # A member who operates some agent's conversations opens this page, and no other
+            if not ctx.is_admin and not operates_handoffs(request):
+                return RedirectResponse(url="/dashboard/workroom", status_code=302)
+            return self.templates.TemplateResponse(request, "dashboard/handoffs.html", {
+                "request": request,
+                "page_title": "Handed over",
+                "username": ctx.user_id,
                 "is_admin": ctx.is_admin,
             })
 

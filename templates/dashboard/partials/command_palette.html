@@ -20,6 +20,7 @@
     ('Guardrail Logs', '/dashboard/guardrail-logs', 'fa-shield-halved', 'Control Room', ''),
     ('Session Tracking', '/dashboard/sessions', 'fa-comments', 'Control Room', 'conversations'),
     ('Approvals', '/dashboard/approvals', 'fa-user-check', 'Workspace', 'inbox'),
+    ('Handed over', '/dashboard/handoffs', 'fa-headset', 'Workspace', 'operator inbox handoff'),
     ('Skills', '/dashboard/skills', 'fa-book-open', 'Workspace', 'agent skills SKILL.md'),
     ('Members', '/dashboard/members', 'fa-user-friends', 'Workspace', 'invite roles'),
     ('Models and keys', '/dashboard/models', 'fa-key', 'Workspace', 'provider'),
@@ -49,6 +50,9 @@
 {% set _pages = _pages + [('My Usage', '/dashboard/usage', 'fa-chart-bar', 'Analytics', 'tokens cost')] %}
 {% if username and decides_approvals is defined and decides_approvals(request) %}
 {% set _pages = _pages + [('Approvals', '/dashboard/approvals', 'fa-user-check', 'Workspace', 'inbox')] %}
+{% endif %}
+{% if username and operates_handoffs is defined and operates_handoffs(request) %}
+{% set _pages = _pages + [('Handed over', '/dashboard/handoffs', 'fa-headset', 'Workspace', 'operator inbox handoff')] %}
 {% endif %}
 {% endif %}
 <div id="commandPalette" class="m-dialog-backdrop m-palette-backdrop" hidden>

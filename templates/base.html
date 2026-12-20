@@ -753,6 +753,7 @@
                         <span class="sidebar-text">Approvals</span>
                         <span id="approvalsNavCount" class="m-count sidebar-text mate-nav-count" hidden></span>
                     </a>
+                    {{ nav_item('/dashboard/handoffs', 'fa-headset', 'Handed over', 'handoffsNavCount') }}
                     {{ nav_item('/dashboard/skills', 'fa-book-open', 'Skills') }}
                     {{ nav_item('/dashboard/members', 'fa-user-friends', 'Members') }}
                     {{ nav_item('/dashboard/models', 'fa-key', 'Models and keys') }}
@@ -815,6 +816,19 @@
                         <span class="sidebar-text">My Usage</span>
                     </a>
                 </div>
+                {# When an agent role of theirs operates an agent's handed-over conversations #}
+                {% if username and operates_handoffs is defined and operates_handoffs(request) %}
+                <div id="handoffsMemberNav">
+                    <p class="sidebar-section-header">Operator</p>
+                    <div class="space-y-0.5">
+                        <a href="/dashboard/handoffs" class="mate-nav-item {% if request.url.path == '/dashboard/handoffs' %}sidebar-active{% endif %}" title="Handed over">
+                            <i class="fas fa-headset sidebar-icon"></i>
+                            <span class="sidebar-text">Handed over</span>
+                            <span id="handoffsNavCount" class="m-count sidebar-text mate-nav-count" hidden></span>
+                        </a>
+                    </div>
+                </div>
+                {% endif %}
                 {# When an agent role of theirs decides approval requests #}
                 {% if username and decides_approvals is defined and decides_approvals(request) %}
                 <div id="approvalsMemberNav">

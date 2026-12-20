@@ -278,3 +278,227 @@ def gate(*, agent_name: Optional[str], app_name: str, user_id: Optional[str], se
     except Exception as e:
         logger.warning("Hand-over check of %s failed, the agent answers: %s", session_id, e)
         return None
+
+
+# ── The operator inbox (#587, step 2) ────────────────────────────────────────
+
+# Author of an operator's answer in the session, and the key of its label
+OPERATOR_AUTHOR = "operator"
+OPERATOR_MARKER = "mate_operator"
+MAX_ANSWER = 4000
+
+
+def _operated_agents(session: Any, workspace_id: int, user_id: str) -> List[str]:
+    """The workspace's agents whose hand-over settings name an agent role the member has."""
+    from .models import AgentConfig, Project
+    from .workspaces import agent_roles_in
+    roles = set(agent_roles_in(session, workspace_id, user_id))
+    if not roles:
+        return []
+    names = []
+    for name, tool_config in session.query(AgentConfig.name, AgentConfig.tool_config).join(
+            Project, Project.id == AgentConfig.project_id).filter(
+            Project.workspace_id == workspace_id, AgentConfig.tool_config.like(f'%"{SETTINGS_KEY}"%')):
+        settings = parse_settings(tool_config)
+        if settings and roles & set(settings.operators):
+            names.append(name)
+    return names
+
+
+def operator_filters(session: Any, workspace_id: int, user_id: str, is_admin: bool) -> Optional[Tuple]:
+    """The filters of the hand-overs this caller sees and acts on: the workspace's, for
+    one of its owners or admins (or a platform administrator); for any other member,
+    those of the agents whose settings name one of their agent roles as operators, not
+    of their own conversations. None when that is none."""
+    from .models import Handoff
+    from .workspaces import rows_of
+    rows = rows_of(Handoff, workspace_id)
+    if is_admin:
+        return rows
+    names = _operated_agents(session, workspace_id, user_id)
+    if not names:
+        return None
+    return rows + (Handoff.agent_name.in_(names), Handoff.user_id != user_id)
+
+
+def operates(session: Any, workspace_id: int, user_id: str) -> bool:
+    """Whether a member who is no admin is an operator of some agent of the workspace."""
+    return bool(_operated_agents(session, workspace_id, user_id))
+
+
+def _when(value: Optional[datetime]) -> Optional[str]:
+    if value is None:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def to_dict(row: Any) -> Dict[str, Any]:
+    return {
+        "id": row.id, "status": row.status, "workspace_id": row.workspace_id,
+        "project_id": row.project_id, "agent_name": row.agent_name, "app_name": row.app_name,
+        "user_id": row.user_id, "session_id": row.session_id, "channel": row.channel,
+        "person": row.person, "reason": row.reason, "started_by": row.started_by,
+        "note": row.note, "summary": row.summary, "operator": row.operator,
+        "new_messages": row.new_messages or 0, "started_at": _when(row.started_at),
+        "expires_at": _when(row.expires_at), "taken_at": _when(row.taken_at),
+        "closed_at": _when(row.closed_at),
+    }
+
+
+def listed(filters: Tuple, *, open_only: bool, agent_name: Optional[str] = None,
+           project_id: Optional[int] = None, limit: int = 100, offset: int = 0) -> Tuple[List[Dict[str, Any]], int]:
+    """The hand-overs under the filters: the open ones oldest first, or all of them newest
+    first. Blocking."""
+    from .models import Handoff
+    session = _session()
+    if session is None:
+        return [], 0
+    try:
+        query = session.query(Handoff).filter(*filters)
+        if open_only:
+            query = query.filter(Handoff.status.in_(OPEN))
+        if agent_name:
+            query = query.filter(Handoff.agent_name == agent_name)
+        if project_id is not None:
+            query = query.filter(Handoff.project_id == project_id)
+        total = query.count()
+        order = ((Handoff.started_at.asc(), Handoff.id.asc()) if open_only
+                 else (Handoff.started_at.desc(), Handoff.id.desc()))
+        rows = query.order_by(*order).offset(max(offset, 0)).limit(min(max(limit, 1), 500)).all()
+        return [to_dict(r) for r in rows], total
+    finally:
+        session.close()
+
+
+def one(handoff_id: int, filters: Tuple) -> Optional[Dict[str, Any]]:
+    """The hand-over, when the filters let the caller see it. Blocking."""
+    from .models import Handoff
+    session = _session()
+    if session is None:
+        return None
+    try:
+        row = session.query(Handoff).filter(Handoff.id == handoff_id, *filters).first()
+        return to_dict(row) if row else None
+    finally:
+        session.close()
+
+
+def take(handoff_id: int, operator: str, filters: Tuple,
+         now: Optional[datetime] = None) -> Tuple[int, Any]:
+    """The operator takes a waiting hand-over: the first one wins. (200, the row), or
+    404 for one the filters hide, 409 for one another operator took or that ended.
+    Taking one the operator already holds is a 200. Blocking."""
+    from sqlalchemy import update
+    from .audit_service import ACTION_HANDOFF_TAKE
+    from .models import Handoff
+    now = now or _now()
+    session = _session()
+    if session is None:
+        return 503, "The database is not available"
+    try:
+        row = session.query(Handoff).filter(Handoff.id == handoff_id, *filters).first()
+        if row is None:
+            return 404, "Hand-over not found"
+        changed = session.execute(update(Handoff).where(
+            Handoff.id == handoff_id, Handoff.status == WAITING).values(
+            status=TAKEN, operator=operator, taken_at=now, expires_at=None)).rowcount
+        session.commit()
+        session.refresh(row)
+        found = to_dict(row)
+    finally:
+        session.close()
+    if changed != 1:
+        if found["status"] == TAKEN and found["operator"] == operator:
+            return 200, found
+        return 409, ("Another operator took it" if found["status"] == TAKEN
+                     else "The conversation is no longer with the team")
+    _audit(ACTION_HANDOFF_TAKE, found["agent_name"], found["workspace_id"],
+           {"handoff_id": handoff_id, "operator": operator})
+    return 200, found
+
+
+def answerable(handoff_id: int, operator: str, filters: Tuple) -> Tuple[int, Any]:
+    """The hand-over an operator may answer in: one they took and that is still open.
+    (200, the row), 404 or 409. Blocking."""
+    found = one(handoff_id, filters)
+    if found is None:
+        return 404, "Hand-over not found"
+    if found["status"] != TAKEN:
+        return 409, "Take the conversation before you answer"
+    if found["operator"] != operator:
+        return 409, "Another operator took it"
+    return 200, found
+
+
+def label_of(found: Dict[str, Any], operator: str) -> str:
+    """The name the person sees on an operator's answer: the team's, or the operator's
+    display name when the agent's settings show it. Blocking."""
+    settings = settings_of_agent(found["agent_name"]) or Settings()
+    if not settings.show_operator_name:
+        return settings.team_name
+    from .models import User
+    session = _session()
+    if session is None:
+        return settings.team_name
+    try:
+        name = session.query(User.display_name).filter(User.user_id == operator).scalar()
+    finally:
+        session.close()
+    return name or operator
+
+
+def operator_event(text: str, label: str) -> Dict[str, Any]:
+    """An operator's answer as a session event (ADK's JSON shape, which the langgraph
+    runtime stores as it is): author operator, the label in custom metadata."""
+    import time
+    import uuid
+    return {
+        "id": str(uuid.uuid4()),
+        "author": OPERATOR_AUTHOR,
+        "invocationId": f"e-operator-{uuid.uuid4()}",
+        "content": {"role": "model", "parts": [{"text": text}]},
+        "customMetadata": {OPERATOR_MARKER: label},
+        "timestamp": time.time(),
+    }
+
+
+def answered(found: Dict[str, Any], operator: str) -> None:
+    """Audits an answer that reached the session, without its text. Blocking."""
+    from .audit_service import ACTION_HANDOFF_ANSWER
+    _audit(ACTION_HANDOFF_ANSWER, found["agent_name"], found["workspace_id"],
+           {"handoff_id": found["id"], "operator": operator})
+
+
+def hand_back(handoff_id: int, operator: str, filters: Tuple, *, is_admin: bool,
+              now: Optional[datetime] = None) -> Tuple[int, Any]:
+    """Ends an open hand-over: the conversation goes back to the agent. A member hands
+    back one waiting or one they took; an admin any open one. (200, the row), 404 or
+    409. Blocking."""
+    from sqlalchemy import update
+    from .audit_service import ACTION_HANDOFF_CLOSE
+    from .models import Handoff
+    now = now or _now()
+    session = _session()
+    if session is None:
+        return 503, "The database is not available"
+    try:
+        row = session.query(Handoff).filter(Handoff.id == handoff_id, *filters).first()
+        if row is None:
+            return 404, "Hand-over not found"
+        if row.status not in OPEN:
+            return 409, "The conversation is no longer with the team"
+        if row.status == TAKEN and row.operator != operator and not is_admin:
+            return 409, "Another operator took it"
+        changed = session.execute(update(Handoff).where(
+            Handoff.id == handoff_id, Handoff.status == row.status).values(
+            status=CLOSED, open_session=None, closed_at=now)).rowcount
+        session.commit()
+        session.refresh(row)
+        found = to_dict(row)
+    finally:
+        session.close()
+    if changed != 1:
+        return 409, "The conversation changed meanwhile; reload it"
+    _audit(ACTION_HANDOFF_CLOSE, found["agent_name"], found["workspace_id"],
+           {"handoff_id": handoff_id, "operator": operator})
+    return 200, found

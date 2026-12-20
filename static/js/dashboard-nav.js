@@ -78,9 +78,14 @@ function refreshApprovalsCount() {
   return refreshNavCount('approvalsNavCount', '/dashboard/api/approvals?status=pending&inbox=true&limit=1', 'waiting');
 }
 
+/** Conversations with the team. The Handed over page calls it again after each change. */
+function refreshHandoffsCount() {
+  return refreshNavCount('handoffsNavCount', '/dashboard/api/handoffs?open=true&limit=1', 'with the team');
+}
+
 /** Sign-ups waiting to be let in. */
 function refreshUsersCount() {
   return refreshNavCount('usersNavCount', '/dashboard/api/users/waiting', 'waiting to be let in');
 }
 
-document.addEventListener('DOMContentLoaded', () => { refreshApprovalsCount(); refreshUsersCount(); });
+document.addEventListener('DOMContentLoaded', () => { refreshApprovalsCount(); refreshHandoffsCount(); refreshUsersCount(); });

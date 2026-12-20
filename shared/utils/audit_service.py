@@ -131,6 +131,9 @@ ACTION_MODEL_GROUP_EVALS = "model_group.evals_run"
 # agent, no message text
 ACTION_HANDOFF_START = "handoff.start"
 ACTION_HANDOFF_EXPIRE = "handoff.expire"
+ACTION_HANDOFF_TAKE = "handoff.take"
+ACTION_HANDOFF_ANSWER = "handoff.answer"
+ACTION_HANDOFF_CLOSE = "handoff.close"
 
 # An app signed in as a person, or signed out (server/app_tokens.py)
 RESOURCE_APP = "app"

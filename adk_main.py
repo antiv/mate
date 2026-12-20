@@ -401,6 +401,20 @@ try:
         except LookupError:
             raise HTTPException(status_code=404, detail="Agent not found")
 
+    @app.post("/api/operator-event/{app_name}/{user_id}/{session_id}")
+    async def operator_event(app_name: str, user_id: str, session_id: str,
+                             event: dict = Body(..., embed=True)):
+        """Appends an operator's answer to a handed-over conversation, for the auth
+        server's inbox, which can't write the session store (shared/utils/handoff.py)."""
+        from fastapi import HTTPException
+        from google.adk.events import Event
+        session = await session_service.get_session(app_name=app_name, user_id=user_id,
+                                                    session_id=session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="Session not found")
+        appended = await session_service.append_event(session, Event.model_validate(event))
+        return {"id": appended.id}
+
     print(f"✅ Added agent reload endpoints to ADK app")
     
     # Add builder endpoints (for ADK UI agent builder)

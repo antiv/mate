@@ -6,6 +6,9 @@ order: 38
 covers:
   - shared/utils/tools/handoff_tools.py
   - shared/utils/handoff.py
+  - server/handoff_routes.py
+  - templates/dashboard/handoffs.html
+  - static/js/handoffs-page.js
 ---
 
 # Handing a conversation to a person
@@ -13,9 +16,9 @@ covers:
 An agent can pass the conversation it is in to a person of your team, an operator.
 From then on the agent doesn't answer in that conversation.
 
-This is the first part of the feature (MATE 2.5). The operator inbox, where operators
-see the handed-over conversations, take them and answer, comes next. Until then a
-handed-over conversation waits and goes back to the agent when no one takes it.
+Operators answer on the **Handed over** page. The widget and Slack don't show an
+operator's answers yet: that comes in the next part of MATE 2.5. Until then the answer
+is in the conversation's history (**Session Tracking**, the Work Room).
 
 ## Turn it on
 
@@ -38,6 +41,8 @@ To change the defaults, write an object instead:
 | `wait_minutes` | How long a handed-over conversation waits for an operator before it goes back to the agent (1 minute to 7 days) | 15 |
 | `team_name` | The name the person is told, as in "passed on to Support team" | Support team |
 | `words` | Words that hand the conversation over when the person writes one of them, whole words, upper or lower case | none |
+| `operators` | Agent roles whose members may answer this agent's conversations, besides the workspace's owners and admins | none |
+| `show_operator_name` | Show the operator's display name on their answers instead of `team_name` | false |
 
 `"handoff": {"enabled": false}` turns it off and keeps the settings.
 
@@ -63,5 +68,26 @@ The messages stay in the conversation, so the operator will see them.
 When no one takes the conversation within `wait_minutes`, it goes back to the agent,
 which answers the next message as before.
 
-Each hand-over and each that ran out are in the audit log (**Usage and audit**), as
-`handoff.start` and `handoff.expire`.
+## Answer as an operator
+
+Owners and admins of the workspace are operators of every agent. A member is an
+operator of an agent whose `operators` name one of their agent roles; they see its
+conversations, but never one of their own. A member who is an operator gets
+**Handed over** in the sidebar.
+
+1. Open **Handed over**. **With the team** lists the conversations waiting and the ones
+   an operator took, oldest first, with how many messages the person sent since.
+2. Click one to read the conversation and the agent's note.
+3. **Take** it. The first operator to take it gets it; it no longer goes back to the
+   agent by itself.
+4. Write in **Your answer** and **Send**. The answer is added to the conversation under
+   the team's name (or yours, with `show_operator_name`).
+5. **Hand back to the agent** when you are done. The agent answers the next message
+   again. A member hands back a conversation they took, or one that waits; an admin
+   any.
+
+**History** lists every hand-over and how it ended.
+
+Each hand-over, each one taken, answered (without the text), handed back or that ran
+out is in the audit log (**Usage and audit**), as `handoff.start`, `handoff.take`,
+`handoff.answer`, `handoff.close` and `handoff.expire`.

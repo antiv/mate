@@ -111,6 +111,39 @@ def decides_approvals(request: Request) -> bool:
     return request.state.decides_approvals
 
 
+def operates_handoffs(request: Request) -> bool:
+    """For base.html: whether a signed-in member who is no admin is an operator of some
+    agent of the workspace (handoff.operates), so the sidebar and the palette offer
+    Handed over. Never raises; answered once a request, as decides_approvals."""
+    cached = getattr(request.state, "operates_handoffs", None)
+    if cached is not None:
+        return cached
+    request.state.operates_handoffs = _operates_handoffs(request)
+    return request.state.operates_handoffs
+
+
+def _operates_handoffs(request: Request) -> bool:
+    from server.auth import get_dashboard_auth_user, is_admin_user
+    from shared.utils.database_client import get_database_client
+    from shared.utils.handoff import operates
+    try:
+        user_id = get_dashboard_auth_user(request)
+        if not user_id or is_admin_user(request):
+            return False
+        workspace_id = resolve_workspace(request, user_id, False)[0]
+        db = get_database_client()
+        session = db.get_session() if db else None
+        if session is None:
+            return False
+        try:
+            return operates(session, workspace_id, user_id)
+        finally:
+            session.close()
+    except Exception as e:
+        logger.debug("Handed over left out of the member's navigation: %s", e)
+        return False
+
+
 def _decides_approvals(request: Request) -> bool:
     from server.auth import get_dashboard_auth_user, is_admin_user
     from shared.utils.approval_service import decides_by_role

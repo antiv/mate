@@ -161,7 +161,9 @@ to their own `user_id`), what the inbox decided on one's own cards (`GET
 /dashboard/api/approvals/chat`, the rows of `ctx.user_id` with an agent of the caller's
 workspace), and the approval requests an agent role of theirs decides (`GET
 /dashboard/api/approvals` and `POST /dashboard/api/approvals/{id}/decide`, filtered by
-`approval_service.decider_filters`; see [Approval requests](approvals.md)).
+`approval_service.decider_filters`; see [Approval requests](approvals.md)), and the
+hand-overs of the agents they operate (`/dashboard/api/handoffs`, its `take`, `answer`
+and `hand-back`, filtered by `handoff.operator_filters`; see [Operator handoff](handoff.md#the-inbox)).
 
 The log views (`/stats`, `/usage/logs`, `/audit-logs` and its export, `/guardrail-logs`,
 `/traces`, `/sessions` and `/sessions/detail`, and the Usage page) take
