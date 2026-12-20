@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **357** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **365** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 332 routes.
+Port 8000. Everything a browser or an external client talks to. 338 routes.
 
 ### Authentication
 
@@ -193,6 +193,16 @@ Documentation pages and search, served from the docs/ folder.
 |---|---|---|---|
 | `GET` | `/dashboard/api/guardrail-logs` | Get guardrail trigger logs with optional filters | shared/utils/dashboard/dashboard_server.py · get_guardrail_logs |
 
+### Dashboard - Handoffs
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `GET` | `/dashboard/api/handoffs` | The hand-overs the caller operates: open=true the waiting and taken ones, oldest first; open=false all of them, newest first | server/handoff_routes.py · list_handoffs |
+| `GET` | `/dashboard/api/handoffs/{handoff_id}` | One hand-over and the conversation's events, read from the agent server (events is null when it can't be read) | server/handoff_routes.py · get_handoff |
+| `POST` | `/dashboard/api/handoffs/{handoff_id}/answer` | Answer the person in a conversation the caller took | server/handoff_routes.py · answer_handoff |
+| `POST` | `/dashboard/api/handoffs/{handoff_id}/hand-back` | Give the conversation back to the agent | server/handoff_routes.py · hand_back_handoff |
+| `POST` | `/dashboard/api/handoffs/{handoff_id}/take` | Take a waiting conversation | server/handoff_routes.py · take_handoff |
+
 ### Dashboard - Knowledge
 
 | Method | Path | Summary | Implemented in |
@@ -287,6 +297,7 @@ Web interface pages for system management.
 | `GET` | `/dashboard/docs` | Dashboard docs page | shared/utils/dashboard/dashboard_server.py · dashboard_docs |
 | `GET` | `/dashboard/evals` | — | shared/utils/dashboard/dashboard_server.py · dashboard_evals |
 | `GET` | `/dashboard/guardrail-logs` | Dashboard guardrail trigger log viewer | shared/utils/dashboard/dashboard_server.py · dashboard_guardrail_logs |
+| `GET` | `/dashboard/handoffs` | The operator inbox: conversations agents handed to a person (server/handoff_routes.py) | shared/utils/dashboard/dashboard_server.py · dashboard_handoffs |
 | `GET` | `/dashboard/integrations` | — | shared/utils/dashboard/dashboard_server.py · dashboard_integrations |
 | `GET` | `/dashboard/invite/{token}` | An invitation to a workspace, to accept as the signed-in user (server/invitation_routes.py) | shared/utils/dashboard/dashboard_server.py · dashboard_invitation |
 | `GET` | `/dashboard/knowledge` | A project's knowledge sources: their state, documents, and a search to try | shared/utils/dashboard/dashboard_server.py · dashboard_knowledge |
@@ -640,13 +651,14 @@ Widget admin API for agent, memory blocks, and file management.
 
 ## Agent server: ADK runtime
 
-Internal, port 8001. Reached through the auth server's proxy, not exposed directly. 7 routes.
+Internal, port 8001. Reached through the auth server's proxy, not exposed directly. 8 routes.
 
 ### Other
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `GET` | `/api/agent-setup/{app_name}` | The estimated tokens of the root agent's tools, MCP tools and skills, for GET /api/client/context on the auth server (shared/utils/agent_setup.py) | adk_main.py · agent_setup |
+| `POST` | `/api/operator-event/{app_name}/{user_id}/{session_id}` | Appends an operator's answer to a handed-over conversation, for the auth server's inbox, which can't write the session store (shared/utils/handoff.py) | adk_main.py · operator_event |
 | `POST` | `/api/reload-agent/{agent_name}` | Reload a specific agent by clearing all caches, including all parent agents | adk_main.py · reload_agent_cache |
 | `POST` | `/api/reload-all-agents` | Reload all agents by clearing all caches | adk_main.py · reload_all_agents_cache |
 | `POST` | `/api/rename-artifacts` | Moves agents' artifacts to other app names: a moved agent's go to its archive name in the source workspace (shared/utils/artifacts/rename.py) | adk_main.py · rename_artifacts |
@@ -656,13 +668,14 @@ Internal, port 8001. Reached through the auth server's proxy, not exposed direct
 
 ## Agent server: LangGraph runtime
 
-Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the same HTTP/SSE contract. 15 routes.
+Used instead of the ADK runtime when `AGENT_FRAMEWORK=langgraph`; emulates the same HTTP/SSE contract. 16 routes.
 
 ### Other
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `GET` | `/api/agent-setup/{app_name}` | The estimated tokens of the root agent's tools, MCP tools and skills, for GET /api/client/context on the auth server (AgentBuilder.setup_of) | shared/utils/langgraph/api.py · agent_setup |
+| `POST` | `/api/operator-event/{app_name}/{user_id}/{session_id}` | Appends an operator's answer to a handed-over conversation, for the auth server's inbox (shared/utils/handoff.py), as on the ADK runtime | shared/utils/langgraph/api.py · operator_event |
 | `POST` | `/api/reload-agent/{agent_name}` | — | shared/utils/langgraph/api.py · reload_agent |
 | `POST` | `/api/reload-all-agents` | — | shared/utils/langgraph/api.py · reload_all_agents |
 | `POST` | `/api/rename-artifacts` | Moves agents' artifacts to other app names: a moved agent's go to its archive name in the source workspace (shared/utils/artifacts/rename.py) | shared/utils/langgraph/api.py · rename_artifacts |

@@ -839,3 +839,10 @@ a.m-tab.m-tab { text-decoration: none; }
 
 /* An icon that turns once, such as a Refresh button's after a click */
 .m-spin-once { animation: mate-spin 0.7s linear; }
+
+/* ── A handed-over conversation (the Handed over page): who said it, then the text ── */
+.handoff-history { max-height: 45vh; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; gap: 10px; }
+.handoff-msg > strong { display: block; font-size: 11.5px; color: var(--text-tertiary); }
+.handoff-msg > p { margin: 2px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--text-primary); }
+.handoff-msg.is-person > strong { color: var(--accent, var(--text-secondary)); }
+.handoff-msg.is-operator > strong { color: var(--success); }

@@ -51,6 +51,9 @@ USER_WRITABLE_PATHS = [
     # A member whose agent role decides an agent's approval requests decides them; the
     # handler keeps them to those (approval_service.decider_filters)
     re.compile(r"^/dashboard/api/approvals/\d+/decide/?$"),
+    # An operator of an agent takes, answers and hands back its conversations; the
+    # handlers keep them to those (handoff.operator_filters)
+    re.compile(r"^/dashboard/api/handoffs/\d+/(take|answer|hand-back)/?$"),
 ]
 
 # Routes a non-admin may read. The Work Room shows their own ratings and searches their
@@ -64,6 +67,9 @@ USER_READABLE_PATHS = [
     re.compile(r"^/dashboard/api/approvals/chat/?$"),
     # The requests a member's agent roles decide, not of their own run (decider_filters)
     re.compile(r"^/dashboard/api/approvals/?$"),
+    # The hand-overs a member operates (handoff.operator_filters)
+    re.compile(r"^/dashboard/api/handoffs/?$"),
+    re.compile(r"^/dashboard/api/handoffs/\d+/?$"),
     re.compile(r"^/dashboard/api/feedback/?$"),
     re.compile(r"^/dashboard/api/workspaces/?$"),
     re.compile(r"^/dashboard/api/tokens/?$"),

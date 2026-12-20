@@ -49,6 +49,12 @@ USER_ROUTES = {
     ("GET", "/dashboard/api/approvals/chat"),
     ("GET", "/dashboard/api/approvals"),
     ("POST", "/dashboard/api/approvals/{approval_id}/decide"),
+    # An operator's inbox: the hand-overs of the agents they operate (handoff.operator_filters)
+    ("GET", "/dashboard/api/handoffs"),
+    ("GET", "/dashboard/api/handoffs/{handoff_id}"),
+    ("POST", "/dashboard/api/handoffs/{handoff_id}/take"),
+    ("POST", "/dashboard/api/handoffs/{handoff_id}/answer"),
+    ("POST", "/dashboard/api/handoffs/{handoff_id}/hand-back"),
     ("GET", "/dashboard/api/workspaces"),
     ("PUT", "/dashboard/api/workspaces/current"),
     ("POST", "/dashboard/api/members/leave"),

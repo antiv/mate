@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**54** tables defined in `shared/utils/models.py`; migrations are at **V074**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**54** tables defined in `shared/utils/models.py`; migrations are at **V075**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -92,6 +92,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V072 | mate help without profile | ✓ | ✓ | ✓ |
 | V073 | profile facts | ✓ | ✓ | ✓ |
 | V074 | handoffs | ✓ | ✓ | ✓ |
+| V075 | lg event metadata | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -1028,6 +1029,7 @@ Model `LangGraphEvent`. Completed events for a LangGraph session, stored in ADK 
 | `content` | `Text` | — | — | JSON: {role, parts:[...]} |
 | `actions` | `Text` | — | — | JSON: {transfer_to_agent, escalate, artifact_delta, state_delta} |
 | `usage_metadata` | `Text` | — | — | JSON: {prompt_token_count, candidates_token_count, total_token_count} |
+| `custom_metadata` | `Text` | — | — | JSON: customMetadata, e.g. mate_handoff, mate_operator (V075) |
 | `timestamp` | `Float` | not null | `(computed)` | — |
 
 ## `knowledge_sources`

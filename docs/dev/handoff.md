@@ -9,13 +9,18 @@ covers:
   - shared/utils/tools/handoff_tools.py
   - shared/utils/langgraph/executor.py::_handoff_notice
   - shared/sql/migrations/*/V074__handoffs.sql
+  - shared/sql/migrations/*/V075__lg_event_metadata.sql
+  - server/handoff_routes.py
+  - adk_main.py::operator_event
+  - shared/utils/langgraph/api.py::operator_event
 ---
 
 # Operator handoff
 
 The design is `documents/design/operator-handoff.md` (#587, part 1). This guide covers
-what is built: starting a hand-over (step 1.1). The inbox, the channels and taking a
-conversation by hand come later.
+what is built: starting a hand-over (step 1.1) and the operator inbox (step 2, without
+the summary and the notification). The channels and taking a conversation by hand
+come later.
 
 ## The table
 
@@ -84,3 +89,41 @@ row an operator took meanwhile stays taken, and frees `open_session`.
 
 `handoff.start` and `handoff.expire` entries, actor `system`, resource the root agent,
 with the row id in `details`.
+
+## The inbox
+
+`server/handoff_routes.py`, under `/dashboard/api/handoffs`: the list (`open=true`
+for waiting and taken, oldest first), one hand-over with its session's events (read
+from the agent server, `GET /apps/{app}/users/{user}/sessions/{session}`), `take`,
+`answer` and `hand-back`. `DashboardAuthzMiddleware` lets members through; every
+route keeps to `handoff.operator_filters`:
+
+- an admin of the workspace (`ctx.is_admin`): `rows_of(Handoff, workspace)`;
+- a member: the rows of the workspace's agents whose `tool_config.handoff.operators`
+  name one of their agent roles (`workspaces.agent_roles_in`), and not of their own
+  conversations (`user_id`);
+- anyone else: none, and every row is a 404.
+
+`take` is one conditional update from `waiting` to `taken` (the first operator wins;
+the same operator again is a 200, another a 409). It clears `expires_at`, so a taken
+row never expires. `answer` needs the row taken by the caller, checked before the
+body is read, so another workspace's id is a 404 whatever the body. `hand-back`
+closes an open row (a member only one waiting or one they took) and frees
+`open_session`, so the gate lets the agent answer again.
+
+## An operator's answer in the session
+
+The auth server can't write either runtime's session store, so `answer` posts to the
+agent server, `POST /api/operator-event/{app}/{user}/{session}` with `{"event": ...}`
+(`adk_main.py` and `langgraph/api.py`; the proxy refuses `/api/*` to non-admins). The
+event is `handoff.operator_event`: author `operator`, content role `model`,
+`customMetadata.mate_operator` the label (`label_of`: the agent's `team_name`, or the
+operator's `display_name` with `show_operator_name`). ADK validates it into an
+`Event` and appends it, and on the next run gives it to the model as another
+author's turn ("For context: [operator] said"). The LangGraph runtime stores it with
+its `customMetadata` (`lg_events.custom_metadata`, V075, which also keeps the gate's
+`mate_handoff` mark); its graph state doesn't have it yet (#587, step 3).
+
+The audit entries are `handoff.take`, `handoff.answer` (without the text) and
+`handoff.close`, actor `system`, with the operator in `details`.
+

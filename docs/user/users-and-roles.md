@@ -103,7 +103,9 @@ label: a person can have several, and you can invent your own, such as `support`
 
 A role of your own can also decide an agent's approval requests: an agent whose approval
 settings name it lets its members, who are no admins, decide its requests on
-**Approvals** (see [Members who decide](approvals.md#members-who-decide)).
+**Approvals** (see [Members who decide](approvals.md#members-who-decide)). In the same
+way an agent's hand-over settings can name roles whose members answer its handed-over
+conversations on **Handed over** ([Handing a conversation to a person](handoff.md#answer-as-an-operator)).
 
 A person can have different agent roles in different workspaces. Before 2.0, agent
 roles were on the user record with the platform roles. The first start of 2.0 moves

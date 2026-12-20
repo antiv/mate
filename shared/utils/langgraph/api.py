@@ -220,6 +220,17 @@ def create_app(allow_origins: Optional[List[str]] = None) -> FastAPI:
         except AgentNotFoundError:
             raise HTTPException(status_code=404, detail="Agent not found")
 
+    @app.post("/api/operator-event/{app_name}/{user_id}/{session_id}")
+    def operator_event(app_name: str, user_id: str, session_id: str,
+                       event: Dict[str, Any] = Body(..., embed=True)):
+        """Appends an operator's answer to a handed-over conversation, for the auth
+        server's inbox (shared/utils/handoff.py), as on the ADK runtime."""
+        store = get_session_store()
+        if not store.session_exists(app_name, user_id, session_id):
+            raise HTTPException(status_code=404, detail="Session not found")
+        store.append_event(session_id, event)
+        return {"id": event.get("id")}
+
     @app.post("/api/rename-artifacts")
     def rename_artifacts(names: Dict[str, str] = Body(..., embed=True)):
         """Moves agents' artifacts to other app names: a moved agent's go to its archive
