@@ -6,6 +6,7 @@ on, and only such an agent, or a sub-agent of a root with them, is given the pro
 The facts themselves: test_profile_facts.py.
 """
 
+import asyncio
 import json
 import os
 import sys
@@ -144,7 +145,7 @@ class TestWhoIsGivenTheProfile(unittest.TestCase):
         context.invocation_id = f"inv-{id(agent)}"
         request = MagicMock()
         with patch.object(person_memory, "profile_block_of_run", return_value="PROFILE"):
-            user_profile_callback.user_profile_context_callback(context, request)
+            asyncio.run(user_profile_callback.user_profile_context_callback(context, request))
         return request.append_instructions.call_args[0][0] if request.append_instructions.called else None
 
     def test_adk_agent_without_the_tools_is_not_given_it(self) -> None:

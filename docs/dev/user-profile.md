@@ -41,7 +41,7 @@ Long-term memory leaves them be: see `kind` in
 |---|---|
 | `remember_about_user(fact)` | Checks the fact (`person_memory.refusal`, `looks_like_secret`, then the calling agent's output guardrails through `memory_extraction.guarded_text`, which may redact it), then `person_memory.remember_fact`. The same text (case and spaces aside) renews the fact instead. Answers its id. |
 | `forget_about_user(fact_id)` | `forget_fact`: one of the person's facts of the root agent, by id. |
-| `get_user_profile()` | `profile_block` with no query. |
+| `get_user_profile()` | `profile_block` with no query and every fact (`limit=MAX_PER_PERSON`), so the model can find the id of one the prompt left out. |
 | `update_user_profile(profile_data)` | Saves nothing; answers that it was replaced, for instructions written before 2.5. |
 
 `remember_fact` keeps a fact `PROFILE_RETENTION_DAYS` (365) after it was last saved,
@@ -55,10 +55,12 @@ whatever the agent's long-term memory **Keep for** is, and at most `MAX_PER_PERS
 (`person_memory.ranked`), then `LEGACY_PROFILE_HEADER` and `users.profile_data` when the
 session's user has one. The ids let the model call `forget_about_user`.
 
-- **ADK:** `user_profile_context_callback` computes it once per invocation with
-  `profile_block_of_run` for the root agent, keeps it by invocation id, and adds it
-  with `llm_request.append_instructions` on each call of an agent that is given the
-  profile.
+- **ADK:** `user_profile_context_callback`, awaited by `memory_recall_callback` (so
+  after RBAC and input guardrails, and before the memories), computes it once per
+  invocation with `profile_block_of_run` for the root agent in a thread
+  (`asyncio.to_thread`: it queries the database and may embed the query), keeps it by
+  invocation id, and adds it with `llm_request.append_instructions` on each call of an
+  agent that is given the profile.
 - **LangGraph:** `execute_run` reads it once into `RunContext.profile`, and
   `_make_prompt` appends it for agents with the tool or whose root has it.
 

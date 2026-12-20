@@ -442,10 +442,10 @@ def forget_fact(session: Any, workspace_id: int, agent_name: str, person: str, f
 
 
 def profile_block(session: Any, workspace_id: int, agent_name: str, person: Optional[str],
-                  query: str, legacy: Optional[str] = None,
-                  now: Optional[datetime] = None) -> Optional[str]:
+                  query: str, legacy: Optional[str] = None, now: Optional[datetime] = None,
+                  limit: int = PROFILE_RECALL_LIMIT) -> Optional[str]:
     """The system-instruction block of a person's profile for the root agent's tree: up
-    to PROFILE_RECALL_LIMIT of its facts, the best for the query first, each with its id,
+    to `limit` of its facts, the best for the query first, each with its id,
     then the text written before 2.5 (users.profile_data), read only. None when there is
     neither."""
     lines: List[str] = []
@@ -462,7 +462,7 @@ def profile_block(session: Any, workspace_id: int, agent_name: str, person: Opti
                     vector = blobs[0] if blobs else None
                 except Exception as e:
                     logger.warning("Profile: the query was not embedded, found by keyword: %s", e)
-            chosen = ranked(facts, query, vector, model)[:PROFILE_RECALL_LIMIT]
+            chosen = ranked(facts, query, vector, model)[:limit]
             lines += [PROFILE_HEADER] + [f"- [{f.id}] {' '.join(f.content.split())}" for f in chosen]
     if legacy and legacy.strip():
         if lines:

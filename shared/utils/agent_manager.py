@@ -697,7 +697,7 @@ class AgentManager:
                     before_callback = None
                     after_callback = None
                 else:
-                    # Full callbacks: user profile + RBAC + guardrails, then the person's
+                    # Full callbacks: RBAC + guardrails, then the person's profile and
                     # memories (before), and guardrails + token logging (after). ADK stops
                     # at the first callback that answers instead of the model.
                     before_callback = [combined_user_profile_and_rbac_callback, memory_recall_callback]

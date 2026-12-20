@@ -45,11 +45,14 @@ def _root_name(callback_context: CallbackContext) -> Optional[str]:
 
 async def memory_recall_callback(callback_context: CallbackContext,
                                  llm_request: LlmRequest) -> Optional[LlmResponse]:
-    """Adds the memories block to the request's system instruction. Never answers
-    instead of the model; a failure leaves the request as it was."""
+    """Adds the person's profile (user_profile_callback), then the memories block, to
+    the request's system instruction. Never answers instead of the model; a failure
+    leaves the request as it was."""
     from ..utils import person_memory
     from ..utils.end_users import of_metadata
+    from .user_profile_callback import user_profile_context_callback
 
+    await user_profile_context_callback(callback_context, llm_request)
     try:
         person = of_metadata(getattr(callback_context.run_config, "custom_metadata", None))
         if not person_memory.is_person(person):

@@ -72,7 +72,7 @@ def get_user_profile(tool_context: ToolContext = None) -> str:
         The profile as text, or a message if there is none
     """
     try:
-        from ..person_memory import profile_block
+        from ..person_memory import MAX_PER_PERSON, profile_block
         from ..models import User
         session = _open_session()
         if session is None:
@@ -84,7 +84,9 @@ def get_user_profile(tool_context: ToolContext = None) -> str:
             user_id = _get_user_id_from_context(tool_context)
             legacy = session.query(User.profile_data).filter(User.user_id == user_id).scalar() \
                 if user_id else None
-            block = profile_block(session, scope["workspace_id"], root, person, "", legacy)
+            # Every fact, not only those in the prompt, so any one can be forgotten
+            block = profile_block(session, scope["workspace_id"], root, person, "", legacy,
+                                  limit=MAX_PER_PERSON)
         finally:
             session.close()
         return block or "No profile for this person yet."

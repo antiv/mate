@@ -204,6 +204,16 @@ class TestTheProfileGiven(_Profiles):
         block = person_memory.profile_block_of_run(AGENT, None, "", "pf_ana")
         self.assertEqual(block, f"{LEGACY_PROFILE_HEADER}\nAna, coach.")
 
+    def test_get_user_profile_lists_every_fact_the_prompt_only_twenty(self):
+        session = _db()
+        for i in range(25):
+            person_memory.remember_fact(session, 1, 1, AGENT, self.person, "pf_ana", f"Fact {i}.",
+                                        now=NOW + timedelta(minutes=i))
+        session.commit()
+        session.close()
+        self.assertIn("Fact 0.", get_user_profile(self._context()))
+        self.assertNotIn("Fact 0.", person_memory.profile_block_of_run(AGENT, self.person, "", "pf_ana"))
+
     def test_get_user_profile(self):
         self.assertEqual(get_user_profile(self._context()), "No profile for this person yet.")
         remember_about_user("Plays the Sicilian.", self._context())
