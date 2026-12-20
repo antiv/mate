@@ -12,6 +12,7 @@ covers:
   - shared/sql/migrations/*/V075__lg_event_metadata.sql
   - server/handoff_routes.py
   - shared/utils/handoff_prepare.py
+  - shared/utils/handoff_slack.py
   - shared/utils/langgraph/executor.py::_while_with_the_team
   - shared/sql/migrations/*/V076__handoff_prepared.sql
   - adk_main.py::operator_event
@@ -175,4 +176,21 @@ conversation of an own-servers-only group from another model. The call goes thro
 `provider_keys.completion` on the workspace's key; the usage is logged under the agent
 as user `handoff`. The summary, at most 1,500 characters, goes into `handoffs.summary`.
 A failure leaves it NULL and is logged; the notification has gone already.
+
+## Slack
+
+`handoff.start` records where the conversation is (`channel_of`): `slack` with the
+session id as `channel_ref` for a Slack user (`slack_...`), `widget` with the key's id,
+else `client`.
+
+`handoff.tell(found, event)` writes an event into the conversation and, when it is a
+Slack one, posts it there (`handoff_slack.post_event`); hand back and expiry use it,
+and the answer route posts after writing. A Slack session id names its place
+(`slack_routes._conversation_ids`): `slack_<team>_<channel>` for a direct message,
+`slack_<team>_<channel>_<thread ts>` for a channel's thread (`SESSION`). The token is
+the workspace's integration's (`slack_approvals.integration_for`: the agent's, else
+the oldest), and only when its `team_id` is the conversation's team. The text is
+escaped for Slack: an operator's answer as `*<label>* (a person from the team): ...`,
+a `back` or `expired` notice in italics. The passed-on notice is the run's own reply,
+which the Slack dispatch posts as any reply.
 
