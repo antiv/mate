@@ -125,5 +125,94 @@ class TestRollback(unittest.TestCase):
                          '{"user_profile": false}')
 
 
+class TestWhoIsGivenTheProfile(unittest.TestCase):
+    """#587, 0.1: only an agent with the tools, or whose root agent has them, is given it."""
+
+    def _adk(self, agent_tools, root_tools=None):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        from shared.callbacks import user_profile_callback
+        root = SimpleNamespace(name="root", tools=root_tools or [])
+        agent = SimpleNamespace(name="agent", tools=agent_tools, root_agent=root)
+        context = MagicMock()
+        context._invocation_context.agent = agent
+        context._invocation_context.user_id = "ana"
+        context.state = {}
+        request = MagicMock()
+        request.contents = []
+        service = MagicMock()
+        service.get_user_profile.return_value = "Ana, a chess coach."
+        with patch.object(user_profile_callback, "get_user_service", return_value=service):
+            user_profile_callback.user_profile_context_callback(context, request)
+        return bool(request.contents)
+
+    def test_adk_agent_without_the_tools_is_not_given_it(self) -> None:
+        self.assertFalse(self._adk([]))
+
+    def test_adk_agent_with_the_tools_is_given_it(self) -> None:
+        self.assertTrue(self._adk([update_user_profile]))
+
+    def test_adk_sub_agent_of_a_root_with_the_tools_is_given_it(self) -> None:
+        self.assertTrue(self._adk([], root_tools=[update_user_profile]))
+
+    def _langgraph(self, with_profile: bool) -> str:
+        from unittest.mock import patch
+        from langchain_core.messages import HumanMessage
+        from shared.utils.langgraph.agent_builder import _make_prompt
+        with patch("shared.utils.langgraph.hooks.get_user_profile_block", return_value="PROFILE"):
+            prompt = _make_prompt("You help.", with_profile=with_profile)
+            return prompt.invoke({"messages": [HumanMessage(content="hi")]},
+                                 config={"configurable": {"user_id": "ana"}})[0].content
+
+    def test_langgraph_prompt(self) -> None:
+        self.assertEqual(self._langgraph(False), "You help.")
+        self.assertEqual(self._langgraph(True), "You help.\n\nPROFILE")
+
+
+class TestWhatIsSaved(unittest.TestCase):
+    """#587, 0.2: a profile is checked as a fact long-term memory keeps."""
+
+    def _save(self, text, guardrail_config=None, guarded=None):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
+        from shared.utils.tools import user_profile_tools
+        service = MagicMock()
+        service.update_user_profile.return_value = True
+        agent = SimpleNamespace(name="coach", guardrail_config=guardrail_config, project_id=1)
+        context = SimpleNamespace(user_id="ana", agent_name="coach", session_id="s1")
+        with patch.object(user_profile_tools, "get_user_service", return_value=service), \
+                patch.object(user_profile_tools, "_agent_config", return_value=agent), \
+                patch("shared.utils.memory_extraction.guarded_text", side_effect=guarded or (lambda a, t, s: t)):
+            answer = update_user_profile(text, context)
+        saved = service.update_user_profile.call_args[0][1] if service.update_user_profile.called else None
+        return answer, saved
+
+    def test_a_plain_profile_is_saved(self) -> None:
+        answer, saved = self._save("Ana. Plays the Sicilian.")
+        self.assertEqual(saved, "Ana. Plays the Sicilian.")
+
+    def test_a_secret_is_refused(self) -> None:
+        for text in ("Ana. Password: hunter2", "Card 4111 1111 1111 1111", "key sk-abcdefghijklmnopqrstu"):
+            with self.subTest(text=text):
+                answer, saved = self._save(text)
+                self.assertIsNone(saved)
+                self.assertTrue(answer.startswith("Not saved"), answer)
+
+    def test_the_guardrails_can_block_or_redact(self) -> None:
+        answer, saved = self._save("Ana, ana@example.com", guardrail_config="{}",
+                                   guarded=lambda a, t, s: None)
+        self.assertIsNone(saved)
+        self.assertIn("guardrails", answer)
+        answer, saved = self._save("Ana, ana@example.com", guardrail_config="{}",
+                                   guarded=lambda a, t, s: "Ana, [EMAIL]")
+        self.assertEqual(saved, "Ana, [EMAIL]")
+
+    def test_guardrails_that_dont_load_refuse_the_save(self) -> None:
+        def broken(a, t, s):
+            raise ValueError("bad config")
+        answer, saved = self._save("Ana", guardrail_config="{", guarded=broken)
+        self.assertIsNone(saved)
+
+
 if __name__ == "__main__":
     unittest.main()

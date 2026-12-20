@@ -3,7 +3,8 @@ User profile callback for automatically injecting user profile data into agent c
 
 This callback runs before model execution to automatically add user profile information
 to the agent's context, so the agent has immediate access to user information without
-needing to call get_user_profile() tool.
+needing to call get_user_profile() tool. Only an agent with the profile tools, or a
+sub-agent whose root agent has them, is given the profile (tool_config.user_profile).
 """
 
 import logging
@@ -16,6 +17,13 @@ from ..utils.user_service import get_user_service
 from ..utils.context_values import user_id_of as _get_user_id
 
 logger = logging.getLogger(__name__)
+
+
+def _given_profile(callback_context: CallbackContext) -> bool:
+    """Whether the agent of this call, or its root agent, has the profile tools."""
+    from ..utils.tools.user_profile_tools import has_profile_tools
+    agent = callback_context._invocation_context.agent
+    return has_profile_tools(agent) or has_profile_tools(getattr(agent, "root_agent", None))
 
 
 def user_profile_context_callback(
@@ -43,7 +51,9 @@ def user_profile_context_callback(
         if not user_id:
             logger.debug("No user ID found in context, skipping user profile injection")
             return None
-        
+        if not _given_profile(callback_context):
+            return None
+
         # Get user profile
         user_service = get_user_service()
         profile_data = user_service.get_user_profile(user_id)

@@ -227,9 +227,15 @@ def refusal(content: Any) -> Optional[str]:
         return "empty"
     if len(content.strip()) > MAX_CONTENT:
         return f"longer than {MAX_CONTENT} characters"
-    if _STATED_SECRET.search(content) or any(p.search(content) for p in _SECRETS):
+    if looks_like_secret(content):
         return "looks like a secret"
     return None
+
+
+def looks_like_secret(text: str) -> bool:
+    """Whether a text holds a password, a card or social security number, or a key.
+    The user profile is checked by it too (user_profile_tools.py)."""
+    return bool(_STATED_SECRET.search(text) or any(p.search(text) for p in _SECRETS))
 
 
 def expires(now: datetime, settings: Settings) -> datetime:

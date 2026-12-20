@@ -8,7 +8,7 @@ This module provides tools for agents to:
 
 import json
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from google.adk.tools.tool_context import ToolContext
 from ..user_service import get_user_service
 from ..context_values import user_id_of as _get_user_id_from_context
@@ -80,18 +80,85 @@ def update_user_profile(
         
         if not profile_data or not profile_data.strip():
             return "Error: Profile data cannot be empty"
-        
+
+        profile_data, refused = _checked(profile_data.strip(), tool_context)
+        if refused:
+            return f"Not saved: {refused}. The profile was kept as it was."
+
         user_service = get_user_service()
-        success = user_service.update_user_profile(user_id, profile_data.strip())
+        success = user_service.update_user_profile(user_id, profile_data)
         
         if success:
-            return f"Successfully updated user profile. The profile now contains:\n\n{profile_data.strip()}"
+            return f"Successfully updated user profile. The profile now contains:\n\n{profile_data}"
         else:
             return "Error: Failed to update user profile. Please try again."
     
     except Exception as e:
         logger.error(f"Error updating user profile: {e}", exc_info=True)
         return f"Error updating user profile: {str(e)}"
+
+
+def _checked(profile_data: str, tool_context: Any) -> Tuple[str, Optional[str]]:
+    """The profile as it may be stored and None, or why it may not be: the same checks as a
+    fact long-term memory keeps (person_memory.looks_like_secret, then the agent's output
+    guardrails, which may redact it)."""
+    from ..person_memory import looks_like_secret
+    if looks_like_secret(profile_data):
+        return profile_data, ("it holds what looks like a password, a card number or a key, "
+                              "which a profile never keeps")
+    agent = _agent_config(getattr(tool_context, "agent_name", None))
+    if agent is None or not agent.guardrail_config:
+        return profile_data, None
+    from ..context_values import context_values
+    from ..memory_extraction import guarded_text
+    try:
+        guarded = guarded_text(agent, profile_data, context_values(tool_context)[2])
+    except Exception as e:
+        logger.warning("Profile not saved: the guardrails of %s did not load: %s", agent.name, e)
+        return profile_data, "the agent's guardrails could not be checked"
+    if guarded is None or looks_like_secret(guarded):
+        return profile_data, "the agent's guardrails blocked it"
+    return guarded, None
+
+
+def _agent_config(agent_name: Optional[str]) -> Any:
+    """The agent's row, or None (no name, no database, or an agent only in code)."""
+    if not agent_name:
+        return None
+    from ..database_client import get_database_client
+    from ..models import AgentConfig
+    db_client = get_database_client()
+    session = db_client.get_session() if db_client else None
+    if session is None:
+        return None
+    try:
+        agent = session.query(AgentConfig).filter(AgentConfig.name == agent_name).first()
+        if agent is not None:
+            session.expunge(agent)
+        return agent
+    finally:
+        session.close()
+
+
+PROFILE_TOOL_NAMES = frozenset({"get_user_profile", "update_user_profile"})
+
+
+def profile_enabled(tool_config: Any) -> bool:
+    """Whether a tool_config turns the profile tools on: "user_profile" true, or an
+    object without "enabled": false."""
+    config = _as_dict(tool_config)
+    value = (config or {}).get("user_profile")
+    if isinstance(value, dict):
+        return value.get("enabled") is not False
+    return value is True
+
+
+def has_profile_tools(agent: Any) -> bool:
+    """Whether an ADK agent was built with the profile tools."""
+    for tool in getattr(agent, "tools", None) or ():
+        if (getattr(tool, "name", None) or getattr(tool, "__name__", None)) in PROFILE_TOOL_NAMES:
+            return True
+    return False
 
 
 def create_user_profile_tools_from_config(config: Dict[str, Any]) -> List[Any]:
@@ -118,12 +185,7 @@ def create_user_profile_tools_from_config(config: Dict[str, Any]) -> List[Any]:
         else:
             tool_config_dict = tool_config
         
-        # true, or an object without "enabled": false
-        user_profile_config = tool_config_dict.get('user_profile')
-        if isinstance(user_profile_config, dict):
-            if user_profile_config.get('enabled') is False:
-                return []
-        elif user_profile_config is not True:
+        if not profile_enabled(tool_config_dict):
             return []
         
         # Add both tools

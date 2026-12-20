@@ -214,10 +214,14 @@ that an application will use when it calls an agent through the API.
 
 ## Profiles
 
-Each user has **Profile Data**: free text about the person. Agents receive it with
-every conversation and use it to personalise their answers. An agent with the **User
-Profile** tool ([Tools and MCP servers](tools-and-mcp.md)) can add to it what the
-person says about themselves. Edit or clear it from the user's row.
+Each user has **Profile Data**: free text about the person. Agents with the **User
+Profile** tool ([Tools and MCP servers](tools-and-mcp.md)), and the sub-agents of a
+root agent that has it, receive it with every conversation, use it to personalise
+their answers, and can add to it what the person says about themselves. Edit or clear
+it from the user's row.
+
+A profile is the person's in every workspace they are a member of: what an agent saves
+in one workspace is given to the agents with the tool in the others.
 
 ## Users you did not create
 
