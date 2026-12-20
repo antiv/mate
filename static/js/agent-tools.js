@@ -12,7 +12,7 @@
 const CHECKBOX_MANAGED_TOOL_KEYS = [
     'google_drive', 'google_calendar', 'browser', 'cv_tools', 'image_tools',
     'memory_blocks', 'create_agent', 'code_executor', 'image_data_extraction', 'shop',
-    'subagent_delegation', 'client_tools', 'knowledge', 'user_profile',
+    'subagent_delegation', 'client_tools', 'knowledge', 'user_profile', 'handoff',
 ];
 
 /** Whether tool_config.user_profile turns the profile tools on (shared/utils/tools/user_profile_tools.py) */
@@ -39,6 +39,7 @@ function syncToolConfigToJson(prefix = '') {
     const existingSubagentDelegation = (config.subagent_delegation && typeof config.subagent_delegation === 'object') ? config.subagent_delegation : null;
     const existingKnowledge = config.knowledge;
     const existingUserProfile = config.user_profile;
+    const existingHandoff = config.handoff;
     CHECKBOX_MANAGED_TOOL_KEYS.forEach(function (k) { delete config[k]; });
 
     // Check each tool checkbox
@@ -90,6 +91,12 @@ function syncToolConfigToJson(prefix = '') {
         // Keep an object form ({"enabled": true, ...}) as it was
         config.user_profile = _userProfileOn(existingUserProfile) && typeof existingUserProfile === 'object'
             ? existingUserProfile : true;
+    }
+    const handoff = document.getElementById(prefix + 'Handoff');
+    if (handoff && handoff.checked) {
+        // Keep the settings object (wait_minutes, team_name, words...) as it was
+        config.handoff = _userProfileOn(existingHandoff) && typeof existingHandoff === 'object'
+            ? existingHandoff : true;
     }
     
     if (createAgent && createAgent.checked) {
@@ -317,6 +324,8 @@ function syncJsonToToolConfig(prefix = '') {
         }
         const userProfile = document.getElementById(prefix + 'UserProfile');
         if (userProfile) userProfile.checked = _userProfileOn(config.user_profile);
+        const handoff = document.getElementById(prefix + 'Handoff');
+        if (handoff) handoff.checked = _userProfileOn(config.handoff);
         if (memoryBlocks) {
             memoryBlocks.checked = config.memory_blocks === true ||
                 (config.memory_blocks && typeof config.memory_blocks === 'object' && config.memory_blocks.enabled !== false);
@@ -571,7 +580,8 @@ function setupToolListeners(prefix) {
                     prefix + 'SubagentDelegation',
                     prefix + 'ClientTools',
                     prefix + 'Knowledge',
-                    prefix + 'UserProfile'
+                    prefix + 'UserProfile',
+                    prefix + 'Handoff'
                 ];
 
                 if (toolCheckboxIds.includes(checkboxId)) {
@@ -614,7 +624,8 @@ function setupToolListeners(prefix) {
             prefix + 'Shop',
             prefix + 'SubagentDelegation',
             prefix + 'ClientTools',
-            prefix + 'UserProfile'
+            prefix + 'UserProfile',
+            prefix + 'Handoff'
         ];
 
         toolCheckboxes.forEach(checkboxId => {

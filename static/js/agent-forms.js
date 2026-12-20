@@ -457,7 +457,7 @@ function clearJsonField(prefix, fieldSuffix) {
 }
 
 function resetToolConfig(prefix) {
-    const ids = ['GoogleDrive', 'CvTools', 'ImageTools', 'MemoryBlocks', 'CreateAgent', 'CodeExecutor', 'ImageDataExtraction', 'Shop', 'SubagentDelegation', 'ClientTools', 'UserProfile'];
+    const ids = ['GoogleDrive', 'CvTools', 'ImageTools', 'MemoryBlocks', 'CreateAgent', 'CodeExecutor', 'ImageDataExtraction', 'Shop', 'SubagentDelegation', 'ClientTools', 'UserProfile', 'Handoff'];
     ids.forEach(id => {
         const checkbox = document.getElementById(prefix + id);
         if (checkbox) {

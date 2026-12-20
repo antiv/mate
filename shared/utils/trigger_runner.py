@@ -235,6 +235,7 @@ class TriggerRunner:
         self._register_user_cleanup()
         self._register_alert_evaluation()
         self._register_approval_expiry()
+        self._register_handoff_expiry()
         self._register_knowledge_sync()
 
     def _register_knowledge_sync(self) -> None:
@@ -256,6 +257,26 @@ class TriggerRunner:
             logger.info("TriggerRunner: registered knowledge sync every 60s")
         except Exception as exc:
             logger.warning("Could not register knowledge sync: %s", exc)
+
+    def _register_handoff_expiry(self) -> None:
+        """Every minute: give back to their agents the hand-overs no operator took in
+        time (handoff.expire_due)."""
+        try:
+            from apscheduler.triggers.interval import IntervalTrigger
+            from .handoff import expire_due
+            with self._scheduler_lock:
+                if not self._scheduler:
+                    return
+                self._scheduler.add_job(
+                    expire_due,
+                    trigger=IntervalTrigger(seconds=60),
+                    id="handoff_expiry",
+                    replace_existing=True,
+                    max_instances=1,
+                )
+            logger.info("TriggerRunner: registered handoff expiry every 60s")
+        except Exception as exc:
+            logger.warning("Could not register handoff expiry job: %s", exc)
 
     def _register_approval_expiry(self) -> None:
         """Every minute: expire the inbox's approval requests that are due, and

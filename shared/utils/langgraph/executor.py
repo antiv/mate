@@ -304,6 +304,28 @@ async def _resumed_agent(built: Any, config: Dict[str, Any]) -> str:
     return current if current in built.model_names else built.name
 
 
+# Marks the notice of a conversation that is with an operator, as HandoffPlugin does on ADK
+HANDOFF_MARKER = "mate_handoff"
+
+
+async def _handoff_notice(app_name: str, user_id: str, session_id: str,
+                          end_user: Optional[str], text: str) -> Optional[str]:
+    """The hand-over notice that ends this run instead of the agent (handoff.gate), or
+    None. The tool is the root agent's: gate reads its settings, so has_tool here only
+    lets it."""
+    import asyncio
+    from shared.utils import handoff
+    from shared.utils.person_memory import person_of_run
+    try:
+        person = await asyncio.to_thread(person_of_run, end_user, user_id) if end_user else None
+        return await asyncio.to_thread(
+            handoff.gate, agent_name=app_name, app_name=app_name, user_id=user_id,
+            session_id=session_id, person=person, text=text, has_tool=True)
+    except Exception as e:
+        logger.warning("Hand-over check skipped: %s", e)
+        return None
+
+
 async def execute_run(app_name: str, user_id: str, session_id: str,
                       new_message: Dict[str, Any], invocation_id: str,
                       custom_metadata: Optional[Dict[str, Any]] = None
@@ -400,6 +422,13 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
         root_engine = built.guardrail_engines.get(app_name)
         block_message = check_input_guardrails(root_engine, user_text, app_name, meta)
         store.append_event(session_id, _user_event(new_message, invocation_id))
+        handoff_notice = await _handoff_notice(app_name, user_id, session_id, end_user, user_text)
+        if handoff_notice:
+            notice_event = _notice_event(app_name, invocation_id, handoff_notice)
+            notice_event["customMetadata"] = {HANDOFF_MARKER: True}
+            store.append_event(session_id, notice_event)
+            yield notice_event
+            return
         if block_message:
             block_event = _notice_event(app_name, invocation_id, block_message)
             store.append_event(session_id, block_event)

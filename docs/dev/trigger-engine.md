@@ -114,6 +114,7 @@ job store, then calls `sync_cron_jobs()`.
 | `wizard_trial_cleanup` | daily 03:00 UTC | `WIZARD_CLEANUP_ENABLED` (default on) |
 | `user_cleanup` | daily 03:30 UTC | `CLEANUP_USER_ENABLED` (default on) |
 | `approval_expiry` | every 60 s | always: expires the inbox's approval requests past `expires_at` and resumes their runs with a rejection |
+| `handoff_expiry` | every 60 s, one at a time | always: gives back to their agents the hand-overs no operator took before `expires_at` ([Operator handoff](handoff.md#expiry)) |
 | `knowledge_sync` | every 60 s, one at a time | always: syncs the knowledge sources whose schedule is due ([Knowledge store](knowledge-store.md#when-it-runs)) |
 
 `auth_server.py` adds two more once the dashboard is up, through

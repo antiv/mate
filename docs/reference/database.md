@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**53** tables defined in `shared/utils/models.py`; migrations are at **V073**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**54** tables defined in `shared/utils/models.py`; migrations are at **V074**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -91,6 +91,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V071 | user profile opt in | ✓ | ✓ | ✓ |
 | V072 | mate help without profile | ✓ | ✓ | ✓ |
 | V073 | profile facts | ✓ | ✓ | ✓ |
+| V074 | handoffs | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -861,6 +862,35 @@ Model `PersonMemory`. A short fact a root agent remembers about a person (memory
 | `updated_at` | `DateTime` | not null | `(computed)` | When it was last added, confirmed or changed |
 | `expires_at` | `DateTime` | not null | — | — |
 | `kind` | `String(10)` | not null | `'memory'` | memory (extracted by long-term memory) or profile (kept with remember_about_user), V073 |
+
+## `handoffs`
+
+Model `Handoff`. A conversation handed to a person, an operator of the workspace (V074, #587 1.1).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `status` | `String(20)` | not null | `'waiting'` | waiting \| taken \| closed \| expired \| cancelled |
+| `workspace_id` | `Integer` | — | — | — |
+| `project_id` | `Integer` | — | — | — |
+| `agent_name` | `String(255)` | not null | — | — |
+| `app_name` | `String(255)` | not null | — | — |
+| `user_id` | `String(255)` | not null | — | — |
+| `session_id` | `String(255)` | not null | — | — |
+| `open_session` | `String(255)` | — | — | — |
+| `channel` | `String(20)` | — | — | — |
+| `channel_ref` | `String(255)` | — | — | — |
+| `person` | `String(40)` | — | — | — |
+| `reason` | `String(20)` | not null | — | tool \| rule \| operator |
+| `started_by` | `String(255)` | — | — | — |
+| `note` | `Text` | — | — | — |
+| `summary` | `Text` | — | — | — |
+| `operator` | `String(255)` | — | — | — |
+| `new_messages` | `Integer` | not null | `0` | — |
+| `started_at` | `DateTime` | not null | `(computed)` | — |
+| `expires_at` | `DateTime` | — | — | — |
+| `taken_at` | `DateTime` | — | — | — |
+| `closed_at` | `DateTime` | — | — | — |
 
 ## `memory_extractions`
 
