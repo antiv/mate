@@ -353,11 +353,13 @@ def redacting(api_key: Optional[str]) -> Iterator[None]:
 
 
 def completion(context: ModelContext, **kwargs: Any) -> Any:
-    """litellm.completion(**kwargs) on the context's key (litellm_credentials)."""
+    """litellm.completion(**kwargs) on the context's key (litellm_credentials). A
+    parameter the model doesn't take, such as a temperature for gpt-5 or Claude Opus 4.7,
+    is left out (drop_params); LiteLLM would refuse the call."""
     import litellm
     extra, guard = litellm_credentials(context, kwargs["model"])
     with guarded(guard), redacting(extra.get("api_key")):
-        return litellm.completion(**kwargs, **extra)
+        return litellm.completion(drop_params=True, **kwargs, **extra)
 
 
 def with_provider_keys(model: Any, attribute: str, context: ModelContext, model_name: str) -> Any:

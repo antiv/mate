@@ -43,6 +43,21 @@ class TestSiteAnalyzer(unittest.TestCase):
         self.assertEqual(out["services"], ["Haircut", "Coloring"])  # blank stripped
         self.assertTrue(mock_c.called)
 
+    def test_a_model_that_takes_no_temperature_is_asked(self):
+        # LiteLLM's own check of the parameters runs; only the provider's reply is made up
+        import litellm
+        real = litellm.completion
+        reply = '{"description": "A hair salon.", "products": [{"name": "Haircut"}]}'
+
+        def with_reply(**kwargs):
+            return real(**kwargs, mock_response=reply, api_key="k")
+
+        for model in ("openai/gpt-5", "anthropic/claude-opus-4-7"):
+            with self.subTest(model), patch("litellm.completion", side_effect=with_reply):
+                self.assertEqual(sa.analyze_site(PAGES, site_url="https://x.com", model=model)["description"],
+                                 "A hair salon.")
+                self.assertTrue(sa.analyze_products(PAGES, site_url="https://x.com", model=model))
+
     def test_analyze_handles_llm_error(self):
         with patch("litellm.completion", side_effect=Exception("boom")):
             self.assertEqual(sa.analyze_site(PAGES, site_url="https://x.com"), {})
