@@ -139,7 +139,8 @@ Their records are removed every night; see
 [Users and roles](users-and-roles.md#users-you-did-not-create).
 
 When the agent has [long-term memory](long-term-memory.md) on, it remembers facts about
-a visitor by that id. The chat doesn't show them yet. An app that calls the widget's
+a visitor by that id. The visitor sees them by sending `/memories` in the chat and
+deletes them with `/forget` ([Long-term memory](long-term-memory.md)). An app that calls the widget's
 API with visitor ids of its own (`user_id` on `/widget/api/chat`) can let a visitor see
 and delete theirs with `GET` and `DELETE /widget/api/memories?user_id=<the visitor's
 id>` and the widget's key in `X-Widget-Key`. Each visitor reaches only their own, of

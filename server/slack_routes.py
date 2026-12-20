@@ -6,7 +6,11 @@ Slack (team, channel, thread) to a stable MATE conversation, runs the configured
 agent, and posts the reply back into the thread. Agent [[CARD]] markers are
 translated into Slack Block Kit; card button clicks arrive on /interactions and
 are fed back to the agent. Approve and Reject on a request waiting in the approvals
-inbox arrive there too, and go to shared.utils.slack_approvals.decide.
+inbox arrive there too, and go to shared.utils.slack_approvals.decide. The /memories
+and /forget slash commands arrive on /commands (server/channel_commands.py).
+
+A Slack user is a person to long-term memory and the profile: their runs carry the tag
+of their MATE user id (_person_of).
 
 The heavy lifting (agent invocation) is delegated to
 `shared.utils.agent_invoke.run_agent_message`; this module is a thin Slack<->MATE
@@ -373,13 +377,43 @@ def _carry_over_roles(user_id: str, legacy_user_id: str, agent_name: str) -> Non
         logger.warning("Audit entry for %s failed: %s", user_id, exc)
 
 
+def _person_of(user_id: str) -> Optional[str]:
+    """The end-user tag of a Slack user's MATE user id, as a signed-in user's runs carry
+    their own (person_memory.person_of_user). Blocking."""
+    from shared.utils.person_memory import person_of_user
+    return person_of_user(user_id)
+
+
+def _command_reply(agent_name: str, user_id: str, command: tuple) -> str:
+    """The reply to /memories or /forget for the Slack user and the integration's agent.
+    Blocking."""
+    from server import channel_commands
+    workspace_id = _workspace_of_agent(agent_name)
+    return channel_commands.answer(command, workspace_id, agent_name, _person_of(user_id), user_id)
+
+
+IN_A_CHANNEL = ("I don't list what I keep about you in a channel. Send /memories to me "
+                "in a direct message.")
+
+
 async def _dispatch(integration_dict: dict, channel: str, slack_user: str,
-                    session_id: str, reply_thread: Optional[str], user_text: str) -> None:
-    """Run the agent for `user_text` and post the (card-aware) reply to Slack."""
+                    session_id: str, reply_thread: Optional[str], user_text: str,
+                    is_dm: bool = False) -> None:
+    """Run the agent for `user_text` and post the (card-aware) reply to Slack. A
+    /memories or /forget typed as a message is answered without the agent, in a direct
+    message only, as the list is the person's."""
     if not channel or not user_text:
         return
+    import asyncio
+    from server import channel_commands
     user_id = _slack_user_id(integration_dict.get("team_id") or "t", slack_user,
                              _workspace_of_agent(integration_dict["agent_name"]))
+    command = channel_commands.parse(user_text)
+    if command:
+        reply = (await asyncio.to_thread(_command_reply, integration_dict["agent_name"], user_id, command)
+                 if is_dm else IN_A_CHANNEL)
+        await _post_reply(integration_dict["bot_token"], channel, reply, reply_thread)
+        return
     _carry_over_roles(user_id, _legacy_slack_user_id(slack_user), integration_dict["agent_name"])
     try:
         reply = await run_agent_message(
@@ -387,6 +421,7 @@ async def _dispatch(integration_dict: dict, channel: str, slack_user: str,
             user_id=user_id,
             session_id=session_id,
             text=user_text,
+            end_user=await asyncio.to_thread(_person_of, user_id),
         )
     except Exception as exc:
         logger.exception("Agent invocation failed for Slack dispatch: %s", exc)
@@ -406,7 +441,7 @@ async def _handle_event(integration_dict: dict, event: dict) -> None:
     thread_ts = event.get("thread_ts") or event.get("ts")
     session_id, reply_thread = _conversation_ids(team_id, channel, thread_ts, is_dm)
     await _dispatch(integration_dict, channel, event.get("user") or "unknown",
-                    session_id, reply_thread, user_text)
+                    session_id, reply_thread, user_text, is_dm)
 
 
 @router.post("/events")
@@ -526,6 +561,35 @@ def slack_interactions(request: Request, background_tasks: BackgroundTasks, requ
 
     # Ack within 3s; the agent runs asynchronously.
     return Response(status_code=200)
+
+
+@router.post("/commands")
+def slack_commands(request: Request, request_raw: bytes = Depends(raw_body)):
+    """The /memories and /forget slash commands (#587, 0.6): answered to the Slack user
+    alone (ephemeral), for the integration's agent, without running it."""
+    from server import channel_commands
+    parsed = parse_qs(request_raw.decode("utf-8", errors="replace"))
+
+    def field(name: str) -> str:
+        return (parsed.get(name) or [""])[0]
+
+    integration = _get_integration(field("team_id"))
+    if not integration:
+        return Response(status_code=404)
+    signature = request.headers.get("X-Slack-Signature", "")
+    timestamp = request.headers.get("X-Slack-Request-Timestamp", "")
+    if not _verify_signature(integration.signing_secret, timestamp, request_raw, signature):
+        logger.warning("Invalid Slack signature for a command, team_id=%s", field("team_id"))
+        return Response(status_code=401)
+    command = channel_commands.parse(f"{field('command')} {field('text')}")
+    slack_user = field("user_id")
+    if not command or not slack_user:
+        return {"response_type": "ephemeral",
+                "text": "I know /memories and /forget."}
+    user_id = _slack_user_id(integration.team_id or "t", slack_user,
+                             _workspace_of_agent(integration.agent_name))
+    return {"response_type": "ephemeral",
+            "text": _command_reply(integration.agent_name, user_id, command)}
 
 
 # ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ covers:
   - shared/utils/person_memory.py
   - shared/utils/memory_extraction.py
   - shared/callbacks/memory_recall_callback.py
+  - server/channel_commands.py
 ---
 
 # Long-term memory
@@ -104,8 +105,22 @@ the app name its users, and delete this person's memories.
 The tab shows whether memory is on and for how many days. Turned off, it still lists
 what was kept, and **Delete all** removes it before it expires.
 
-**The person themselves** can see and delete what the agents keep of them, in each
-workspace, through an app that offers it. The server has the routes
+**The person themselves** can see and delete what the agent they talk to keeps of
+them, its memories and their [profile facts](users-and-roles.md#profiles), from the
+chat itself, in the website widget and in Slack:
+
+- `/memories` lists them, each with a number.
+- `/forget 12` deletes number 12. `/forget all` deletes everything that agent keeps of
+  them; `/forget` alone says how.
+
+The command is answered without the agent and doesn't become part of the conversation.
+An anonymous visitor is told that nothing is kept about them. In Slack it works as a
+slash command, which only the person sees ([Slack](slack.md#what-the-agent-keeps-about-you)),
+or typed in a direct message; mentioned in a channel, the bot asks for a direct message
+instead of listing them where others can read.
+
+They can also see and delete what every agent of a workspace keeps, through an app that
+offers it. The server has the routes
 ([A client's contract](../dev/client-contract.md#memories)); the dashboard, MATE
 Workroom and the widget's chat don't show them yet.
 
