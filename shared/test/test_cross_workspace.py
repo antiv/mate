@@ -191,6 +191,7 @@ BODIES_NAMING_B: Dict[Route, dict] = {
     ("POST", "/dashboard/api/file-search/stores/delete"): {"data": {"store_name": "{store_name}"}},
     ("POST", "/dashboard/api/evals"): {"json": {
         "agent_name": "{agent_name}", "input": "q", "expected_output": "a"}},
+    ("POST", "/dashboard/api/evals/memory-cases"): {"json": {"agent_name": "{agent_name}"}},
     ("POST", "/dashboard/api/evals/improve/propose"): {"json": {"test_case_id": "{test_case_id}"}},
     ("POST", "/dashboard/api/evals/improve/check"): {"json": {
         "agent_name": "{agent_name}", "instruction": "i"}},

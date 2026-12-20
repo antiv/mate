@@ -10,7 +10,7 @@
 mateActions.allow('addOnlineToEvals', 'addRatedToEvals', 'applyImprove', 'checkImprove', 'closeAddModal', 'closeImprove',
                   'closeRunModal', 'closeRunSuiteModal', 'deleteTestCase', 'editTestCase',
                   'improveEdited', 'loadOnlineSettings', 'loadRatedDown', 'openImprove', 'openRunModal',
-                  'resuggestImprove', 'runSuite', 'saveOnlineSettings', 'saveTestCase', 'selectAgent', 'showAddModal',
+                  'resuggestImprove', 'runSuite', 'addMemoryCases', 'saveOnlineSettings', 'saveTestCase', 'selectAgent', 'showAddModal',
                   'submitRunEval', 'submitRunSuite');
 
 let _selectedAgent = null;
@@ -27,7 +27,8 @@ function scoreBadge(score) {
 }
 
 function methodBadge(method) {
-    const tones = { exact_match: 'm-badge-accent', semantic: 'm-badge-violet', llm_judge: 'm-badge-warning' };
+    const tones = { exact_match: 'm-badge-accent', semantic: 'm-badge-violet', llm_judge: 'm-badge-warning',
+                    keeps_only_stated: 'm-badge-success' };
     return `<span class="m-badge ${tones[method] || ''}">${escHtml(method)}</span>`;
 }
 
@@ -67,6 +68,7 @@ async function selectAgent(agentName) {
     document.getElementById('tcAgentLabel').textContent = `— ${agentName}`;
     document.getElementById('chartAgentLabel').textContent = `— ${agentName}`;
     document.getElementById('runSuiteBtn').hidden = false;
+    document.getElementById('memoryCasesBtn').hidden = false;
     await Promise.all([loadTestCases(agentName), loadHistory(agentName)]);
     // Re-render suites to highlight selected row
     loadSuites();
@@ -286,6 +288,20 @@ async function saveTestCase() {
         if (_selectedAgent === payload.agent_name) loadTestCases(_selectedAgent);
     } catch (e) {
         showNotification('Save failed: ' + e.message, 'error');
+    }
+}
+
+// The built-in cases of what an agent keeps about a person (shared/utils/memory_eval.py)
+async function addMemoryCases() {
+    if (!_selectedAgent) return;
+    try {
+        const data = await apiCall('/dashboard/api/evals/memory-cases', 'POST', { agent_name: _selectedAgent });
+        if (data.error || data.detail) { showNotification(data.error || data.detail, 'error'); return; }
+        showNotification(data.added ? `Added ${data.added} memory case${data.added === 1 ? '' : 's'}` : 'The suite has them already', 'success');
+        loadSuites();
+        loadTestCases(_selectedAgent);
+    } catch (e) {
+        showNotification('Adding failed: ' + e.message, 'error');
     }
 }
 

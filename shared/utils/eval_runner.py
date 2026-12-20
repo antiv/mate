@@ -1,10 +1,11 @@
 """
 EvalRunner — scores agent outputs against test cases.
 
-Supports three eval methods:
+Supports four eval methods:
   exact_match  — normalised string equality (1.0 / 0.0)
   semantic     — difflib token overlap, upgrades to sentence-transformers if installed
   llm_judge    — litellm.completion() call, model and threshold from test case config
+  keeps_only_stated — what the run would keep about the person, judged (memory_eval.py)
 """
 
 import difflib
@@ -12,11 +13,13 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 
 from .utils import ModelContext
 
 logger = logging.getLogger(__name__)
+
+EVAL_METHODS = ("exact_match", "semantic", "llm_judge", "keeps_only_stated")
 
 JUDGE_PROMPT_TEMPLATE = """\
 You are an impartial evaluator assessing an AI agent's response quality.
@@ -91,10 +94,13 @@ class EvalRunner:
         reasoning = parsed.get("reasoning", "")
         return score, reasoning
 
-    def score_output(self, test_case, actual_output: str, version_id: int) -> EvalRunResult:
+    def score_output(self, test_case, actual_output: str, version_id: int,
+                     events: Optional[list] = None, snapshot: Optional[dict] = None) -> EvalRunResult:
         """
         Score actual_output against test_case.expected_output using the configured
-        eval method. Returns an EvalRunResult (not the ORM model).
+        eval method. Returns an EvalRunResult (not the ORM model). keeps_only_stated
+        reads the run's events, and the agent as it ran (the version's snapshot, else
+        its current row).
         """
         method = test_case.eval_method
         threshold = float(test_case.threshold) if test_case.threshold is not None else 0.7
@@ -137,6 +143,19 @@ class EvalRunner:
                     judge_context,
                 )
                 details = f"score={score:.3f} model={judge_model} reasoning={reasoning}"
+            elif method == "keeps_only_stated":
+                from . import memory_eval
+                score, details = memory_eval.score(test_case, events, _agent_as_run(test_case, snapshot))
+                if score is None:
+                    return EvalRunResult(
+                        test_case_id=test_case.id,
+                        version_id=version_id,
+                        actual_output=actual_output,
+                        score=None,
+                        passed=None,
+                        eval_method=method,
+                        details=details,
+                    )
             else:
                 score = 0.0
                 details = f"unknown eval_method: {method}"
@@ -161,3 +180,24 @@ class EvalRunner:
                 eval_method=method,
                 error=str(e),
             )
+
+
+def _agent_as_run(test_case: Any, snapshot: Optional[dict]) -> Any:
+    """The agent's config as the case ran it: the version's snapshot, else its row, else
+    None (an agent only in code)."""
+    if snapshot:
+        from .eval_agent_runner import config_from_snapshot
+        return config_from_snapshot(snapshot)
+    from .database_client import get_database_client
+    from .models import AgentConfig
+    db = get_database_client()
+    session = db.get_session() if db else None
+    if session is None:
+        return None
+    try:
+        row = session.query(AgentConfig).filter(AgentConfig.name == test_case.agent_name).first()
+        if row is not None:
+            session.expunge(row)
+        return row
+    finally:
+        session.close()

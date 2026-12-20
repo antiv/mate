@@ -8754,13 +8754,14 @@ class DashboardServer:
                 results = {}
                 async with SnapshotAgent(snapshot) as agent:
                     for tc in cases:
+                        events: List[Dict[str, Any]] = []
                         try:
-                            output = await agent.ask(tc.input)
+                            output = await agent.ask(tc.input, events=events)
                         except Exception as e:
                             results[tc.id] = {"output": None, "score": None, "passed": False,
                                               "error": f"{type(e).__name__}: {e}"}
                             continue
-                        r = await run_in_threadpool(runner.score_output, tc, output, None)
+                        r = await run_in_threadpool(runner.score_output, tc, output, None, events, snapshot)
                         results[tc.id] = {"output": output, "score": r.score, "passed": r.passed,
                                           "error": r.error}
                 return results
@@ -8903,8 +8904,9 @@ class DashboardServer:
                         raise HTTPException(status_code=400, detail="prompt is required, at most 20000 characters")
                     expected = body.get("expected_output")
                     method = body.get("eval_method") or "semantic"
-                    if method not in ("exact_match", "semantic", "llm_judge"):
-                        raise HTTPException(status_code=400, detail="eval_method must be exact_match, semantic or llm_judge")
+                    from shared.utils.eval_runner import EVAL_METHODS
+                    if method not in EVAL_METHODS:
+                        raise HTTPException(status_code=400, detail=f"eval_method must be one of {', '.join(EVAL_METHODS)}")
                     cases = [Case(input=prompt,
                                   expected_output=expected.strip() if isinstance(expected, str) and expected.strip() else None,
                                   eval_method=method)]
@@ -9111,8 +9113,9 @@ class DashboardServer:
 
             if not agent_name or not input_text or not expected:
                 raise HTTPException(status_code=400, detail="agent_name, input, and expected_output are required")
-            if eval_method not in ("exact_match", "semantic", "llm_judge"):
-                raise HTTPException(status_code=400, detail="eval_method must be exact_match, semantic, or llm_judge")
+            from shared.utils.eval_runner import EVAL_METHODS
+            if eval_method not in EVAL_METHODS:
+                raise HTTPException(status_code=400, detail=f"eval_method must be one of {', '.join(EVAL_METHODS)}")
 
             source_feedback_id = body.get("source_feedback_id")
             if source_feedback_id is not None and (
@@ -9169,6 +9172,43 @@ class DashboardServer:
             finally:
                 session.close()
 
+        @self.app.post("/dashboard/api/evals/memory-cases", tags=["Dashboard - Evals"])
+        def add_memory_cases(request: Request, ctx: RequestContext = Depends(get_request_context),
+                             request_raw: bytes = Depends(raw_body)):
+            """Adds the built-in cases of what an agent keeps about a person (#587, 0.7;
+            shared/utils/memory_eval.py) to the agent's suite, but those it has already."""
+            from shared.utils.memory_eval import BUILT_IN_CASES, METHOD
+            body = json.loads(request_raw or b"{}")
+            agent_name = body.get("agent_name") if isinstance(body, dict) else None
+            if not isinstance(agent_name, str) or not agent_name.strip():
+                raise HTTPException(status_code=400, detail="agent_name is required")
+            agent_name = agent_name.strip()
+            if not self.db_client:
+                raise HTTPException(status_code=503, detail="Database not available")
+            session = self.db_client.get_session()
+            if not session:
+                raise HTTPException(status_code=503, detail="Database session not available")
+            try:
+                workspace_id = agent_workspace_for(session, agent_name, ctx.is_platform_admin)
+                if workspace_id != ctx.workspace_id:
+                    raise HTTPException(status_code=404, detail="Agent not found")
+                have = {row[0] for row in session.query(self.TestCase.input).filter(
+                    self.TestCase.agent_name == agent_name, self.TestCase.workspace_id == workspace_id,
+                    self.TestCase.is_active.is_(True))}
+                added = 0
+                for input_text, guidance in BUILT_IN_CASES:
+                    if input_text in have:
+                        continue
+                    session.add(self.TestCase(agent_name=agent_name, input=input_text,
+                                              expected_output=guidance, eval_method=METHOD,
+                                              threshold=1.0, created_by=ctx.user_id,
+                                              workspace_id=workspace_id))
+                    added += 1
+                session.commit()
+                return {"added": added}
+            finally:
+                session.close()
+
         @self.app.put("/dashboard/api/evals/{test_case_id}", tags=["Dashboard - Evals"])
         def update_test_case(test_case_id: int, request: Request, ctx: RequestContext = Depends(get_request_context), request_raw: bytes = Depends(raw_body)):
             """Update a test case's fields."""
@@ -9189,7 +9229,8 @@ class DashboardServer:
                 for field in updatable:
                     if field in body:
                         setattr(tc, field, body[field])
-                if "eval_method" in body and body["eval_method"] not in ("exact_match", "semantic", "llm_judge"):
+                from shared.utils.eval_runner import EVAL_METHODS
+                if "eval_method" in body and body["eval_method"] not in EVAL_METHODS:
                     raise HTTPException(status_code=400, detail="Invalid eval_method")
                 session.commit()
                 session.refresh(tc)
@@ -9293,7 +9334,8 @@ class DashboardServer:
                 persisted = []
                 for tc in test_cases:
                     actual_output = output_map.get(tc.id)
-                    run_result = await run_in_threadpool(runner.score_output, tc, actual_output, version_id)
+                    run_result = await run_in_threadpool(runner.score_output, tc, actual_output, version_id,
+                                                         run_events.get(tc.id), snapshot)
                     model_name, model_group = answered.get(tc.id, (None, None))
                     er = self.EvalResult(
                         test_case_id=run_result.test_case_id,
@@ -9449,10 +9491,12 @@ class DashboardServer:
                         self._eval_answered_by, {tc.id: events}, tc.agent_name, snapshot.get("model_name")))[tc.id]
                 else:
                     model_name = model_group = None
+                    events, snapshot = None, None
 
                 from shared.utils.eval_runner import EvalRunner
                 runner = EvalRunner()
-                run_result = await run_in_threadpool(runner.score_output, tc, actual_output, version_id)
+                run_result = await run_in_threadpool(runner.score_output, tc, actual_output, version_id,
+                                                     events, snapshot)
 
                 er = self.EvalResult(
                     test_case_id=run_result.test_case_id,

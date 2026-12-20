@@ -77,7 +77,8 @@ async def run_variant(variant: Variant, cases: List[Case], scorer: Any,
                           "invocation_ids": _invocation_ids(events)}
                 if case.expected_output:
                     # A judge model or embeddings: seconds, so off the event loop
-                    scored = await asyncio.to_thread(scorer.score_output, case, output, None)
+                    scored = await asyncio.to_thread(scorer.score_output, case, output, None,
+                                                     events, variant.snapshot)
                     result.update(score=scored.score, passed=scored.passed)
                     if scored.error:
                         result["error"] = scored.error
