@@ -42,8 +42,8 @@
 
   // UI string translations — placeholder, send button, new-chat button, stop button, interrupted message
   const UI_STRINGS = {
-    en: { placeholder: "Type a message…", send: "Send", newChat: "New Chat", stop: "Stop", interrupted: "Response interrupted", copy: "Copy", copied: "Copied!", download: "Download", rateUp: "Helpful", rateDown: "Not helpful", access_denied: "You don't have permission to use this agent. Please contact the administrator.", error_occurred: "Hmm, I couldn't quite process that. Could you say it again?", endChat: "End chat", endConfirm: "End this conversation? Your chat will be cleared.", endYes: "Yes, end", endNo: "No", confirmTitle: "Approval required", confirmApprove: "Approve", confirmReject: "Reject", confirmApproved: "Approved", confirmRejected: "Rejected", confirmInbox: "Waiting for an administrator to approve or reject this.", confirmEither: "An administrator may also decide this.", confirmExpired: "Expired", confirmCancelled: "Cancelled", confirmFailed: "The agent could not continue after the decision.", rateCommentPrompt: "What was wrong? (optional)", rateCommentSend: "Send", rateCommentSkip: "Skip", rateCommentThanks: "Thanks for the feedback" },
-    sr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Nov razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", access_denied: "Nemate pristup ovom agentu. Molimo kontaktirajte administratora.", error_occurred: "Hm, nisam uspeo to da obradim. Možete li da ponovite?", endChat: "Završi", endConfirm: "Završiti razgovor? Vaš chat će biti obrisan.", endYes: "Da, završi", endNo: "Ne", confirmTitle: "Potrebna je potvrda", confirmApprove: "Potvrdi", confirmReject: "Odbaci", confirmApproved: "Potvrđeno", confirmRejected: "Odbačeno", confirmInbox: "Čeka se da administrator ovo odobri ili odbije.", confirmEither: "Ovo može da odluči i administrator.", confirmExpired: "Isteklo", confirmCancelled: "Otkazano", confirmFailed: "Agent nije mogao da nastavi posle odluke.", rateCommentPrompt: "Šta nije bilo u redu? (opciono)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
+    en: { placeholder: "Type a message…", send: "Send", newChat: "New Chat", stop: "Stop", interrupted: "Response interrupted", copy: "Copy", copied: "Copied!", download: "Download", rateUp: "Helpful", rateDown: "Not helpful", access_denied: "You don't have permission to use this agent. Please contact the administrator.", error_occurred: "Hmm, I couldn't quite process that. Could you say it again?", endChat: "End chat", endConfirm: "End this conversation? Your chat will be cleared.", endYes: "Yes, end", endNo: "No", confirmTitle: "Approval required", confirmApprove: "Approve", confirmReject: "Reject", confirmApproved: "Approved", confirmRejected: "Rejected", confirmInbox: "Waiting for an administrator to approve or reject this.", confirmEither: "An administrator may also decide this.", confirmExpired: "Expired", confirmCancelled: "Cancelled", confirmFailed: "The agent could not continue after the decision.", rateCommentPrompt: "What was wrong? (optional)", rateCommentSend: "Send", rateCommentSkip: "Skip", rateCommentThanks: "Thanks for the feedback", operatorPerson: "a person from the team", handoffBack: "The assistant is back and answers here again.", handoffExpired: "No one from the team is available now. The assistant will go on helping you." },
+    sr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Nov razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", access_denied: "Nemate pristup ovom agentu. Molimo kontaktirajte administratora.", error_occurred: "Hm, nisam uspeo to da obradim. Možete li da ponovite?", endChat: "Završi", endConfirm: "Završiti razgovor? Vaš chat će biti obrisan.", endYes: "Da, završi", endNo: "Ne", confirmTitle: "Potrebna je potvrda", confirmApprove: "Potvrdi", confirmReject: "Odbaci", confirmApproved: "Potvrđeno", confirmRejected: "Odbačeno", confirmInbox: "Čeka se da administrator ovo odobri ili odbije.", confirmEither: "Ovo može da odluči i administrator.", confirmExpired: "Isteklo", confirmCancelled: "Otkazano", confirmFailed: "Agent nije mogao da nastavi posle odluke.", rateCommentPrompt: "Šta nije bilo u redu? (opciono)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji", operatorPerson: "osoba iz tima", handoffBack: "Asistent je ponovo tu i odgovara ovde.", handoffExpired: "Trenutno niko iz tima nije dostupan. Asistent nastavlja da vam pomaže." },
     hr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Novi razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", access_denied: "Nemate pristup ovom agentu. Kontaktirajte administratora.", error_occurred: "Hm, nisam uspio to obraditi. Možete li ponoviti?", rateCommentPrompt: "Što nije bilo u redu? (neobavezno)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
     bs: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Novi razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", access_denied: "Nemate pristup ovom agentu. Kontaktirajte administratora.", error_occurred: "Hm, nisam uspio to obraditi. Možete li ponoviti?", rateCommentPrompt: "Šta nije bilo u redu? (opcionalno)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
     de: { placeholder: "Nachricht eingeben…", send: "Senden", newChat: "Neuer Chat", stop: "Stoppen", interrupted: "Antwort unterbrochen", copy: "Kopieren", copied: "Kopiert!", download: "Herunterladen", rateUp: "Hilfreich", rateDown: "Nicht hilfreich", access_denied: "Sie haben keinen Zugriff auf diesen Agenten. Bitte kontaktieren Sie den Administrator.", error_occurred: "Hmm, das konnte ich nicht verarbeiten. Können Sie es wiederholen?", rateCommentPrompt: "Was war falsch? (optional)", rateCommentSend: "Senden", rateCommentSkip: "Überspringen", rateCommentThanks: "Danke für Ihr Feedback" },
@@ -202,6 +202,9 @@
         if (greetingEl) greetingEl.style.display = "none";
       } catch (_) {}
     }
+
+    // A conversation that was with the team when the page was left
+    if (sessionId && localStorage.getItem(STORAGE_PREFIX + "_handoff")) _scheduleHandoffPoll(0);
 
     sendBtn.addEventListener("click", _send);
     inputEl.addEventListener("keydown", function (e) {
@@ -613,6 +616,74 @@
       });
   }
 
+  // --- A conversation with the team (shared/utils/handoff.py) ---
+  // Once a reply says the conversation was passed on, the server is asked every few
+  // seconds for the operators' answers and for the notice that the assistant is back.
+  // The timestamp of the last event drawn is kept, so a reload goes on from there.
+  var handoffTimer = null;
+  var handoffStarted = 0;
+
+  function _handoffSince() {
+    return parseFloat(localStorage.getItem(STORAGE_PREFIX + "_handoff") || "0") || 0;
+  }
+
+  function _watchHandoff() {
+    if (!localStorage.getItem(STORAGE_PREFIX + "_handoff")) {
+      localStorage.setItem(STORAGE_PREFIX + "_handoff", String(Date.now() / 1000 - 5));
+    }
+    handoffStarted = handoffStarted || Date.now();
+    _scheduleHandoffPoll();
+  }
+
+  function _handoffReset() {
+    localStorage.removeItem(STORAGE_PREFIX + "_handoff");
+    handoffStarted = 0;
+    if (handoffTimer) { clearTimeout(handoffTimer); handoffTimer = null; }
+  }
+
+  function _scheduleHandoffPoll(delay) {
+    if (handoffTimer) return;
+    handoffStarted = handoffStarted || Date.now();
+    // Every 4 seconds for five minutes, then every 15: the team may take a while
+    var wait = delay !== undefined ? delay : (Date.now() - handoffStarted < 300000 ? 4000 : 15000);
+    handoffTimer = setTimeout(_pollHandoff, wait);
+  }
+
+  function _pollHandoff() {
+    handoffTimer = null;
+    if (!sessionId || !localStorage.getItem(STORAGE_PREFIX + "_handoff")) return;
+    if (document.hidden || sending) { _scheduleHandoffPoll(); return; }
+    var params = new URLSearchParams({ user_id: userId, session_id: sessionId, since: String(_handoffSince()) });
+    fetch(BASE + "/widget/api/handoff" + "?" + params.toString(), { headers: { "X-Widget-Key": API_KEY } })
+      .then(function (r) {
+        if (r.status === 401 || r.status === 403 || r.status === 404) { _handoffReset(); return null; }
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) {
+        if (!data) { _scheduleHandoffPoll(); return; }
+        (data.events || []).forEach(_drawHandoffEvent);
+        if (data.open) _scheduleHandoffPoll(); else _handoffReset();
+      })
+      .catch(function () { _scheduleHandoffPoll(); });
+  }
+
+  function _drawHandoffEvent(evt) {
+    var s = UI_STRINGS[currentLang] || UI_STRINGS.en;
+    var en = UI_STRINGS.en;
+    var meta = evt.customMetadata || evt.custom_metadata || {};
+    var text = ((evt.content && evt.content.parts) || []).map(function (p) { return p.text || ""; }).join("").trim();
+    if (evt.author === "operator") {
+      if (text) _appendMessage("agent", text, false, null, "operator:" + (meta.mate_operator || ""));
+    } else if (meta.mate_handoff === "back") {
+      _appendMessage("agent", s.handoffBack || en.handoffBack, false, null, evt.author);
+    } else if (meta.mate_handoff === "expired") {
+      _appendMessage("agent", s.handoffExpired || en.handoffExpired, false, null, evt.author);
+    }
+    if (evt.timestamp && evt.timestamp > _handoffSince()) {
+      localStorage.setItem(STORAGE_PREFIX + "_handoff", String(evt.timestamp));
+    }
+  }
+
   // --- Read SSE stream -------------------------------------------------
   // ADK streams events from every agent in the chain. Events contain:
   //   author        — which agent produced this event
@@ -694,6 +765,9 @@
         // The invocation id identifies the response being rated, and is what ties a
         // rating to that response's cost and latency on the server.
         if (evt.invocationId) activeInvocationId = evt.invocationId;
+
+        // The conversation was passed on to the team: watch for their answers
+        if (evt.customMetadata && evt.customMetadata.mate_handoff === true) _watchHandoff();
 
         // --- Handle error events (e.g. RBAC access denied) ---
         if (evt.error_code) {
@@ -1020,8 +1094,11 @@
       var wrapper = document.createElement("div");
       wrapper.className = "widget-message-wrapper agent-message";
       
-      var avatarColor = getAgentColor(author);
-      var initials = getAgentInitials(author);
+      // An operator's answer (author "operator:<label>"): a person, not the AI (Art. 50)
+      var operatorLabel = (author || "").indexOf("operator:") === 0 ? author.slice(9) || "Team" : null;
+      if (operatorLabel !== null) wrapper.className += " operator-message";
+      var avatarColor = operatorLabel !== null ? "#0f766e" : getAgentColor(author);
+      var initials = operatorLabel !== null ? (operatorLabel.charAt(0).toUpperCase() || "T") : getAgentInitials(author);
       
       var avatarEl = document.createElement("div");
       avatarEl.className = "widget-agent-avatar";
@@ -1038,6 +1115,13 @@
       el.setAttribute("data-author", author || "");
       el._rawMarkdown = text;
       el.innerHTML = _renderMessageHtml(text);
+      if (operatorLabel !== null) {
+        var who = document.createElement("div");
+        who.className = "widget-operator-label";
+        var strings = UI_STRINGS[currentLang] || UI_STRINGS.en;
+        who.textContent = operatorLabel + " · " + (strings.operatorPerson || UI_STRINGS.en.operatorPerson);
+        el.insertBefore(who, el.firstChild);
+      }
 
       wrapper.appendChild(avatarEl);
       wrapper.appendChild(el);
@@ -1313,6 +1397,7 @@
 
   function _newChat() {
     _watchReset();
+    _handoffReset();
     sessionId = "";
     forceNewSession = true;
     localStorage.removeItem(`${STORAGE_PREFIX}_sid`);

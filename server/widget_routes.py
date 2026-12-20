@@ -679,6 +679,24 @@ async def widget_approvals(user_id: str = Query("anonymous"), session_id: str = 
                            parse_calls(calls))
 
 
+@router.get("/api/handoff")
+async def widget_handoff(user_id: str = Query("anonymous"), session_id: str = Query(...),
+                         since: float = Query(0.0, description="The timestamp of the last event drawn"),
+                         wk: WidgetApiKey = Depends(verify_widget_key)):
+    """While a visitor's conversation is with the team (shared/utils/handoff.py): whether
+    it still is, and the operators' answers and the notices since `since`, as /api/chat
+    scopes it (the key's agent, widget_<key>_<visitor>)."""
+    from shared.utils import handoff
+    from shared.utils.approval_chat import _session_events
+    app_name, visitor = (wk.agent_name or "").strip(), f"widget_{wk.id}_{user_id}"
+    is_open = await asyncio.to_thread(handoff.is_open, app_name, visitor, session_id)
+    try:
+        events = handoff.for_the_person(await _session_events(app_name, visitor, session_id), since)
+    except (httpx.HTTPError, ValueError):
+        events = []
+    return {"open": is_open, "events": events}
+
+
 def _visitor_command(wk: WidgetApiKey, user_id: Any, command: tuple, request: Request) -> str:
     """The reply to /memories or /forget for a visitor, as /api/memories answers them.
     Blocking."""

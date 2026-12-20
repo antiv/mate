@@ -10,6 +10,7 @@ covers:
   - templates/dashboard/handoffs.html
   - static/js/handoffs-page.js
   - shared/utils/handoff_prepare.py
+  - static/js/widget/chat.js
   - shared/utils/handoff_slack.py
 ---
 
@@ -18,9 +19,19 @@ covers:
 An agent can pass the conversation it is in to a person of your team, an operator.
 From then on the agent doesn't answer in that conversation.
 
-Operators answer on the **Handed over** page. The widget and Slack don't show an
-operator's answers yet: that comes in the next part of MATE 2.5. Until then the answer
-is in the conversation's history (**Session Tracking**, the Work Room).
+Operators answer on the **Handed over** page. The widget shows their answers as they
+come; Slack doesn't yet, and there the answer is in the conversation's history
+(**Session Tracking**).
+
+## In the widget
+
+When a reply says the conversation was passed on, the widget asks every few seconds
+(every 15 after five minutes) for the team's answers, and keeps asking after a reload
+until the conversation is back with the agent. An operator's answer has a green edge,
+the team's name (or the operator's) and "a person from the team", so the visitor can
+tell a person's answer from the AI's. The notices that the assistant is back, or that
+no one came, are in the widget's language (English and Serbian; other languages get
+English).
 
 ## Turn it on
 

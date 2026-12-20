@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **365** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **366** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 338 routes.
+Port 8000. Everything a browser or an external client talks to. 339 routes.
 
 ### Authentication
 
@@ -585,6 +585,7 @@ Embeddable chat widget endpoints (public, authenticated via widget API key).
 | `POST` | `/widget/api/chat` | SSE streaming chat — proxies to ADK /run_sse scoped to the widget's agent | server/widget_routes.py · widget_chat |
 | `GET` | `/widget/api/config` | Return widget configuration (agent name, greeting, theme) | server/widget_routes.py · widget_config |
 | `POST` | `/widget/api/feedback` | Record a visitor's thumbs up/down on one agent response | server/widget_routes.py · widget_feedback |
+| `GET` | `/widget/api/handoff` | While a visitor's conversation is with the team (shared/utils/handoff.py): whether it still is, and the operators' answers and the notices since `since`, as /api/chat scopes it | server/widget_routes.py · widget_handoff |
 | `DELETE` | `/widget/api/memories` | Deletes what the key's agent remembers about a visitor | server/widget_routes.py · widget_forget |
 | `GET` | `/widget/api/memories` | What the key's agent remembers about a visitor (#555, 1.4), by the visitor id /api/chat takes, the most recently updated first | server/widget_routes.py · widget_memories |
 | `DELETE` | `/widget/api/memories/{memory_id}` | Deletes one memory the key's agent has of a visitor | server/widget_routes.py · widget_forget_one |
