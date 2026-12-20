@@ -10,6 +10,7 @@ covers:
   - server/widget_routes.py::_agent_disclosure
   - shared/utils/tools/image_tools.py
   - shared/utils/memory_extraction.py
+  - shared/utils/handoff.py
 ---
 
 # EU AI Act support in MATE
@@ -162,6 +163,33 @@ What MATE doesn't do: it doesn't tell people that the agent remembers them, and 
 the Work Room, MATE Workroom nor the widget's chat shows a person their memories. If you
 turn memory on, say so where you tell people they are talking to an AI, and name the
 provider of the model that reads the conversations. Memory is off unless you turn it on for an agent.
+
+## When a person answers instead of the agent
+
+An agent with [hand-over](handoff.md) on can pass a conversation to a person of your
+team. The person chatting then talks to a human for a while, and Art. 50 is about
+knowing whether it is an AI that answers. What MATE does:
+
+- **The person is told.** When the conversation is passed on, they get a notice
+  naming the team ("Your message was passed on to Support team. A person will answer
+  here."), and another when the agent answers again or no one came.
+- **A person's answer is marked as a person's.** In the widget it carries the team's
+  name (or the operator's) and "a person from the team", in its own colour; in Slack,
+  "(a person from the team)". The AI disclosure above the widget's input stays, since
+  the agent answers again later.
+- **The same guardrails.** An operator's answer passes the agent's output guardrails,
+  as the agent's own do, so a rule that keeps personal data out of answers holds for
+  the team too.
+- **A record.** The audit log has each hand-over, who took it, each answer (without its
+  text) and who handed it back, under the operator's name.
+- **Not remembered as the person's.** Long-term memory and the user profile leave out
+  what the operator wrote.
+- **A summary for the team.** Unless the agent's settings turn it off, a model
+  summarizes the conversation for the inbox, on the workspace's key; its provider gets
+  the conversation's text. See [What leaves your server](what-leaves-your-server.md).
+
+A hand-over is not, by itself, the human oversight Art. 14 asks of high-risk systems:
+the person answering doesn't see or stop what the agent does in other conversations.
 
 ## What MATE does not do
 

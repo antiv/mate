@@ -133,6 +133,8 @@ ACTION_HANDOFF_START = "handoff.start"
 ACTION_HANDOFF_EXPIRE = "handoff.expire"
 ACTION_HANDOFF_TAKE = "handoff.take"
 ACTION_HANDOFF_ANSWER = "handoff.answer"
+# An answer the agent's output guardrails blocked; it was not sent
+ACTION_HANDOFF_ANSWER_BLOCKED = "handoff.answer_blocked"
 ACTION_HANDOFF_CLOSE = "handoff.close"
 
 # An app signed in as a person, or signed out (server/app_tokens.py)

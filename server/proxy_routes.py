@@ -12,6 +12,7 @@ Handles proxying requests to the ADK backend server, including:
 import json
 import logging
 import os
+import posixpath
 import re
 import asyncio
 from typing import Optional, Dict, Any
@@ -57,6 +58,17 @@ _RUN_PATHS = ("run", "run_sse")
 # An agent's A2A endpoint and card (shared/utils/a2a_routes.py). The agent runs under an
 # id A2A makes up, so the caller's own roles are checked here, as for MCP.
 _A2A_PATH = re.compile(r"^a2a/([^/]+)(/.*)?$")
+# The agent server's routes that only the auth server calls: an operator's answer is
+# written there after the take, the output guardrails and the audit (server/handoff_routes.py)
+_INTERNAL_PREFIXES = ("api/operator-event",)
+
+
+def _is_internal(path: str) -> bool:
+    """Whether the path, as the agent server will read it (percent-decoded, dot segments
+    resolved, slashes collapsed), is one of its internal routes. Refused to everyone,
+    admins too."""
+    resolved = posixpath.normpath("/" + unquote(path)).lstrip("/")
+    return any(resolved == p or resolved.startswith(p + "/") for p in _INTERNAL_PREFIXES)
 
 
 def _has_dot_segment(path: str) -> bool:
@@ -430,7 +442,7 @@ def _agent_model_and_project(app_name: str):
 )
 async def proxy_adk(request: Request, path: str, username: str = Depends(get_auth_user)):
     """Proxy all requests to the ADK server, with support for streaming SSE."""
-    if path.startswith("dashboard/"):
+    if path.startswith("dashboard/") or _is_internal(path):
         raise HTTPException(status_code=404, detail="Not found")
 
     # Builder endpoints read and write files in the agents directory: admins only.

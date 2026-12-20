@@ -89,7 +89,7 @@ next message on the gate holds the conversation.
 sets each `waiting` row past `expires_at` to `expired`, with a conditional update so a
 row an operator took meanwhile stays taken, and frees `open_session`.
 
-## Audit
+## Audit of a start
 
 `handoff.start` and `handoff.expire` entries, actor `system`, resource the root agent,
 with the row id in `details`.
@@ -119,7 +119,10 @@ closes an open row (a member only one waiting or one they took) and frees
 
 The auth server can't write either runtime's session store, so `answer` posts to the
 agent server, `POST /api/operator-event/{app}/{user}/{session}` with `{"event": ...}`
-(`adk_main.py` and `langgraph/api.py`; the proxy refuses `/api/*` to non-admins). The
+(`adk_main.py` and `langgraph/api.py`). The proxy answers 404 to it for everyone,
+admins too (`proxy_routes._is_internal`, which reads the path as the agent server will:
+decoded, dot segments resolved, slashes collapsed), so an answer can't skip the take,
+the guardrails and the audit. The
 event is `handoff.operator_event`: author `operator`, content role `model`,
 `customMetadata.mate_operator` the label (`label_of`: the agent's `team_name`, or the
 operator's `display_name` with `show_operator_name`). ADK validates it into an
@@ -148,8 +151,22 @@ Long-term memory (`memory_extraction.turns_of`) leaves out operator events and m
 notices, and `remember_about_user` tells the model an operator's words are not the
 person's.
 
-The audit entries are `handoff.take`, `handoff.answer` (without the text) and
-`handoff.close`, actor `system`, with the operator in `details`.
+## The guardrails on an answer
+
+Before it is written, `handoff.check_answer` runs the agent's output guardrails
+(`guardrail_config` of the hand-over's agent) on the answer, as `guardrail_callback`
+does on the agent's own: a `block` keeps it from the person (the route answers 422 with
+the reasons and audits `handoff.answer_blocked`), a `redact` sends the redacted text (the
+answer's `event` holds it), and each guardrail that caught something is on the
+guardrail log, phase `output`, with the person's user id and session. A
+`hallucination_check` is not run (`CHECKS_OF_A_MODEL`): it judges a model's answer, and
+would send a person's words to a judge model.
+
+## Audit
+
+`handoff.take`, `handoff.answer` (without the text, with `guardrails` it triggered),
+`handoff.answer_blocked` and `handoff.close` have the operator as actor and in
+`details`. `handoff.start` and `handoff.expire` are by `system`.
 
 ## Telling the team, and the summary
 

@@ -135,6 +135,36 @@ class TestMigrationsOnDatabase(unittest.TestCase):
             "own_choice": {"user_profile": {"enabled": False}},
         })
 
+    def test_the_hand_over_table(self) -> None:
+        """V074 on this database (#587, 5): one open hand-over per conversation, any number
+        of ended ones, and the first operator to take one wins."""
+        from sqlalchemy.exc import IntegrityError
+        from shared.utils import handoff
+        self._migrate()
+
+        def row(status: str, open_session: Optional[str]) -> models.Handoff:
+            return models.Handoff(status=status, workspace_id=1, agent_name="bot", app_name="bot",
+                                  user_id="someone", session_id="s-1", open_session=open_session,
+                                  reason="tool")
+
+        with Session(self.engine) as session:
+            session.add_all([row("closed", None), row("expired", None), row("waiting", "s-1")])
+            session.commit()
+            waiting = session.query(models.Handoff.id).filter_by(status="waiting").scalar()
+            session.add(row("waiting", "s-1"))
+            with self.assertRaises(IntegrityError):
+                session.commit()
+
+        filters = (models.Handoff.workspace_id == 1,)
+        with patch.object(handoff, "_session", lambda: Session(self.engine)), \
+                patch.object(handoff, "_audit"):
+            first = handoff.take(waiting, "ana@corp.com", filters)
+            second = handoff.take(waiting, "bob@corp.com", filters)
+            listed, total = handoff.listed(filters, open_only=True)
+        self.assertEqual((first[0], first[1]["operator"]), (200, "ana@corp.com"))
+        self.assertEqual(second, (409, "Another operator took it"))
+        self.assertEqual((total, listed[0]["status"]), (1, "taken"))
+
     def _fill(self) -> Dict[str, List[Dict[str, Any]]]:
         """Rows in the tables a migration is likely to change. Only the columns this
         database has are written: a later model has more."""
