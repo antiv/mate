@@ -24,7 +24,7 @@ import logging
 import re
 import time
 from collections import OrderedDict
-from typing import Optional, Tuple
+from typing import Any, Optional, Tuple
 from urllib.parse import parse_qs
 
 import httpx
@@ -638,6 +638,8 @@ def _check_team(session: Session, team_id: str, integration_id: Optional[int] = 
 
 _BOT_TAKEN = ("This Telegram bot is already connected. "
               "If it is yours, ask a platform administrator.")
+_NUMBER_TAKEN = ("This WhatsApp number is already connected. "
+                 "If it is yours, ask a platform administrator.")
 _TELEGRAM_SECRET = re.compile(r"^[A-Za-z0-9_-]{1,256}$")
 
 
@@ -648,6 +650,24 @@ async def _telegram_bot(bot_token: Optional[str]) -> Tuple[str, str]:
         return await telegram.identify(bot_token)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+async def _whatsapp_number(bot_token: Optional[str], number_id: Any) -> Tuple[str, str]:
+    """(phone number id, verified name and number) of a WhatsApp number, else 400."""
+    from shared.utils.channels import whatsapp
+    try:
+        return await whatsapp.identify(bot_token, number_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+def _whatsapp_config(given: Any, stored: Optional[dict] = None) -> dict:
+    """The config of a WhatsApp integration: what is given, the stored verify token (or
+    a new one) kept, as Meta's handshake answers with it."""
+    from shared.utils.channels import whatsapp
+    config = {**(stored or {}), **(given if isinstance(given, dict) else {})}
+    config["verify_token"] = (stored or {}).get("verify_token") or whatsapp.new_verify_token()
+    return config
 
 
 def _telegram_secret(given: Optional[str]) -> str:
@@ -663,7 +683,12 @@ def _telegram_secret(given: Optional[str]) -> str:
 
 async def _webhook(integration: ChannelIntegration) -> dict:
     """For a Telegram integration, whether its webhook was set: {"webhook": "set"} or
-    why not. Nothing for another platform."""
+    why not. For a WhatsApp one, what to enter in the Meta app: the callback URL and the
+    verify token. Nothing for another platform."""
+    if integration.platform == "whatsapp":
+        from shared.utils.channels import whatsapp
+        return {"webhook": {"callback_url": whatsapp.webhook_url(),
+                            "verify_token": integration.get_config().get("verify_token")}}
     if integration.platform != "telegram":
         return {}
     from shared.utils.channels import telegram
@@ -712,6 +737,13 @@ async def create_integration(request: Request, ctx: RequestContext = Depends(get
             team_id, team_name = await _telegram_bot(bot_token)
             _check_team(session, team_id, taken=_BOT_TAKEN)
             signing_secret = _telegram_secret((signing_secret or "").strip())
+        elif platform == "whatsapp":
+            config = data.get("config") if isinstance(data.get("config"), dict) else {}
+            team_id, team_name = await _whatsapp_number(bot_token, config.get("phone_number_id"))
+            _check_team(session, team_id, taken=_NUMBER_TAKEN)
+            if not (signing_secret or "").strip():
+                raise HTTPException(status_code=400, detail="Enter the Meta app's secret")
+            data["config"] = _whatsapp_config(config)
         integration = ChannelIntegration(
             platform=platform,
             project_id=project_id,
@@ -765,6 +797,20 @@ async def update_integration(integration_id: int, request: Request,
             team_id, team_name = await _slack_team(data.get("bot_token", integration.bot_token))
             _check_team(session, team_id, integration.id)
             integration.team_id, integration.team_name = team_id, team_name
+        config = data.get("config") if isinstance(data.get("config"), dict) else None
+        if platform == "whatsapp" and ("bot_token" in data or platform != integration.platform or (
+                config is not None and str(config.get("phone_number_id") or "")
+                != str(integration.get_config().get("phone_number_id") or ""))):
+            stored = integration.get_config() if platform == integration.platform else {}
+            number = (config or {}).get("phone_number_id") or stored.get("phone_number_id")
+            team_id, team_name = await _whatsapp_number(data.get("bot_token", integration.bot_token), number)
+            _check_team(session, team_id, integration.id, taken=_NUMBER_TAKEN)
+            integration.team_id, integration.team_name = team_id, team_name
+            if platform != integration.platform and not data.get("signing_secret"):
+                raise HTTPException(status_code=400, detail="Enter the Meta app's secret")
+        if platform == "whatsapp":
+            data["config"] = _whatsapp_config(config or {}, integration.get_config()
+                                              if platform == integration.platform else {})
         telegram_changed = platform == "telegram" and (
             "bot_token" in data or "signing_secret" in data or platform != integration.platform)
         if telegram_changed:
@@ -785,7 +831,7 @@ async def update_integration(integration_id: int, request: Request,
         session.commit()
         session.refresh(integration)
         return {"success": True, "integration": integration.to_dict(),
-                **(await _webhook(integration) if telegram_changed else {})}
+                **(await _webhook(integration) if telegram_changed or integration.platform == "whatsapp" else {})}
     except HTTPException:
         raise
     except IntegrityError:

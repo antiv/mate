@@ -401,7 +401,10 @@ POST /dashboard/api/handoffs/{id}/hand-back
   ended. Answer needs the conversation taken by the person (409 otherwise), at most
   4,000 characters, and answers `{"handoff": {...}, "event": {...}}`, the event with the
   text as sent: the agent's output guardrails may have redacted it. One that blocks it
-  answers 422, with why in `detail`, and nothing is sent. Hand back answers
+  answers 422, with why in `detail`, and nothing is sent. When the person's chat
+  platform refused the answer, such as WhatsApp outside its 24-hour window, the answer
+  has `not_delivered` with why: it is in the conversation, but the person didn't get it.
+  Hand back answers
   `{"handoff": {...}}` with `status` `closed`.
 
 The person operates the hand-overs of their workspace when they are its owner or an

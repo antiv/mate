@@ -41,12 +41,12 @@
             <div class="m-grid-2">
                 <div class="m-field">
                     <label for="integrationPlatform">Platform *</label>
-                    <select id="integrationPlatform" class="m-input">
+                    <select id="integrationPlatform" data-change="IntegrationsPage.onPlatformChange" class="m-input">
                         <option value="slack">Slack</option>
                         <option value="telegram">Telegram</option>
+                        <option value="whatsapp">WhatsApp</option>
                         <option value="discord" disabled>Discord (soon)</option>
                         <option value="teams" disabled>Microsoft Teams (soon)</option>
-                        <option value="whatsapp" disabled>WhatsApp (soon)</option>
                         <option value="viber" disabled>Viber (soon)</option>
                     </select>
                 </div>
@@ -78,6 +78,11 @@
                 <span class="m-label">Slack Workspace / Team ID</span>
                 <p id="integrationTeam"></p>
                 <p id="integrationTeamNote" class="m-hint"></p>
+            </div>
+            <div class="m-field" id="integrationNumberField" hidden>
+                <label for="integrationNumberId">WhatsApp phone number ID *</label>
+                <input type="text" id="integrationNumberId" autocomplete="off" inputmode="numeric" class="m-input m-input-mono">
+                <p class="m-hint">From WhatsApp → API Setup in your Meta app. The access token goes above, the app secret below.</p>
             </div>
             <div class="m-field">
                 <label for="integrationSigningSecret">Signing Secret *</label>

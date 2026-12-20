@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **371** routes. 42 have no docstring and so no summary here.
+Every HTTP route declared in the code: **373** routes. 44 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 344 routes.
+Port 8000. Everything a browser or an external client talks to. 346 routes.
 
 ### Authentication
 
@@ -583,6 +583,13 @@ System health and status endpoints.
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `POST` | `/integrations/telegram/{bot_id}` | — | server/telegram_routes.py · telegram_update |
+
+### WhatsApp Integration
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `GET` | `/integrations/whatsapp` | — | server/whatsapp_routes.py · whatsapp_handshake |
+| `POST` | `/integrations/whatsapp` | — | server/whatsapp_routes.py · whatsapp_update |
 
 ### Widget
 

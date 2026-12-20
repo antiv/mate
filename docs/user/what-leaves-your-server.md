@@ -133,6 +133,7 @@ Each of these is off until you configure it:
 | Sign-in with Google or GitHub | The provider | The sign-in, and a request for the user's email. See [SSO](../dev/sso-setup.md) |
 | [Slack](slack.md) | `slack.com` | The messages the agent answers, and approval requests |
 | [Telegram](telegram.md) | `api.telegram.org` | The messages the agent answers, operators' answers, and approval requests |
+| [WhatsApp](whatsapp.md) | `graph.facebook.com` | The messages the agent answers, and operators' answers |
 | Notifications: alerts, approvals, triggers, new users, hand-overs | Your webhook, Slack, Discord or SMTP server | What the notification says. An approval request names the tool and its arguments, never their values; a hand-over names the agent and links to it, never the conversation |
 | [Triggers](triggers.md) | The URL or email address you name | The agent's answer |
 | [External agents](external-agents.md) | The agent's address | The message the agent passes on |
