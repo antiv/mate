@@ -1,11 +1,13 @@
 ---
 title: Channel adapters
-summary: The interface a chat platform implements (verify, user ids, sending with cards, approvals, the operator's answers), the dispatch every channel shares, and Slack as the first adapter.
+summary: The interface a chat platform implements (verify, user ids, sending with cards, approvals, the operator's answers), the dispatch every channel shares, and the Slack and Telegram adapters.
 audience: dev
 order: 66
 covers:
   - shared/utils/channels/__init__.py
   - shared/utils/channels/slack.py
+  - shared/utils/channels/telegram.py
+  - server/telegram_routes.py
   - server/slack_routes.py::_dispatch
 ---
 
@@ -14,7 +16,8 @@ covers:
 A chat platform reaches an agent through a channel integration (a row of
 `channel_integrations`, its `platform` column naming the platform). What MATE does with a
 person's message is the same on every platform; what differs is behind one interface,
-`ChannelAdapter` in `shared/utils/channels/__init__.py`. Slack is the first adapter.
+`ChannelAdapter` in `shared/utils/channels/__init__.py`. Slack and Telegram are its
+adapters.
 
 ## The interface
 
@@ -71,3 +74,34 @@ verify through the adapter.
 Subclass `ChannelAdapter` in `shared/utils/channels/<platform>.py`, pick a
 `user_prefix` no other adapter uses, add it to `KNOWN`, and give it routes that verify,
 build a `Place` and call `channels.dispatch`.
+
+## Telegram
+
+`TelegramAdapter` (`shared/utils/channels/telegram.py`) and its webhook,
+`POST /integrations/telegram/{bot id}` (`server/telegram_routes.py`).
+
+- **Integration:** `team_id` is the bot's id and `team_name` its username, both from
+  `getMe` (`identify`). `signing_secret` is the secret token given to `setWebhook`
+  (`connect`), made with `new_secret` when none is given. The dashboard's create and
+  update routes (`server/slack_routes.py`) set the webhook under `MATE_PUBLIC_URL` and
+  answer `webhook`: `set`, or why not. Delete calls `deleteWebhook`.
+- **Verify:** the `X-Telegram-Bot-Api-Secret-Token` header equals the secret
+  (`hmac.compare_digest`). The integration is found with `channels.active_integration`,
+  which skips one of a closed workspace or a moved agent. An `update_id` is handled once
+  per bot (an in-memory set of 2,000).
+- **Users and sessions:** `telegram_<bot>_<user>`, or `telegram_w<workspace>_<bot>_<user>`
+  outside the default workspace. Sessions are `telegram_<bot>_<chat>`, with `_<topic>`
+  for a forum topic (`SESSION`, `session_of`). A group message counts only when it names
+  `@username` (removed from the text) or replies to the bot (`_addressed`).
+- **Cards:** `build_reply` puts each card's text under the answer and its buttons in an
+  `inline_keyboard`. A message button's `callback_data` is `m:<text>` when it fits in
+  64 bytes, else `k:<key>` with the text in an in-memory map (`callback_data`,
+  `value_of`). A click is answered with `answerCallbackQuery` and dispatched as the
+  person's message. Text goes without `parse_mode` and is split at 4,096 characters
+  (`chunks`).
+- **Operator:** `post_event` posts to the chat (and topic) in the session id, with the
+  token of the workspace's active integration of that bot (`_token_for`).
+- **Token in logs:** the token is in every Bot API address, so the module puts a filter
+  on the `httpx` logger that writes `/bot<token>` instead.
+- **Not yet:** the approval buttons (`decide`), which need a Telegram account linked
+  to a MATE user.

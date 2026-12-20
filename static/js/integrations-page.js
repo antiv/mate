@@ -148,10 +148,13 @@ const IntegrationsPage = (function () {
         const signingSecret = document.getElementById('integrationSigningSecret').value.trim();
 
         if (!projectId || !agentName) { showNotification('Project and agent are required', 'error'); return; }
-        if (!isEdit && (!botToken || !signingSecret)) { showNotification('Bot token and signing secret are required', 'error'); return; }
+        // Telegram's secret token is made by MATE when none is given
+        const platform = document.getElementById('integrationPlatform').value;
+        if (!isEdit && !botToken) { showNotification('Bot token is required', 'error'); return; }
+        if (!isEdit && platform === 'slack' && !signingSecret) { showNotification('Signing secret is required', 'error'); return; }
 
         const payload = {
-            platform: document.getElementById('integrationPlatform').value,
+            platform,
             project_id: parseInt(projectId, 10),
             agent_name: agentName,
             label: document.getElementById('integrationLabel').value.trim(),
@@ -173,6 +176,8 @@ const IntegrationsPage = (function () {
             const res = await resp.json();
             if (!resp.ok || res.success === false) throw new Error(res.detail || 'Save failed');
             showNotification(isEdit ? 'Integration updated' : 'Integration created');
+            // A Telegram bot's webhook, set or why not
+            if (res.webhook && res.webhook !== 'set') showNotification(`Telegram webhook ${res.webhook}`, 'error');
             closeModal();
             loadIntegrations();
         } catch (err) {

@@ -26,6 +26,7 @@ ERROR_REPLY = "Sorry — I hit an error while processing that."
 # platform -> "module:class"; imported on first use
 KNOWN = {
     "slack": "shared.utils.channels.slack:SlackAdapter",
+    "telegram": "shared.utils.channels.telegram:TelegramAdapter",
 }
 _loaded: Dict[str, "ChannelAdapter"] = {}
 
@@ -84,15 +85,7 @@ class ChannelAdapter:
         """The answer to /memories or /forget, for the user and the integration's agent.
         Blocking."""
         from server import channel_commands
-        from shared.utils.database_client import get_database_client
-        from shared.utils.workspaces import agent_workspace
-        db = get_database_client()
-        session = db.get_session() if db else None
-        try:
-            workspace_id = agent_workspace(session, integration["agent_name"]) if session else None
-        finally:
-            if session:
-                session.close()
+        workspace_id = workspace_of_agent(integration["agent_name"])
         return channel_commands.answer(command, workspace_id, integration["agent_name"],
                                        self.person_of(user_id), user_id)
 
@@ -106,6 +99,54 @@ class ChannelAdapter:
         nothing to post there; (False, why) when the platform refused. Never raises.
         Blocking."""
         return False, None
+
+
+def active_integration(platform: str, team_id: Optional[str]) -> Any:
+    """The active integration of a platform for its team (a Slack team, a Telegram bot),
+    detached from the database. One with no team id gets the oldest that has none, not
+    any workspace's. One of a closed or suspended MATE workspace counts as none, and so
+    does one whose agent has moved to another workspace."""
+    from shared.utils.database_client import get_database_client
+    from shared.utils.models import ChannelIntegration
+    from shared.utils.workspaces import agent_in_project_workspace, project_is_open
+    db = get_database_client()
+    session = db.get_session() if db else None
+    if not session:
+        return None
+    try:
+        query = session.query(ChannelIntegration).filter(
+            ChannelIntegration.platform == platform,
+            ChannelIntegration.is_active.is_(True),
+        )
+        if team_id:
+            query = query.filter(ChannelIntegration.team_id == team_id)
+        else:
+            query = query.filter(ChannelIntegration.team_id.is_(None))
+        integration = query.order_by(ChannelIntegration.id).first()
+        if integration and not (project_is_open(session, integration.project_id)
+                                and agent_in_project_workspace(session, integration.agent_name,
+                                                               integration.project_id)):
+            return None
+        if integration:
+            session.expunge(integration)
+        return integration
+    finally:
+        session.close()
+
+
+def workspace_of_agent(agent_name: str) -> Optional[int]:
+    """The agent's workspace, None when it has no config or the database is down.
+    Blocking."""
+    from shared.utils.database_client import get_database_client
+    from shared.utils.workspaces import agent_workspace
+    db = get_database_client()
+    session = db.get_session() if db else None
+    if not session:
+        return None
+    try:
+        return agent_workspace(session, agent_name)
+    finally:
+        session.close()
 
 
 def adapter_for(platform: Optional[str]) -> Optional[ChannelAdapter]:

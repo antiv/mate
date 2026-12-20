@@ -625,14 +625,50 @@ _TEAM_TAKEN = ("This Slack team is already connected. "
                "If it is yours, ask a platform administrator.")
 
 
-def _check_team(session: Session, team_id: str, integration_id: Optional[int] = None) -> None:
-    """409 when another integration, of any workspace, has the Slack team (V047). It
-    doesn't say whose: the first to connect a team keeps it, and a platform
-    administrator, who opens every workspace, resolves a dispute."""
+def _check_team(session: Session, team_id: str, integration_id: Optional[int] = None,
+                taken: str = _TEAM_TAKEN) -> None:
+    """409 when another integration, of any workspace, has the Slack team (V047), or the
+    Telegram bot. It doesn't say whose: the first to connect a team keeps it, and a
+    platform administrator, who opens every workspace, resolves a dispute."""
     if session.query(ChannelIntegration.id).filter(
             ChannelIntegration.team_id == team_id,
             ChannelIntegration.id != integration_id).first():
-        raise HTTPException(status_code=409, detail=_TEAM_TAKEN)
+        raise HTTPException(status_code=409, detail=taken)
+
+
+_BOT_TAKEN = ("This Telegram bot is already connected. "
+              "If it is yours, ask a platform administrator.")
+_TELEGRAM_SECRET = re.compile(r"^[A-Za-z0-9_-]{1,256}$")
+
+
+async def _telegram_bot(bot_token: Optional[str]) -> Tuple[str, str]:
+    """(bot id, username) of a Telegram bot token (getMe), else 400."""
+    from shared.utils.channels import telegram
+    try:
+        return await telegram.identify(bot_token)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+def _telegram_secret(given: Optional[str]) -> str:
+    """The webhook's secret token: the one given, else a new one. 400 for one Telegram
+    doesn't take."""
+    from shared.utils.channels import telegram
+    if not given:
+        return telegram.new_secret()
+    if not _TELEGRAM_SECRET.match(given):
+        raise HTTPException(status_code=400, detail="A Telegram secret token is 1-256 of A-Z, a-z, 0-9, _ and -")
+    return given
+
+
+async def _webhook(integration: ChannelIntegration) -> dict:
+    """For a Telegram integration, whether its webhook was set: {"webhook": "set"} or
+    why not. Nothing for another platform."""
+    if integration.platform != "telegram":
+        return {}
+    from shared.utils.channels import telegram
+    return {"webhook": await telegram.connect(integration.bot_token, integration.team_id,
+                                              integration.signing_secret)}
 
 
 @dashboard_router.get("/channel-integrations")
@@ -668,9 +704,14 @@ async def create_integration(request: Request, ctx: RequestContext = Depends(get
         platform = (data.get("platform") or "slack").strip()
         bot_token = (data.get("bot_token") or "").strip() or None
         team_id = team_name = None
+        signing_secret = data.get("signing_secret")
         if platform == "slack":
             team_id, team_name = await _slack_team(bot_token)
             _check_team(session, team_id)
+        elif platform == "telegram":
+            team_id, team_name = await _telegram_bot(bot_token)
+            _check_team(session, team_id, taken=_BOT_TAKEN)
+            signing_secret = _telegram_secret((signing_secret or "").strip())
         integration = ChannelIntegration(
             platform=platform,
             project_id=project_id,
@@ -679,7 +720,7 @@ async def create_integration(request: Request, ctx: RequestContext = Depends(get
             team_id=team_id,
             team_name=team_name,
             bot_token=bot_token,
-            signing_secret=data.get("signing_secret"),
+            signing_secret=signing_secret,
             is_active=data.get("is_active", True),
         )
         if isinstance(data.get("config"), dict):
@@ -687,7 +728,7 @@ async def create_integration(request: Request, ctx: RequestContext = Depends(get
         session.add(integration)
         session.commit()
         session.refresh(integration)
-        return {"success": True, "integration": integration.to_dict()}
+        return {"success": True, "integration": integration.to_dict(), **await _webhook(integration)}
     except HTTPException:
         raise
     except IntegrityError:
@@ -724,6 +765,15 @@ async def update_integration(integration_id: int, request: Request,
             team_id, team_name = await _slack_team(data.get("bot_token", integration.bot_token))
             _check_team(session, team_id, integration.id)
             integration.team_id, integration.team_name = team_id, team_name
+        telegram_changed = platform == "telegram" and (
+            "bot_token" in data or "signing_secret" in data or platform != integration.platform)
+        if telegram_changed:
+            team_id, team_name = await _telegram_bot(data.get("bot_token", integration.bot_token))
+            _check_team(session, team_id, integration.id, taken=_BOT_TAKEN)
+            integration.team_id, integration.team_name = team_id, team_name
+            data["signing_secret"] = _telegram_secret(
+                (data.get("signing_secret") or "").strip()
+                or (integration.signing_secret if platform == integration.platform else None))
         for field in _EDITABLE_FIELDS:
             if field in data:
                 val = data[field]
@@ -734,7 +784,8 @@ async def update_integration(integration_id: int, request: Request,
             integration.set_config(data["config"])
         session.commit()
         session.refresh(integration)
-        return {"success": True, "integration": integration.to_dict()}
+        return {"success": True, "integration": integration.to_dict(),
+                **(await _webhook(integration) if telegram_changed else {})}
     except HTTPException:
         raise
     except IntegrityError:
@@ -756,8 +807,13 @@ def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_ap
         raise HTTPException(status_code=500, detail="Database unavailable")
     try:
         integration = _workspace_integration(session, ctx, integration_id)
+        token = integration.bot_token if integration.platform == "telegram" else None
         session.delete(integration)
         session.commit()
+        if token:
+            # Telegram stops sending the bot's updates to MATE
+            from shared.utils.channels import telegram
+            telegram.call_blocking(token, "deleteWebhook", {})
         return {"success": True}
     except HTTPException:
         raise
