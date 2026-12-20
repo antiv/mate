@@ -29,6 +29,7 @@ The links below are the documentation in the repository, as Markdown. Each page 
 - [Templates](https://raw.githubusercontent.com/antiv/mate/main/docs/user/templates.md): Start from a ready-made set of agents, keep it in sync, and turn your own agents into a template.
 - [Evals](https://raw.githubusercontent.com/antiv/mate/main/docs/user/evals.md): Test cases that score an agent's answers, so you can tell whether a change made it better or worse.
 - [Website widget](https://raw.githubusercontent.com/antiv/mate/main/docs/user/widget.md): Put an agent on a website as a chat button, and control where it may be embedded.
+- [Integrations](https://raw.githubusercontent.com/antiv/mate/main/docs/user/integrations.md): The Integrations page connects a root agent to Slack, Telegram or WhatsApp; what happens to an integration when its agent is copied, moved, exported or made from a template.
 - [Slack](https://raw.githubusercontent.com/antiv/mate/main/docs/user/slack.md): Let people talk to an agent by mentioning it in a Slack channel or messaging it directly.
 - [Telegram](https://raw.githubusercontent.com/antiv/mate/main/docs/user/telegram.md): Let people talk to an agent through a Telegram bot, in a private chat or by naming the bot in a group.
 - [WhatsApp](https://raw.githubusercontent.com/antiv/mate/main/docs/user/whatsapp.md): Let people talk to an agent on WhatsApp through your own Meta app and business number (WhatsApp Cloud API).

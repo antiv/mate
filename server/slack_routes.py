@@ -828,6 +828,11 @@ async def update_integration(integration_id: int, request: Request,
                 setattr(integration, field, val)
         if isinstance(data.get("config"), dict):
             integration.set_config(data["config"])
+        # One carried here without its keys (integration_carry) is switched on with them
+        if integration.is_active and not integration.bot_token:
+            raise HTTPException(status_code=400, detail="Enter the integration's token to switch it on")
+        if integration.is_active and integration.platform == "whatsapp" and not integration.signing_secret:
+            raise HTTPException(status_code=400, detail="Enter the Meta app's secret")
         session.commit()
         session.refresh(integration)
         return {"success": True, "integration": integration.to_dict(),

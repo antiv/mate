@@ -15,7 +15,9 @@ What a move does:
 - the agents' model keys, and the secrets in their MCP servers and tools, are removed,
   and the same in each of their versions, which go to the target project too, so a
   rollback can't bring back the source's key;
-- widget keys and channel integrations stay in the source workspace, disabled;
+- widget keys and channel integrations stay in the source workspace, disabled; the
+  target gets a copy of each integration without its token, secret and bot, switched
+  off (integration_carry);
 - triggers go along without their secrets, webhook address, fire key and last
   result, disabled;
 - test cases go along, and their eval results with them;
@@ -49,6 +51,7 @@ from sqlalchemy.orm import Session
 from .agent_cleanup import may_name_as_parent, move_conversations
 from .agent_config_identity import config_snapshot
 from .config_secrets import agent_without_secrets, without_secrets
+from .integration_carry import copy as copy_integration, name_of as integration_name
 from .models import (
     AgentConfig, AgentConfigVersion, AgentFileSearchStore, AgentMove, AgentTrigger, AlertRule,
     ApprovalRequest, ChannelIntegration, FileSearchStore, KnowledgeSource, LangGraphSession, Project,
@@ -330,6 +333,7 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         "to_enter": to_enter,
         "widget_keys_disabled": [key.label or f"key {key.id}" for key in widget_keys],
         "integrations_disabled": [i.label or i.team_name or f"{i.platform} {i.id}" for i in integrations],
+        "integrations_to_enter": [integration_name(i) for i in integrations],
         "triggers_moved": len(triggers),
         "triggers_to_enter": triggers_to_enter,
         "test_cases_moved": len(test_cases),
@@ -403,6 +407,8 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
     # What stays in the source goes under the archive name too: under the agent's
     # name, a delete or rename in the target would reach it, and a budget or alert
     # rule would count the agent's use in the target
+    for integration in integrations:
+        copy_integration(session, integration, integration.agent_name, target_project_id)
     for row in widget_keys + integrations:
         row.is_active = False
         row.agent_name = archive_names[row.agent_name]
@@ -427,7 +433,8 @@ def move_project(session: Session, project_id: int, target_workspace: int, *, pl
     (_move_agents), and so do the memory blocks with their history. The project itself,
     no longer linked to its template, stays in the source workspace with what can't
     leave it: its file-search stores (a remote store answers to the source's key),
-    widget keys and integrations, its budgets and alert rules, which count the agents
+    widget keys and integrations (the target gets each integration without its keys,
+    switched off), its budgets and alert rules, which count the agents
     of the project and now count none, and the history of the memory blocks deleted
     there. Its knowledge sources go, with their documents and passages, and a Drive or
     S3 source without its key, which is the source workspace's (knowledge_carry); a

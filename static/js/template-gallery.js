@@ -109,7 +109,7 @@ async function importTemplate(templateId) {
                 + `${(result.knowledge_sources_made || []).length ? `, ${result.knowledge_sources_made.length} knowledge source(s)` : ''}`
                 + `. Project: ${result.project_name}`
                 + [...((result.skills || {}).notes || []), ...((result.skills || {}).error ? [result.skills.error] : []),
-                   ...(result.knowledge_notes || [])]
+                   ...(result.knowledge_notes || []), ...(result.integration_notes || [])]
                     .map((note) => `. ${note}`).join(''),
                 'success'
             );

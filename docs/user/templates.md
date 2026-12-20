@@ -31,7 +31,9 @@ The import creates a new project in the current workspace, with the template's
 agents, memory blocks and knowledge sources. A knowledge source comes with its
 settings only: a site starts its first sync, an upload source is empty until you
 upload its files on the [Knowledge](knowledge.md) page, and a Drive or S3 source waits
-for its key there. The result says which.
+for its key there. The template's channel integrations come switched off, without a
+token, and wait for one on [Integrations](integrations.md#carried-without-their-tokens).
+The result says which.
 Agent names are derived from the project name, so the same template can be imported
 more than once without the copies colliding. Agent names are unique across the whole
 installation, while project names are unique only within a workspace. If another
@@ -98,7 +100,7 @@ Both move agents around; they answer different needs.
 |---|---|---|
 | Purpose | A reusable starting point | A copy of what you have |
 | Result of importing | A **new** project, with renamed agents | Agents added to an existing installation, optionally overwriting agents with the same name |
-| Carries | Agents, memory blocks, [skills](skills.md#skills-go-with-their-agents) and knowledge sources' settings | Agents, memory blocks, triggers, skills and knowledge sources' settings |
+| Carries | Agents, memory blocks, [skills](skills.md#skills-go-with-their-agents), knowledge sources' settings and channel integrations without tokens | Agents, memory blocks, triggers, skills, knowledge sources' settings and channel integrations without tokens |
 | Updates later | Yes, with **Check for Updates** | No |
 
 Use a template to give other people a starting point. Use **Export** and **Import**

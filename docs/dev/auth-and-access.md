@@ -492,7 +492,10 @@ Every path that makes agent names keeps to the same rules:
     the agent's use in the target, and the code executor's widget-key check doesn't
     see them. `agent_in_project_workspace()` makes the widget key lookups and the
     Slack integration lookup treat one that names an archive, or an agent in another
-    workspace, as none, so turning it on again in the source reaches nothing.
+    workspace, as none, so turning it on again in the source reaches nothing. The
+    target project gets a copy of each integration with no token, secret or team id,
+    inactive (`integration_carry.copy`); the update route refuses to switch on one
+    without a token.
   - Triggers get the target project and lose their webhook path, fire key, signing
     secret, the secrets of `output_config` and their `last_result`; they are
     disabled. Test cases get the
