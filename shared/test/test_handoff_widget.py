@@ -41,7 +41,8 @@ class TestRoute(_TwoWorkspaces):
         self.visitor = f"widget_{self.ids['widget_key_a']}_visitor"
         session = self.Session()
         session.add(Handoff(status=handoff.WAITING, workspace_id=A, agent_name=A_ROOT, app_name=A_ROOT,
-                            user_id=self.visitor, session_id="sw", open_session="sw", reason="tool",
+                            user_id=self.visitor, session_id="sw", open_session=handoff.open_key(A_ROOT, self.visitor, "sw"),
+                            reason="tool",
                             started_at=datetime.now(timezone.utc).replace(tzinfo=None)))
         session.commit()
         session.close()

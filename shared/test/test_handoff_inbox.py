@@ -43,7 +43,7 @@ class _Inbox(_TwoWorkspaces):
         session_id = f"s-{agent}-{user_id}"
         row = Handoff(status=status, workspace_id=workspace_id, agent_name=agent, app_name=agent,
                       user_id=user_id, session_id=session_id,
-                      open_session=session_id if status in handoff.OPEN else None, reason="tool",
+                      open_session=handoff.open_key(agent, user_id, session_id) if status in handoff.OPEN else None, reason="tool",
                       started_at=datetime.now(timezone.utc).replace(tzinfo=None))
         session.add(row)
         session.commit()
@@ -184,7 +184,7 @@ class TestTakeAnswerHandBack(_Inbox):
         self.assertEqual(write.call_args.args[1]["customMetadata"], {handoff.MARKER: handoff.KIND_BACK})
         row = self._row("of_a")
         self.assertEqual((row.status, row.open_session), (handoff.CLOSED, None))
-        self.assertIsNone(handoff.open_for(f"s-{A_ROOT}-someone"))
+        self.assertIsNone(handoff.open_for(A_ROOT, "someone", f"s-{A_ROOT}-someone"))
         self.assertEqual(self.admin.post(f"{API}/{self.ids['of_a']}/hand-back").status_code, 409)
 
     def test_the_conversation_is_read_from_the_agent_server(self) -> None:

@@ -1677,8 +1677,9 @@ class PersonMemory(Base):
 class Handoff(Base):
     """A conversation handed to a person, an operator of the workspace (V074, #587 1.1).
 
-    open_session is the session id while the hand-over is waiting or taken, NULL once
-    it ends, so one conversation has at most one open hand-over. channel and
+    open_session is handoff.open_key of the conversation (agent, user, session) while
+    the hand-over is waiting or taken, NULL once it ends, so one conversation has at most
+    one open hand-over. channel and
     channel_ref say where the person is (widget and its key, slack and its thread,
     client). See shared/utils/handoff.py and documents/design/operator-handoff.md.
     """
