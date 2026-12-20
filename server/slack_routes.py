@@ -845,6 +845,68 @@ async def update_integration(integration_id: int, request: Request,
         session.close()
 
 
+def _base_url(request: Request) -> str:
+    """MATE's address for a platform: MATE_PUBLIC_URL, else the one this request came to."""
+    import os
+    return ((os.getenv("MATE_PUBLIC_URL") or "").strip() or str(request.base_url)).rstrip("/")
+
+
+def _detached_integration(ctx: RequestContext, integration_id: int) -> ChannelIntegration:
+    """The workspace's integration, detached from the database; 404 otherwise. Blocking."""
+    db = get_database_client()
+    session = db.get_session()
+    if not session:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+    try:
+        integration = _workspace_integration(session, ctx, integration_id)
+        session.expunge(integration)
+        return integration
+    finally:
+        session.close()
+
+
+@dashboard_router.get("/channel-integrations/{integration_id}/setup")
+async def integration_setup(integration_id: int, request: Request,
+                            ctx: RequestContext = Depends(get_api_request_context)):
+    """What to enter on the platform's side for the integration: Slack's request URLs, a
+    Telegram bot's webhook as Telegram has it (getWebhookInfo), or the Meta app's callback
+    URL and verify token for a WhatsApp number. No token or secret."""
+    import asyncio
+    integration = await asyncio.to_thread(_detached_integration, ctx, integration_id)
+    platform, team_id, token = integration.platform, integration.team_id, integration.bot_token
+    config = integration.get_config()
+    base = _base_url(request)
+    if platform == "slack":
+        return {"platform": platform, "urls": {
+            "events": f"{base}/integrations/slack/events",
+            "interactions": f"{base}/integrations/slack/interactions",
+            "commands": f"{base}/integrations/slack/commands"}}
+    if platform == "telegram":
+        from shared.utils.channels import telegram
+        answer = await telegram.call(token or "", "getWebhookInfo", {}) if token else {}
+        info = answer.get("result") if answer.get("ok") else None
+        return {"platform": platform, "expected_url": telegram.webhook_url(team_id or ""),
+                "webhook": {"url": info.get("url") or "", "pending": info.get("pending_update_count", 0),
+                            "last_error": info.get("last_error_message")} if isinstance(info, dict) else None,
+                "error": None if info is not None else (answer.get("description") or "Telegram didn't answer")}
+    if platform == "whatsapp":
+        from shared.utils.channels import whatsapp
+        return {"platform": platform, "callback_url": whatsapp.webhook_url(),
+                "verify_token": config.get("verify_token")}
+    return {"platform": platform}
+
+
+@dashboard_router.post("/channel-integrations/{integration_id}/webhook")
+async def reconnect_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)):
+    """Point a Telegram bot at MATE again (setWebhook), such as after MATE_PUBLIC_URL was
+    set or the webhook was changed elsewhere. 400 for another platform."""
+    import asyncio
+    integration = await asyncio.to_thread(_detached_integration, ctx, integration_id)
+    if integration.platform != "telegram":
+        raise HTTPException(status_code=400, detail="Only a Telegram bot is pointed at MATE from here")
+    return await _webhook(integration)
+
+
 @dashboard_router.delete("/channel-integrations/{integration_id}")
 def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)):
     db = get_database_client()

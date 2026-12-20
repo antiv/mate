@@ -34,6 +34,8 @@ from the token, so MATE must also be able to reach `slack.com`.
 1. Check the agent's **Allowed Roles** first. Slack users are given the `user` role,
    so the list must include `user`.
 2. On the Integrations page, copy the **Slack Event Request URL** shown at the top.
+   Once the integration exists, **Setup** (the plug icon) in its row lists all three
+   addresses your Slack app needs: events, interactivity and slash commands.
 3. Click **New Integration**, choose **Slack**, the project and the root agent, and
    enter the bot token and the signing secret.
 4. Leave **Active** ticked and click **Create**. MATE asks Slack which team the token

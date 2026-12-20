@@ -43,7 +43,7 @@ message a few test recipients. Meta charges by its own pricing.
    secret as the signing secret.
 4. Click **Create**. MATE asks Meta for the number with the token and shows its verified
    name and number. It then shows the **Callback URL** and **Verify token** to enter
-   in Meta.
+   in Meta. **Setup** (the plug icon) in the integration's row shows them again.
 
 If Meta refuses the token for that number, nothing is saved and the message says why.
 A number connects to one integration on the whole installation.

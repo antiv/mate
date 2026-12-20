@@ -241,6 +241,32 @@ class TestConnecting(_Telegram):
         self.assertEqual(len(self._calls("deleteWebhook")), 1)
 
 
+class TestSetup(_Telegram):
+
+    def test_setup_shows_where_telegram_sends_and_reconnects(self):
+        row_id = self._integration()
+        self.answers["getWebhookInfo"] = {"ok": True, "result": {
+            "url": "https://old.example/x", "pending_update_count": 2, "last_error_message": "Not Found"}}
+        with patch.dict("os.environ", {"MATE_PUBLIC_URL": "https://mate.example"}):
+            setup = self.client.get(f"{API}/{row_id}/setup", headers=_platform_admin(A)).json()
+            self.assertEqual(setup["expected_url"], "https://mate.example/integrations/telegram/123456")
+            self.assertEqual(setup["webhook"], {"url": "https://old.example/x", "pending": 2,
+                                                "last_error": "Not Found"})
+            self.assertNotIn(TOKEN, json.dumps(setup))
+            self.assertNotIn(SECRET, json.dumps(setup))
+            again = self.client.post(f"{API}/{row_id}/webhook", headers=_platform_admin(A))
+        self.assertEqual(again.json(), {"webhook": "set"})
+        hook, = self._calls("setWebhook")
+        self.assertEqual((hook["url"], hook["secret_token"]),
+                         ("https://mate.example/integrations/telegram/123456", SECRET))
+
+    def test_another_workspace_s_integration_is_not_found(self):
+        row_id = self._integration(workspace=B)
+        self.assertEqual(self.client.get(f"{API}/{row_id}/setup", headers=_platform_admin(A)).status_code, 404)
+        self.assertEqual(self.client.post(f"{API}/{row_id}/webhook", headers=_platform_admin(A)).status_code, 404)
+        self.assertEqual(self._calls("setWebhook"), [])
+
+
 class TestPieces(unittest.TestCase):
 
     def test_a_long_button_text_waits_under_a_key(self):
