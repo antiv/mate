@@ -66,13 +66,14 @@ A message that comes while the row is `waiting` or `taken` is also put on the ro
 ### 2. Starting a hand-over
 
 - **The tool** `handoff_to_human(reason)`, off by default per agent
-  (`tool_config.handoff`), as the profile tools are since #599. The agent is told it
-  ends its turn: after the call the run stops (`actions.escalate`), and its last text
-  is what the person sees, for example "I'm passing you to a colleague".
-- **A rule** on the agent (`tool_config.handoff.rules`): a guardrail that blocked, or
-  words in the person's message ("human", "operator", in the languages the deployer
-  lists). Checked where guardrails run; a match starts the hand-over instead of
-  answering.
+  (`tool_config.handoff`), as the profile tools are since #599. Built (1.1) without
+  `actions.escalate`: the call doesn't end the turn, the tool's answer tells the model
+  to say in one sentence that someone from the team will answer, and the gate holds
+  the conversation from the next message on.
+- **A rule** on the agent: words in the person's message (`tool_config.handoff.words`,
+  "human", "operator", in the languages the deployer lists). Checked by the same gate,
+  before the model; a match starts the hand-over instead of answering. A guardrail
+  that blocked is not a rule yet.
 - **An operator** takes a conversation from the Session Tracking page or the inbox by
   hand: a row with `reason` `operator`, `status` `taken` at once.
 

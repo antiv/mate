@@ -1674,6 +1674,48 @@ class PersonMemory(Base):
     )
 
 
+class Handoff(Base):
+    """A conversation handed to a person, an operator of the workspace (V074, #587 1.1).
+
+    open_session is the session id while the hand-over is waiting or taken, NULL once
+    it ends, so one conversation has at most one open hand-over. channel and
+    channel_ref say where the person is (widget and its key, slack and its thread,
+    client). See shared/utils/handoff.py and documents/design/operator-handoff.md.
+    """
+
+    __tablename__ = 'handoffs'
+    __table_args__ = (
+        UniqueConstraint('open_session', name='uq_handoffs_open_session'),
+        Index('idx_handoffs_workspace_status', 'workspace_id', 'status'),
+        Index('idx_handoffs_session', 'session_id'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    # waiting | taken | closed | expired | cancelled
+    status = Column(String(20), nullable=False, default='waiting')
+    workspace_id = Column(Integer, nullable=True)
+    project_id = Column(Integer, nullable=True)
+    agent_name = Column(String(255), nullable=False)
+    app_name = Column(String(255), nullable=False)
+    user_id = Column(String(255), nullable=False)
+    session_id = Column(String(255), nullable=False)
+    open_session = Column(String(255), nullable=True)
+    channel = Column(String(20), nullable=True)
+    channel_ref = Column(String(255), nullable=True)
+    person = Column(String(40), nullable=True)
+    # tool | rule | operator
+    reason = Column(String(20), nullable=False)
+    started_by = Column(String(255), nullable=True)
+    note = Column(Text, nullable=True)
+    summary = Column(Text, nullable=True)
+    operator = Column(String(255), nullable=True)
+    new_messages = Column(Integer, nullable=False, default=0)
+    started_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    taken_at = Column(DateTime, nullable=True)
+    closed_at = Column(DateTime, nullable=True)
+
+
 class MemoryExtraction(Base):
     """How far a conversation was read for memories (V070): one row per agent and session,
     claimed before the model is called. See shared/utils/memory_extraction.py."""

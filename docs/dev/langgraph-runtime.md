@@ -116,6 +116,9 @@ Unlike ADK, an agent that appears under multiple parents is a single node (no
 - Sessions (DB-persisted, multi-turn memory), artifacts, streaming SSE
 - RBAC (incl. audit + ACCESS_DENIED token logging), guardrails (block/redact,
   input + output, logged to `guardrail_logs`), user-profile injection
+- Operator handoff: `execute_run` stores the person's message, then asks
+  `handoff.gate` and ends the run with its notice while the conversation is with an
+  operator ([Operator handoff](handoff.md))
 - Memory per person: `execute_run` reads the root agent's memories of the person once
   per run onto `RunContext.memories`, and every agent's prompt gets them
   ([Memory per person](memory-per-person.md#recall))

@@ -731,6 +731,15 @@ def create_app_with_context_caching(
     except Exception as e:
         logger.error(f"Failed to register approval capture plugin: {e}. Approval requests will not be recorded.")
 
+    # Operator handoff: while a person of the team holds a conversation, the
+    # agent does not answer. Registered for every app, since any agent can be
+    # handed over.
+    try:
+        from shared.callbacks.handoff_plugin import HandoffPlugin
+        plugins.append(HandoffPlugin())
+    except Exception as e:
+        logger.error(f"Failed to register handoff plugin: {e}. Handed-over conversations will not be held.")
+
     if os.getenv("MATE_PLUGINS_ENABLED", "false").lower() == "true":
         try:
             from shared.callbacks.mate_plugin import MatePlugin

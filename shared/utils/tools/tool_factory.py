@@ -32,6 +32,7 @@ class ToolFactory:
             'file_search': self._create_file_search_tools,
             'knowledge': self._create_knowledge_tools,
             'user_profile': self._create_user_profile_tools,
+            'handoff': self._create_handoff_tools,
             'code_executor': self._create_code_executor_tools,
             'image_data_extraction': self._create_image_data_extraction_tools,
             'browser': self._create_browser_tools,
@@ -223,6 +224,11 @@ class ToolFactory:
         """Create user profile tools using the specialized user profile tools module."""
         from .user_profile_tools import create_user_profile_tools_from_config
         return create_user_profile_tools_from_config(config)
+
+    def _create_handoff_tools(self, config: Dict[str, Any]) -> List[Any]:
+        """Create handoff_to_human when tool_config.handoff turns it on."""
+        from .handoff_tools import create_handoff_tools_from_config
+        return create_handoff_tools_from_config(config)
 
     def _create_code_executor_tools(self, config: Dict[str, Any]) -> List[Any]:
         """Create code executor tools (Python & shell execution).
