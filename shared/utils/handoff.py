@@ -49,6 +49,12 @@ class Settings:
     operators: List[str] = field(default_factory=list)
     words: List[str] = field(default_factory=list)
     show_operator_name: bool = False
+    # Where the team is told of a new hand-over (approval_config's destinations); None:
+    # the agent's approvals' destination, else the default workspace's
+    notify: Optional[Dict[str, Any]] = None
+    # The summary for the inbox: on, by summary_model or the agent's own
+    summary: bool = True
+    summary_model: Optional[str] = None
 
 
 def _as_dict(tool_config: Any) -> Dict[str, Any]:
@@ -83,6 +89,14 @@ def parse_settings(tool_config: Any) -> Optional[Settings]:
         if isinstance(values, list):
             setattr(settings, key, [v.strip() for v in values if isinstance(v, str) and v.strip()])
     settings.show_operator_name = raw.get("show_operator_name") is True
+    from .approval_config import NOTIFY_TYPES
+    notify = raw.get("notify")
+    if isinstance(notify, dict) and notify.get("type") in NOTIFY_TYPES:
+        settings.notify = notify
+    settings.summary = raw.get("summary") is not False
+    model = raw.get("summary_model")
+    if isinstance(model, str) and model.strip():
+        settings.summary_model = model.strip()
     return settings
 
 
@@ -282,6 +296,8 @@ def gate(*, agent_name: Optional[str], app_name: str, user_id: Optional[str], se
 
 # ── The operator inbox (#587, step 2) ────────────────────────────────────────
 
+# The mark on the notice that ends a run while the team holds the conversation
+MARKER = "mate_handoff"
 # Author of an operator's answer in the session, and the key of its label
 OPERATOR_AUTHOR = "operator"
 OPERATOR_MARKER = "mate_operator"
@@ -341,7 +357,7 @@ def to_dict(row: Any) -> Dict[str, Any]:
         "note": row.note, "summary": row.summary, "operator": row.operator,
         "new_messages": row.new_messages or 0, "started_at": _when(row.started_at),
         "expires_at": _when(row.expires_at), "taken_at": _when(row.taken_at),
-        "closed_at": _when(row.closed_at),
+        "closed_at": _when(row.closed_at), "prepared_at": _when(row.prepared_at),
     }
 
 

@@ -9,6 +9,7 @@ covers:
   - server/handoff_routes.py
   - templates/dashboard/handoffs.html
   - static/js/handoffs-page.js
+  - shared/utils/handoff_prepare.py
 ---
 
 # Handing a conversation to a person
@@ -43,6 +44,9 @@ To change the defaults, write an object instead:
 | `words` | Words that hand the conversation over when the person writes one of them, whole words, upper or lower case | none |
 | `operators` | Agent roles whose members may answer this agent's conversations, besides the workspace's owners and admins | none |
 | `show_operator_name` | Show the operator's display name on their answers instead of `team_name` | false |
+| `notify` | Where the team is told of a new hand-over: `{"type": "slack", "url": ...}` or `"channel": "#support"`, `http`, `email` or `discord`, as approvals take it | the agent's approvals' `notify`, else the default workspace's `APPROVALS_NOTIFY_*` |
+| `summary` | Write a summary of the conversation for the operator | true |
+| `summary_model` | The model that writes it | the agent's own model |
 
 `"handoff": {"enabled": false}` turns it off and keeps the settings.
 
@@ -67,6 +71,19 @@ The messages stay in the conversation, so the operator will see them.
 
 When no one takes the conversation within `wait_minutes`, it goes back to the agent,
 which answers the next message as before.
+
+## The team is told
+
+Within about 20 seconds of a hand-over, MATE tells the team at the `notify`
+destination: which agent, why, and a link to the conversation on **Handed over**. The
+message never holds what the person wrote.
+
+At the same time a model writes a short summary of the conversation: what the person
+wants, what the agent did and what is open. The operator sees it when they open the
+conversation. It is written on your workspace's key for the model, and its tokens show
+under the agent in **Usage**, as user `handoff`. An agent whose model has its own
+endpoint or key needs `summary_model`. A conversation of an agent on a model group kept
+to your own servers is not sent to another model. `"summary": false` turns it off.
 
 ## Answer as an operator
 

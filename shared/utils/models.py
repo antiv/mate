@@ -1714,6 +1714,8 @@ class Handoff(Base):
     expires_at = Column(DateTime, nullable=True)
     taken_at = Column(DateTime, nullable=True)
     closed_at = Column(DateTime, nullable=True)
+    # When the team was told and the summary written (handoff_prepare.py, V076)
+    prepared_at = Column(DateTime, nullable=True)
 
 
 class MemoryExtraction(Base):
