@@ -40,7 +40,7 @@ def get_user_profile(tool_context: ToolContext = None) -> str:
         if profile_data:
             return f"User Profile:\n\n{profile_data}"
         else:
-            return "No profile data available for this user. You can update the profile using update_user_profile tool when you learn information about the user."
+            return "No profile data available for this user."
     
     except Exception as e:
         logger.error(f"Error getting user profile: {e}", exc_info=True)
@@ -52,25 +52,17 @@ def update_user_profile(
     tool_context: ToolContext = None
 ) -> str:
     """
-    Update the current user's profile data AUTOMATICALLY without asking for permission.
-    
-    IMPORTANT: You MUST automatically update the user profile whenever you learn new information
-    about the user. DO NOT ask for permission - just update it directly. The user expects you
-    to remember information they share with you.
-    
-    Use this tool automatically when the user shares information about themselves that should
-    be remembered for future conversations. This includes:
-    - Personal information (name, occupation, location, education)
-    - Technical skills and experience
-    - Professional background
-    - Preferences and interests
-    - Goals and aspirations
-    - Any other relevant information about the user
-    
-    The profile data should be formatted as clear, structured text that can be
-    easily read by the agent in future conversations. Include ALL known information about
-    the user, not just the new information.
-    
+    Save the current user's profile: facts the user stated about themselves.
+
+    Use this only for what the user said about themselves in this conversation: their
+    name, role, background, skills, preferences or goals. Do not infer facts from a
+    question or a task. A question about a club, a job or a lesson does not mean the
+    user belongs to it or holds a role in it. When you are not sure the user meant a
+    fact about themselves, don't save it, or ask them first.
+
+    Include everything already in the profile together with the new facts, as clear,
+    structured text that can be read in later conversations.
+
     Args:
         profile_data: The complete profile data to save (as text). Should be well-formatted
                      and include ALL relevant information about the user, merging new information
@@ -125,8 +117,12 @@ def create_user_profile_tools_from_config(config: Dict[str, Any]) -> List[Any]:
         else:
             tool_config_dict = tool_config
         
+        # true, or an object without "enabled": false
         user_profile_config = tool_config_dict.get('user_profile')
-        if not user_profile_config or not user_profile_config.get('enabled'):
+        if isinstance(user_profile_config, dict):
+            if user_profile_config.get('enabled') is False:
+                return []
+        elif user_profile_config is not True:
             return []
         
         # Add both tools

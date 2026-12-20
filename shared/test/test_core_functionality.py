@@ -24,7 +24,8 @@ class TestCoreFunctionality(unittest.TestCase):
         factory = ToolFactory()
         config = {
             'name': 'test_agent',
-            'tool_config': json.dumps({'require_confirmation': ['update_user_profile']})
+            'tool_config': json.dumps({'user_profile': True,
+                                       'require_confirmation': ['update_user_profile']})
         }
         result = factory.create_tools(config)
 
@@ -59,12 +60,8 @@ class TestCoreFunctionality(unittest.TestCase):
         }
         
         result = factory.create_tools(config)
-        # User profile tools are automatically added even with invalid config
-        self.assertGreater(len(result), 0)
-        # Check that user profile tools are present
-        tool_names = [getattr(t, "__name__", str(t)) for t in result]
-        self.assertIn("update_user_profile", tool_names)
-        self.assertIn("get_user_profile", tool_names)
+        # Invalid JSON gives no tools rather than an error
+        self.assertEqual(result, [])
     
     def test_custom_tools_empty_list(self):
         """Test custom tools creation with empty function list."""

@@ -58,6 +58,7 @@
                             <p class="m-hint">Any LiteLLM image model, as provider/model. Needs that provider's API key on the server.</p>
                         </div>
                         {{ tool_check(id_prefix, 'MemoryBlocks', 'Memory Blocks') }}
+                        {{ tool_check(id_prefix, 'UserProfile', 'User Profile', 'Read and save what the person says about themselves') }}
                         {{ tool_check(id_prefix, 'Knowledge', 'Knowledge', "Search the project's knowledge sources and cite them") }}
                         {# The project's knowledge sources, filled in by agent-tools.js (loadKnowledgeChoices) #}
                         <div id="{{ id_prefix }}KnowledgeFields" class="m-stack cfg-tight cfg-sub" hidden>

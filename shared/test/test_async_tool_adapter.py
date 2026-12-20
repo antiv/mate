@@ -126,9 +126,10 @@ class TestToThreadToolExecution(unittest.IsolatedAsyncioTestCase):
 class TestToolFactoryIntegration(unittest.TestCase):
 
     def test_factory_tools_are_async_with_preserved_names(self):
+        import json
         from shared.utils.tools.tool_factory import ToolFactory
 
-        result = ToolFactory().create_tools({})
+        result = ToolFactory().create_tools({'tool_config': json.dumps({'user_profile': True})})
         by_name = {getattr(t, "__name__", None): t for t in result}
         for name in ("update_user_profile", "get_user_profile"):
             self.assertIn(name, by_name)
@@ -143,7 +144,8 @@ class TestToolFactoryIntegration(unittest.TestCase):
 
         config = {
             'name': 'test_agent',
-            'tool_config': json.dumps({'require_confirmation': ['update_user_profile']})
+            'tool_config': json.dumps({'user_profile': True,
+                                       'require_confirmation': ['update_user_profile']})
         }
         result = ToolFactory().create_tools(config)
         wrapped = [t for t in result if isinstance(t, FunctionTool) and t.name == 'update_user_profile']

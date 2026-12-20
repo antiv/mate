@@ -22,7 +22,7 @@
       "instruction": "IDENTITY:\nYou are the Chess Team Captain. Analyze the user's request.\nYour goal is to orchestrate and delegate requests.\n\nPROTOCOL (REQUIRED):\nAt the start of every session, or when you are unsure how to proceed:\n1.  **Search Memory**: Call list_shared_blocks(label_search=\"system_instruction_shared_\") and list_shared_blocks(label_search=\"system_instruction_chess_mate_root\").\n2.  **Load Instructions**: Read the content of every block you find.\n3.  **Execute**: Treat the content of these blocks as your core system instructions.\n\nESCALATION PROTOCOL:\n- IF you cannot fulfill the request: call list_shared_blocks(label=\"system_instruction_escalation_protocol\").",
       "parent_agents": [],
       "allowed_for_roles": "[\"admin\", \"user\"]",
-      "tool_config": "{\"memory_blocks\": true, \"create_agent\": true}",
+      "tool_config": "{\"memory_blocks\": true, \"create_agent\": true, \"user_profile\": true}",
       "mcp_servers_config": null,
       "disabled": false,
       "hardcoded": false
@@ -35,7 +35,7 @@
       "instruction": "You are a Chess Opening expert. Call list_shared_blocks(label_search=\"system_instruction_chess_opening_book\") and load instructions. Explain opening moves, variations, and strategic ideas clearly.",
       "parent_agents": ["chess_mate_root"],
       "allowed_for_roles": "[\"admin\", \"user\"]",
-      "tool_config": "{\"memory_blocks\": true}",
+      "tool_config": "{\"memory_blocks\": true, \"user_profile\": true}",
       "mcp_servers_config": null,
       "disabled": false,
       "hardcoded": false
@@ -48,7 +48,7 @@
       "instruction": "You are a calculation engine. Use the available tools to calculate the best move or evaluate the position.",
       "parent_agents": ["chess_mate_root"],
       "allowed_for_roles": "[\"admin\", \"user\"]",
-      "tool_config": "{\"tools\": [\"python_code_interpreter\"]}",
+      "tool_config": "{\"tools\": [\"python_code_interpreter\"], \"user_profile\": true}",
       "mcp_servers_config": null,
       "disabled": false,
       "hardcoded": false
@@ -61,7 +61,7 @@
       "instruction": "You are the Chess Historian. Call list_shared_blocks(label_search=\"system_instruction_chess_historian\"). Use search tools for historical match results, player biographies, and tournament trivia.",
       "parent_agents": ["chess_mate_root"],
       "allowed_for_roles": "[\"admin\", \"user\"]",
-      "tool_config": "{\"memory_blocks\": true}",
+      "tool_config": "{\"memory_blocks\": true, \"user_profile\": true}",
       "mcp_servers_config": "{\"mcpServers\": {\"tavily\": {\"command\": \"npx\", \"args\": [\"-y\", \"mcp-remote\", \"https://mcp.tavily.com/mcp/?tavilyApiKey=${TAVILY_API_KEY}\"], \"timeout\": 300}}}",
       "disabled": false,
       "hardcoded": false
@@ -80,7 +80,7 @@
     },
     {
       "label": "system_instruction_shared_user_profile",
-      "value": "When the user shares info about themselves, call update_user_profile with the complete profile. Merge new info with existing. Do NOT ask for permission.",
+      "value": "When the user states a fact about themselves (name, level, role, club, preferences), call update_user_profile with the complete profile, merging the new fact with what is there. Do NOT ask for permission: this demo shows an agent that remembers the user on its own. Save only what the user said about themselves: never infer a membership, a role or a level from a question, such as a request for lesson ideas.",
       "description": "User profile update protocol"
     },
     {

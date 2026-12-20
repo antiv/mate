@@ -215,8 +215,9 @@ that an application will use when it calls an agent through the API.
 ## Profiles
 
 Each user has **Profile Data**: free text about the person. Agents receive it with
-every conversation and use it to personalise their answers, and an agent can add to
-it when it learns something about the person. Edit or clear it from the user's row.
+every conversation and use it to personalise their answers. An agent with the **User
+Profile** tool ([Tools and MCP servers](tools-and-mcp.md)) can add to it what the
+person says about themselves. Edit or clear it from the user's row.
 
 ## Users you did not create
 
