@@ -221,6 +221,8 @@ def initialize_trigger_runner():
             get_trigger_runner().register_online_evals(dashboard_server._get_session_events)
             # Memory per person reads them the same way
             get_trigger_runner().register_memory_extraction(dashboard_server._get_session_events)
+            # And a hand-over's summary for the operator inbox
+            get_trigger_runner().register_handoff_preparation(dashboard_server._get_session_events)
         logger.info("TriggerRunner initialized successfully")
     except Exception as e:
         logger.warning("TriggerRunner initialization error: %s", e)

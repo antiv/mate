@@ -11,6 +11,8 @@ covers:
   - shared/sql/migrations/*/V074__handoffs.sql
   - shared/sql/migrations/*/V075__lg_event_metadata.sql
   - server/handoff_routes.py
+  - shared/utils/handoff_prepare.py
+  - shared/sql/migrations/*/V076__handoff_prepared.sql
   - adk_main.py::operator_event
   - shared/utils/langgraph/api.py::operator_event
 ---
@@ -18,9 +20,9 @@ covers:
 # Operator handoff
 
 The design is `documents/design/operator-handoff.md` (#587, part 1). This guide covers
-what is built: starting a hand-over (step 1.1) and the operator inbox (step 2, without
-the summary and the notification). The channels and taking a conversation by hand
-come later.
+what is built: starting a hand-over (step 1.1) and the operator inbox with its
+summary and notification (step 2). The channels and taking a conversation by hand come
+later.
 
 ## The table
 
@@ -126,4 +128,30 @@ its `customMetadata` (`lg_events.custom_metadata`, V075, which also keeps the ga
 
 The audit entries are `handoff.take`, `handoff.answer` (without the text) and
 `handoff.close`, actor `system`, with the operator in `details`.
+
+## Telling the team, and the summary
+
+`handoff_prepare.run_pass` runs on the auth server's scheduler every 20 seconds
+(`handoff_preparation`, registered with the dashboard's `_get_session_events`, which
+reads either runtime). Not in the run that hands over: the person gets the notice
+without waiting for a model. It takes at most 10 open rows with `prepared_at` NULL
+(V076) and claims each with a conditional update, so two processes never tell the team
+twice. A row closed or expired before the pass is never prepared.
+
+For each it first notifies: `tool_config.handoff.notify`, else the agent's
+`require_confirmation.notify`, else `approval_notify.default_destination` (the default
+workspace's `APPROVALS_NOTIFY_*`), through `notify.deliver`, or the workspace's Slack app
+for a Slack channel without a URL. The payload (`event: handoff.started`) names the
+agent, the team, the reason and the link, never the note, the summary or the
+conversation.
+
+Then, unless `summary` is false, the summary: `transcript_of` turns the session's
+visible text into `Person:`, `Agent:`, `Operator:` and `Notice:` turns (no partial events,
+no thoughts, the last 12,000 characters) inside `<conversation>` markers a turn can't
+close. `model_of` takes `summary_model`, else the agent's model (a group's answering
+model; none for an agent with its own endpoint or key). `aside_refusal` keeps a
+conversation of an own-servers-only group from another model. The call goes through
+`provider_keys.completion` on the workspace's key; the usage is logged under the agent
+as user `handoff`. The summary, at most 1,500 characters, goes into `handoffs.summary`.
+A failure leaves it NULL and is logged; the notification has gone already.
 

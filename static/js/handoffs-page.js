@@ -131,6 +131,7 @@ const HandoffsPage = (function () {
         if (r.agent_name) {
             details.push(['State', _statusBadge(r)], ['Why', _reason(r)]);
             if (r.note) details.push(['Agent\'s note', esc(r.note)]);
+            if (r.summary) details.push(['Summary', esc(r.summary)]);
             details.push(['Handed over', esc(_when(r.started_at))]);
             if (r.status === 'waiting' && r.expires_at) details.push(['Goes back to the agent', esc(_until(r.expires_at))]);
             if (r.operator) details.push(['Operator', esc(r.operator)]);

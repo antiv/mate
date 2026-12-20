@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**54** tables defined in `shared/utils/models.py`; migrations are at **V075**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**54** tables defined in `shared/utils/models.py`; migrations are at **V076**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -93,6 +93,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V073 | profile facts | ✓ | ✓ | ✓ |
 | V074 | handoffs | ✓ | ✓ | ✓ |
 | V075 | lg event metadata | ✓ | ✓ | ✓ |
+| V076 | handoff prepared | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -892,6 +893,7 @@ Model `Handoff`. A conversation handed to a person, an operator of the workspace
 | `expires_at` | `DateTime` | — | — | — |
 | `taken_at` | `DateTime` | — | — | — |
 | `closed_at` | `DateTime` | — | — | — |
+| `prepared_at` | `DateTime` | — | — | When the team was told and the summary written (handoff_prepare.py, V076) |
 
 ## `memory_extractions`
 

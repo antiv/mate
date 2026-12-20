@@ -365,6 +365,26 @@ class TriggerRunner:
         except Exception as exc:
             logger.warning("Could not register memory extraction: %s", exc)
 
+    def register_handoff_preparation(self, read_events) -> None:
+        """Register the pass that tells the team of each new hand-over and writes its
+        summary (shared/utils/handoff_prepare.py). read_events as for register_online_evals."""
+        try:
+            from apscheduler.triggers.interval import IntervalTrigger
+            from .handoff_prepare import PASS_SECONDS, run_pass
+            with self._scheduler_lock:
+                if not self._scheduler:
+                    return
+                self._scheduler.add_job(
+                    lambda: run_pass(read_events),
+                    trigger=IntervalTrigger(seconds=PASS_SECONDS),
+                    id="handoff_preparation",
+                    replace_existing=True,
+                    max_instances=1,
+                )
+            logger.info("TriggerRunner: registered handoff preparation every %ss", PASS_SECONDS)
+        except Exception as exc:
+            logger.warning("Could not register handoff preparation: %s", exc)
+
     def _register_wizard_cleanup(self) -> None:
         """Register a daily job that removes expired Agent Builder Wizard trial agents."""
         if os.getenv("WIZARD_CLEANUP_ENABLED", "true").lower() not in ("1", "true", "yes"):
