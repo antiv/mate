@@ -6,6 +6,7 @@ order: 168
 covers:
   - shared/utils/embedding_service.py
   - shared/utils/memory_extraction.py
+  - shared/utils/handoff_prepare.py
   - shared/utils/model_pricing.py
   - shared/utils/tools/google_tools.py::google_search
   - shared/utils/template_service.py
@@ -75,6 +76,7 @@ set it.
 | Online evals: real conversations scored | the agent's judge model, or `EVAL_JUDGE_MODEL` | Nothing is scored. Off unless turned on for the agent ([Evals](evals.md#score-real-conversations)) |
 | Suggesting a fix to the instruction | `EVAL_IMPROVE_MODEL` | Refused |
 | The hallucination guardrail | the guardrail's model | See [Guardrails](guardrails.md) |
+| [Hand-over](handoff.md): the summary of a conversation for the team's inbox | the hand-over settings' `summary_model`, else the agent's own | No summary. Only for an agent with hand-over on; `"summary": false` turns it off |
 
 Memory and knowledge search are the ones to look at: once `EMBEDDING_MODEL` or
 `KNOWLEDGE_EMBEDDING_MODEL` names a hosted model, **memory blocks or documents go to its
@@ -130,7 +132,7 @@ Each of these is off until you configure it:
 |---|---|---|
 | Sign-in with Google or GitHub | The provider | The sign-in, and a request for the user's email. See [SSO](../dev/sso-setup.md) |
 | [Slack](slack.md) | `slack.com` | The messages the agent answers, and approval requests |
-| Notifications: alerts, approvals, triggers, new users | Your webhook, Slack, Discord or SMTP server | What the notification says. An approval request names the tool and its arguments, never their values |
+| Notifications: alerts, approvals, triggers, new users, hand-overs | Your webhook, Slack, Discord or SMTP server | What the notification says. An approval request names the tool and its arguments, never their values; a hand-over names the agent and links to it, never the conversation |
 | [Triggers](triggers.md) | The URL or email address you name | The agent's answer |
 | [External agents](external-agents.md) | The agent's address | The message the agent passes on |
 | Artifacts (`ARTIFACT_SERVICE`) | Supabase or S3 | Files the agents save |

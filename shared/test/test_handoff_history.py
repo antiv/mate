@@ -63,6 +63,23 @@ class TestLanggraphHistory(unittest.TestCase):
         self.assertEqual(_while_with_the_team(events, "current"), [])
 
 
+class TestAdkHistory(unittest.TestCase):
+    """On ADK the session's events are the history: an operator's answer reaches the
+    model as another's words, quoted, not as the agent's own or the person's."""
+
+    def test_the_operator_s_answer_is_another_s_words(self):
+        from google.adk.events import Event
+        from google.adk.flows.llm_flows.contents import _get_contents
+        events = [Event.model_validate({**e, "invocationId": "inv", "content": {
+            **e["content"], "role": "user" if e["author"] == "user" else "model"}}) for e in HANDED_OVER]
+        contents = _get_contents(None, events, AGENT)
+        quoted = [c for c in contents if any("[operator] said" in (p.text or "") for p in c.parts)]
+        (said,) = quoted
+        self.assertEqual(said.role, "user")
+        self.assertIn("Hi, it ships tomorrow.", said.parts[-1].text)
+        self.assertEqual(contents[-1].parts[0].text, "Thanks, and the invoice?")
+
+
 class TestMemory(unittest.TestCase):
 
     def test_the_team_s_words_and_the_notices_are_not_read(self):

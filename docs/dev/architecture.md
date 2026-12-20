@@ -102,7 +102,8 @@ code live in the same `agents/` folder with their own `agent.py`.
    `session_id` and the message.
 2. The auth server authenticates the request. For a non-admin, the proxy checks that
    the `user_id` in the body is the caller's own; anything else on the agent server
-   is admin-only (`_non_admin_refusal`).
+   is admin-only (`_non_admin_refusal`), and its internal routes, such as
+   `/api/operator-event`, are refused to everyone (`_is_internal`).
 3. With rate limiting on, `RateLimitMiddleware` checks the user, agent and project
    limits.
 4. The proxy forwards the request to the agent server and streams the response

@@ -11,7 +11,8 @@ them to their own.
 
 Take claims a waiting conversation (the first operator wins), Answer writes the
 operator's text into the session through the agent server, and Hand back gives the
-conversation back to the agent. Each is audited; an answer without its text.
+conversation back to the agent. Each is audited, by the operator; an answer without its
+text. An answer passes the agent's output guardrails first.
 """
 
 import asyncio
@@ -114,7 +115,9 @@ async def answer_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_
                          request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
     """Answer the person in a conversation the caller took. Body: {"text": ...}, at most
     MAX_ANSWER characters. The answer is written to the session as an operator event,
-    under the team's name (or the operator's, when the agent shows it)."""
+    under the team's name (or the operator's, when the agent shows it), after the agent's
+    output guardrails: 422 when one blocks it; the event holds the text as sent, redacted
+    when one redacts it."""
     filters, _ = await asyncio.to_thread(_require, ctx)
     found = _outcome(*await asyncio.to_thread(handoff.answerable, handoff_id, ctx.user_id, filters))
     try:
@@ -126,8 +129,13 @@ async def answer_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_
         raise HTTPException(status_code=400, detail="Write an answer")
     if len(text) > handoff.MAX_ANSWER:
         raise HTTPException(status_code=400, detail=f"An answer is at most {handoff.MAX_ANSWER} characters")
+    # The agent's output guardrails, as on its own answers: a blocked answer is not sent
+    sent, blocked, caught = await asyncio.to_thread(handoff.check_answer, found, text.strip())
+    if sent is None:
+        await asyncio.to_thread(handoff.refused, found, ctx.user_id, caught)
+        raise HTTPException(status_code=422, detail="The answer was not sent: " + "; ".join(blocked))
     label = await asyncio.to_thread(handoff.label_of, found, ctx.user_id)
-    event = handoff.operator_event(text.strip(), label)
+    event = handoff.operator_event(sent, label)
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(handoff.event_url(found), json={"event": event})
@@ -135,7 +143,7 @@ async def answer_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_
     except httpx.HTTPError as e:
         logger.error("Answer to hand-over %s not written: %s", handoff_id, e)
         raise HTTPException(status_code=502, detail="The answer could not be added to the conversation")
-    await asyncio.to_thread(handoff.answered, found, ctx.user_id)
+    await asyncio.to_thread(handoff.answered, found, ctx.user_id, caught)
     # A Slack conversation gets it in its thread at once; the widget asks for it
     from shared.utils.handoff_slack import post_event
     posted, detail = await asyncio.to_thread(post_event, found, event)

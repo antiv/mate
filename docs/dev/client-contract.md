@@ -399,7 +399,9 @@ POST /dashboard/api/handoffs/{id}/hand-back
   `customMetadata.mate_operator`, the name the person sees.
 - Take answers `{"handoff": {...}}`, or 409 when another operator took it first or it
   ended. Answer needs the conversation taken by the person (409 otherwise), at most
-  4,000 characters, and answers `{"handoff": {...}, "event": {...}}`. Hand back answers
+  4,000 characters, and answers `{"handoff": {...}, "event": {...}}`, the event with the
+  text as sent: the agent's output guardrails may have redacted it. One that blocks it
+  answers 422, with why in `detail`, and nothing is sent. Hand back answers
   `{"handoff": {...}}` with `status` `closed`.
 
 The person operates the hand-overs of their workspace when they are its owner or an

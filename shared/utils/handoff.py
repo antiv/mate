@@ -306,9 +306,12 @@ def expire_due(now: Optional[datetime] = None) -> List[int]:
     return [found["id"] for found in expired]
 
 
-def _audit(action: str, agent_name: str, workspace_id: Optional[int], details: Dict[str, Any]) -> None:
+def _audit(action: str, agent_name: str, workspace_id: Optional[int], details: Dict[str, Any],
+           actor: str = "system") -> None:
+    """An audit entry: by the operator who acted, else by the system (a start by the
+    agent or a rule, an expiry)."""
     from . import audit_service
-    audit_service.log("system", action, audit_service.RESOURCE_AGENT, resource_id=agent_name,
+    audit_service.log(actor, action, audit_service.RESOURCE_AGENT, resource_id=agent_name,
                       details={k: v for k, v in details.items() if v is not None},
                       workspace_id=workspace_id)
 
@@ -477,7 +480,7 @@ def take(handoff_id: int, operator: str, filters: Tuple,
         return 409, ("Another operator took it" if found["status"] == TAKEN
                      else "The conversation is no longer with the team")
     _audit(ACTION_HANDOFF_TAKE, found["agent_name"], found["workspace_id"],
-           {"handoff_id": handoff_id, "operator": operator})
+           {"handoff_id": handoff_id, "operator": operator}, actor=operator)
     return 200, found
 
 
@@ -526,11 +529,80 @@ def operator_event(text: str, label: str) -> Dict[str, Any]:
     }
 
 
-def answered(found: Dict[str, Any], operator: str) -> None:
-    """Audits an answer that reached the session, without its text. Blocking."""
+def answered(found: Dict[str, Any], operator: str, guardrails: Optional[List[str]] = None) -> None:
+    """Audits an answer that reached the session, without its text, with the output
+    guardrails it triggered. Blocking."""
     from .audit_service import ACTION_HANDOFF_ANSWER
     _audit(ACTION_HANDOFF_ANSWER, found["agent_name"], found["workspace_id"],
-           {"handoff_id": found["id"], "operator": operator})
+           {"handoff_id": found["id"], "operator": operator, "guardrails": guardrails or None},
+           actor=operator)
+
+
+def refused(found: Dict[str, Any], operator: str, guardrails: List[str]) -> None:
+    """Audits an answer the output guardrails blocked, without its text. Blocking."""
+    from .audit_service import ACTION_HANDOFF_ANSWER_BLOCKED
+    _audit(ACTION_HANDOFF_ANSWER_BLOCKED, found["agent_name"], found["workspace_id"],
+           {"handoff_id": found["id"], "operator": operator, "guardrails": guardrails or None},
+           actor=operator)
+
+
+# Guardrails that judge a model's answer, not a person's: not run on an operator's
+CHECKS_OF_A_MODEL = ("hallucination_check",)
+
+
+def _log_triggered(found: Dict[str, Any], triggered: List[Any]) -> None:
+    """On the guardrail log, as an agent's own answer is (guardrail_callback.py)."""
+    import uuid
+    try:
+        from .guardrail_log_service import get_guardrail_log_service
+        service = get_guardrail_log_service()
+        request_id = str(uuid.uuid4())
+        for r in triggered:
+            service.log_trigger(request_id=request_id, session_id=found["session_id"],
+                                user_id=found["user_id"], agent_name=found["agent_name"],
+                                guardrail_type=r.guardrail_type, phase=r.phase.value,
+                                action_taken=r.action.value, matched_content=r.matched_content,
+                                details=r.details)
+    except Exception as e:
+        logger.warning("Hand-over %s: guardrail results not logged: %s", found.get("id"), e)
+
+
+def check_answer(found: Dict[str, Any], text: str) -> Tuple[Optional[str], List[str], List[str]]:
+    """Runs the agent's output guardrails on an operator's answer, as on the agent's own
+    (shared/callbacks/guardrail_callback.py), and logs what they caught. Returns the text
+    to send (None when a guardrail blocks it, redacted when one redacts), why it was
+    blocked, and the guardrails it triggered. Blocking."""
+    from .models import AgentConfig
+    session = _session()
+    if session is None:
+        return text, [], []
+    try:
+        row = session.query(AgentConfig.guardrail_config, AgentConfig.project_id).filter(
+            AgentConfig.name == found["agent_name"]).first()
+    finally:
+        session.close()
+    raw = _as_dict(row[0]) if row else {}
+    guardrails = [g for g in raw.get("guardrails") or []
+                  if isinstance(g, dict) and g.get("type") not in CHECKS_OF_A_MODEL]
+    if not guardrails:
+        return text, [], []
+    from .guardrails.base import GuardrailAction
+    from .guardrails.engine import GuardrailEngine
+    from .utils import ModelContext
+    engine = GuardrailEngine({**raw, "guardrails": guardrails},
+                             ModelContext(agent_name=found["agent_name"], project_id=row[1]))
+    summary = engine.check_output(text)
+    triggered = summary.triggered_results
+    if not triggered:
+        return text, [], []
+    _log_triggered(found, triggered)
+    names = sorted({r.guardrail_type for r in triggered})
+    if summary.should_block:
+        return None, list(summary.block_reasons), names
+    for result in triggered:
+        if result.action == GuardrailAction.REDACT and result.redacted_text:
+            return result.redacted_text, [], names
+    return text, [], names
 
 
 def hand_back(handoff_id: int, operator: str, filters: Tuple, *, is_admin: bool,
@@ -564,7 +636,7 @@ def hand_back(handoff_id: int, operator: str, filters: Tuple, *, is_admin: bool,
     if changed != 1:
         return 409, "The conversation changed meanwhile; reload it"
     _audit(ACTION_HANDOFF_CLOSE, found["agent_name"], found["workspace_id"],
-           {"handoff_id": handoff_id, "operator": operator})
+           {"handoff_id": handoff_id, "operator": operator}, actor=operator)
     return 200, found
 
 

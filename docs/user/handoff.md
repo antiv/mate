@@ -125,7 +125,10 @@ conversations, but never one of their own. A member who is an operator gets
 3. **Take** it. The first operator to take it gets it; it no longer goes back to the
    agent by itself.
 4. Write in **Your answer** and **Send**. The answer is added to the conversation under
-   the team's name (or yours, with `show_operator_name`).
+   the team's name (or yours, with `show_operator_name`). The agent's output
+   guardrails check it first, as they check the agent's answers: one that blocks keeps
+   it from the person and tells you why, so you can rewrite it; one that redacts sends
+   it redacted. A hallucination check is not run on a person's answer.
 5. **Hand back to the agent** when you are done. The agent answers the next message
    again. A member hands back a conversation they took, or one that waits; an admin
    any.
@@ -136,6 +139,9 @@ An app that signs in to MATE, such as MATE Workroom, can do the same with the ro
 [A client's contract](../dev/client-contract.md#handed-over-conversations), and hear of a
 new hand-over within seconds from its notifications.
 
-Each hand-over, each one taken, answered (without the text), handed back or that ran
-out is in the audit log (**Usage and audit**), as `handoff.start`, `handoff.take`,
-`handoff.answer`, `handoff.close` and `handoff.expire`.
+Each hand-over, each one taken, answered (without the text), held back by a guardrail,
+handed back or that ran out is in the audit log (**Usage and audit**), as
+`handoff.start`, `handoff.take`, `handoff.answer`, `handoff.answer_blocked`,
+`handoff.close` and `handoff.expire`. What an operator did is under their name; a
+start by the agent and an expiry are by `system`. See also [EU AI
+Act](eu-ai-act.md#when-a-person-answers-instead-of-the-agent).
