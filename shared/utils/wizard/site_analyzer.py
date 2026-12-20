@@ -74,6 +74,7 @@ def analyze_site(pages: List[Dict[str, str]], site_url: str = "", model: str = N
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=500,
+            drop_params=True,  # some models take no temperature but their own
         )
         data = _extract_json(resp.choices[0].message.content)
     except Exception as exc:
@@ -130,6 +131,7 @@ def analyze_products(pages: List[Dict[str, str]], site_url: str = "", model: str
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=1200,
+            drop_params=True,  # some models take no temperature but their own
         )
         data = _extract_json(resp.choices[0].message.content)
     except Exception as exc:
