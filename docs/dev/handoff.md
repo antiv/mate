@@ -30,9 +30,11 @@ widget, Slack and taking a conversation by hand come later.
 
 `handoffs` (V074, model `Handoff`) has a row per hand-over. `status` is `waiting`,
 `taken`, `closed`, `expired` or `cancelled`. A conversation has at most one open row
-(`waiting` or `taken`): `open_session` holds the session id while the row is open and
-is set to NULL when it ends, and a unique constraint on it stands in for a partial
-index, which not every database has. `start()` reads the open row first and, when two
+(`waiting` or `taken`): `open_session` holds `open_key` of the conversation while the
+row is open and is set to NULL when it ends. The key is a SHA-256 of the agent, the user
+and the session id, not the session id alone: a Slack channel's thread is one session id
+for every person in it, and a client may name its sessions. A unique constraint on it
+stands in for a partial index, which not every database has. `start()` reads the open row first and, when two
 runs insert at once, catches the `IntegrityError` and returns the row that won.
 
 `workspace_id` and `project_id` are the root agent's (`log_projects.scope_of_agent`).
@@ -51,7 +53,8 @@ reads them from the agent's row; an agent only in code has none.
 `handoff.gate()` is called once per run, before any model call, with the person's
 message:
 
-1. An open row for the session: the message is counted and the notice returned.
+1. An open row for the conversation (`open_for(app, user, session)`): the message is
+   counted and the notice returned.
 2. Otherwise, when the root agent has the tool, the run has a person and the message
    has one of the settings' `words` (`asks_for_a_person`): a row with reason `rule`
    and `started_by` `words`, and the notice.
@@ -144,7 +147,10 @@ operator's answers of the hand-over on its next run. The LangGraph graph's state
 `executor._while_with_the_team` walks the stored events back from the new message to
 the agent's last answer; when they hold an operator's answer or a hand-over notice, the
 person's messages are given to the graph again, and each operator answer as
-"For context: [operator] said: ...", before the new message. Without a hand-over in
+"For context: [operator] said: ...", before the new message. Each of the person's
+passes the root agent's input guardrails first (`_as_the_guardrails_let`): the gate
+ended its run before their result was acted on, so one they block is left out and one
+they redact is given redacted. Without a hand-over in
 between nothing is added, so a run that failed is not given twice.
 
 Long-term memory (`memory_extraction.turns_of`) leaves out operator events and marked

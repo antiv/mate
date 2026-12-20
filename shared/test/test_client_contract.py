@@ -44,6 +44,7 @@ from shared.utils.models import (
     AgentConfig, ApprovalRequest, Base, Handoff, PersonalAccessToken, PersonMemory, Project, ResponseFeedback,
     TokenUsageLog, User, WidgetApiKey, Workspace, WorkspaceMember,
 )
+from shared.utils.handoff import open_key as handoff_key
 from shared.version import VERSION
 
 PAT = "mate_pat_contract_test_token"
@@ -753,7 +754,7 @@ class TestOperatorClient(_DesktopClient):
         config["handoff"] = {"operators": ["approver"], "team_name": "Support team"}
         row.tool_config = json.dumps(config)
         handoff = Handoff(agent_name=AGENT, app_name=AGENT, user_id=VISITOR, session_id=VISITOR_SESSION,
-                          open_session=VISITOR_SESSION, channel="widget", reason="tool",
+                          open_session=handoff_key(AGENT, VISITOR, VISITOR_SESSION), channel="widget", reason="tool",
                           workspace_id=1, project_id=1, started_at=datetime(2026, 12, 5, 10, 0),
                           expires_at=datetime(2026, 12, 5, 10, 15))
         session.add(handoff)

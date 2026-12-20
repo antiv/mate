@@ -116,9 +116,10 @@ class TestStart(_Agents):
         self.assertTrue(new)
         row = self._row(handoff_id)
         self.assertEqual((row.status, row.workspace_id, row.project_id), (handoff.WAITING, 1, 1))
-        self.assertEqual((row.open_session, row.person, row.note), ("ho-s1", self.person, "wants a refund"))
+        self.assertEqual((row.open_session, row.person, row.note),
+                         (handoff.open_key(AGENT, "ho_ana", "ho-s1"), self.person, "wants a refund"))
         self.assertEqual(row.expires_at, NOW + timedelta(minutes=10))
-        self.assertEqual(handoff.open_for("ho-s1"), {"id": handoff_id, "status": handoff.WAITING,
+        self.assertEqual(handoff.open_for(AGENT, "ho_ana", "ho-s1"), {"id": handoff_id, "status": handoff.WAITING,
                                                      "agent_name": AGENT})
 
     def test_a_conversation_already_with_the_team_keeps_its_row(self):
@@ -147,7 +148,7 @@ class TestStart(_Agents):
         self.assertEqual(handoff.expire_due(NOW + timedelta(minutes=10)), [handoff_id])
         row = self._row(handoff_id)
         self.assertEqual((row.status, row.open_session), (handoff.EXPIRED, None))
-        self.assertIsNone(handoff.open_for("ho-s1"))
+        self.assertIsNone(handoff.open_for(AGENT, "ho_ana", "ho-s1"))
         # The conversation can be handed over again
         self.assertTrue(self._start(now=NOW + timedelta(minutes=11))[1])
 
@@ -162,21 +163,30 @@ class TestStart(_Agents):
 
 class TestGate(_Agents):
 
+    def test_one_session_id_of_two_people_is_two_conversations(self):
+        # A Slack channel's thread is one session id for everyone in it
+        self._start(session_id="ho-thread")
+        self.assertIsNotNone(self._gate("hello", session_id="ho-thread"))
+        self.assertIsNone(handoff.gate(agent_name=AGENT, app_name=AGENT, user_id="ho_bob",
+                                       session_id="ho-thread", person=None, text="hello", has_tool=True))
+        self.assertIsNone(handoff.open_for(AGENT, "ho_bob", "ho-thread"))
+        self.assertIsNone(handoff.open_for(PLAIN, "ho_ana", "ho-thread"))
+
     def test_the_agent_answers_an_ordinary_message(self):
         self.assertIsNone(self._gate("hello"))
-        self.assertIsNone(handoff.open_for("ho-s1"))
+        self.assertIsNone(handoff.open_for(AGENT, "ho_ana", "ho-s1"))
 
     def test_the_words_hand_it_over(self):
         self.assertEqual(self._gate("I want a human"),
                          "Your message was passed on to Help desk. A person will answer here.")
-        row = self._row(handoff.open_for("ho-s1")["id"])
+        row = self._row(handoff.open_for(AGENT, "ho_ana", "ho-s1")["id"])
         self.assertEqual((row.reason, row.started_by), (handoff.REASON_RULE, "words"))
 
     def test_the_words_need_the_tool_and_a_person(self):
         self.assertIsNone(self._gate("I want a human", has_tool=False))
         self.assertIsNone(self._gate("I want a human", person=None))
         self.assertIsNone(self._gate("I want a human", agent=PLAIN))
-        self.assertIsNone(handoff.open_for("ho-s1"))
+        self.assertIsNone(handoff.open_for(AGENT, "ho_ana", "ho-s1"))
 
     def test_a_conversation_with_the_team_gets_the_notice_and_counts_messages(self):
         handoff_id, _ = self._start()
@@ -205,7 +215,7 @@ class TestTool(_Agents):
     def test_hands_the_conversation_of_the_root_agent_over(self):
         result = handoff_to_human("asks for a refund", tool_context=self._context(agent="ho_child", root=AGENT))
         self.assertTrue(result.startswith("Handed over to Help desk."), result)
-        row = self._row(handoff.open_for("ho-s1")["id"])
+        row = self._row(handoff.open_for(AGENT, "ho_ana", "ho-s1")["id"])
         self.assertEqual((row.agent_name, row.started_by, row.reason, row.note),
                          (AGENT, "ho_child", handoff.REASON_TOOL, "asks for a refund"))
         self.assertIn("it already was", handoff_to_human("", tool_context=self._context()))
@@ -213,7 +223,7 @@ class TestTool(_Agents):
     def test_not_without_a_person(self):
         result = handoff_to_human("", tool_context=self._context(person=None))
         self.assertTrue(result.startswith("Not handed over"), result)
-        self.assertIsNone(handoff.open_for("ho-s1"))
+        self.assertIsNone(handoff.open_for(AGENT, "ho_ana", "ho-s1"))
 
 
 class TestPlugin(_Agents):
@@ -249,7 +259,7 @@ class TestPlugin(_Agents):
             invocation_context=self._invocation("get me a human", tools=()))))
         self.assertIsNone(asyncio.run(plugin.before_run_callback(
             invocation_context=self._invocation("hello"))))
-        self.assertIsNone(handoff.open_for("ho-s1"))
+        self.assertIsNone(handoff.open_for(AGENT, "ho_ana", "ho-s1"))
 
 
 class TestLanggraphGate(_Agents):

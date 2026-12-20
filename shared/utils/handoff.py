@@ -146,11 +146,21 @@ def settings_of_agent(agent_name: Optional[str]) -> Optional[Settings]:
     return parse_settings(tool_config)
 
 
-def open_for(session_id: Optional[str]) -> Optional[Dict[str, Any]]:
+def open_key(app_name: Optional[str], user_id: Optional[str], session_id: Optional[str]) -> str:
+    """What open_session holds for a conversation: a session id alone is not one, as a
+    Slack channel's thread is one session id for each person in it, and an app may name
+    its sessions. A hash of the agent, the user and the session, so it fits the column."""
+    import hashlib
+    joined = "\x1f".join(v or "" for v in (app_name, user_id, session_id))
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+
+
+def open_for(app_name: Optional[str], user_id: Optional[str],
+             session_id: Optional[str]) -> Optional[Dict[str, Any]]:
     """The conversation's open hand-over ({"id", "status", "agent_name"}), or None. A
     database that can't be read counts as none: the agent answers. Blocking."""
     from .models import Handoff
-    if not session_id:
+    if not session_id or not user_id:
         return None
     session = None
     try:
@@ -158,7 +168,7 @@ def open_for(session_id: Optional[str]) -> Optional[Dict[str, Any]]:
         if session is None:
             return None
         row = session.query(Handoff.id, Handoff.status, Handoff.agent_name).filter(
-            Handoff.open_session == session_id).first()
+            Handoff.open_session == open_key(app_name, user_id, session_id)).first()
         return {"id": row[0], "status": row[1], "agent_name": row[2]} if row else None
     except Exception as e:
         logger.warning("Hand-over of %s not read, the agent answers: %s", session_id, e)
@@ -176,8 +186,7 @@ def is_open(app_name: str, user_id: str, session_id: str) -> bool:
         return False
     try:
         return session.query(Handoff.id).filter(
-            Handoff.open_session == session_id, Handoff.app_name == app_name,
-            Handoff.user_id == user_id).first() is not None
+            Handoff.open_session == open_key(app_name, user_id, session_id)).first() is not None
     finally:
         session.close()
 
@@ -242,17 +251,18 @@ def start(*, agent_name: str, app_name: str, user_id: str, session_id: str, pers
     settings = settings or settings_of_agent(agent_name) or Settings()
     if channel is None:
         channel, channel_ref = channel_of(user_id, session_id)
+    key = open_key(app_name, user_id, session_id)
     session = _session()
     if session is None:
         raise RuntimeError("The database is not available")
     try:
-        existing = session.query(Handoff.id).filter(Handoff.open_session == session_id).first()
+        existing = session.query(Handoff.id).filter(Handoff.open_session == key).first()
         if existing:
             return existing[0], False
         scope = scope_of_agent(session, agent_name)
         row = Handoff(status=WAITING, workspace_id=scope["workspace_id"], project_id=scope["project_id"],
                       agent_name=agent_name, app_name=app_name, user_id=user_id, session_id=session_id,
-                      open_session=session_id, channel=channel, channel_ref=channel_ref, person=person,
+                      open_session=key, channel=channel, channel_ref=channel_ref, person=person,
                       reason=reason, started_by=started_by, note=(note or "")[:MAX_NOTE] or None,
                       new_messages=0, started_at=now,
                       expires_at=now + timedelta(minutes=settings.wait_minutes))
@@ -262,7 +272,7 @@ def start(*, agent_name: str, app_name: str, user_id: str, session_id: str, pers
         except IntegrityError:
             # Another run handed it over at the same moment
             session.rollback()
-            existing = session.query(Handoff.id).filter(Handoff.open_session == session_id).first()
+            existing = session.query(Handoff.id).filter(Handoff.open_session == key).first()
             if existing:
                 return existing[0], False
             raise
@@ -328,7 +338,7 @@ def gate(*, agent_name: Optional[str], app_name: str, user_id: Optional[str], se
     words, a message with one of them, from a person, starts a hand-over (reason rule).
     Never raises: a failure lets the agent answer. Blocking."""
     try:
-        found = open_for(session_id)
+        found = open_for(app_name, user_id, session_id)
         if found:
             count_message(found["id"])
             return notice(settings_of_agent(found["agent_name"]))

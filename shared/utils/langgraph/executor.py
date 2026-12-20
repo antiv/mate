@@ -326,11 +326,30 @@ async def _handoff_notice(app_name: str, user_id: str, session_id: str,
         return None
 
 
-def _while_with_the_team(events: List[Dict[str, Any]], current_id: str) -> List[HumanMessage]:
+def _as_the_guardrails_let(engine: Any, text: str) -> Optional[str]:
+    """A message of the person's as the input guardrails let the model see it: None
+    when one blocks it, redacted when one redacts it. The gate ended its run before the
+    guardrails' result was acted on (execute_run), and logged it then."""
+    if not engine:
+        return text
+    summary = engine.check_input(text)
+    if summary.should_block:
+        return None
+    from shared.utils.guardrails.base import GuardrailAction
+    for result in summary.triggered_results:
+        if result.action == GuardrailAction.REDACT and result.redacted_text:
+            return result.redacted_text
+    return text
+
+
+def _while_with_the_team(events: List[Dict[str, Any]], current_id: str,
+                         engine: Any = None) -> List[HumanMessage]:
     """The person's messages and the operators' answers since the agent last answered,
     when the conversation was handed over in between: the graph's state has none of
-    them, as the hand-over's gate ended those runs before the graph. An operator's
-    answer is given as ADK gives another author's turn. [] otherwise."""
+    them, as the hand-over's gate ended those runs before the graph. Each of the
+    person's passes the root agent's input guardrails (engine) as it would have: one
+    they block is left out, one they redact is given redacted. An operator's answer is
+    given as ADK gives another author's turn. [] otherwise."""
     from shared.utils.handoff import MARKER, OPERATOR_AUTHOR
     since: List[Dict[str, Any]] = []
     for event in reversed(events or []):
@@ -352,7 +371,9 @@ def _while_with_the_team(events: List[Dict[str, Any]], current_id: str) -> List[
         if not text:
             continue
         if event.get("author") == "user":
-            messages.append(HumanMessage(content=text))
+            allowed = _as_the_guardrails_let(engine, text)
+            if allowed:
+                messages.append(HumanMessage(content=allowed))
         elif event.get("author") == OPERATOR_AUTHOR:
             messages.append(HumanMessage(content=f"For context: [operator] said: {text}"))
     return messages
@@ -468,7 +489,7 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
             yield block_event
             return
         # What the graph didn't see while the conversation was with the team
-        missed = _while_with_the_team(store.get_events(session_id, app_name), user_event["id"])
+        missed = _while_with_the_team(store.get_events(session_id, app_name), user_event["id"], root_engine)
         graph_input = {"messages": missed + [_new_message_to_human_message(
             new_message, text_override=meta.get("redacted_text"))]}
 
