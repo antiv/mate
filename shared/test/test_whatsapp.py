@@ -210,6 +210,30 @@ class TestConnecting(_WhatsApp):
         self.assertIn("WhatsApp number", response.json()["detail"])
 
 
+class TestSetup(_WhatsApp):
+
+    def test_setup_shows_the_meta_app_s_settings(self):
+        row_id = self._integration()
+        with patch.dict("os.environ", {"MATE_PUBLIC_URL": "https://mate.example"}):
+            setup = self.client.get(f"{API}/{row_id}/setup", headers=_platform_admin(A)).json()
+        self.assertEqual(setup, {"platform": "whatsapp", "callback_url": "https://mate.example/integrations/whatsapp",
+                                 "verify_token": "vt-1"})
+        self.assertEqual(self.client.post(f"{API}/{row_id}/webhook", headers=_platform_admin(A)).status_code, 400)
+
+    def test_slack_s_request_urls(self):
+        session = self.Session()
+        row = ChannelIntegration(project_id=self.ids["project_a"], agent_name=A_ROOT, team_id="T_SETUP",
+                                 bot_token="xoxb", signing_secret="s")
+        session.add(row)
+        session.commit()
+        row_id = row.id
+        session.close()
+        with patch.dict("os.environ", {"MATE_PUBLIC_URL": ""}):
+            setup = self.client.get(f"{API}/{row_id}/setup", headers=_platform_admin(A)).json()
+        self.assertEqual(setup["urls"]["events"], "http://testserver/integrations/slack/events")
+        self.assertEqual(setup["urls"]["commands"], "http://testserver/integrations/slack/commands")
+
+
 class TestPieces(_WhatsApp):
 
     def test_more_than_three_buttons_make_a_list(self):

@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **373** routes. 44 have no docstring and so no summary here.
+Every HTTP route declared in the code: **375** routes. 44 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 346 routes.
+Port 8000. Everything a browser or an external client talks to. 348 routes.
 
 ### Authentication
 
@@ -129,6 +129,8 @@ Agent configuration and management API endpoints.
 | `POST` | `/dashboard/api/channel-integrations` | — | server/slack_routes.py · create_integration |
 | `DELETE` | `/dashboard/api/channel-integrations/{integration_id}` | — | server/slack_routes.py · delete_integration |
 | `PUT` | `/dashboard/api/channel-integrations/{integration_id}` | — | server/slack_routes.py · update_integration |
+| `GET` | `/dashboard/api/channel-integrations/{integration_id}/setup` | What to enter on the platform's side for the integration: Slack's request URLs, a Telegram bot's webhook as Telegram has it (getWebhookInfo), or the Meta app's callback URL and | server/slack_routes.py · integration_setup |
+| `POST` | `/dashboard/api/channel-integrations/{integration_id}/webhook` | Point a Telegram bot at MATE again (setWebhook), such as after MATE_PUBLIC_URL was set or the webhook was changed elsewhere | server/slack_routes.py · reconnect_integration |
 
 ### Dashboard - Docs
 

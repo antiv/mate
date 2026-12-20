@@ -7,6 +7,7 @@ covers:
   - server/telegram_routes.py
   - shared/utils/channels/telegram.py
   - static/js/integrations-page.js
+  - templates/dashboard/integrations.html
 ---
 
 # Telegram
@@ -41,8 +42,12 @@ bot's messages. MATE must also be able to reach `api.telegram.org`.
 
 If Telegram refuses the token, nothing is saved, and the message says why. If
 `MATE_PUBLIC_URL` is not set, or is not an `https://` address, the integration is
-saved, but you get the message "Telegram webhook not set": set the address and save
-the integration again with its token.
+saved, but you get the message "Telegram webhook not set": set the address, then click
+**Setup** (the plug icon) in the integration's row and **Point the bot at MATE again**.
+
+**Setup** also shows where MATE expects Telegram to send the bot's messages, where
+Telegram sends them now, how many wait, and Telegram's last error, such as when MATE
+couldn't be reached.
 
 A bot connects to one integration on the whole installation. A bot that is already
 connected, in any workspace, is refused with "This Telegram bot is already connected".

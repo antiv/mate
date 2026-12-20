@@ -7,20 +7,22 @@
     <div class="m-page-head">
         <div>
             <h2 class="m-page-title">Integrations</h2>
-            <p class="m-page-subtitle">Connect an agent to external chat platforms so it can reply inside Slack</p>
+            <p class="m-page-subtitle">Connect a root agent to Slack, Telegram or WhatsApp so people can talk to it there</p>
         </div>
         <button type="button" data-click="IntegrationsPage.openCreateModal" class="m-btn m-btn-primary">
             <i class="fas fa-plus" aria-hidden="true"></i>New Integration
         </button>
     </div>
 
-    <!-- Slack request URL hint -->
+    <!-- Where each platform sends its messages; a row's Setup shows its own -->
     <div class="m-notice">
         <i class="fas fa-info-circle" aria-hidden="true"></i>
         <p>
             Slack Event Request URL: <code id="slackRequestUrl" class="m-code"></code>
             <button type="button" data-click="IntegrationsPage.copyRequestUrl" class="m-link"><i class="fas fa-copy" aria-hidden="true"></i> copy</button>
             — paste this under <strong>Event Subscriptions</strong> in your Slack app, subscribe to <code class="m-code">app_mention</code>.
+            A Telegram bot is pointed at MATE when you save it; a WhatsApp number's settings for the Meta app are under <strong>Setup</strong> in its row.
+            See <a href="/dashboard/docs/user/slack" class="m-link">Slack</a>, <a href="/dashboard/docs/user/telegram" class="m-link">Telegram</a> and <a href="/dashboard/docs/user/whatsapp" class="m-link">WhatsApp</a>.
         </p>
     </div>
 
@@ -70,12 +72,12 @@
                 </div>
             </div>
             <div class="m-field">
-                <label for="integrationBotToken">Bot User OAuth Token *</label>
+                <label for="integrationBotToken" id="integrationTokenLabel">Bot User OAuth Token *</label>
                 <input type="password" id="integrationBotToken" autocomplete="off" placeholder="xoxb-…" class="m-input m-input-mono">
-                <p class="m-hint">Used to post replies. Needs <code class="m-code">chat:write</code> scope.</p>
+                <p class="m-hint" id="integrationTokenHint">Used to post replies. Needs <code class="m-code">chat:write</code> scope.</p>
             </div>
             <div class="m-field">
-                <span class="m-label">Slack Workspace / Team ID</span>
+                <span class="m-label" id="integrationTeamLabel">Slack Workspace / Team ID</span>
                 <p id="integrationTeam"></p>
                 <p id="integrationTeamNote" class="m-hint"></p>
             </div>
@@ -85,9 +87,9 @@
                 <p class="m-hint">From WhatsApp → API Setup in your Meta app. The access token goes above, the app secret below.</p>
             </div>
             <div class="m-field">
-                <label for="integrationSigningSecret">Signing Secret *</label>
+                <label for="integrationSigningSecret" id="integrationSecretLabel">Signing Secret *</label>
                 <input type="password" id="integrationSigningSecret" autocomplete="off" placeholder="Slack app signing secret" class="m-input m-input-mono">
-                <p class="m-hint">Verifies inbound requests. Leave secret fields blank when editing to keep the current values.</p>
+                <p class="m-hint" id="integrationSecretHint">Verifies inbound requests. Leave secret fields blank when editing to keep the current values.</p>
             </div>
             <hr class="m-divider">
             <label class="m-check"><input type="checkbox" id="integrationActive" checked><span>Active</span></label>
@@ -99,6 +101,23 @@
     </div>
 </div>
 
+<!-- A row's setup: what to enter on the platform's side -->
+<div id="integrationSetupModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="integrationSetupTitle">
+        <div class="m-dialog-head">
+            <h3 id="integrationSetupTitle" class="m-dialog-title">Setup</h3>
+            <button type="button" aria-label="Close" data-click="IntegrationsPage.closeSetup" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack" id="integrationSetupBody"></div>
+        <div class="m-dialog-foot">
+            <button type="button" id="integrationReconnectBtn" data-click="IntegrationsPage.reconnect" class="m-btn m-btn-secondary" hidden>Point the bot at MATE again</button>
+            <button type="button" data-click="IntegrationsPage.closeSetup" class="m-btn m-btn-primary">Close</button>
+        </div>
+    </div>
+</div>
+
 <script type="application/json" id="integrationsData" nonce="{{ request.state.csp_nonce }}">{{ {"projects": projects, "agents": agents} | tojson }}</script>
-<script src="/static/js/integrations-page.js?v=1"></script>
+<script src="/static/js/integrations-page.js?v=2"></script>
 {% endblock %}
