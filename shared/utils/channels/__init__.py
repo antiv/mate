@@ -1,0 +1,168 @@
+"""
+Channel adapters (#587, 2.1): what MATE does with a chat platform's messages, written
+once, and what differs per platform behind one interface.
+
+An adapter verifies an incoming request, maps the platform's user to a MATE user id,
+sends an answer (with the agent's cards as the platform shows them), decides an
+approval button, and posts an operator's answer to a handed-over conversation
+(part 1). `dispatch` is the part every channel shares: a /memories or /forget typed as
+a message, else the agent's run, then the answer.
+
+Slack is the first adapter (slack.py). An adapter is found by its platform, the
+`platform` column of channel_integrations (adapter_for), or by the MATE user id of a
+conversation (adapter_of_user), as each platform's user ids start with its own prefix.
+"""
+
+import asyncio
+import importlib
+import logging
+from dataclasses import dataclass
+from typing import Any, Dict, Mapping, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+ERROR_REPLY = "Sorry — I hit an error while processing that."
+
+# platform -> "module:class"; imported on first use
+KNOWN = {
+    "slack": "shared.utils.channels.slack:SlackAdapter",
+}
+_loaded: Dict[str, "ChannelAdapter"] = {}
+
+
+@dataclass
+class Place:
+    """Where a message came from, and so where its answer goes."""
+    chat: str                     # the platform's chat (a Slack channel)
+    session_id: str               # the MATE session of the conversation
+    thread: Optional[str] = None  # the thread to answer in, if any
+    private: bool = False         # a direct message to the bot, not a group
+
+
+class ChannelAdapter:
+    """One chat platform. `integration` is a dict snapshot of a channel_integrations
+    row (agent_name, its secrets, the platform's ids), detached from the database."""
+
+    platform: str = ""
+    # Every MATE user id the adapter makes starts with it
+    user_prefix: str = ""
+    # The answer to /memories or /forget in a group: the list is the person's own
+    in_a_group: str = ("I don't list what I keep about you here. Send /memories to me "
+                       "in a direct message.")
+
+    def verify(self, integration: Any, headers: Mapping[str, str], raw_body: bytes) -> bool:
+        """Whether the request was sent by the platform for this integration."""
+        raise NotImplementedError
+
+    def user_id(self, integration: Dict[str, Any], platform_user: str) -> str:
+        """The MATE user id of the platform's user. Blocking."""
+        raise NotImplementedError
+
+    async def send(self, integration: Dict[str, Any], place: Place, text: str,
+                   cards: bool = True) -> None:
+        """Post `text` to the place; with cards, the agent's cards as the platform's
+        own buttons and fields."""
+        raise NotImplementedError
+
+    def before_run(self, integration: Dict[str, Any], user_id: str, platform_user: str) -> None:
+        """Anything to do before the person's first run, such as carrying roles over."""
+
+    def person_of(self, user_id: str) -> Optional[str]:
+        """The end-user tag of the user's runs (person_memory.person_of_user). Blocking."""
+        from shared.utils.person_memory import person_of_user
+        return person_of_user(user_id)
+
+    async def run(self, integration: Dict[str, Any], user_id: str, session_id: str,
+                  text: str) -> Optional[str]:
+        """Run the integration's agent for the message and return its answer."""
+        from shared.utils.agent_invoke import run_agent_message
+        return await run_agent_message(
+            agent_name=integration["agent_name"], user_id=user_id, session_id=session_id,
+            text=text, end_user=await asyncio.to_thread(self.person_of, user_id))
+
+    def command_reply(self, integration: Dict[str, Any], user_id: str, command: tuple) -> str:
+        """The answer to /memories or /forget, for the user and the integration's agent.
+        Blocking."""
+        from server import channel_commands
+        from shared.utils.database_client import get_database_client
+        from shared.utils.workspaces import agent_workspace
+        db = get_database_client()
+        session = db.get_session() if db else None
+        try:
+            workspace_id = agent_workspace(session, integration["agent_name"]) if session else None
+        finally:
+            if session:
+                session.close()
+        return channel_commands.answer(command, workspace_id, integration["agent_name"],
+                                       self.person_of(user_id), user_id)
+
+    async def decide(self, integration: Dict[str, Any], payload: Dict[str, Any]) -> None:
+        """A click on Approve or Reject of a request in the approvals inbox. Never raises."""
+        raise NotImplementedError
+
+    def post_event(self, found: Dict[str, Any], event: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+        """Post an operator's answer, or a notice that the assistant is back, to a handed-
+        over conversation of this platform. (True, "posted"); (False, None) when there is
+        nothing to post there; (False, why) when the platform refused. Never raises.
+        Blocking."""
+        return False, None
+
+
+def adapter_for(platform: Optional[str]) -> Optional[ChannelAdapter]:
+    """The adapter of a platform, None for one MATE has none for."""
+    platform = platform or ""
+    if platform in _loaded:
+        return _loaded[platform]
+    target = KNOWN.get(platform)
+    if not target:
+        return None
+    module, name = target.split(":")
+    adapter = getattr(importlib.import_module(module), name)()
+    _loaded[platform] = adapter
+    return adapter
+
+
+def adapter_of_user(user_id: Optional[str]) -> Optional[ChannelAdapter]:
+    """The adapter whose users the MATE user id is, else None."""
+    for platform in KNOWN:
+        adapter = adapter_for(platform)
+        if adapter and adapter.user_prefix and (user_id or "").startswith(adapter.user_prefix):
+            return adapter
+    return None
+
+
+def post_event(found: Dict[str, Any], event: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+    """Post a hand-over's event to its conversation on the platform it is on, if any
+    (ChannelAdapter.post_event). Never raises. Blocking."""
+    adapter = adapter_of_user(found.get("user_id"))
+    if adapter is None:
+        return False, None
+    try:
+        return adapter.post_event(found, event)
+    except Exception as e:
+        logger.warning("Hand-over %s: not posted to %s: %s", found.get("id"), adapter.platform, e)
+        return False, type(e).__name__
+
+
+async def dispatch(adapter: ChannelAdapter, integration: Dict[str, Any], place: Place,
+                   platform_user: str, text: str) -> None:
+    """Answer a person's message: a /memories or /forget without the agent (listed in
+    a direct message only), else the agent's run, and send the answer."""
+    if not place.chat or not text:
+        return
+    from server import channel_commands
+    user_id = adapter.user_id(integration, platform_user)
+    command = channel_commands.parse(text)
+    if command:
+        reply = (await asyncio.to_thread(adapter.command_reply, integration, user_id, command)
+                 if place.private else adapter.in_a_group)
+        await adapter.send(integration, place, reply, cards=False)
+        return
+    adapter.before_run(integration, user_id, platform_user)
+    try:
+        reply = await adapter.run(integration, user_id, place.session_id, text)
+    except Exception as exc:
+        logger.exception("Agent invocation failed for a %s message: %s", adapter.platform, exc)
+        reply = ERROR_REPLY
+    if reply:
+        await adapter.send(integration, place, reply)

@@ -32,6 +32,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from shared.utils import channels
 from shared.utils.agent_invoke import run_agent_message
 from shared.utils.database_client import get_database_client
 from shared.utils.models import DEFAULT_WORKSPACE_ID, ChannelIntegration, User
@@ -401,35 +402,11 @@ async def _dispatch(integration_dict: dict, channel: str, slack_user: str,
                     is_dm: bool = False) -> None:
     """Run the agent for `user_text` and post the (card-aware) reply to Slack. A
     /memories or /forget typed as a message is answered without the agent, in a direct
-    message only, as the list is the person's."""
-    if not channel or not user_text:
-        return
-    import asyncio
-    from server import channel_commands
-    user_id = _slack_user_id(integration_dict.get("team_id") or "t", slack_user,
-                             _workspace_of_agent(integration_dict["agent_name"]))
-    command = channel_commands.parse(user_text)
-    if command:
-        reply = (await asyncio.to_thread(_command_reply, integration_dict["agent_name"], user_id, command)
-                 if is_dm else IN_A_CHANNEL)
-        await _post_reply(integration_dict["bot_token"], channel, reply, reply_thread)
-        return
-    _carry_over_roles(user_id, _legacy_slack_user_id(slack_user), integration_dict["agent_name"])
-    try:
-        reply = await run_agent_message(
-            agent_name=integration_dict["agent_name"],
-            user_id=user_id,
-            session_id=session_id,
-            text=user_text,
-            end_user=await asyncio.to_thread(_person_of, user_id),
-        )
-    except Exception as exc:
-        logger.exception("Agent invocation failed for Slack dispatch: %s", exc)
-        reply = "Sorry — I hit an error while processing that."
-
-    if reply:
-        fallback, blocks = _build_reply(reply)
-        await _post_reply(integration_dict["bot_token"], channel, fallback, reply_thread, blocks)
+    message only, as the list is the person's (shared/utils/channels.dispatch)."""
+    await channels.dispatch(channels.adapter_for("slack"), integration_dict,
+                            channels.Place(chat=channel, session_id=session_id,
+                                           thread=reply_thread, private=is_dm),
+                            slack_user, user_text)
 
 
 async def _handle_event(integration_dict: dict, event: dict) -> None:
@@ -462,9 +439,7 @@ def slack_events(request: Request, background_tasks: BackgroundTasks, request_ra
         logger.warning("No active Slack integration for team_id=%s", team_id)
         return Response(status_code=404)
 
-    signature = request.headers.get("X-Slack-Signature", "")
-    timestamp = request.headers.get("X-Slack-Request-Timestamp", "")
-    if not _verify_signature(integration.signing_secret, timestamp, raw_body, signature):
+    if not channels.adapter_for("slack").verify(integration, request.headers, raw_body):
         logger.warning("Invalid Slack signature for team_id=%s", team_id)
         return Response(status_code=401)
 
@@ -517,9 +492,7 @@ def slack_interactions(request: Request, background_tasks: BackgroundTasks, requ
         logger.warning("No active Slack integration for interaction team_id=%s", team_id)
         return Response(status_code=404)
 
-    signature = request.headers.get("X-Slack-Signature", "")
-    timestamp = request.headers.get("X-Slack-Request-Timestamp", "")
-    if not _verify_signature(integration.signing_secret, timestamp, raw_body, signature):
+    if not channels.adapter_for("slack").verify(integration, request.headers, raw_body):
         logger.warning("Invalid Slack signature for interaction team_id=%s", team_id)
         return Response(status_code=401)
 
@@ -531,7 +504,7 @@ def slack_interactions(request: Request, background_tasks: BackgroundTasks, requ
     # Approve or Reject on a request waiting in the approvals inbox
     if actions and is_approval_action(actions[0].get("action_id")):
         if not _already_handled(actions[0].get("action_ts")):
-            background_tasks.add_task(decide_in_slack, {
+            background_tasks.add_task(channels.adapter_for("slack").decide, {
                 "project_id": integration.project_id, "bot_token": integration.bot_token,
                 "team_id": integration.team_id}, payload)
         return Response(status_code=200)
@@ -576,9 +549,7 @@ def slack_commands(request: Request, request_raw: bytes = Depends(raw_body)):
     integration = _get_integration(field("team_id"))
     if not integration:
         return Response(status_code=404)
-    signature = request.headers.get("X-Slack-Signature", "")
-    timestamp = request.headers.get("X-Slack-Request-Timestamp", "")
-    if not _verify_signature(integration.signing_secret, timestamp, request_raw, signature):
+    if not channels.adapter_for("slack").verify(integration, request.headers, request_raw):
         logger.warning("Invalid Slack signature for a command, team_id=%s", field("team_id"))
         return Response(status_code=401)
     command = channel_commands.parse(f"{field('command')} {field('text')}")

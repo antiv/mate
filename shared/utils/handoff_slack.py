@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 SESSION = re.compile(r"^slack_([A-Za-z0-9]+)_([A-Za-z0-9]+)(?:_(\d+\.\d+))?$")
 PERSON = "a person from the team"
+NOT_HERE = "not a Slack conversation"
 
 
 def target_of(found: Dict[str, Any]) -> Optional[Tuple[str, str, Optional[str]]]:
@@ -51,7 +52,7 @@ def post_event(found: Dict[str, Any], event: Dict[str, Any]) -> Tuple[bool, str]
     target = target_of(found)
     text = text_of(event)
     if target is None or text is None:
-        return False, "not a Slack conversation"
+        return False, NOT_HERE
     team, channel, thread = target
     try:
         import httpx
