@@ -147,7 +147,10 @@ operator's answers of the hand-over on its next run. The LangGraph graph's state
 `executor._while_with_the_team` walks the stored events back from the new message to
 the agent's last answer; when they hold an operator's answer or a hand-over notice, the
 person's messages are given to the graph again, and each operator answer as
-"For context: [operator] said: ...", before the new message. Without a hand-over in
+"For context: [operator] said: ...", before the new message. Each of the person's
+passes the root agent's input guardrails first (`_as_the_guardrails_let`): the gate
+ended its run before their result was acted on, so one they block is left out and one
+they redact is given redacted. Without a hand-over in
 between nothing is added, so a run that failed is not given twice.
 
 Long-term memory (`memory_extraction.turns_of`) leaves out operator events and marked
