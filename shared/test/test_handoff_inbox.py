@@ -146,6 +146,17 @@ class TestTakeAnswerHandBack(_Inbox):
             session.close()
         self.assertNotIn("Hello", entry.details or "")
 
+    def test_an_answer_the_person_s_channel_refused_is_reported(self) -> None:
+        """WhatsApp's 24-hour window (#587, 2.3): written, but the operator is told."""
+        self.alice.post(f"{API}/{self.ids['of_a']}/take")
+        with patch("shared.utils.channels.post_event", return_value=(False, "outside the window")):
+            response, _ = self._answer(self.alice, "of_a")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["not_delivered"], "outside the window")
+        with patch("shared.utils.channels.post_event", return_value=(False, None)):
+            response, _ = self._answer(self.alice, "of_a")
+        self.assertNotIn("not_delivered", response.json())
+
     def test_the_operator_s_own_name_when_the_agent_shows_it(self) -> None:
         self._settings({"operators": ["developer"], "show_operator_name": True})
         session = self.Session()

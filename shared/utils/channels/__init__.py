@@ -27,6 +27,7 @@ ERROR_REPLY = "Sorry — I hit an error while processing that."
 KNOWN = {
     "slack": "shared.utils.channels.slack:SlackAdapter",
     "telegram": "shared.utils.channels.telegram:TelegramAdapter",
+    "whatsapp": "shared.utils.channels.whatsapp:WhatsAppAdapter",
 }
 _loaded: Dict[str, "ChannelAdapter"] = {}
 

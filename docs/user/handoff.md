@@ -72,8 +72,8 @@ To change the defaults, write an object instead:
   called: the conversation is handed over and the person is told
   "Your message was passed on to Support team. A person will answer here."
 
-Only a conversation with a known person can be handed over: a widget visitor, a Slack
-user, a signed-in user or a person an app names. In other conversations the tool
+Only a conversation with a known person can be handed over: a widget visitor, a Slack,
+Telegram or WhatsApp user, a signed-in user or a person an app names. In other conversations the tool
 answers that no one would see the team's answer, and the words do nothing.
 
 ## While it waits
@@ -98,6 +98,14 @@ In a Slack conversation, an operator's answer is posted to the conversation's th
 "*Support team* (a person from the team): ...". So are the notices that the assistant
 is back or that no one came. The integration must be your workspace's, for the same
 Slack team as the conversation.
+
+## In Telegram and WhatsApp
+
+An operator's answer, and the notices, are sent to the person's chat the same way, by
+the workspace's integration of that bot or number. WhatsApp takes an answer only
+within 24 hours of the person's last message: a later one stays in the conversation,
+and the **Handed over** page tells the operator the person didn't get it. See
+[Telegram](telegram.md) and [WhatsApp](whatsapp.md#the-24-hour-window).
 
 ## The team is told
 

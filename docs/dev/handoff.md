@@ -223,7 +223,9 @@ key's id; else `client`.
 `handoff.tell(found, event)` writes an event into the conversation and, when it is on
 a chat platform, posts it there (`channels.post_event`, which asks the adapter; for
 Slack `handoff_slack.post_event`); hand back and expiry use it, and the answer route
-posts after writing. See [Channel adapters](channel-adapters.md). A Slack session id names its place
+posts after writing. When the platform refuses it (WhatsApp outside its 24-hour
+window), the answer route still answers 200, with `not_delivered` and why. See
+[Channel adapters](channel-adapters.md). A Slack session id names its place
 (`slack_routes._conversation_ids`): `slack_<team>_<channel>` for a direct message,
 `slack_<team>_<channel>_<thread ts>` for a channel's thread (`SESSION`). The token is
 the workspace's integration's (`slack_approvals.integration_for`: the agent's, else

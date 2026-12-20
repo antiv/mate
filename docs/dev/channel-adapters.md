@@ -1,6 +1,6 @@
 ---
 title: Channel adapters
-summary: The interface a chat platform implements (verify, user ids, sending with cards, approvals, the operator's answers), the dispatch every channel shares, and the Slack and Telegram adapters.
+summary: The interface a chat platform implements (verify, user ids, sending with cards, approvals, the operator's answers), the dispatch every channel shares, and the Slack, Telegram and WhatsApp adapters.
 audience: dev
 order: 66
 covers:
@@ -8,6 +8,8 @@ covers:
   - shared/utils/channels/slack.py
   - shared/utils/channels/telegram.py
   - server/telegram_routes.py
+  - shared/utils/channels/whatsapp.py
+  - server/whatsapp_routes.py
   - server/slack_routes.py::_dispatch
 ---
 
@@ -16,8 +18,8 @@ covers:
 A chat platform reaches an agent through a channel integration (a row of
 `channel_integrations`, its `platform` column naming the platform). What MATE does with a
 person's message is the same on every platform; what differs is behind one interface,
-`ChannelAdapter` in `shared/utils/channels/__init__.py`. Slack and Telegram are its
-adapters.
+`ChannelAdapter` in `shared/utils/channels/__init__.py`. Slack, Telegram and WhatsApp
+are its adapters.
 
 ## The interface
 
@@ -106,3 +108,35 @@ build a `Place` and call `channels.dispatch`.
 - **Approvals:** `decide` is `telegram_approvals.decide`, for a click whose callback
   data starts with `a:`. `/link` and `/unlink` link a Telegram account to a MATE user.
   See [Approvals](approvals.md#approve-and-reject-in-telegram).
+
+## WhatsApp
+
+`WhatsAppAdapter` (`shared/utils/channels/whatsapp.py`) and its webhook,
+`/integrations/whatsapp` (`server/whatsapp_routes.py`), on the Graph API `v26.0`.
+
+- **Integration:** `bot_token` is the customer's access token, `signing_secret` their
+  Meta app's secret, `team_id` the phone number id and `team_name` its verified name
+  and number (`identify`, a GET of the number with the token). `config` keeps
+  `phone_number_id` and `verify_token`, which MATE makes and keeps on every edit
+  (`_whatsapp_config` in `server/slack_routes.py`). Create and update answer `webhook`:
+  the callback URL under `MATE_PUBLIC_URL` and the verify token, for the Meta app.
+- **Handshake:** `GET /integrations/whatsapp` answers `hub.challenge` when `hub.mode` is
+  `subscribe` and `hub.verify_token` is an active integration's, else 403.
+- **Verify:** one Meta app posts all its numbers' changes to one address. A change is
+  handled when the integration of its `metadata.phone_number_id` verifies
+  `X-Hub-Signature-256` (sha256 HMAC of the raw body with the app secret,
+  `signature_ok`); a request none of whose changes verifies is 401. A message id is
+  handled once per number (in memory, 5,000).
+- **Users and sessions:** `whatsapp_<number id>_<wa id>`, or
+  `whatsapp_w<workspace>_<number id>_<wa id>` outside the default workspace; the session
+  is `whatsapp_<number id>_<wa id>`, always private.
+- **Messages in:** text, a `button_reply` or `list_reply` (its id is `m:<text>`, or
+  `k:<key>` for one longer than 256 characters, as in Telegram), or a template's quick
+  reply. Anything else gets `TEXT_ONLY`.
+- **Messages out:** `build_messages` sends the text (split at 4,096) and each card as
+  its own message: `button` with up to 3 reply buttons (titles cut to 20 and made
+  unique), `list` with up to 10 rows (24), link actions as lines of the body (1,024).
+- **24-hour window:** Meta answers error `131047` outside it; `_error_of` reports it as
+  `OUTSIDE_WINDOW`. `post_event` returns it, and the handoff answer route returns it as
+  `not_delivered`, which the Handed over page shows the operator.
+- **Not here:** approval buttons, which would mostly fall outside the window.

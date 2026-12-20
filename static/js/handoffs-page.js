@@ -206,7 +206,11 @@ const HandoffsPage = (function () {
         const field = document.getElementById('handoffAnswer');
         const text = field.value.trim();
         if (!text) { field.focus(); return; }
-        return _post('answer', { text }, () => { field.value = ''; });
+        return _post('answer', { text }, (data) => {
+            field.value = '';
+            // In the conversation, but the person's channel refused it (WhatsApp's 24-hour window)
+            if (data.not_delivered) _notify(`Your answer is in the conversation, but the person didn't get it: ${data.not_delivered}.`, 'error');
+        });
     }
 
     function handBack() {

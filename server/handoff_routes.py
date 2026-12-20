@@ -150,6 +150,8 @@ async def answer_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_
     posted, detail = await asyncio.to_thread(post_event, found, event)
     if not posted and detail:
         logger.warning("Answer to hand-over %s not posted to its channel: %s", handoff_id, detail)
+        # The operator is told, such as for WhatsApp's 24-hour window
+        return {"handoff": found, "event": event, "not_delivered": detail}
     return {"handoff": found, "event": event}
 
 

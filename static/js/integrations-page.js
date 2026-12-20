@@ -7,6 +7,7 @@
 // Handlers this page's markup calls through data-click and data-change (csp-actions.js)
 mateActions.allow('IntegrationsPage.closeModal', 'IntegrationsPage.copyRequestUrl',
                   'IntegrationsPage.deleteIntegration', 'IntegrationsPage.onProjectChange',
+                  'IntegrationsPage.onPlatformChange',
                   'IntegrationsPage.openCreateModal', 'IntegrationsPage.openEditModal',
                   'IntegrationsPage.submitForm');
 const IntegrationsPage = (function () {
@@ -127,7 +128,15 @@ const IntegrationsPage = (function () {
         token.placeholder = row ? '•••••• (unchanged)' : 'xoxb-…';
         secret.placeholder = row ? '•••••• (unchanged)' : 'Slack app signing secret';
         document.getElementById('integrationActive').checked = row ? !!row.is_active : true;
+        document.getElementById('integrationNumberId').value = row && row.config ? row.config.phone_number_id || '' : '';
+        onPlatformChange();
         mateDialog.open('integrationModal', { focus: 'integrationLabel' });
+    }
+
+    // WhatsApp names its number by an id, and Meta's app secret signs its requests
+    function onPlatformChange() {
+        const whatsapp = document.getElementById('integrationPlatform').value === 'whatsapp';
+        document.getElementById('integrationNumberField').hidden = !whatsapp;
     }
 
     function openCreateModal() { _open(null); }
@@ -151,7 +160,9 @@ const IntegrationsPage = (function () {
         // Telegram's secret token is made by MATE when none is given
         const platform = document.getElementById('integrationPlatform').value;
         if (!isEdit && !botToken) { showNotification('Bot token is required', 'error'); return; }
-        if (!isEdit && platform === 'slack' && !signingSecret) { showNotification('Signing secret is required', 'error'); return; }
+        if (!isEdit && platform !== 'telegram' && !signingSecret) { showNotification('Signing secret is required', 'error'); return; }
+        const numberId = document.getElementById('integrationNumberId').value.trim();
+        if (platform === 'whatsapp' && !numberId) { showNotification('The WhatsApp phone number ID is required', 'error'); return; }
 
         const payload = {
             platform,
@@ -163,6 +174,7 @@ const IntegrationsPage = (function () {
         // Secrets only when given: blank on edit keeps the stored ones
         if (botToken) payload.bot_token = botToken;
         if (signingSecret) payload.signing_secret = signingSecret;
+        if (platform === 'whatsapp') payload.config = { phone_number_id: numberId };
 
         const button = document.getElementById('integrationSubmitBtn');
         button.disabled = true;
@@ -177,7 +189,11 @@ const IntegrationsPage = (function () {
             if (!resp.ok || res.success === false) throw new Error(res.detail || 'Save failed');
             showNotification(isEdit ? 'Integration updated' : 'Integration created');
             // A Telegram bot's webhook, set or why not
-            if (res.webhook && res.webhook !== 'set') showNotification(`Telegram webhook ${res.webhook}`, 'error');
+            if (typeof res.webhook === 'string' && res.webhook !== 'set') showNotification(`Telegram webhook ${res.webhook}`, 'error');
+            // WhatsApp: what to enter under Webhooks in the Meta app
+            if (res.webhook && typeof res.webhook === 'object') {
+                await showConfirm(`In your Meta app, under WhatsApp → Configuration → Webhook, enter:\n\nCallback URL: ${res.webhook.callback_url || '(set MATE_PUBLIC_URL to an https address)'}\nVerify token: ${res.webhook.verify_token}\n\nThen subscribe to the "messages" field.`, 'Connect the Meta app', 'Done', 'Close');
+            }
             closeModal();
             loadIntegrations();
         } catch (err) {
@@ -201,7 +217,7 @@ const IntegrationsPage = (function () {
     }
 
     document.addEventListener('DOMContentLoaded', init);
-    return { closeModal, copyRequestUrl, deleteIntegration, onProjectChange, openCreateModal, openEditModal, submitForm };
+    return { closeModal, copyRequestUrl, deleteIntegration, onPlatformChange, onProjectChange, openCreateModal, openEditModal, submitForm };
 })();
 
 window.IntegrationsPage = IntegrationsPage;
