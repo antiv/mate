@@ -215,13 +215,15 @@ history with author `operator:<label>`, which draws it as a person's answer.
 
 ## Slack
 
-`handoff.start` records where the conversation is (`channel_of`): `slack` with the
-session id as `channel_ref` for a Slack user (`slack_...`), `widget` with the key's id,
-else `client`.
+`handoff.start` records where the conversation is (`channel_of`): the platform of the
+channel adapter whose users the run's user is (`channels.adapter_of_user`), `slack` for
+a Slack user (`slack_...`), with the session id as `channel_ref`; `widget` with the
+key's id; else `client`.
 
-`handoff.tell(found, event)` writes an event into the conversation and, when it is a
-Slack one, posts it there (`handoff_slack.post_event`); hand back and expiry use it,
-and the answer route posts after writing. A Slack session id names its place
+`handoff.tell(found, event)` writes an event into the conversation and, when it is on
+a chat platform, posts it there (`channels.post_event`, which asks the adapter; for
+Slack `handoff_slack.post_event`); hand back and expiry use it, and the answer route
+posts after writing. See [Channel adapters](channel-adapters.md). A Slack session id names its place
 (`slack_routes._conversation_ids`): `slack_<team>_<channel>` for a direct message,
 `slack_<team>_<channel>_<thread ts>` for a channel's thread (`SESSION`). The token is
 the workspace's integration's (`slack_approvals.integration_for`: the agent's, else

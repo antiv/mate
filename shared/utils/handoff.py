@@ -226,11 +226,14 @@ def count_message(handoff_id: int) -> None:
 
 
 def channel_of(user_id: Optional[str], session_id: Optional[str]) -> Tuple[str, Optional[str]]:
-    """Where a conversation is, from its user: slack (the session names the channel and
-    thread), widget (the key's id), else client (the Work Room, an app, the API)."""
+    """Where a conversation is, from its user: a chat platform with an adapter, such as
+    slack (the session names the channel and thread; shared/utils/channels), widget (the
+    key's id), else client (the Work Room, an app, the API)."""
+    from .channels import adapter_of_user
     user_id = user_id or ""
-    if user_id.startswith("slack_"):
-        return "slack", session_id
+    adapter = adapter_of_user(user_id)
+    if adapter is not None:
+        return adapter.platform, session_id
     match = re.match(r"widget_(\d+)_", user_id)
     if match:
         return "widget", match.group(1)
@@ -691,13 +694,14 @@ def write_event(found: Dict[str, Any], event: Dict[str, Any]) -> bool:
 
 
 def tell(found: Dict[str, Any], event: Dict[str, Any]) -> bool:
-    """Writes the event into the conversation, and posts it to its Slack thread when it
-    is one (handoff_slack.py). Returns whether it was written. Never raises. Blocking."""
+    """Writes the event into the conversation, and posts it to the conversation on its
+    chat platform when it is on one, such as a Slack thread (channels.post_event).
+    Returns whether it was written. Never raises. Blocking."""
     written = write_event(found, event)
     if written:
-        from .handoff_slack import post_event
+        from .channels import post_event
         ok, detail = post_event(found, event)
-        if not ok and detail != "not a Slack conversation":
-            logger.warning("Hand-over %s: not posted to Slack: %s", found.get("id"), detail)
+        if not ok and detail:
+            logger.warning("Hand-over %s: not posted to its channel: %s", found.get("id"), detail)
     return written
 

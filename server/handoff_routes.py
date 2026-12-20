@@ -144,11 +144,12 @@ async def answer_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_
         logger.error("Answer to hand-over %s not written: %s", handoff_id, e)
         raise HTTPException(status_code=502, detail="The answer could not be added to the conversation")
     await asyncio.to_thread(handoff.answered, found, ctx.user_id, caught)
-    # A Slack conversation gets it in its thread at once; the widget asks for it
-    from shared.utils.handoff_slack import post_event
+    # A chat platform's conversation, such as a Slack thread, gets it at once; the
+    # widget asks for it
+    from shared.utils.channels import post_event
     posted, detail = await asyncio.to_thread(post_event, found, event)
-    if not posted and detail != "not a Slack conversation":
-        logger.warning("Answer to hand-over %s not posted to Slack: %s", handoff_id, detail)
+    if not posted and detail:
+        logger.warning("Answer to hand-over %s not posted to its channel: %s", handoff_id, detail)
     return {"handoff": found, "event": event}
 
 
