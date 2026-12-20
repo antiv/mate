@@ -12,7 +12,7 @@ covers:
 
 Connect an agent to a Slack workspace and people can ask it questions by mentioning
 it in a channel or by sending it a direct message. Integrations are in
-**Studio → Integrations**. Slack is the platform available today; the others in the
+**Studio → Integrations**. Slack and [Telegram](telegram.md) are the platforms available today; the others in the
 list are marked as coming soon.
 
 You need a MATE address that Slack can reach from the internet, and two values from

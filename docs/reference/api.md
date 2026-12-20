@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **367** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **368** routes. 40 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 340 routes.
+Port 8000. Everything a browser or an external client talks to. 341 routes.
 
 ### Authentication
 
@@ -574,6 +574,12 @@ System health and status endpoints.
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `GET` | `/health` | Health check endpoint (no auth required) | auth_server.py · health_check |
+
+### Telegram Integration
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `POST` | `/integrations/telegram/{bot_id}` | — | server/telegram_routes.py · telegram_update |
 
 ### Widget
 
