@@ -168,7 +168,8 @@ function showCopyResult(data) {
     result.replaceChildren(...[
         summary,
         copyResultSection('Enter in the target workspace', toEnter.concat(triggers,
-            (data.knowledge_to_enter || []).map(n => `Knowledge source ${n}: its key`))),
+            (data.knowledge_to_enter || []).map(n => `Knowledge source ${n}: its key`),
+            (data.integrations_to_enter || []).map(n => `Channel integration ${n}: its token`))),
         copyResultSection('File-search stores left out',
             (data.file_search_left_out || []).map(s => `${s.agent}: ${s.store}`)),
         copyResultSection('Knowledge sources copied, with their documents', data.knowledge_sources_copied || []),
@@ -321,8 +322,11 @@ function moveSections(data) {
         stays.unshift(`${data.conversations_kept} conversation(s), with the files saved in them`);
     }
     const knowledgeKeys = (data.knowledge_to_enter || []).map(n => `Knowledge source ${n}: its key`);
+    const integrationTokens = (data.integrations_to_enter || []).map(
+        n => `Channel integration ${n}: its token (the copy is switched off until then)`);
     return [
-        copyResultSection('Keys removed: enter them in the target workspace', toEnter.concat(triggers, knowledgeKeys)),
+        copyResultSection('Keys removed: enter them in the target workspace',
+            toEnter.concat(triggers, knowledgeKeys, integrationTokens)),
         copyResultSection('Knowledge sources that go, with their documents',
             data.knowledge_sources_moved || data.knowledge_sources_copied || []),
         copyResultSection('Stays in this workspace', stays),

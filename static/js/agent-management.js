@@ -113,7 +113,8 @@ async function importAgents() {
             if ((result.knowledge_sources_made || []).length) {
                 message += `, ${result.knowledge_sources_made.length} knowledge source(s) made`;
             }
-            [...(skills.notes || []), ...(skills.error ? [skills.error] : []), ...(result.knowledge_notes || [])]
+            [...(skills.notes || []), ...(skills.error ? [skills.error] : []), ...(result.knowledge_notes || []),
+             ...(result.integration_notes || [])]
                 .forEach((note) => { message += `. ${note}`; });
             showNotification(message);
             hideImportModal();

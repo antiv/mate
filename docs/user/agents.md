@@ -309,9 +309,11 @@ EU AI Act requires the notice unless it is already obvious to the person.
     of those features. As for a clone, only a platform administrator can.
 
   The tree's eval test cases are copied, without their results. Its triggers are
-  copied disabled, without their webhook address. Memory blocks go along if you
-  tick the box. Widget keys, Slack integrations, versions, conversations, logs,
-  budgets and alert rules stay with the source. The skills the agents name go along
+  copied disabled, without their webhook address. Its channel integrations are
+  copied switched off, without their token and secret: the dialog lists them among
+  what to enter, and [Integrations](integrations.md#carried-without-their-tokens)
+  says how. Memory blocks go along if you tick the box. Widget keys, versions,
+  conversations, logs, budgets and alert rules stay with the source. The skills the agents name go along
   (see [Skills go with their agents](skills.md#skills-go-with-their-agents)). The copy
   is recorded in the audit log of both workspaces.
 - **Move to workspace** moves a root agent and its whole sub-agent tree to a project
@@ -345,7 +347,9 @@ EU AI Act requires the notice unless it is already obvious to the person.
     stay in this workspace, under the same `~` name. Widget keys and integrations are
     disabled, and enabling one again reaches nothing. A budget or alert rule no
     longer counts what the agent uses in its new workspace. Deleting or renaming the
-    agent there leaves them alone.
+    agent there leaves them alone. The target gets a copy of each integration,
+    switched off and without its token and secret, waiting for them
+    ([Integrations](integrations.md#carried-without-their-tokens)).
   - Usage, guardrail and audit logs stay in this workspace. File-search stores
     belong to the project and stay; the agents lose their links to them. Memory
     blocks stay too, and are copied to the target project if you tick the box. The
@@ -366,7 +370,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
   documents: a Drive or S3 source without its key. The project itself stays in this
   workspace, without its agents, memory blocks and knowledge sources, and no longer
   linked to its template. It keeps what can't leave: its file-search stores, widget
-  keys and channel integrations, its budget and alert rules, which now count no agent, and the
+  keys and channel integrations (the new project gets a copy of each integration,
+  without its token), its budget and alert rules, which now count no agent, and the
   memory blocks deleted here, which can still be restored here. Delete it when you
   no longer need them. The dialog also lists what is in
   the way: a project of the same name in the target workspace, a trial project of
@@ -375,7 +380,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
   recorded as `project.move_to_workspace` in both workspaces.
 - **Export** and **Import** move a project's agents between installations as a file.
   The file holds the skills the agents name, the settings of the knowledge sources
-  they search (never a key or a document), and `__stored__` in place of keys: importing it over the same agents keeps
+  they search (never a key or a document), the agents' channel integrations without
+  their tokens and secrets, and `__stored__` in place of keys: importing it over the same agents keeps
   theirs, and the result lists what to enter for a new one. An import makes the
   knowledge sources the project lacks (see [Knowledge](knowledge.md#when-agents-or-projects-move)).
   An import only writes to projects of the current workspace: an agent, memory block
@@ -383,8 +389,10 @@ EU AI Act requires the notice unless it is already obvious to the person.
   an agent whose name another workspace uses, even with overwriting on. An agent or
   memory block that names no project goes to project 1, and to the workspace's
   oldest project when the workspace doesn't have project 1. An imported
-  trigger goes to the project of its agent, and is skipped when that agent is not in
-  the workspace.
+  trigger or channel integration goes to the project of its agent, and is skipped
+  when that agent is not in the workspace. An integration arrives switched off and
+  waits for its token; one the agent has already, of the same platform and label, is
+  not made again.
 - **Save as Template** turns a root agent and its tree into a reusable template.
 - **Download Binary** builds a standalone executable of an agent.
 - **Reload All** makes every agent pick up its configuration again, for the rare

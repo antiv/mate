@@ -72,6 +72,14 @@ Templates are stored as JSON files in `templates/agent_templates/`. The dashboar
       "schedule": "0 4 * * *",
       "embedding_model": null
     }
+  ],
+  "integrations": [
+    {
+      "platform": "whatsapp",
+      "agent_name": "support_root",
+      "label": "Support number",
+      "config": {"phone_number_id": "1055"}
+    }
   ]
 }
 ```
@@ -84,6 +92,7 @@ Templates are stored as JSON files in `templates/agent_templates/`. The dashboar
 - **memory_blocks**: `label`, `value`, `description`. Labels and values are substituted for agent name references.
 - **skills** (optional): the [skills](../user/skills.md) the agents' `tool_config` names, each whole: its `SKILL.md` and its files by path. Names are not substituted. Importing or syncing the template adds those the workspace lacks; one it has, by name, stays (`skills.carry`).
 - **knowledge_sources** (optional): the settings of the [knowledge sources](../user/knowledge.md) the agents search, never a key or a document. `id` is what the agents' `tool_config` `knowledge.source_ids` name in the file. Importing or syncing the template makes those the project lacks, by `kind` and `name`, and gives the agents the project's ids (`knowledge_carry.make_sources`). A `{{KEY}}` placeholder in `config` is filled like any other string, so the wizard can give a site's address.
+- **integrations** (optional): the agents' [channel integrations](../user/integrations.md), never a token, secret or the bot they named: `platform`, `agent_name` (substituted on import), `label` and the `config` that is no secret (`integration_carry.CARRIED_CONFIG`). Importing the template makes them switched off, waiting for their tokens (`integration_carry.make`); a token in the file is ignored. Syncing a template doesn't add them.
 
 ## Name Substitution
 

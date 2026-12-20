@@ -40,7 +40,9 @@ const IntegrationsPage = (function () {
                 { key: 'team_id', label: 'Workspace / Team ID', search: (r) => `${r.team_name || ''} ${r.team_id || ''}`,
                   render: _team },
                 { key: 'is_active', label: 'Active', align: 'center', searchable: false,
-                  render: (r) => (r.is_active ? '<span class="m-badge m-badge-success">Yes</span>' : '<span class="m-badge">No</span>') },
+                  render: (r) => (r.is_active ? '<span class="m-badge m-badge-success">Yes</span>'
+                      : r.has_token ? '<span class="m-badge">No</span>'
+                          : '<span class="m-badge m-badge-warning" title="Carried here without its token: edit it and enter one">Needs its token</span>') },
                 { label: 'Actions', align: 'right', render: _actions },
             ],
         });

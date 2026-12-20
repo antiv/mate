@@ -2663,6 +2663,11 @@ class DashboardServer:
                 sources = definitions(session, filtered_configs)
                 if sources:
                     export_data["knowledge_sources"] = sources
+                # Their channel integrations, without a token or secret (#587, 2.4)
+                from shared.utils.integration_carry import definitions as integration_definitions
+                integrations = integration_definitions(session, [c.name for c in filtered_configs])
+                if integrations:
+                    export_data["integrations"] = integrations
 
             return export_data
         except Exception as e:
@@ -3033,6 +3038,29 @@ class DashboardServer:
                     session.rollback()
                     errors.append(f"Error importing triggers: {str(e)}")
 
+            # Channel integrations: switched off, waiting for their tokens (#587, 2.4)
+            integrations_made: List[str] = []
+            if import_data.get("integrations"):
+                from shared.utils import integration_carry
+                try:
+                    for item in import_data["integrations"]:
+                        agent_name = item.get("agent_name") if isinstance(item, dict) else None
+                        agent = session.query(self.AgentConfig).filter_by(
+                            name=agent_name).first() if isinstance(agent_name, str) else None
+                        if not agent or agent.project_id not in projects:
+                            errors.append(f"Channel integration of '{agent_name}': agent not found")
+                            continue
+                        made, refused = integration_carry.make(session, item, agent.name, agent.project_id)
+                        if refused:
+                            errors.append(refused)
+                        elif made:
+                            integrations_made.append(integration_carry.name_of(item))
+                    session.commit()
+                except Exception as e:
+                    session.rollback()
+                    integrations_made = []
+                    errors.append(f"Error importing channel integrations: {str(e)}")
+
             knowledge_carry.start_syncs(session, knowledge["to_sync"])
             result = {
                 "success": True,
@@ -3051,6 +3079,10 @@ class DashboardServer:
                 result["memory_blocks_skipped"] = memory_blocks_skipped
             if triggers_imported:
                 result["triggers_imported"] = triggers_imported
+            if integrations_made:
+                from shared.utils.integration_carry import notes as integration_notes
+                result["integrations_made"] = integrations_made
+                result["integration_notes"] = integration_notes(integrations_made)
             return result
             
         except Exception as e:
@@ -3081,8 +3113,9 @@ class DashboardServer:
 
         Into a project of another workspace (Copy to workspace, #495), no key goes along:
         the agents' model keys and the secrets in their MCP servers and tools are removed,
-        and the result lists them under "to_enter". The tree's test cases and triggers
-        are copied too, the triggers without their secrets and disabled. File-search
+        and the result lists them under "to_enter". The tree's test cases, triggers and
+        channel integrations are copied too, the triggers without their secrets and
+        disabled, the integrations without their tokens and switched off. File-search
         stores belong to the source workspace's key and are left out; the result lists
         them, and what the target workspace lacks for the copy to run ("notes").
 
@@ -3299,7 +3332,8 @@ class DashboardServer:
                                 source_workspace: int, target_workspace: int,
                                 changed_by: Optional[str], platform_admin: bool) -> Dict[str, Any]:
         """What a copy into another workspace takes beside its agents, which are made by
-        now: their test cases, and their triggers without secrets and disabled. Returns
+        now: their test cases, their triggers without secrets and disabled, and their
+        channel integrations without tokens and switched off. Returns
         those counted, the file-search stores left out, and notes on what the target
         workspace lacks for the copies to run."""
         from shared.utils.agent_move import target_notes
@@ -3335,6 +3369,14 @@ class DashboardServer:
             if removed:
                 triggers_to_enter[trigger.name] = removed
 
+        # Their channel integrations, without keys and switched off (#587, 2.4)
+        from shared.utils import integration_carry
+        from shared.utils.models import ChannelIntegration
+        integrations = session.query(ChannelIntegration).filter(
+            ChannelIntegration.agent_name.in_(sources)).order_by(ChannelIntegration.id).all()
+        for integration in integrations:
+            integration_carry.copy(session, integration, name_map[integration.agent_name], target_project_id)
+
         # A remote store answers to the source workspace's key: it doesn't go along
         left_out = [{"agent": agent, "store": store} for agent, store in session.query(
             AgentFileSearchStore.agent_name, FileSearchStore.display_name).join(
@@ -3352,6 +3394,7 @@ class DashboardServer:
 
         result = {"test_cases_copied": len(test_cases), "triggers_copied": len(triggers),
                   "triggers_to_enter": triggers_to_enter, "file_search_left_out": left_out,
+                  "integrations_to_enter": [integration_carry.name_of(i) for i in integrations],
                   "notes": notes}
         if skills:
             result["skills"] = skills
@@ -3776,6 +3819,10 @@ class DashboardServer:
         finally:
             session.close()
 
+        # The template's channel integrations, switched off, waiting for their tokens
+        integrations_made, integration_notes = self._make_template_integrations(
+            template.get("integrations"), name_map, project_id)
+
         # Reload all agents
         try:
             from shared.utils.utils import get_adk_config
@@ -3796,8 +3843,45 @@ class DashboardServer:
             "memory_blocks_created": memory_blocks_created,
             "knowledge_sources_made": knowledge["made"],
             "knowledge_notes": knowledge_carry.notes(knowledge),
+            "integrations_made": integrations_made,
+            "integration_notes": integration_notes,
             **({"skills": skills_carried} if skills_carried else {}),
         }
+
+    def _make_template_integrations(self, items: Any, name_map: Dict[str, str],
+                                    project_id: int) -> Tuple[List[str], List[str]]:
+        """Makes a template's channel integrations for the project's agents, without keys
+        and switched off (integration_carry). Returns those made and the notes on them
+        and on those refused."""
+        from shared.utils import integration_carry
+        if not isinstance(items, list) or not items:
+            return [], []
+        made: List[str] = []
+        refused: List[str] = []
+        session = self.db_client.get_session()
+        try:
+            for item in items:
+                old_name = item.get("agent_name") if isinstance(item, dict) else None
+                agent_name = name_map.get(old_name, old_name)
+                agent = session.query(self.AgentConfig).filter(
+                    self.AgentConfig.name == agent_name,
+                    self.AgentConfig.project_id == project_id).first() if isinstance(agent_name, str) else None
+                if agent is None:
+                    refused.append(f"Channel integration of {old_name}: the agent isn't in the project")
+                    continue
+                ok, why = integration_carry.make(session, item, agent.name, project_id)
+                if why:
+                    refused.append(why)
+                elif ok:
+                    made.append(integration_carry.name_of(item))
+            session.commit()
+        except Exception as e:
+            session.rollback()
+            logger.warning(f"Channel integrations of template for project {project_id} not made: {e}")
+            return [], [f"The channel integrations weren't made: {e}"]
+        finally:
+            session.close()
+        return made, integration_carry.notes(made) + refused
     
     def _create_template_from_agents(
         self,
@@ -3871,6 +3955,9 @@ class DashboardServer:
             # Their knowledge sources' settings, by the ids the agents name (#555, 2.5)
             template_data["knowledge_sources"] = [
                 {k: v for k, v in source.items() if k != "project_id"} for source in export_data["knowledge_sources"]]
+        if export_data.get("integrations"):
+            # Their channel integrations, without a token or secret (#587, 2.4)
+            template_data["integrations"] = export_data["integrations"]
         
         # Sanitize template_id for filename
         safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in template_id).strip("_") or "template"

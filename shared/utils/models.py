@@ -1105,6 +1105,8 @@ class ChannelIntegration(Base):
             'team_name': self.team_name,
             'config': self.get_config(),
             'is_active': self.is_active,
+            # False for one an import, a template, a copy or a move carried without it
+            'has_token': bool(self.bot_token),
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
         }
