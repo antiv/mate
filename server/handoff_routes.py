@@ -136,6 +136,11 @@ async def answer_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_
         logger.error("Answer to hand-over %s not written: %s", handoff_id, e)
         raise HTTPException(status_code=502, detail="The answer could not be added to the conversation")
     await asyncio.to_thread(handoff.answered, found, ctx.user_id)
+    # A Slack conversation gets it in its thread at once; the widget asks for it
+    from shared.utils.handoff_slack import post_event
+    posted, detail = await asyncio.to_thread(post_event, found, event)
+    if not posted and detail != "not a Slack conversation":
+        logger.warning("Answer to hand-over %s not posted to Slack: %s", handoff_id, detail)
     return {"handoff": found, "event": event}
 
 
@@ -146,5 +151,5 @@ def hand_back_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_req
     filters, is_admin = _require(ctx)
     found = _outcome(*handoff.hand_back(handoff_id, ctx.user_id, filters, is_admin=is_admin))
     # The person is told the agent answers again
-    handoff.write_event(found, handoff.notice_event(found["app_name"], handoff.NOTICE_BACK, handoff.KIND_BACK))
+    handoff.tell(found, handoff.notice_event(found["app_name"], handoff.NOTICE_BACK, handoff.KIND_BACK))
     return {"handoff": found}

@@ -172,3 +172,6 @@ MATE running locally, open a tunnel to port 8000 with a tool such as `ngrok` or
   moved to another workspace stays behind disabled, names the agent followed by `~`
   and a number, and answers nothing, even when made **Active** again: create one in
   the agent's new workspace.
+
+When the agent can [hand a conversation to a person](handoff.md#in-slack), the team's
+answers are posted to the conversation's thread, marked as a person's.

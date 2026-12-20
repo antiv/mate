@@ -216,6 +216,18 @@ def count_message(handoff_id: int) -> None:
             session.close()
 
 
+def channel_of(user_id: Optional[str], session_id: Optional[str]) -> Tuple[str, Optional[str]]:
+    """Where a conversation is, from its user: slack (the session names the channel and
+    thread), widget (the key's id), else client (the Work Room, an app, the API)."""
+    user_id = user_id or ""
+    if user_id.startswith("slack_"):
+        return "slack", session_id
+    match = re.match(r"widget_(\d+)_", user_id)
+    if match:
+        return "widget", match.group(1)
+    return "client", None
+
+
 def start(*, agent_name: str, app_name: str, user_id: str, session_id: str, person: Optional[str],
           reason: str, started_by: Optional[str] = None, note: Optional[str] = None,
           channel: Optional[str] = None, channel_ref: Optional[str] = None,
@@ -228,6 +240,8 @@ def start(*, agent_name: str, app_name: str, user_id: str, session_id: str, pers
     from .models import Handoff
     now = now or _now()
     settings = settings or settings_of_agent(agent_name) or Settings()
+    if channel is None:
+        channel, channel_ref = channel_of(user_id, session_id)
     session = _session()
     if session is None:
         raise RuntimeError("The database is not available")
@@ -288,7 +302,7 @@ def expire_due(now: Optional[datetime] = None) -> List[int]:
     for found in expired:
         _audit(ACTION_HANDOFF_EXPIRE, found["agent_name"], found["workspace_id"], {"handoff_id": found["id"]})
         # The person is told the agent goes on
-        write_event(found, notice_event(found["app_name"], NOTICE_EXPIRED, KIND_EXPIRED))
+        tell(found, notice_event(found["app_name"], NOTICE_EXPIRED, KIND_EXPIRED))
     return [found["id"] for found in expired]
 
 
@@ -592,4 +606,16 @@ def write_event(found: Dict[str, Any], event: Dict[str, Any]) -> bool:
     except Exception as e:
         logger.warning("Hand-over %s: event not written to the conversation: %s", found.get("id"), e)
         return False
+
+
+def tell(found: Dict[str, Any], event: Dict[str, Any]) -> bool:
+    """Writes the event into the conversation, and posts it to its Slack thread when it
+    is one (handoff_slack.py). Returns whether it was written. Never raises. Blocking."""
+    written = write_event(found, event)
+    if written:
+        from .handoff_slack import post_event
+        ok, detail = post_event(found, event)
+        if not ok and detail != "not a Slack conversation":
+            logger.warning("Hand-over %s: not posted to Slack: %s", found.get("id"), detail)
+    return written
 

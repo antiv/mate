@@ -11,6 +11,7 @@ covers:
   - static/js/handoffs-page.js
   - shared/utils/handoff_prepare.py
   - static/js/widget/chat.js
+  - shared/utils/handoff_slack.py
 ---
 
 # Handing a conversation to a person
@@ -89,6 +90,14 @@ Back with the agent, the agent knows what happened meanwhile: the person's messa
 and the operator's answers are part of its history, the operator's marked as theirs.
 Long-term memory and the profile tools don't take what the operator wrote as facts
 about the person.
+
+## In Slack
+
+In a Slack conversation, an operator's answer is posted to the conversation's thread
+(or the direct message) as soon as they send it, by your workspace's Slack app:
+"*Support team* (a person from the team): ...". So are the notices that the assistant
+is back or that no one came. The integration must be your workspace's, for the same
+Slack team as the conversation.
 
 ## The team is told
 
