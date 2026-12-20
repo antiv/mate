@@ -107,6 +107,9 @@ order: tracing, the thread offload, and the approval wrapper for names listed un
 `require_confirmation`. `update_user_profile` and `get_user_profile` come from the
 `user_profile` creator like any other tool: before V071 every agent received them,
 and that migration added `"user_profile": true` to the agents that existed then.
+Restoring a version saved before V071 adds it too (`snapshot_with_profile_tools`), and a
+template sync keeps an agent's value when the template doesn't name one
+(`keep_agents_profile_choice`).
 
 ## 3. The dashboard switch
 

@@ -2493,7 +2493,8 @@ class DashboardServer:
             if not config:
                 return None
 
-            snapshot = version.get_snapshot()
+            from shared.utils.tools.user_profile_tools import snapshot_with_profile_tools
+            snapshot = snapshot_with_profile_tools(session, version.get_snapshot(), version.created_at)
             original_name = config.name
             for key, value in snapshot.items():
                 if hasattr(config, key) and key not in ('id', 'project'):
@@ -3886,6 +3887,9 @@ class DashboardServer:
         with the names mapped, and a value the template hides as the agent has it."""
         if isinstance(value, str):
             value = sub_names(value)
+        if field == "tool_config" and db_agent is not None:
+            from shared.utils.tools.user_profile_tools import keep_agents_profile_choice
+            value = keep_agents_profile_choice(value, db_agent.tool_config)
         return config_secrets.restore(field, value, getattr(db_agent, field))[0] if value else value
 
     def _get_template_sync_status(self, project_id: int) -> Dict[str, Any]:
@@ -3995,6 +3999,9 @@ class DashboardServer:
                         tpl_tool = to_json_str(tpl_tool_raw)
                         
                         db_tool_raw = db_agent.tool_config if isinstance(db_agent.tool_config, (dict, list)) else json.loads(db_agent.tool_config) if db_agent.tool_config else ""
+                        if not tpl_tool_raw and isinstance(db_tool_raw, dict):
+                            # A sync leaves it as it is; V071's user_profile is no change
+                            db_tool_raw = {k: v for k, v in db_tool_raw.items() if k != "user_profile"} or ""
                         db_tool = to_json_str(db_tool_raw)
                         if tpl_tool != db_tool:
                             changes.append("tool_config")

@@ -6,8 +6,9 @@ This module provides tools for agents to:
 - Update user profile data when learning new information about the user
 """
 
+import json
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from google.adk.tools.tool_context import ToolContext
 from ..user_service import get_user_service
 from ..context_values import user_id_of as _get_user_id_from_context
@@ -136,3 +137,64 @@ def create_user_profile_tools_from_config(config: Dict[str, Any]) -> List[Any]:
     
     return tools
 
+
+
+# The migration that made the tools an option per agent: before it every agent had them
+PROFILE_OPT_IN_MIGRATION = "071"
+
+
+def _as_dict(tool_config: Any) -> Optional[Dict[str, Any]]:
+    """A tool_config as a dict: {} when empty, None when it isn't a JSON object."""
+    if not tool_config:
+        return {}
+    if isinstance(tool_config, dict):
+        return tool_config
+    if isinstance(tool_config, str):
+        try:
+            parsed = json.loads(tool_config)
+        except json.JSONDecodeError:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
+def keep_agents_profile_choice(template_tool_config: Any, agent_tool_config: Any) -> Any:
+    """
+    A template's tool_config for an agent made from it, with the agent's user_profile
+    value added when the template doesn't name one. Agents of a template that predates
+    the option got "user_profile": true from V071; a template sync must neither list
+    that as a change nor take it away. Returned in the form it came in.
+    """
+    if not template_tool_config:
+        return template_tool_config  # a sync leaves the agent's tool_config as it is
+    template = _as_dict(template_tool_config)
+    agent = _as_dict(agent_tool_config)
+    if template is None or not agent or "user_profile" not in agent or "user_profile" in template:
+        return template_tool_config
+    merged = {**template, "user_profile": agent["user_profile"]}
+    return json.dumps(merged) if isinstance(template_tool_config, str) else merged
+
+
+def snapshot_with_profile_tools(session: Any, snapshot: Dict[str, Any], saved_at: Any) -> Dict[str, Any]:
+    """
+    An agent version's snapshot to restore, with "user_profile": true added when the
+    version was saved before V071, as V071 did to the agent: until then every agent had
+    the tools, whatever its tool_config said.
+    """
+    tool_config = _as_dict(snapshot.get("tool_config"))
+    if tool_config is None or "user_profile" in tool_config or saved_at is None:
+        return snapshot
+    from sqlalchemy import inspect, text
+    if not inspect(session.get_bind()).has_table("schema_migrations"):
+        return snapshot  # a database made from the models, not by the migrations
+    applied_at = session.execute(text("SELECT applied_at FROM schema_migrations WHERE version = :v"),
+                                 {"v": PROFILE_OPT_IN_MIGRATION}).scalar()
+    if applied_at is None:
+        return snapshot
+    if isinstance(applied_at, str):
+        from datetime import datetime
+        applied_at = datetime.fromisoformat(applied_at)
+    # Both are UTC; one may carry its zone and the other not
+    if saved_at.replace(tzinfo=None) >= applied_at.replace(tzinfo=None):
+        return snapshot
+    return {**snapshot, "tool_config": json.dumps({**tool_config, "user_profile": True})}

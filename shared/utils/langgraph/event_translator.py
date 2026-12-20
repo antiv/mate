@@ -199,51 +199,57 @@ async def translate_stream(
             yield interrupt_to_event(getattr(interrupt, "value", interrupt), paused_author, invocation_id), True
         paused.clear()
 
-    async for namespace, mode, payload in stream:
-        event_author = _author_from_namespace(namespace, author)
-        if paused and not (mode == "updates" and isinstance(payload, dict)
-                           and set(payload) == {"__interrupt__"}):
-            for item in flush():
-                yield item
+    try:
+        async for namespace, mode, payload in stream:
+            event_author = _author_from_namespace(namespace, author)
+            if paused and not (mode == "updates" and isinstance(payload, dict)
+                               and set(payload) == {"__interrupt__"}):
+                for item in flush():
+                    yield item
 
-        if mode == "messages":
-            chunk, metadata = payload
-            if not isinstance(chunk, AIMessageChunk):
-                continue
-            delta = text_of(chunk.content)
-            if not delta:
-                continue
-            event = _new_event(event_author, invocation_id)
-            event["content"] = {"role": "model", "parts": [{"text": delta}]}
-            event["partial"] = True
-            yield event, False
+            if mode == "messages":
+                chunk, metadata = payload
+                if not isinstance(chunk, AIMessageChunk):
+                    continue
+                delta = text_of(chunk.content)
+                if not delta:
+                    continue
+                event = _new_event(event_author, invocation_id)
+                event["content"] = {"role": "model", "parts": [{"text": delta}]}
+                event["partial"] = True
+                yield event, False
 
-        elif mode == "updates":
-            if not isinstance(payload, dict):
-                continue
-            for node, update in payload.items():
-                if node == "__interrupt__":
-                    for interrupt in (update if isinstance(update, (list, tuple)) else [update]):
-                        paused.append((interrupt, event_author))
+            elif mode == "updates":
+                if not isinstance(payload, dict):
                     continue
-                if node not in _REACT_NODES or not isinstance(update, dict):
-                    continue
-                for message in (update.get("messages") or []):
-                    if isinstance(message, ToolMessage):
-                        if getattr(message, "name", None) == SET_MODEL_RESPONSE_TOOL_NAME:
-                            args = set_response_args.pop(getattr(message, "tool_call_id", None), {})
-                            for event in model_response_events(message, args, event_author, invocation_id):
+                for node, update in payload.items():
+                    if node == "__interrupt__":
+                        for interrupt in (update if isinstance(update, (list, tuple)) else [update]):
+                            paused.append((interrupt, event_author))
+                        continue
+                    if node not in _REACT_NODES or not isinstance(update, dict):
+                        continue
+                    for message in (update.get("messages") or []):
+                        if isinstance(message, ToolMessage):
+                            if getattr(message, "name", None) == SET_MODEL_RESPONSE_TOOL_NAME:
+                                args = set_response_args.pop(getattr(message, "tool_call_id", None), {})
+                                for event in model_response_events(message, args, event_author, invocation_id):
+                                    yield event, True
+                                continue
+                            yield tool_message_to_event(message, event_author, invocation_id), True
+                        elif isinstance(message, AIMessage):
+                            for tool_call in (message.tool_calls or []):
+                                if tool_call.get("id"):
+                                    call_order.setdefault(tool_call["id"], len(call_order))
+                                if tool_call.get("name") == SET_MODEL_RESPONSE_TOOL_NAME and tool_call.get("id"):
+                                    set_response_args[tool_call["id"]] = tool_call.get("args") or {}
+                            event = ai_message_to_event(message, event_author, invocation_id)
+                            if event:
                                 yield event, True
-                            continue
-                        yield tool_message_to_event(message, event_author, invocation_id), True
-                    elif isinstance(message, AIMessage):
-                        for tool_call in (message.tool_calls or []):
-                            if tool_call.get("id"):
-                                call_order.setdefault(tool_call["id"], len(call_order))
-                            if tool_call.get("name") == SET_MODEL_RESPONSE_TOOL_NAME and tool_call.get("id"):
-                                set_response_args[tool_call["id"]] = tool_call.get("args") or {}
-                        event = ai_message_to_event(message, event_author, invocation_id)
-                        if event:
-                            yield event, True
+    except Exception:
+        # A pause already reached is still sent and saved: the graph waits on it
+        for item in flush():
+            yield item
+        raise
     for item in flush():
         yield item

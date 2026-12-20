@@ -331,5 +331,26 @@ class TestWhatTheClientIsSent(unittest.TestCase):
         self.assertEqual(third[-1]["content"]["parts"], [{"text": "done"}])
 
 
+class TestPausesWhenTheStreamFails(unittest.TestCase):
+    """Held pauses are still sent when the stream ends in an error."""
+
+    def test_a_pause_before_an_error_is_sent(self):
+        from shared.utils.langgraph.event_translator import translate_stream
+
+        async def stream():
+            yield (), "updates", {"__interrupt__": (_Interrupt("i1", {
+                CLIENT_TOOL_INTERRUPT_KEY: {"id": "c1", "name": "read", "args": {}}}),)}
+            raise RuntimeError("a sibling tool failed")
+
+        async def collect(sent):
+            async for event, _ in translate_stream(stream(), "root", "inv"):
+                sent.append(event)
+
+        sent = []
+        with self.assertRaises(RuntimeError):
+            asyncio.run(collect(sent))
+        self.assertEqual([e["longRunningToolIds"] for e in sent], [["c1"]])
+
+
 if __name__ == "__main__":
     unittest.main()
