@@ -570,7 +570,8 @@ function setupToolListeners(prefix) {
                     prefix + 'Shop',
                     prefix + 'SubagentDelegation',
                     prefix + 'ClientTools',
-                    prefix + 'Knowledge'
+                    prefix + 'Knowledge',
+                    prefix + 'UserProfile'
                 ];
 
                 if (toolCheckboxIds.includes(checkboxId)) {
@@ -612,7 +613,8 @@ function setupToolListeners(prefix) {
             prefix + 'ImageDataExtraction',
             prefix + 'Shop',
             prefix + 'SubagentDelegation',
-            prefix + 'ClientTools'
+            prefix + 'ClientTools',
+            prefix + 'UserProfile'
         ];
 
         toolCheckboxes.forEach(checkboxId => {
