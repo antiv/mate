@@ -1,8 +1,7 @@
 # Design: handing a conversation to a person
 
-Status: step 1.0 of the 2.5.0 plan (#587), before code. The open questions at the end
-are for the maintainer; the rest is a proposal that holds whichever way they go,
-unless a question says otherwise.
+Status: step 1.0 of the 2.5.0 plan (#587), before code. The four questions at the end
+were settled by the maintainer on 2026-12-20, each as proposed.
 
 ## Problem
 
@@ -163,17 +162,15 @@ person's words (#587, 1.3).
 - The operator's typing indicator and read receipts.
 - Voice.
 
-## Open questions
+## Decisions (settled 2026-12-20)
 
-1. **Who is an operator:** owners, admins and members with an agent role the agent
-   names (proposed), or a new workspace role "operator" beside owner, admin and
-   member?
-2. **What an operator sees:** every handed-over conversation of the workspace
-   (proposed; a project filter on the page), or only those of agents whose operator
-   role they have?
-3. **The name the person sees on an operator's answer:** the operator's display name,
-   or one name for the workspace ("Support team", set on the agent)? Proposed: the
-   workspace's name by default, the operator's own as an option.
-4. **When no one comes:** give the conversation back to the agent with a notice
-   (proposed), or keep it waiting and tell the person someone will answer later (for a
-   channel such as Slack or email, where a late answer still reaches them)?
+1. **Who is an operator:** owners and admins of the workspace, and members with an
+   agent role the agent names (`tool_config.handoff.operators`). No new workspace role.
+2. **What an operator sees:** every handed-over conversation of the workspace they may
+   take, with a project filter on the page. A member sees those of the agents whose
+   operator role they have.
+3. **The name on an operator's answer:** one name for the team, set on the agent
+   (`tool_config.handoff.team_name`, default "Support team"); the operator's own
+   display name is an option (`show_operator_name`).
+4. **When no one comes:** after `wait_minutes` the conversation goes back to the agent,
+   and the person is told so.
