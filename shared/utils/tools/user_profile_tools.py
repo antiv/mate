@@ -1,105 +1,204 @@
 """
-User profile tools for agents to read and update user profile data.
+The user profile tools: what an agent keeps on purpose about the person it talks to, as
+facts of its root agent (documents/design/profile-facts.md, #587 step 0.3). Every agent
+of the tree with the tools shares them; another root agent has its own.
 
-This module provides tools for agents to:
-- Read user profile data for personalization
-- Update user profile data when learning new information about the user
+- remember_about_user(fact): keeps one fact the person said about themselves.
+- forget_about_user(fact_id): deletes one of the person's facts.
+- get_user_profile(): the person's facts with their ids.
+- update_user_profile: replaced; it answers so and saves nothing, for instructions
+  written before 2.5 that still call it.
+
+An agent has them with tool_config.user_profile (#599). A fact is checked as one that
+long-term memory keeps: person_memory.refusal, then the agent's output guardrails (#600).
 """
 
 import json
 import logging
 from typing import Dict, Any, List, Optional, Tuple
 from google.adk.tools.tool_context import ToolContext
-from ..user_service import get_user_service
-from ..context_values import user_id_of as _get_user_id_from_context
+from ..context_values import context_values, user_id_of as _get_user_id_from_context
 
 logger = logging.getLogger(__name__)
+
+NOBODY = ("Nobody to remember: this conversation has no known person (an anonymous caller), "
+          "so nothing about them is kept.")
+
+
+def _person_of(tool_context: Any) -> Optional[str]:
+    """The person of the run (its end-user tag, as long-term memory keeps them), or None."""
+    from ..end_users import of_metadata
+    from ..person_memory import person_of_run
+    invocation = getattr(tool_context, "_invocation_context", None)
+    run_config = getattr(invocation, "run_config", None)
+    tag = of_metadata(getattr(run_config, "custom_metadata", None))
+    return person_of_run(tag, _get_user_id_from_context(tool_context))
+
+
+def _open_session() -> Any:
+    from ..database_client import get_database_client
+    db_client = get_database_client()
+    return db_client.get_session() if db_client else None
+
+
+def _root_of(tool_context: Any) -> Optional[str]:
+    """The root agent of the run: the facts are its. On ADK the invocation's agent's root;
+    the langgraph runtime gives the root's name as the agent's."""
+    invocation = getattr(tool_context, "_invocation_context", None)
+    agent = getattr(invocation, "agent", None)
+    if agent is not None:
+        name = getattr(getattr(agent, "root_agent", None) or agent, "name", None)
+        if name:
+            return name
+    return getattr(tool_context, "agent_name", None)
+
+
+def _scope(session: Any, root: Optional[str]) -> Dict[str, Optional[int]]:
+    """The workspace and project of the root agent."""
+    from ..log_projects import scope_of_agent
+    return scope_of_agent(session, root)
 
 
 def get_user_profile(tool_context: ToolContext = None) -> str:
     """
-    Get the current user's profile data.
-    
-    This tool allows the agent to retrieve the user's profile information
-    for personalization purposes. The profile data is automatically retrieved
-    for the current user based on the session context.
-    
+    Get the profile of the person you are talking to: the facts you (and the agents you
+    work with) kept about them, each with its id (for forget_about_user), and any profile written
+    before these facts existed. It is usually already in your instructions.
+
     Args:
         tool_context: Tool context (automatically provided by ADK)
-    
+
     Returns:
-        User profile data as text, or a message if no profile exists
+        The profile as text, or a message if there is none
     """
     try:
-        user_id = _get_user_id_from_context(tool_context)
-        if not user_id:
-            return "Error: Unable to determine user ID from context"
-        
-        user_service = get_user_service()
-        profile_data = user_service.get_user_profile(user_id)
-        
-        if profile_data:
-            return f"User Profile:\n\n{profile_data}"
-        else:
-            return "No profile data available for this user."
-    
+        from ..person_memory import profile_block
+        from ..models import User
+        session = _open_session()
+        if session is None:
+            return "Error: the profile could not be read"
+        try:
+            root = _root_of(tool_context)
+            scope = _scope(session, root)
+            person = _person_of(tool_context) if scope["workspace_id"] is not None else None
+            user_id = _get_user_id_from_context(tool_context)
+            legacy = session.query(User.profile_data).filter(User.user_id == user_id).scalar() \
+                if user_id else None
+            block = profile_block(session, scope["workspace_id"], root, person, "", legacy)
+        finally:
+            session.close()
+        return block or "No profile for this person yet."
     except Exception as e:
         logger.error(f"Error getting user profile: {e}", exc_info=True)
         return f"Error retrieving user profile: {str(e)}"
 
 
-def update_user_profile(
-    profile_data: str,
-    tool_context: ToolContext = None
-) -> str:
+def remember_about_user(fact: str, tool_context: ToolContext = None) -> str:
     """
-    Save the current user's profile: facts the user stated about themselves.
+    Keep one fact the person you are talking to said about themselves, for this and later
+    conversations with you and the agents you work with.
 
-    Use this only for what the user said about themselves in this conversation: their
-    name, role, background, skills, preferences or goals. Do not infer facts from a
-    question or a task. A question about a club, a job or a lesson does not mean the
-    user belongs to it or holds a role in it. When you are not sure the user meant a
-    fact about themselves, don't save it, or ask them first.
-
-    Include everything already in the profile together with the new facts, as clear,
-    structured text that can be read in later conversations.
+    Use it only for what the person stated about themselves: their name, role, background,
+    skills, preferences or goals, one fact per call, in a short sentence. Do not infer
+    facts from a question or a task. A question about a club, a job or a lesson does not
+    mean the person belongs to it or holds a role in it. When you are not sure the person
+    meant a fact about themselves, don't save it, or ask them first. Never keep a password,
+    a card number or a key.
 
     Args:
-        profile_data: The complete profile data to save (as text). Should be well-formatted
-                     and include ALL relevant information about the user, merging new information
-                     with existing profile data.
+        fact: One fact, at most 300 characters, such as "Coaches juniors at a chess club."
         tool_context: Tool context (automatically provided by ADK)
-    
+
     Returns:
-        Success message or error description
+        The fact's id when it was kept, or why it was not
     """
     try:
-        user_id = _get_user_id_from_context(tool_context)
-        if not user_id:
-            return "Error: Unable to determine user ID from context"
-        
-        if not profile_data or not profile_data.strip():
-            return "Error: Profile data cannot be empty"
-
-        profile_data, refused = _checked(profile_data.strip(), tool_context)
+        from .. import person_memory
+        fact = " ".join((fact or "").split())
+        reason = person_memory.refusal(fact)
+        if reason:
+            return f"Not saved: the fact is {reason}. Keep one short fact per call, never a secret."
+        person = _person_of(tool_context)
+        if person is None:
+            return NOBODY
+        fact, refused = _checked(fact, tool_context)
         if refused:
-            return f"Not saved: {refused}. The profile was kept as it was."
-
-        user_service = get_user_service()
-        success = user_service.update_user_profile(user_id, profile_data)
-        
-        if success:
-            return f"Successfully updated user profile. The profile now contains:\n\n{profile_data}"
-        else:
-            return "Error: Failed to update user profile. Please try again."
-    
+            return f"Not saved: {refused}."
+        session = _open_session()
+        if session is None:
+            return "Error: the fact could not be saved"
+        try:
+            root = _root_of(tool_context)
+            scope = _scope(session, root)
+            if scope["workspace_id"] is None or not root:
+                return "Error: this agent belongs to no workspace, so nothing is kept"
+            row, renewed = person_memory.remember_fact(
+                session, scope["workspace_id"], scope["project_id"], root, person,
+                _get_user_id_from_context(tool_context), fact, context_values(tool_context)[2])
+            session.commit()
+            fact_id = row.id
+        finally:
+            session.close()
+        return (f"Already known, kept for longer (fact {fact_id})." if renewed
+                else f"Saved as fact {fact_id}: {fact}")
     except Exception as e:
-        logger.error(f"Error updating user profile: {e}", exc_info=True)
-        return f"Error updating user profile: {str(e)}"
+        logger.error(f"Error saving a profile fact: {e}", exc_info=True)
+        return f"Error saving the fact: {str(e)}"
+
+
+def forget_about_user(fact_id: int, tool_context: ToolContext = None) -> str:
+    """
+    Delete one fact about the person you are talking to, by its id (shown in your
+    instructions and by get_user_profile): when the person asks you to forget it, or it
+    turns out to be wrong.
+
+    Args:
+        fact_id: The fact's id
+        tool_context: Tool context (automatically provided by ADK)
+
+    Returns:
+        Whether the fact was deleted
+    """
+    try:
+        from .. import person_memory
+        person = _person_of(tool_context)
+        if person is None:
+            return NOBODY
+        session = _open_session()
+        if session is None:
+            return "Error: the fact could not be deleted"
+        try:
+            root = _root_of(tool_context)
+            scope = _scope(session, root)
+            deleted = scope["workspace_id"] is not None and bool(root) and person_memory.forget_fact(
+                session, scope["workspace_id"], root, person, int(fact_id))
+            session.commit()
+        finally:
+            session.close()
+        return f"Fact {fact_id} deleted." if deleted else f"No fact {fact_id} about this person."
+    except Exception as e:
+        logger.error(f"Error deleting a profile fact: {e}", exc_info=True)
+        return f"Error deleting the fact: {str(e)}"
+
+
+def update_user_profile(profile_data: str = "", tool_context: ToolContext = None) -> str:
+    """
+    Replaced: call remember_about_user with one fact the person said about themselves,
+    and forget_about_user to delete one. This tool saves nothing.
+
+    Args:
+        profile_data: Ignored
+        tool_context: Tool context (automatically provided by ADK)
+
+    Returns:
+        Which tools to use instead
+    """
+    return ("Not saved: update_user_profile was replaced. Call remember_about_user once for each "
+            "fact the person said about themselves, and forget_about_user(fact_id) to delete one.")
 
 
 def _checked(profile_data: str, tool_context: Any) -> Tuple[str, Optional[str]]:
-    """The profile as it may be stored and None, or why it may not be: the same checks as a
+    """The text as it may be stored and None, or why it may not be: the same checks as a
     fact long-term memory keeps (person_memory.looks_like_secret, then the agent's output
     guardrails, which may redact it)."""
     from ..person_memory import looks_like_secret
@@ -109,7 +208,6 @@ def _checked(profile_data: str, tool_context: Any) -> Tuple[str, Optional[str]]:
     agent = _agent_config(getattr(tool_context, "agent_name", None))
     if agent is None or not agent.guardrail_config:
         return profile_data, None
-    from ..context_values import context_values
     from ..memory_extraction import guarded_text
     try:
         guarded = guarded_text(agent, profile_data, context_values(tool_context)[2])
@@ -125,10 +223,8 @@ def _agent_config(agent_name: Optional[str]) -> Any:
     """The agent's row, or None (no name, no database, or an agent only in code)."""
     if not agent_name:
         return None
-    from ..database_client import get_database_client
     from ..models import AgentConfig
-    db_client = get_database_client()
-    session = db_client.get_session() if db_client else None
+    session = _open_session()
     if session is None:
         return None
     try:
@@ -140,7 +236,8 @@ def _agent_config(agent_name: Optional[str]) -> Any:
         session.close()
 
 
-PROFILE_TOOL_NAMES = frozenset({"get_user_profile", "update_user_profile"})
+PROFILE_TOOL_NAMES = frozenset({"get_user_profile", "remember_about_user", "forget_about_user",
+                                "update_user_profile"})
 
 
 def profile_enabled(tool_config: Any) -> bool:
@@ -188,9 +285,7 @@ def create_user_profile_tools_from_config(config: Dict[str, Any]) -> List[Any]:
         if not profile_enabled(tool_config_dict):
             return []
         
-        # Add both tools
-        tools.append(get_user_profile)
-        tools.append(update_user_profile)
+        tools += [get_user_profile, remember_about_user, forget_about_user, update_user_profile]
         
         logger.info(f"Created user profile tools for agent {config.get('name', 'unknown')}")
         

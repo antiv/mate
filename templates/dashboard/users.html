@@ -97,9 +97,14 @@
                 <p class="m-hint"><code class="m-code">admin</code> makes a platform administrator, <code class="m-code">pending</code> keeps a sign-up out. Agent roles are set per workspace, on its <a href="/dashboard/members" class="m-link">Members</a> page.</p>
             </div>
             <div class="m-field">
-                <label for="editUserProfile">Profile Data</label>
-                <p class="m-hint">User profile information for agent personalization</p>
-                <textarea id="editUserProfile" rows="12" class="m-input m-input-mono" placeholder="Enter user profile data..."></textarea>
+                <span class="m-label">Profile facts</span>
+                <p class="m-hint">What agents with the User Profile tool kept about this person, by workspace and root agent. A root agent and its sub-agents are given only its own facts.</p>
+                <ul id="editUserFacts" class="m-stack cfg-tight" aria-live="polite"></ul>
+            </div>
+            <div class="m-field">
+                <label for="editUserProfile">Profile Data (before 2.5)</label>
+                <p class="m-hint">The profile as written before 2.5. Agents with the User Profile tool are still given it, in every workspace, but no longer add to it. Clear it once the facts above cover it.</p>
+                <textarea id="editUserProfile" rows="8" class="m-input m-input-mono" placeholder="Empty"></textarea>
             </div>
         </div>
         <div class="m-dialog-foot">

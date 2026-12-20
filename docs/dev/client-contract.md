@@ -352,7 +352,7 @@ answers what the agents of the request's workspace remember about the person, th
 recently updated first:
 
 ```json
-{"memories": [{"id": 7, "agent": "bot", "content": "Works from Belgrade.",
+{"memories": [{"id": 7, "agent": "bot", "kind": "memory", "content": "Works from Belgrade.",
                "created_at": "...", "updated_at": "...", "expires_at": "2027-06-03T10:00:00+00:00"}]}
 ```
 
@@ -365,6 +365,9 @@ DELETE /api/client/memories/{id}            {"deleted": 1}
   `X-MATE-End-User`, the person an app's token names, as on `/run_sse`. Only their
   memories are listed or deleted; another person's `id` answers 404.
 - With `agent`, that agent's only. An agent of another workspace answers 404.
+- `kind` is `memory` for what long-term memory kept after a conversation, or `profile`
+  for a fact an agent kept on purpose with the **User Profile** tool. Both are listed
+  and deleted the same way.
 - `expires_at` is when the fact is forgotten unless the person says it again. A fact
   past it may be listed until the server's nightly pass deletes it.
 - Each deletion is in the audit log, without the facts.

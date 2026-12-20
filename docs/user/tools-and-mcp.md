@@ -40,7 +40,7 @@ only be adjusted there. In the Visual Builder they are in a dialog.
 | **Image Tools** | Generate images. Type any LiteLLM image model in the dialog (suggestions list common ones), or leave it empty for the server's default, set under [Settings](settings.md). | An API key for the chosen model's provider. |
 | **Image Data Extraction** | Read structured data out of an image. | A vision model, set in the dialog. |
 | **Memory Blocks** | Read and update the project's shared notes. See [Memory blocks](memory-blocks.md). | Nothing. |
-| **User Profile** (`user_profile`) | Read and save the profile of the person it is talking to: facts the person said about themselves, such as their name or their preferences. Profiles are shown on the **Users** page. | Nothing. Off for a new agent. Agents made before 2.5 had it without the option and keep it turned on, but for MATE Help. |
+| **User Profile** (`user_profile`) | Keep, read and forget facts the person it is talking to said about themselves, such as their name or their preferences. The facts are the root agent's; the **Users** page lists them. | Nothing. Off for a new agent. Agents made before 2.5 had it without the option and keep it turned on, but for MATE Help. |
 | **Knowledge** | Search the documents of the project's knowledge sources (uploads, sites, Google Drive, S3) and cite them: each result gives the source's name, the document's title, its link and the excerpt. Tick the sources it may search (none ticked: all of the project's) and set **Results per search** (5 by default, at most 20). | Sources in the agent's project, on the [Knowledge](knowledge.md) page. |
 | **Create Agent** | Create, read, change and delete other agents, and list the [model groups](model-groups.md) they can be on. | Nothing. Give this only to agents you trust to redesign your setup. |
 | **Code Executor** | Run Python and shell commands on the server. | See the warning below. |
@@ -57,10 +57,20 @@ An agent with **User Profile** ticked is given the profile of the person it is
 talking to with each conversation, and so are the sub-agents of a root agent that has
 it ticked. Other agents are not given it.
 
+The profile is a list of short facts, each kept with `remember_about_user` (one fact,
+at most 300 characters) and deleted with `forget_about_user`. The facts belong to the
+root agent: it and its sub-agents share them, and another root agent, in the same
+workspace or another, has its own. A fact is kept for a year after it was last saved;
+saving the same fact again renews it. Up to 20 facts, the ones that best fit the
+person's latest message, are given to the model, after any profile text written before
+2.5. The older `update_user_profile` saves nothing any more and tells the agent to use
+the new tools.
+
 What an agent saves is checked first, as a fact [long-term memory](long-term-memory.md)
-keeps: a profile with a password, a card or social security number, or an API key in
-it is refused, and the agent's output guardrails can block or redact it. A refused
-save keeps the profile as it was, and the agent is told why.
+keeps: a fact with a password, a card or social security number, or an API key in it
+is refused, and the agent's output guardrails can block or redact it. A refused fact
+is not kept, and the agent is told why. A conversation without a known person (an
+anonymous caller) keeps nothing.
 
 > **The code executor is not a sandbox.** Whatever the agent decides to run, runs on
 > the server with the server's permissions. MATE refuses to load it on an agent that

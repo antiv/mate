@@ -1642,7 +1642,8 @@ class PersonMemory(Base):
     person is the run's end-user tag (id:<hmac>, shared/utils/end_users.py), never the
     value it was made from. via is user, widget or app, and via_id the widget key's id
     or the token owner's user id. embedding is float32 little-endian bytes as in
-    knowledge_chunks; NULL when no embedding model is set. See shared/utils/person_memory.py.
+    knowledge_chunks; NULL when no embedding model is set. kind tells a memory from a
+    profile fact (V073). See shared/utils/person_memory.py.
     """
 
     __tablename__ = 'person_memories'
@@ -1664,6 +1665,8 @@ class PersonMemory(Base):
     # When it was last added, confirmed or changed
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     expires_at = Column(DateTime, nullable=False)
+    # memory (extracted by long-term memory) or profile (kept with remember_about_user), V073
+    kind = Column(String(10), nullable=False, default='memory', server_default='memory')
 
     __table_args__ = (
         Index('ix_person_memories_person', 'workspace_id', 'agent_name', 'person'),

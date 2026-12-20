@@ -201,7 +201,6 @@ class TestLangGraphSnapshotAgent(unittest.TestCase):
                   new=AsyncMock(return_value=[])),
             patch("shared.utils.langgraph.agent_builder._load_child_configs",
                   side_effect=lambda name: self.children.get(name, [])),
-            patch("shared.utils.langgraph.hooks.get_user_profile_block", return_value=None),
         ]
         for p in patches:
             p.start()

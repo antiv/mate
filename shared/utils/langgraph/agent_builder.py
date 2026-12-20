@@ -211,14 +211,13 @@ def _fallback_model(config: Dict[str, Any]) -> Optional[str]:
 def _make_prompt(instruction: Optional[str], transfer_note: Optional[str] = None,
                  structured_note: Optional[str] = None, include_contents: Optional[str] = None,
                  with_profile: bool = False):
-    """Prompt runnable: instruction + optional transfer note + per-user profile block (for
-    an agent with the profile tools, or whose root agent has them) + the person's
-    memories, which the executor read for the run (RunContext.memories).
+    """Prompt runnable: instruction + optional transfer note + the person's profile (for
+    an agent with the profile tools, or whose root agent has them) and memories, which
+    the executor read for the run (RunContext.profile, RunContext.memories).
 
     include_contents="none" shows the model only the current turn, as on ADK."""
     from langchain_core.messages import SystemMessage
     from langchain_core.runnables import RunnableLambda
-    from shared.utils.langgraph.hooks import get_user_profile_block
     from shared.utils.langgraph.tool_adapter import get_run_context
 
     def build_messages(state, config=None):
@@ -229,11 +228,9 @@ def _make_prompt(instruction: Optional[str], transfer_note: Optional[str] = None
             sections.append(transfer_note)
         if structured_note:
             sections.append(structured_note)
-        user_id = ((config or {}).get("configurable") or {}).get("user_id")
-        profile_block = get_user_profile_block(user_id) if with_profile else None
-        if profile_block:
-            sections.append(profile_block)
         run_context = get_run_context()
+        if with_profile and run_context is not None and run_context.profile:
+            sections.append(run_context.profile)
         if run_context is not None and run_context.memories:
             sections.append(run_context.memories)
         messages = list(state["messages"])

@@ -414,12 +414,16 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
     run_context = RunContext(app_name=app_name, user_id=user_id, session_id=session_id,
                              agent_name=built.name, state=store.get_state(session_id))
     from shared.utils import person_memory
+    run_context.end_user = end_user
+    import asyncio
+    # Read once for the run, as on ADK: every agent of the tree is given its root's
+    query = meta.get("redacted_text") or _text_of_new_message(new_message)
     if person_memory.is_person(end_user):
-        import asyncio
-        # Read once for the run, as on ADK: every agent of the tree is given its root's
-        query = meta.get("redacted_text") or _text_of_new_message(new_message)
         run_context.memories = await asyncio.to_thread(person_memory.recall_block, app_name,
                                                        end_user, query, user_id)
+    # The prompt adds it for the agents with the profile tools only (_make_prompt)
+    run_context.profile = await asyncio.to_thread(person_memory.profile_block_of_run, app_name,
+                                                  end_user, query, user_id)
     context_token = set_run_context(run_context)
     try:
         while True:

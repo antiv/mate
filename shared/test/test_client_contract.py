@@ -233,7 +233,7 @@ class TestWidget(_ClientContract):
         self.assertEqual(resp.status_code, 200, resp.text)
         (memory,) = resp.json()["memories"]
         self.assertEqual((memory["agent"], memory["content"]), (AGENT, "Prefers short answers."))
-        self.assertEqual(set(memory), {"id", "agent", "content", "created_at", "updated_at", "expires_at"})
+        self.assertEqual(set(memory), {"id", "agent", "kind", "content", "created_at", "updated_at", "expires_at"})
         resp = self.client.delete(f"/widget/api/memories/{memory['id']}?user_id=visitor-7", headers=headers)
         self.assertEqual(resp.json(), {"deleted": 1})
         resp = self.client.delete("/widget/api/memories?user_id=visitor-7", headers=headers)
@@ -644,7 +644,7 @@ class TestDesktopClient(_DesktopClient):
         self.assertEqual(resp.status_code, 200, resp.text)
         (memory,) = resp.json()["memories"]
         self.assertEqual((memory["agent"], memory["content"]), (AGENT, "Works from Belgrade."))
-        self.assertEqual(set(memory), {"id", "agent", "content", "created_at", "updated_at", "expires_at"})
+        self.assertEqual(set(memory), {"id", "agent", "kind", "content", "created_at", "updated_at", "expires_at"})
         self.assertEqual(self.client.get(f"/api/client/memories?agent={AGENT}", headers=self._headers()).json(),
                          resp.json())
         self.assertEqual(self.client.get("/api/client/memories?agent=nope", headers=self._headers()).status_code, 404)
