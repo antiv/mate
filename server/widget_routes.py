@@ -555,6 +555,15 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
     scoped_user = f"widget_{wk.id}_{user_id}"
     app_name = (wk.agent_name or "").strip()
 
+    # /memories and /forget: answered here, without the agent (server/channel_commands.py)
+    from server import channel_commands
+    only_text = all(isinstance(p, dict) and set(p) == {"text"} for p in (body.get("parts") or []))
+    command = channel_commands.parse(message_text) if only_text else None
+    if command:
+        reply = await asyncio.to_thread(_visitor_command, wk, user_id, command, request)
+        return StreamingResponse(_command_stream(session_id, app_name, reply),
+                                 media_type="text/event-stream")
+
     # ADK requires a valid session — create one if missing or explicitly requested
     if not session_id or new_session:
         session_id = await _create_adk_session(app_name, scoped_user)
@@ -668,6 +677,27 @@ async def widget_approvals(user_id: str = Query("anonymous"), session_id: str = 
     from shared.utils.approval_chat import chat_view, parse_calls
     return await chat_view((wk.agent_name or "").strip(), f"widget_{wk.id}_{user_id}", session_id,
                            parse_calls(calls))
+
+
+def _visitor_command(wk: WidgetApiKey, user_id: Any, command: tuple, request: Request) -> str:
+    """The reply to /memories or /forget for a visitor, as /api/memories answers them.
+    Blocking."""
+    from server import channel_commands
+    found = _visitor_memories(wk, user_id) if isinstance(user_id, str) else None
+    if found is None:
+        return channel_commands.answer(command, None, "", None, f"widget_{wk.id}")
+    workspace_id, agent_name, person = found
+    return channel_commands.answer(command, workspace_id, agent_name, person, f"widget_{wk.id}", request)
+
+
+async def _command_stream(session_id: str, app_name: str, reply: str):
+    """The reply as the agent's one event, after the session event the client stores.
+    Nothing of it goes into the conversation's history."""
+    import json as _json
+    if session_id:
+        yield f"data: {_json.dumps({'session_id': session_id})}\n\n".encode()
+    event = {"author": app_name, "content": {"role": "model", "parts": [{"text": reply}]}}
+    yield f"data: {_json.dumps(event)}\n\n".encode()
 
 
 def _visitor_memories(wk: WidgetApiKey, user_id: str) -> Optional[tuple]:

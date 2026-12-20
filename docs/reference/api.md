@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **355** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **356** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 330 routes.
+Port 8000. Everything a browser or an external client talks to. 331 routes.
 
 ### Authentication
 
@@ -550,6 +550,7 @@ Proxies to ADK API documentation (Swagger, ReDoc, OpenAPI schema).
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `POST` | `/integrations/slack/commands` | The /memories and /forget slash commands (#587, 0.6): answered to the Slack user alone (ephemeral), for the integration's agent, without running it | server/slack_routes.py · slack_commands |
 | `POST` | `/integrations/slack/events` | — | server/slack_routes.py · slack_events |
 | `POST` | `/integrations/slack/interactions` | Handle Block Kit button clicks | server/slack_routes.py · slack_interactions |
 

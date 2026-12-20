@@ -9,7 +9,7 @@ session_id so multi-turn threads persist. ReplyCollector reads the reply out of
 
 import json
 import logging
-from typing import List
+from typing import List, Optional
 from urllib.parse import quote
 
 import httpx
@@ -95,20 +95,23 @@ async def _ensure_session(client: httpx.AsyncClient, base: str, agent_name: str,
 
 
 async def run_agent_message(agent_name: str, user_id: str, session_id: str,
-                            text: str, timeout: float = 120.0) -> str:
+                            text: str, timeout: float = 120.0,
+                            end_user: Optional[str] = None) -> str:
     """
     Send `text` to `agent_name` under (user_id, session_id) and return the final
     assistant text.
     """
-    return (await run_agent(agent_name, user_id, session_id, text, timeout)).reply
+    return (await run_agent(agent_name, user_id, session_id, text, timeout, end_user)).reply
 
 
 async def run_agent(agent_name: str, user_id: str, session_id: str,
-                    text: str, timeout: float = 120.0) -> ReplyCollector:
+                    text: str, timeout: float = 120.0,
+                    end_user: Optional[str] = None) -> ReplyCollector:
     """
     Send `text` to `agent_name` under (user_id, session_id) and return what it answered,
     or why it didn't. Reuses the ADK /run_sse contract shared by the widget, OpenAI
-    and trigger surfaces.
+    and trigger surfaces. end_user: the run's end-user tag (shared/utils/end_users.py),
+    the person memory and the profile are kept for; None for a run without one.
     """
     cfg = get_adk_config()
     base = f"http://{cfg['adk_host']}:{cfg['adk_port']}"
@@ -120,6 +123,9 @@ async def run_agent(agent_name: str, user_id: str, session_id: str,
         "new_message": {"role": "user", "parts": [{"text": text}]},
         "streaming": True,
     }
+    if end_user:
+        from shared.utils.end_users import stamp
+        stamp(payload, end_user)
 
     collector = ReplyCollector()
 

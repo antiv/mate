@@ -82,6 +82,8 @@ Invite the bot to a channel with `/invite @YourBot`, then write
   roles are tracked per person. They appear on the **Users** page as
   `slack_<team id>_<user id>`. The same Slack user id in two workspaces is two MATE
   users, with their own roles, profile, connected accounts and memory.
+- An agent with [long-term memory](long-term-memory.md) or the **User Profile** tool
+  remembers each Slack user by that id, as it does a signed-in user.
 - For an agent outside MATE's Default workspace the id names that workspace too,
   `slack_w<workspace id>_<team id>_<user id>`. Whatever team its integration names, a
   Slack user there is never one of the Default workspace's users, with their roles.
@@ -136,6 +138,22 @@ open a link work without this step.
 The same setting carries **Approve** and **Reject** on a request waiting for approval,
 when an agent sends its requests to a Slack channel. That needs the `users:read` and
 `users:read.email` scopes too: see [Deciding in Slack](approvals.md#deciding-in-slack).
+
+## What the agent keeps about you
+
+A person can see and delete what the agent keeps about them with `/memories` and
+`/forget` ([Long-term memory](long-term-memory.md)). Slack takes a message that starts
+with `/` as one of its own commands, so add them to the Slack app:
+
+1. Open **Slash Commands** and choose **Create New Command**.
+2. Command `/memories`, **Request URL** the events URL ending in
+   `/integrations/slack/commands`, a short description such as "What the bot keeps
+   about you". Save.
+3. Do the same for `/forget`, with the usage hint `[number | all]`.
+
+Reinstall the app when Slack asks. The answer is shown only to the person who sent the
+command. Typed in a direct message to the bot, without the slash command set up, the
+bot answers too; mentioned in a channel, it asks for a direct message instead.
 
 ## Trying it on your own machine
 

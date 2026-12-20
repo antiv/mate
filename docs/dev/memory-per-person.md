@@ -10,6 +10,8 @@ covers:
   - server/memory_routes.py
   - server/client_routes.py
   - server/widget_routes.py
+  - server/channel_commands.py
+  - server/slack_routes.py
   - shared/utils/models.py::PersonMemory
   - shared/utils/models.py::MemoryExtraction
   - shared/sql/migrations/*/V070__person_memories.sql
@@ -80,7 +82,10 @@ The person is the run's end-user tag on the usage log (`token_usage_logs.end_use
 one. A conversation without one is not read:
 
 - anonymous widget visitors and runs with only an IP address;
-- triggers, Slack, A2A and evals, which have no tag.
+- triggers, A2A and evals, which have no tag.
+
+A Slack user's runs carry the tag of their MATE user id (`slack_routes._person_of`,
+`run_agent(end_user=...)`), so `via` is `user` for them, as for a signed-in user.
 
 A memory row holds the tag, never the value it was made from. `via_of()` records how the
 person came, from the session's `user_id`:
@@ -297,6 +302,14 @@ Datetimes are sent as UTC (`+00:00`).
   (`person_memory.memories_of_person`, `delete_of_person`). A deletion writes a
   `person_memory.delete` entry per agent with `scope` `own`, the tag and the count (and
   `memory_id` for one), by the caller, or by `widget_<key id>` for a visitor.
+- **From the chat** (`server/channel_commands.py`): `/memories` and `/forget <id>` /
+  `/forget all` in the widget's `/widget/api/chat` and in Slack (the slash commands on
+  `POST /integrations/slack/commands`, signed as events are and answered `ephemeral`,
+  or typed in a direct message) go to `own_memories` and `forget_own` for the agent of
+  the key or the integration, without running it. The widget answers with its session
+  event and one agent event; a message with an attachment or a function response is
+  not a command. Slack finds the person as `_dispatch` does (`_slack_user_id`) and the
+  audit entry's actor is the Slack user's id; the widget's is `widget_<key id>`.
 - `GET /api/client/context` estimates the tokens of the same person's recall block
   (`memories_tokens`): `block_of` over their `RECALL_LIMIT` most recently updated
   memories that haven't expired, since it has no query to rank them by
