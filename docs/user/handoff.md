@@ -132,6 +132,10 @@ conversations, but never one of their own. A member who is an operator gets
 
 **History** lists every hand-over and how it ended.
 
+An app that signs in to MATE, such as MATE Workroom, can do the same with the routes of
+[A client's contract](../dev/client-contract.md#handed-over-conversations), and hear of a
+new hand-over within seconds from its notifications.
+
 Each hand-over, each one taken, answered (without the text), handed back or that ran
 out is in the audit log (**Usage and audit**), as `handoff.start`, `handoff.take`,
 `handoff.answer`, `handoff.close` and `handoff.expire`.

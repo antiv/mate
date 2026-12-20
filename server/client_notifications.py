@@ -8,12 +8,20 @@ In the request's workspace, for the signed-in person:
 - decisions: the requests of their own runs decided after `since`;
 - sessions: their sessions with the agents they may chat with that changed after
   `since`, such as a run that went on after an approval or finished while the app was
-  in the background.
+  in the background;
+- handoffs: for an operator, the conversations handed over to the team that wait, and
+  those they took (#587, 4).
 
 It is read from the database on each call, so it works with any number of server
 processes. The answer's next_since goes into the next call; it starts a few seconds
 back, so an item may come twice and a client keys on its id.
+
+stream() gives the same answers as server-sent events, so the app hears of them without
+waiting for its next poll (GET /api/client/notifications/stream).
 """
+
+import asyncio
+import json
 
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -23,6 +31,12 @@ from server.request_context import RequestContext
 # How far next_since starts before the answer, for a row written while it was read
 OVERLAP_SECONDS = 5
 LIMIT = 50
+# The stream reads the database this often, says it is alive this often when nothing
+# changed, and ends after STREAM_SECONDS, so the app connects again with a token that
+# is still good
+CHECK_SECONDS = 3.0
+KEEPALIVE_SECONDS = 15.0
+STREAM_SECONDS = 600.0
 
 
 def parse_since(raw: Optional[str]) -> Optional[datetime]:
@@ -71,6 +85,22 @@ def _decided(session: Any, ctx: RequestContext, since: datetime) -> List[Dict[st
              "resume_status": r.resume_status} for r in rows]
 
 
+def _handed_over(session: Any, ctx: RequestContext) -> List[Dict[str, Any]]:
+    from sqlalchemy import and_, or_
+    from shared.utils import handoff
+    from shared.utils.models import Handoff
+    filters = handoff.operator_filters(session, ctx.workspace_id, ctx.user_id, ctx.is_admin)
+    if filters is None:
+        return []
+    rows = (session.query(Handoff)
+            .filter(*filters, or_(Handoff.status == handoff.WAITING,
+                                  and_(Handoff.status == handoff.TAKEN, Handoff.operator == ctx.user_id)))
+            .order_by(Handoff.started_at.desc(), Handoff.id.desc()).limit(LIMIT))
+    return [{"id": r.id, "agent_name": r.agent_name, "status": r.status, "channel": r.channel,
+             "new_messages": r.new_messages or 0, "started_at": _iso(r.started_at),
+             "expires_at": _iso(r.expires_at), "taken_at": _iso(r.taken_at)} for r in rows]
+
+
 def _changed_sessions(dashboard: Any, ctx: RequestContext, since: datetime) -> List[Dict[str, Any]]:
     configs = dashboard._get_all_agent_configs(workspace_id=ctx.workspace_id)
     agents = {c["name"] for c in dashboard._chat_agents(ctx, configs)}
@@ -88,8 +118,53 @@ def notifications(dashboard: Any, ctx: RequestContext, since: Optional[datetime]
     try:
         approvals = _waiting(session, ctx)
         decisions = _decided(session, ctx, since) if since else []
+        handoffs = _handed_over(session, ctx)
     finally:
         session.close()
     sessions = _changed_sessions(dashboard, ctx, since) if since and dashboard is not None else []
     return {"next_since": (now - timedelta(seconds=OVERLAP_SECONDS)).isoformat(),
-            "approvals": approvals, "decisions": decisions, "sessions": sessions}
+            "approvals": approvals, "decisions": decisions, "sessions": sessions, "handoffs": handoffs}
+
+
+def _waiting_now(answer: Dict[str, Any]) -> Any:
+    """What the lists listed while they wait say: a change in it is news."""
+    return (tuple(a["id"] for a in answer["approvals"]),
+            tuple((h["id"], h["status"], h["new_messages"]) for h in answer["handoffs"]))
+
+
+def _event(name: str, data: Dict[str, Any]) -> str:
+    return f"event: {name}\ndata: {json.dumps(data)}\n\n"
+
+
+async def stream(request: Any, dashboard: Any, ctx: RequestContext, since: Optional[datetime]):
+    """Server-sent events of GET /api/client/notifications/stream: a notifications event
+    with the poll's answer at once, then each time something waiting changed or a
+    decision or a session came that wasn't sent yet; a comment line when nothing did for
+    KEEPALIVE_SECONDS; an end event with next_since after STREAM_SECONDS."""
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    last_sent = started
+    seen: Any = None
+    sent = set()
+    next_since = None
+    while loop.time() - started < STREAM_SECONDS:
+        if await request.is_disconnected():
+            return
+        answer = await asyncio.to_thread(notifications, dashboard, ctx, since)
+        next_since = answer["next_since"]
+        # The overlap of next_since brings an item again: send each once
+        answer["decisions"] = [d for d in answer["decisions"] if ("decision", d["id"]) not in sent]
+        answer["sessions"] = [s for s in answer["sessions"] if ("session", s["id"], s["updated_at"]) not in sent]
+        sent.update(("decision", d["id"]) for d in answer["decisions"])
+        sent.update(("session", s["id"], s["updated_at"]) for s in answer["sessions"])
+        now_waiting = _waiting_now(answer)
+        if seen is None or now_waiting != seen or answer["decisions"] or answer["sessions"]:
+            yield _event("notifications", answer)
+            last_sent = loop.time()
+        elif loop.time() - last_sent >= KEEPALIVE_SECONDS:
+            yield ": alive\n\n"
+            last_sent = loop.time()
+        seen = now_waiting
+        since = parse_since(next_since)
+        await asyncio.sleep(CHECK_SECONDS)
+    yield _event("end", {"next_since": next_since})
