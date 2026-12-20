@@ -326,6 +326,38 @@ async def _handoff_notice(app_name: str, user_id: str, session_id: str,
         return None
 
 
+def _while_with_the_team(events: List[Dict[str, Any]], current_id: str) -> List[HumanMessage]:
+    """The person's messages and the operators' answers since the agent last answered,
+    when the conversation was handed over in between: the graph's state has none of
+    them, as the hand-over's gate ended those runs before the graph. An operator's
+    answer is given as ADK gives another author's turn. [] otherwise."""
+    from shared.utils.handoff import MARKER, OPERATOR_AUTHOR
+    since: List[Dict[str, Any]] = []
+    for event in reversed(events or []):
+        if event.get("id") == current_id:
+            continue
+        author = event.get("author")
+        marked = (event.get("customMetadata") or {}).get(MARKER)
+        if author not in ("user", OPERATOR_AUTHOR) and not marked:
+            break
+        since.append(event)
+    since.reverse()
+    if not any(e.get("author") == OPERATOR_AUTHOR or (e.get("customMetadata") or {}).get(MARKER)
+               for e in since):
+        return []
+    messages = []
+    for event in since:
+        text = " ".join(p.get("text", "") for p in ((event.get("content") or {}).get("parts") or [])
+                        if p.get("text") and not p.get("thought")).strip()
+        if not text:
+            continue
+        if event.get("author") == "user":
+            messages.append(HumanMessage(content=text))
+        elif event.get("author") == OPERATOR_AUTHOR:
+            messages.append(HumanMessage(content=f"For context: [operator] said: {text}"))
+    return messages
+
+
 async def execute_run(app_name: str, user_id: str, session_id: str,
                       new_message: Dict[str, Any], invocation_id: str,
                       custom_metadata: Optional[Dict[str, Any]] = None
@@ -421,7 +453,8 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
         user_text = _text_of_new_message(new_message)
         root_engine = built.guardrail_engines.get(app_name)
         block_message = check_input_guardrails(root_engine, user_text, app_name, meta)
-        store.append_event(session_id, _user_event(new_message, invocation_id))
+        user_event = _user_event(new_message, invocation_id)
+        store.append_event(session_id, user_event)
         handoff_notice = await _handoff_notice(app_name, user_id, session_id, end_user, user_text)
         if handoff_notice:
             notice_event = _notice_event(app_name, invocation_id, handoff_notice)
@@ -434,7 +467,9 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
             store.append_event(session_id, block_event)
             yield block_event
             return
-        graph_input = {"messages": [_new_message_to_human_message(
+        # What the graph didn't see while the conversation was with the team
+        missed = _while_with_the_team(store.get_events(session_id, app_name), user_event["id"])
+        graph_input = {"messages": missed + [_new_message_to_human_message(
             new_message, text_override=meta.get("redacted_text"))]}
 
     # The client's tools as the agent has them: its own win a name clash

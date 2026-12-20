@@ -130,8 +130,7 @@ async def answer_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_
     event = handoff.operator_event(text.strip(), label)
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(_agent_server_url(f"api/operator-event/{_session_path(found)}"),
-                                         json={"event": event})
+            response = await client.post(handoff.event_url(found), json={"event": event})
         response.raise_for_status()
     except httpx.HTTPError as e:
         logger.error("Answer to hand-over %s not written: %s", handoff_id, e)
@@ -145,4 +144,7 @@ def hand_back_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_req
     """Give the conversation back to the agent. A member hands back one waiting or one
     they took; an admin any open one."""
     filters, is_admin = _require(ctx)
-    return {"handoff": _outcome(*handoff.hand_back(handoff_id, ctx.user_id, filters, is_admin=is_admin))}
+    found = _outcome(*handoff.hand_back(handoff_id, ctx.user_id, filters, is_admin=is_admin))
+    # The person is told the agent answers again
+    handoff.write_event(found, handoff.notice_event(found["app_name"], handoff.NOTICE_BACK, handoff.KIND_BACK))
+    return {"handoff": found}
