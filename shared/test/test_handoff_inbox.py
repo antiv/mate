@@ -176,8 +176,12 @@ class TestTakeAnswerHandBack(_Inbox):
     def test_hand_back(self) -> None:
         self.admin.post(f"{API}/{self.ids['of_a']}/take")
         # A member hands back only what they took, or what waits
-        self.assertEqual(self.alice.post(f"{API}/{self.ids['of_a']}/hand-back").status_code, 409)
-        self.assertEqual(self.admin.post(f"{API}/{self.ids['of_a']}/hand-back").status_code, 200)
+        with patch.object(handoff, "write_event", return_value=True) as write:
+            self.assertEqual(self.alice.post(f"{API}/{self.ids['of_a']}/hand-back").status_code, 409)
+            write.assert_not_called()
+            self.assertEqual(self.admin.post(f"{API}/{self.ids['of_a']}/hand-back").status_code, 200)
+        # The person is told the agent is back
+        self.assertEqual(write.call_args.args[1]["customMetadata"], {handoff.MARKER: handoff.KIND_BACK})
         row = self._row("of_a")
         self.assertEqual((row.status, row.open_session), (handoff.CLOSED, None))
         self.assertIsNone(handoff.open_for(f"s-{A_ROOT}-someone"))

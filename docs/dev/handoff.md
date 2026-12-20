@@ -12,6 +12,7 @@ covers:
   - shared/sql/migrations/*/V075__lg_event_metadata.sql
   - server/handoff_routes.py
   - shared/utils/handoff_prepare.py
+  - shared/utils/langgraph/executor.py::_while_with_the_team
   - shared/sql/migrations/*/V076__handoff_prepared.sql
   - adk_main.py::operator_event
   - shared/utils/langgraph/api.py::operator_event
@@ -20,9 +21,9 @@ covers:
 # Operator handoff
 
 The design is `documents/design/operator-handoff.md` (#587, part 1). This guide covers
-what is built: starting a hand-over (step 1.1) and the operator inbox with its
-summary and notification (step 2). The channels and taking a conversation by hand come
-later.
+what is built: starting a hand-over (step 1.1), the operator inbox with its
+summary and notification (step 2), and the agent's history after it (step 3). The
+widget, Slack and taking a conversation by hand come later.
 
 ## The table
 
@@ -124,7 +125,27 @@ operator's `display_name` with `show_operator_name`). ADK validates it into an
 `Event` and appends it, and on the next run gives it to the model as another
 author's turn ("For context: [operator] said"). The LangGraph runtime stores it with
 its `customMetadata` (`lg_events.custom_metadata`, V075, which also keeps the gate's
-`mate_handoff` mark); its graph state doesn't have it yet (#587, step 3).
+`mate_handoff` mark).
+
+## Back with the agent
+
+Hand back and expiry write a notice into the session the same way
+(`handoff.write_event`, `notice_event`): author the agent, `customMetadata.mate_handoff`
+`back` or `expired` (the gate's own notice is `true`), with `NOTICE_BACK` or
+`NOTICE_EXPIRED`. A failure to write it is logged; the row has changed already.
+
+ADK's history has every event, so the agent sees the person's messages and the
+operator's answers of the hand-over on its next run. The LangGraph graph's state
+(the checkpointer) has none of them: the gate ended those runs before the graph. So
+`executor._while_with_the_team` walks the stored events back from the new message to
+the agent's last answer; when they hold an operator's answer or a hand-over notice, the
+person's messages are given to the graph again, and each operator answer as
+"For context: [operator] said: ...", before the new message. Without a hand-over in
+between nothing is added, so a run that failed is not given twice.
+
+Long-term memory (`memory_extraction.turns_of`) leaves out operator events and marked
+notices, and `remember_about_user` tells the model an operator's words are not the
+person's.
 
 The audit entries are `handoff.take`, `handoff.answer` (without the text) and
 `handoff.close`, actor `system`, with the operator in `details`.

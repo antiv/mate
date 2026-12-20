@@ -167,7 +167,8 @@ which reads a session from either runtime, as for online evals.
    or with more than one, the row is `skipped`: what one person said is never kept as
    another's. A widget session whose tag isn't its visitor id's is `skipped` too.
 5. **The transcript.** The session's visible `User:` and `Agent:` turns: no partial
-   events, no thoughts, no tool calls or results.
+   events, no thoughts, no tool calls or results, and nothing an operator wrote or a
+   hand-over's notice ([Operator handoff](handoff.md#back-with-the-agent)).
    - It starts with the turns after `events_read`, and the `CONTEXT_TURNS` (4) before
      them, separated by `NEW_MARKER`.
    - It is cut to its last `MAX_TRANSCRIPT` (20,000) characters.

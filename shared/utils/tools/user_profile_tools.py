@@ -104,7 +104,8 @@ def remember_about_user(fact: str, tool_context: ToolContext = None) -> str:
     skills, preferences or goals, one fact per call, in a short sentence. Do not infer
     facts from a question or a task. A question about a club, a job or a lesson does not
     mean the person belongs to it or holds a role in it. When you are not sure the person
-    meant a fact about themselves, don't save it, or ask them first. Never keep a password,
+    meant a fact about themselves, don't save it, or ask them first. What an operator of
+    the team said ("[operator] said") is not the person's word. Never keep a password,
     a card number or a key.
 
     Args:

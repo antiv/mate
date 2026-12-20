@@ -70,7 +70,14 @@ Every message the person sends gets the same notice instead of the agent's answe
 The messages stay in the conversation, so the operator will see them.
 
 When no one takes the conversation within `wait_minutes`, it goes back to the agent,
-which answers the next message as before.
+and the person is told: "No one from the team is available now. The assistant will go
+on helping you." When an operator hands it back, the person is told "The assistant is
+back and answers here again."
+
+Back with the agent, the agent knows what happened meanwhile: the person's messages
+and the operator's answers are part of its history, the operator's marked as theirs.
+Long-term memory and the profile tools don't take what the operator wrote as facts
+about the person.
 
 ## The team is told
 

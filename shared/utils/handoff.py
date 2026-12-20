@@ -40,6 +40,11 @@ MAX_NOTE = 500
 
 # What the person is told when a message reaches a conversation that is with the team
 NOTICE = "Your message was passed on to {team}. A person will answer here."
+# ... when the team hands it back, and when no one came in time
+NOTICE_BACK = "The assistant is back and answers here again."
+NOTICE_EXPIRED = "No one from the team is available now. The assistant will go on helping you."
+# The value of the notices' mark (MARKER): passed on (True), handed back, ran out
+KIND_BACK, KIND_EXPIRED = "back", "expired"
 
 
 @dataclass
@@ -239,23 +244,24 @@ def expire_due(now: Optional[datetime] = None) -> List[int]:
     if session is None:
         return []
     try:
-        due = session.query(Handoff.id, Handoff.agent_name, Handoff.workspace_id).filter(
-            Handoff.status == WAITING, Handoff.expires_at <= now).all()
+        due = session.query(Handoff).filter(Handoff.status == WAITING, Handoff.expires_at <= now).all()
         expired = []
-        for handoff_id, agent_name, workspace_id in due:
+        for row in due:
             # Only if no operator took it meanwhile
             changed = session.execute(update(Handoff).where(
-                Handoff.id == handoff_id, Handoff.status == WAITING).values(
+                Handoff.id == row.id, Handoff.status == WAITING).values(
                 status=EXPIRED, open_session=None, closed_at=now)).rowcount
             session.commit()
             if changed == 1:
-                expired.append((handoff_id, agent_name, workspace_id))
+                expired.append(to_dict(row))
     finally:
         session.close()
     from .audit_service import ACTION_HANDOFF_EXPIRE
-    for handoff_id, agent_name, workspace_id in expired:
-        _audit(ACTION_HANDOFF_EXPIRE, agent_name, workspace_id, {"handoff_id": handoff_id})
-    return [e[0] for e in expired]
+    for found in expired:
+        _audit(ACTION_HANDOFF_EXPIRE, found["agent_name"], found["workspace_id"], {"handoff_id": found["id"]})
+        # The person is told the agent goes on
+        write_event(found, notice_event(found["app_name"], NOTICE_EXPIRED, KIND_EXPIRED))
+    return [found["id"] for found in expired]
 
 
 def _audit(action: str, agent_name: str, workspace_id: Optional[int], details: Dict[str, Any]) -> None:
@@ -518,3 +524,44 @@ def hand_back(handoff_id: int, operator: str, filters: Tuple, *, is_admin: bool,
     _audit(ACTION_HANDOFF_CLOSE, found["agent_name"], found["workspace_id"],
            {"handoff_id": handoff_id, "operator": operator})
     return 200, found
+
+
+# ── Writing into the conversation ────────────────────────────────────────────
+
+
+def notice_event(app_name: str, text: str, kind: Any) -> Dict[str, Any]:
+    """A notice to the person in the session, by the agent, marked with its kind."""
+    import time
+    import uuid
+    return {
+        "id": str(uuid.uuid4()),
+        "author": app_name,
+        "invocationId": f"e-handoff-{uuid.uuid4()}",
+        "content": {"role": "model", "parts": [{"text": text}]},
+        "customMetadata": {MARKER: kind},
+        "timestamp": time.time(),
+    }
+
+
+def event_url(found: Dict[str, Any]) -> str:
+    """The agent server's route that appends an event to the hand-over's session."""
+    from urllib.parse import quote
+    from .utils import get_adk_config
+    config = get_adk_config()
+    # Each part escaped whole, so '..' in one can't name another session
+    path = "/".join(quote(found[k], safe="") for k in ("app_name", "user_id", "session_id"))
+    return f"http://{config['adk_host']}:{config['adk_port']}/api/operator-event/{path}"
+
+
+def write_event(found: Dict[str, Any], event: Dict[str, Any]) -> bool:
+    """Appends the event to the hand-over's session through the agent server. Never
+    raises. Blocking."""
+    import httpx
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            client.post(event_url(found), json={"event": event}).raise_for_status()
+        return True
+    except Exception as e:
+        logger.warning("Hand-over %s: event not written to the conversation: %s", found.get("id"), e)
+        return False
+

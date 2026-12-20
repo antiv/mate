@@ -176,11 +176,15 @@ def _claim(session: Any, agent: AgentConfig, conversation: Dict[str, Any],
 
 def turns_of(events: List[Dict[str, Any]]) -> List[str]:
     """The conversation's visible text as "User:" and "Agent:" turns: no partial events, no
-    thoughts, no tool calls or results."""
+    thoughts, no tool calls or results. An operator's answers and the hand-over's notices
+    are left out: what the team wrote is not about the person (#587, 3)."""
     from .feedback_service import _event_texts
+    from .handoff import MARKER, OPERATOR_AUTHOR
     turns = []
     for event in events or []:
-        if event.get("partial"):
+        if event.get("partial") or event.get("author") == OPERATOR_AUTHOR:
+            continue
+        if (event.get("customMetadata") or event.get("custom_metadata") or {}).get(MARKER):
             continue
         text = "\n".join(_event_texts(event)).strip()
         if text:
