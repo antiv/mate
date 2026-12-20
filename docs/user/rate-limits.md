@@ -1,6 +1,6 @@
 ---
 title: Rate limits and budgets
-summary: Cap how many requests, tokens and dollars a user, an agent, a project or the whole workspace may use, and choose what happens at the cap.
+summary: Cap how many requests, tokens and dollars a user, an agent, a project, a chat integration or the whole workspace may use, and choose what happens at the cap.
 audience: user
 order: 100
 covers:
@@ -8,6 +8,8 @@ covers:
   - shared/utils/rate_limit_service.py
   - server/rate_limit_middleware.py
   - shared/utils/dashboard/dashboard_server.py::*rate_limit*
+  - static/js/rate-limits-page.js
+  - shared/utils/channels/__init__.py::over_limit
 ---
 
 # Rate limits and budgets
@@ -21,8 +23,8 @@ them. Limits put a ceiling on that. They are set in
 
 ## What can be limited
 
-A limit is attached to a **scope**: one user, one agent, one project, or the whole
-workspace.
+A limit is attached to a **scope**: one user, one agent, one project, one chat
+integration, or the whole workspace.
 
 | Scope | Scope ID | Limits you can set |
 |---|---|---|
@@ -30,8 +32,10 @@ workspace.
 | **Agent** | the agent's name | Tokens per day, maximum tokens per request |
 | **Project** | the project id | Tokens per month |
 | **Whole workspace** | none: the workspace you are working in | Tokens per hour, per day and per month |
+| **Channel integration** | picked from the workspace's integrations | Requests per minute, tokens per hour, per day and per month |
 
-Any scope can also have a budget in **US dollars per day** and **per month**.
+Any scope but a channel integration can also have a budget in **US dollars per day**
+and **per month**.
 
 Leave a field empty to set no limit of that kind.
 
@@ -82,8 +86,25 @@ it is always the workspace you are working in, and no requests per minute or max
 tokens per request, which are per caller and per request. It applies on top of the
 user, agent and project limits: a request is refused when any of them is reached.
 
-Limits apply to chat in the dashboard, to the website widget, and to the
-OpenAI-compatible API.
+### A chat integration
+
+A **Channel integration** configuration limits one [Slack](slack.md),
+[Telegram](telegram.md) or [WhatsApp](whatsapp.md) integration: everyone who writes to its bot or number counts
+together. Its requests per minute are all their messages in the last minute, and its
+token limits count what the agent and its sub-agents used for those people. That is
+the limit for a public bot: a flood of messages stops at the integration's own limit,
+before it uses up the agent's or the workspace's budget, and the agent's other
+integrations, the widget and the dashboard keep working.
+
+A message on a chat platform is checked against the integration's limit first, then
+the person's, the agent's, its project's and the workspace's. A message a **Block**
+limit stops never reaches the agent. The person gets "Too many messages right now.
+Please try again later." at most once a minute, and never the limit's figures.
+Deleting the integration deletes its limit. `/memories` and `/forget` are not
+limited.
+
+Limits apply to chat in the dashboard, to the website widget, to the
+OpenAI-compatible API, and to Slack, Telegram and WhatsApp.
 
 ## What happens at the limit
 
@@ -101,7 +122,8 @@ looks like, then switch to Block with a limit comfortably above it.
 ## Add a limit
 
 1. Click **Add Config**.
-2. Choose the **Scope** and enter the **Scope ID** (none for **Whole workspace**).
+2. Choose the **Scope** and enter the **Scope ID** (none for **Whole workspace**; for
+   **Channel integration**, pick the integration).
 3. Fill in the limits and the action, then **Save**.
 
 Saving a configuration for a scope and id that already has one replaces it.
@@ -110,7 +132,7 @@ Saving a configuration for a scope and id that already has one replaces it.
 
 Click **Usage** on a configuration's row to see, under **Usage vs Limits**, the tokens
 the scope used in the last hour, day and 30 days, whichever limits it has, its
-requests in the last minute (a user's), and what it spent in dollars over the last
+requests in the last minute (a user's, or everyone's on an integration), and what it spent in dollars over the last
 day and 30 days. For an agent config with **Include sub-agents**, the spend and the
 tokens include the sub-agents. When the
 scope had calls without a price, a warning under the spend gives their number and
@@ -135,7 +157,9 @@ a budget rule on the **Alerts** page.
   cannot be expensive.
 
 Requests per minute are counted per user. Widget visitors each have their own id, so
-that limit protects against one visitor flooding the agent, not against many. A
+that limit protects against one visitor flooding the agent, not against many. On a
+public Telegram or WhatsApp bot, set requests per minute and a daily token limit on
+the **channel integration**: those count everyone who writes to it. A
 request that is refused, for example because it names another user, is not counted.
 
 If MATE runs as several server processes, request counts are kept per process unless

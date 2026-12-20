@@ -48,9 +48,26 @@ platform's `chat`, the MATE `session_id`, the `thread` to answer in, and whether
 1. Nothing without a chat or text.
 2. A `/memories` or `/forget` is answered without the agent: with the list in a private
    chat, with `in_a_group` elsewhere.
-3. Otherwise `before_run`, then `run`. An error is answered with
+3. With `RATE_LIMIT_ENABLED`, `over_limit` checks the limits
+   (`rate_limit_service.check_request_limit` with the integration's id and
+   `adapter.user_id(integration, "")` as the prefix of its people's user ids): the
+   integration's own (scope `integration`), then the person's, the agent's, its
+   project's and its workspace's. An allowed message is counted at once, under the
+   person and under `integration:<id>`, so a burst can't pass before the first run
+   ends. A stopped one gets `LIMIT_REPLY`, without cards, at most once a minute per
+   person and integration (`_limit_noticed`, in memory), and the agent doesn't run. A
+   check that raises lets the message through.
+4. Otherwise `before_run`, then `run`. An error is answered with
    "Sorry — I hit an error while processing that."
-4. A non-empty answer is sent with cards.
+5. A non-empty answer is sent with cards.
+
+The integration's snapshot carries its `id` (the webhooks' `_snapshot`, Slack's
+`integration_dict`) for that check. Its token budget counts `token_usage_logs` of the
+integration's workspace whose `user_id` starts with that prefix
+(`token_usage_service.get_user_prefix_tokens_windows`, with `_` and `%` escaped), so
+sub-agents' calls count and another bot's people don't. A changed bot or team id
+starts a new count. Deleting the integration, its agent or its project deletes its
+`rate_limit_config` row, as SQLite can give a later integration the same id.
 
 ## Finding an adapter
 

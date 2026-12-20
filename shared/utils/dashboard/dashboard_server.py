@@ -1141,6 +1141,13 @@ class DashboardServer:
             # (The ORM's foreign key on channel_integrations, which migrated databases
             # don't have, also refused the delete.)
             from shared.utils.models import ChannelIntegration, RateLimitConfig
+            integration_ids = [str(i) for (i,) in session.query(ChannelIntegration.id).filter(
+                ChannelIntegration.project_id == project_id)]
+            if integration_ids:
+                session.query(RateLimitConfig).filter(
+                    RateLimitConfig.scope == 'integration',
+                    RateLimitConfig.scope_id.in_(integration_ids)
+                ).delete(synchronize_session=False)
             session.query(ChannelIntegration).filter(
                 ChannelIntegration.project_id == project_id
             ).delete(synchronize_session=False)
@@ -1308,6 +1315,38 @@ class DashboardServer:
             if not scope_id.isdigit():
                 raise HTTPException(status_code=404, detail="Project not found")
             self._require_in_workspace(ctx, project_id=int(scope_id))
+        elif scope == "integration":
+            self._workspace_integration_row(ctx, scope_id)
+
+    def _workspace_integration_row(self, ctx: RequestContext, integration_id: Any) -> Any:
+        """The channel integration, detached, if it is the workspace's; 404 otherwise."""
+        from shared.utils.models import ChannelIntegration
+        from shared.utils.workspaces import in_projects_of
+        if not str(integration_id).isdigit():
+            raise HTTPException(status_code=404, detail="Integration not found")
+        session = self.db_client.get_session() if self.db_client else None
+        if not session:
+            raise HTTPException(status_code=500, detail="Database unavailable")
+        try:
+            integration = session.query(ChannelIntegration).filter(
+                ChannelIntegration.id == int(integration_id),
+                *in_projects_of(ChannelIntegration.project_id, ctx.workspace_id)).first()
+            if integration is None:
+                raise HTTPException(status_code=404, detail="Integration not found")
+            session.expunge(integration)
+            return integration
+        finally:
+            session.close()
+
+    def _integration_usage(self, ctx: RequestContext, integration_id: int) -> Any:
+        """What the people of the workspace's integration did together (blocking)."""
+        from shared.utils.channels import adapter_for
+        from shared.utils.rate_limit_service import get_rate_limit_service
+        integration = self._workspace_integration_row(ctx, integration_id)
+        adapter = adapter_for(integration.platform)
+        prefix = adapter.user_id({"agent_name": integration.agent_name, "team_id": integration.team_id}, "") \
+            if adapter else ""
+        return get_rate_limit_service().get_integration_usage(integration.id, prefix, ctx.workspace_id)
 
     def _workspace_trigger(self, session: Session, ctx: RequestContext, trigger_id: int) -> Any:
         """The trigger, if its project is the caller's workspace's; 404 otherwise."""
@@ -5594,13 +5633,17 @@ class DashboardServer:
             project_id: Optional[int] = None,
             include_sub_agents: bool = False,
             workspace: bool = False,
+            integration_id: Optional[int] = None,
         ):
             """Get current usage vs limits for user/agent/project, a user's in this
-            workspace; with workspace=true, the whole workspace's."""
+            workspace; with workspace=true, the whole workspace's; with integration_id,
+            what the people of that channel integration did together."""
             from shared.utils.rate_limit_service import get_rate_limit_service
             svc = get_rate_limit_service()
             if workspace:
                 usage = await asyncio.to_thread(svc.get_workspace_usage, ctx.workspace_id)
+            elif integration_id is not None:
+                usage = await asyncio.to_thread(self._integration_usage, ctx, integration_id)
             else:
                 await run_in_threadpool(self._require_in_workspace, ctx, agent_name=agent_name, project_id=project_id)
                 usage = svc.get_usage_snapshot(
@@ -5629,7 +5672,9 @@ class DashboardServer:
         ):
             """Create or update rate limit config. A workspace budget (scope workspace)
             is the current workspace's, whatever scope_id says."""
-            from shared.utils.rate_limit_service import NOT_FOR_WORKSPACE, SCOPES, get_rate_limit_service
+            from shared.utils.rate_limit_service import (
+                NOT_FOR_INTEGRATION, NOT_FOR_WORKSPACE, SCOPES, get_rate_limit_service,
+            )
             body = json.loads(request_raw)
             scope = body.get("scope")
             if scope == "workspace":
@@ -5638,11 +5683,17 @@ class DashboardServer:
                 if given:
                     raise HTTPException(status_code=400,
                                         detail=f"A workspace budget can't have {', '.join(given)}")
+            if scope == "integration":
+                given = [key for key in NOT_FOR_INTEGRATION if body.get(key) not in (None, "")]
+                if given or body.get("block_unpriced"):
+                    raise HTTPException(status_code=400, detail=f"An integration's limit can't have "
+                                        f"{', '.join(given or ['block_unpriced'])}")
             scope_id = body.get("scope_id")
             if not scope or not scope_id:
                 raise HTTPException(status_code=400, detail="scope and scope_id required")
             if scope not in SCOPES:
-                raise HTTPException(status_code=400, detail="scope must be user, agent, project or workspace")
+                raise HTTPException(status_code=400,
+                                    detail="scope must be user, agent, project, workspace or integration")
             self._require_scope_in_workspace(ctx, scope, str(scope_id))
             import math
             budgets = {}
@@ -5695,7 +5746,8 @@ class DashboardServer:
             """Delete rate limit config."""
             from shared.utils.rate_limit_service import SCOPES, get_rate_limit_service
             if scope not in SCOPES:
-                raise HTTPException(status_code=400, detail="scope must be user, agent, project or workspace")
+                raise HTTPException(status_code=400,
+                                    detail="scope must be user, agent, project, workspace or integration")
             svc = get_rate_limit_service()
             if not svc.delete_config(scope=scope, scope_id=scope_id, workspace_id=ctx.workspace_id):
                 raise HTTPException(status_code=404, detail="Config not found")
