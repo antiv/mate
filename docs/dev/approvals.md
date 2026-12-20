@@ -8,6 +8,10 @@ covers:
   - shared/utils/approval_resume.py
   - shared/utils/approval_chat.py
   - shared/utils/slack_approvals.py
+  - shared/utils/telegram_approvals.py
+  - shared/utils/channel_links.py
+  - server/channel_link_routes.py
+  - shared/sql/migrations/*/V077__channel_links.sql
   - shared/utils/run_surface.py
   - shared/callbacks/approval_plugin.py
   - shared/utils/approval_config.py
@@ -382,7 +386,8 @@ of its own:
 - **A failure** is logged and never reaches the run.
 - **A Slack destination with a `channel`** and no `url` (or `APPROVALS_NOTIFY_TYPE=slack`
   with `APPROVALS_NOTIFY_CHANNEL` and no URL) goes to `slack_approvals.post_request`
-  instead, below.
+  instead, below. A `telegram` destination's `channel` (a chat id) goes to
+  `telegram_approvals.post_request`.
 
 ### Approve and Reject in Slack
 
@@ -413,6 +418,35 @@ of its own:
 - **Who a click names** is Slack's word, and outside the default workspace that
   workspace's admins choose the token and secret. They reach only their own
   workspace's requests, which they may decide anyway.
+
+### Approve and Reject in Telegram
+
+`shared/utils/telegram_approvals.py`, with the accounts of `shared/utils/channel_links.py`.
+
+- **Linking:** Telegram gives no email, so a MATE user links their Telegram account
+  first. `POST /dashboard/api/channel-links/code` (`server/channel_link_routes.py`, the
+  account menu's **Linked chat accounts**) makes an 8-character code, good for 10
+  minutes, once; only its sha256 is stored, in a `channel_links` row (V077) without an
+  `external_id`. A new code replaces the user's unused one. `/link <code>` in a private
+  chat with any MATE bot calls `redeem`, which sets `external_id` to the Telegram user
+  id, drops that account's older link, and clears the code. A group gets "Send /link
+  ... in a private chat". `/unlink` removes the sender's link. Five wrong codes in ten
+  minutes per Telegram user stop `/link` for the rest of the window
+  (`server/telegram_routes.py`, in memory).
+- **Posting:** `integration_for` takes the agent's active Telegram integration, else
+  the workspace's oldest; `sendMessage` with `text()` (no argument values) and an
+  inline keyboard whose callback data is `a:approve:<id>` and `a:reject:<id>`, plus
+  **Open in MATE** when the link is `https://`.
+- **The click** arrives on the bot's webhook with its secret token, is de-duplicated
+  on `update_id`, and goes to `TelegramAdapter.decide` in the background.
+- **`decide()`:** the request must be of the integration's workspace; one already
+  decided only replaces the buttons with its outcome; the clicker's MATE user is
+  `channel_links.user_of("telegram", from.id)`, else an alert says to link the
+  account; `slack_approvals.may_decide` (the part of `decider` after the email lookup)
+  decides who may, with the clicker's Telegram run ids as `own_runs`;
+  `claim_decision(..., via="telegram", audit={"telegram_user", "telegram_bot"})`, then
+  `resume_in_background`, `answerCallbackQuery`, and `editMessageText`, which drops the
+  buttons and shows "Approved in Telegram". The MATE user id is never shown in the chat.
 
 ## Decisions and the audit log
 

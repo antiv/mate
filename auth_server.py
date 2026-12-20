@@ -430,6 +430,7 @@ from server.widget_routes import (
 from server.wizard_routes import router as wizard_router
 from server.slack_routes import router as slack_router, dashboard_router as slack_dashboard_router
 from server.telegram_routes import router as telegram_router
+from server.channel_link_routes import router as channel_link_router
 from server.docs_routes import router as docs_router
 from server.workspace_routes import router as workspace_router
 from server.model_group_routes import router as model_group_router
@@ -452,6 +453,7 @@ app.include_router(dashboard_widget_router)
 app.include_router(wizard_router)
 app.include_router(slack_router)
 app.include_router(telegram_router)
+app.include_router(channel_link_router)
 app.include_router(slack_dashboard_router)
 app.include_router(docs_router)
 app.include_router(workspace_router)

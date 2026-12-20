@@ -617,6 +617,9 @@
                     <a href="#" data-click="showAppsModal" data-args='["$event"]' class="mate-menu-item">
                         <i class="fas fa-laptop" aria-hidden="true"></i>Connected apps
                     </a>
+                    <a href="#" data-click="showLinksModal" data-args='["$event"]' class="mate-menu-item">
+                        <i class="fas fa-link" aria-hidden="true"></i>Linked chat accounts
+                    </a>
                     {% if ws_switcher %}
                     <a href="#" data-click="leaveWorkspace" data-args='["$event"]' class="mate-menu-item">
                         <i class="fas fa-door-open" aria-hidden="true"></i>Leave this workspace
@@ -978,9 +981,52 @@
         </div>
     </div>
 
+    <!-- Linked chat accounts: a Telegram account whose Approve buttons are this person's (docs/user/telegram.md) -->
+    <div id="linksModal" class="m-dialog-backdrop" hidden>
+        <div class="m-dialog m-dialog-lg pat-dialog" role="dialog" aria-modal="true" aria-labelledby="linksModalTitle">
+            <div class="m-dialog-head">
+                <h3 id="linksModalTitle" class="m-dialog-title">
+                    <i class="fas fa-link m-tone-accent" aria-hidden="true"></i> Linked chat accounts
+                </h3>
+                <button aria-label="Close" type="button" data-click="closeLinksModal" class="m-btn m-btn-ghost m-btn-icon">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="m-dialog-body m-stack">
+                <div class="m-notice">
+                    <i class="fas fa-info-circle" aria-hidden="true"></i>
+                    <p>Link your Telegram account to decide approval requests with the Approve and Reject buttons a MATE bot posts in Telegram. Get a code, then send <code class="m-code">/link</code> and the code to the bot in a private chat.</p>
+                </div>
+                <div class="m-row">
+                    <button type="button" data-click="newLinkCode" class="m-btn m-btn-primary m-btn-sm">
+                        <i class="fas fa-key" aria-hidden="true"></i> Get a code
+                    </button>
+                    <p id="linkCodeNote" class="m-hint" hidden></p>
+                </div>
+                <div class="m-card m-table-wrap">
+                    <table class="m-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Platform</th>
+                                <th scope="col">Account</th>
+                                <th scope="col">Linked</th>
+                                <th scope="col" class="is-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="linksTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="m-dialog-foot">
+                <button type="button" data-click="closeLinksModal" class="m-btn m-btn-secondary">Close</button>
+            </div>
+        </div>
+    </div>
+
     <script nonce="{{ request.state.csp_nonce }}">
         mateActions.allow('controlAdkServer', 'toggleTheme', 'toggleUserMenu', 'showTokensModal',
                           'showAppsModal', 'closeAppsModal', 'signOutApp',
+                          'showLinksModal', 'closeLinksModal', 'newLinkCode', 'unlinkAccount',
                           'confirmLogout', 'closeMobileSidebar', 'toggleSidebar', 'closeTokensModal',
                           'generateToken', 'copyGeneratedToken', 'revokeToken', 'extendToken',
                           'handleVisualBuilderNav', 'switchWorkspace', 'leaveWorkspace');
@@ -1505,6 +1551,75 @@
                 showNotification('Error extending token', 'error');
                 select.value = '';
             }
+        }
+
+        // ---------- Linked chat accounts (server/channel_link_routes.py) ----------
+
+        async function showLinksModal(event) {
+            if (event) event.preventDefault();
+            const dropdown = document.getElementById('userMenuDropdown');
+            if (dropdown) dropdown.hidden = true;
+            document.getElementById('linkCodeNote').hidden = true;
+            mateDialog.open('linksModal');
+            await loadLinks();
+        }
+
+        function closeLinksModal() {
+            mateDialog.close('linksModal');
+        }
+
+        async function loadLinks() {
+            const tbody = document.getElementById('linksTableBody');
+            const note = (text, tone) => `<tr class="m-table-empty"><td colspan="4"${tone ? ` class="${tone}"` : ''}>${text}</td></tr>`;
+            tbody.innerHTML = note('<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading...');
+            try {
+                const data = await apiCall('/dashboard/api/channel-links');
+                if (!data || !Array.isArray(data.links)) {
+                    tbody.innerHTML = note('Failed to load linked accounts.', 'm-tone-danger');
+                    return;
+                }
+                if (data.links.length === 0) {
+                    tbody.innerHTML = note('No chat account is linked to you.');
+                    return;
+                }
+                tbody.innerHTML = data.links.map(l => `
+                    <tr>
+                        <td class="m-cell-strong">${esc(l.platform.charAt(0).toUpperCase() + l.platform.slice(1))}</td>
+                        <td class="m-mono">${esc(l.external_id)}</td>
+                        <td>${formatTokenDate(l.linked_at)}</td>
+                        <td class="is-right">
+                            <button type="button" data-click="unlinkAccount" data-args="${mateActions.attr([l.id])}" class="m-btn m-btn-ghost m-btn-danger m-btn-sm">
+                                <i class="fas fa-unlink" aria-hidden="true"></i> Unlink
+                            </button>
+                        </td>
+                    </tr>`).join('');
+            } catch (err) {
+                tbody.innerHTML = note('Error fetching linked accounts.', 'm-tone-danger');
+            }
+        }
+
+        async function newLinkCode() {
+            const note = document.getElementById('linkCodeNote');
+            try {
+                const res = await apiCall('/dashboard/api/channel-links/code', 'POST');
+                if (!res || !res.code) throw new Error((res && res.detail) || 'No code');
+                note.innerHTML = `Send <code class="m-code">/link ${esc(res.code)}</code> to the bot in a private chat within ${esc(res.minutes)} minutes. The code works once.`;
+                note.hidden = false;
+            } catch (err) {
+                showNotification('Could not get a code', 'error');
+            }
+        }
+
+        async function unlinkAccount(linkId) {
+            const confirmed = await showConfirm('Unlink this account?\nIts Approve and Reject buttons stop being yours.', 'Unlink account', 'Unlink', 'Cancel', 'danger');
+            if (!confirmed) return;
+            try {
+                const res = await apiCall(`/dashboard/api/channel-links/${linkId}`, 'DELETE');
+                if (!(res && res.success)) showNotification((res && res.detail) || 'Failed to unlink', 'error');
+            } catch (err) {
+                showNotification('Error unlinking the account', 'error');
+            }
+            await loadLinks();
         }
 
         // ---------- Connected apps ----------

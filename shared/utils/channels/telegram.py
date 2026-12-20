@@ -225,6 +225,11 @@ class TelegramAdapter(ChannelAdapter):
                 logger.error("Telegram sendMessage failed: %s", answer.get("description"))
                 return
 
+    async def decide(self, integration: Dict[str, Any], payload: Dict[str, Any]) -> None:
+        """payload is the click's callback_query (telegram_approvals.decide)."""
+        from shared.utils import telegram_approvals
+        await telegram_approvals.decide(integration, payload)
+
     def post_event(self, found: Dict[str, Any], event: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         target = target_of(found)
         text = text_of(event)

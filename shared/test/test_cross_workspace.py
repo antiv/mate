@@ -62,7 +62,7 @@ from shared.utils import (
 from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
     AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, AppToken, ApprovalRequest, AuditLog, Base,
-    ChannelIntegration, EvalResult, FileSearchStore, GuardrailLog, KnowledgeChunk, KnowledgeDocument, KnowledgeSource,
+    ChannelIntegration, ChannelLink, EvalResult, FileSearchStore, GuardrailLog, KnowledgeChunk, KnowledgeDocument, KnowledgeSource,
     Handoff, LangGraphSession, MemoryBlock, MemoryBlockVersion, PersonMemory,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, Skill, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
@@ -169,6 +169,7 @@ PUT /dashboard/api/workspace-models/groups/{name}
 ABOUT_THE_CALLER: Set[Route] = _routes("""
 GET /dashboard/api/workspaces
 GET /dashboard/api/apps
+GET /dashboard/api/channel-links
 """)
 
 # Writes that name a row in their body, each with a body that names one of workspace
@@ -227,6 +228,7 @@ COVERED_BY_TEST: Dict[Route, str] = {
     ("POST", "/dashboard/api/agents/import"): "test_an_import_keeps_to_the_current_workspace",
     ("POST", "/dashboard/api/templates/import"): "test_a_template_is_imported_into_the_current_workspace",
     ("POST", "/dashboard/api/tokens"): "test_a_token_acts_in_the_current_workspace",
+    ("POST", "/dashboard/api/channel-links/code"): "test_a_link_code_is_the_caller_s_in_every_workspace",
     ("PUT", "/dashboard/api/workspaces/current"): "test_the_session_works_in_the_workspace_it_switched_to",
     ("POST", "/dashboard/api/members/leave"): "test_a_member_leaves_the_current_workspace",
     ("POST", "/dashboard/api/invitations"): "test_an_owner_invites_to_the_current_workspace",
@@ -413,6 +415,10 @@ class _TwoWorkspaces(unittest.TestCase):
                                access_hash="a" * 64, refresh_hash="r" * 64,
                                access_expires_at=datetime.now(timezone.utc).replace(tzinfo=None),
                                refresh_expires_at=datetime.now(timezone.utc).replace(tzinfo=None)),
+            # bob's linked Telegram account (shared/utils/channel_links.py): his, in no
+            # workspace, and nobody else's to unlink
+            "link_id": ChannelLink(user_id=BOB, platform="telegram", external_id="9999",
+                                   created_at=datetime.now(timezone.utc).replace(tzinfo=None)),
             # What B's agent remembers of a person (shared/utils/person_memory.py)
             "memory_id": PersonMemory(workspace_id=B, project_id=self.ids["project_b"], agent_name=B_ROOT,
                                       person=B_PERSON, via="user", content=f"Likes {B_MARKER}.",
@@ -797,6 +803,15 @@ class TestLogsAndOperations(_TwoWorkspaces):
         listed = lambda w: [t["name"] for t in self._get("/dashboard/api/tokens", w).json()["tokens"]]  # noqa: E731
         self.assertEqual(listed(B), ["in b"])
         self.assertEqual(listed(A), [])
+
+    def test_a_link_code_is_the_caller_s_in_every_workspace(self):
+        """A code links a chat account to the caller's user, not to a workspace."""
+        from shared.utils import channel_links
+        response = self.client.post("/dashboard/api/channel-links/code", headers=_platform_admin(B))
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(channel_links.redeem("telegram", "4242", response.json()["code"]), auth.AUTH_USERNAME)
+        self.assertEqual([link["external_id"] for link in
+                          self._get("/dashboard/api/channel-links", A).json()["links"]], ["4242"])
 
 
 class TestProjects(_TwoWorkspaces):

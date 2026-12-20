@@ -103,5 +103,6 @@ build a `Place` and call `channels.dispatch`.
   token of the workspace's active integration of that bot (`_token_for`).
 - **Token in logs:** the token is in every Bot API address, so the module puts a filter
   on the `httpx` logger that writes `/bot<token>` instead.
-- **Not yet:** the approval buttons (`decide`), which need a Telegram account linked
-  to a MATE user.
+- **Approvals:** `decide` is `telegram_approvals.decide`, for a click whose callback
+  data starts with `a:`. `/link` and `/unlink` link a Telegram account to a MATE user.
+  See [Approvals](approvals.md#approve-and-reject-in-telegram).

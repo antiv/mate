@@ -54,6 +54,9 @@ USER_WRITABLE_PATHS = [
     # An operator of an agent takes, answers and hands back its conversations; the
     # handlers keep them to those (handoff.operator_filters)
     re.compile(r"^/dashboard/api/handoffs/\d+/(take|answer|hand-back)/?$"),
+    # The account menu links the caller's own chat accounts (server/channel_link_routes.py)
+    re.compile(r"^/dashboard/api/channel-links/code/?$"),
+    re.compile(r"^/dashboard/api/channel-links/\d+/?$"),
 ]
 
 # Routes a non-admin may read. The Work Room shows their own ratings and searches their
@@ -76,6 +79,8 @@ USER_READABLE_PATHS = [
     re.compile(r"^/dashboard/api/usage/logs/?$"),
     # Connected apps: the caller's own signed-in apps
     re.compile(r"^/dashboard/api/apps/?$"),
+    # The caller's own linked chat accounts
+    re.compile(r"^/dashboard/api/channel-links/?$"),
 ]
 
 

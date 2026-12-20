@@ -152,6 +152,7 @@ exceptions are two short allowlists in `server/dashboard_authz.py`, for what the
 Room and the account menu need: renaming a conversation, rating a reply, reading one's
 own ratings, listing, creating and revoking one's own personal access tokens,
 listing and signing out one's own connected apps (`/dashboard/api/apps`),
+listing, linking and unlinking one's own chat accounts (`/dashboard/api/channel-links`),
 listing and switching one's workspaces, leaving one, accepting an invitation,
 searching one's own conversations (`GET /dashboard/api/workroom/sessions/search`, with an
 agent the caller may use), the command palette's agents and conversations (`GET
