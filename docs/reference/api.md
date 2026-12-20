@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **353** routes. 39 have no docstring and so no summary here.
+Every HTTP route declared in the code: **355** routes. 39 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 328 routes.
+Port 8000. Everything a browser or an external client talks to. 330 routes.
 
 ### Authentication
 
@@ -229,6 +229,8 @@ Documentation pages and search, served from the docs/ folder.
 | `DELETE` | `/dashboard/api/agents/{agent_name}/memories/{person}` | Deletes the person's memories of the agent | server/memory_routes.py · delete_person |
 | `GET` | `/dashboard/api/agents/{agent_name}/memories/{person}` | The person's memories of the agent, the most recently updated first | server/memory_routes.py · list_memories |
 | `DELETE` | `/dashboard/api/agents/{agent_name}/memories/{person}/{memory_id}` | Deletes one of the person's memories of the agent | server/memory_routes.py · delete_memory |
+| `GET` | `/dashboard/api/users/{user_id}/profile-facts` | The user's profile facts of every root agent in every workspace, the most recently saved first, expired ones too, with the agent's and the workspace's name | server/memory_routes.py · list_profile_facts |
+| `DELETE` | `/dashboard/api/users/{user_id}/profile-facts/{fact_id}` | Deletes one of the user's profile facts | server/memory_routes.py · delete_profile_fact |
 
 ### Dashboard - Memory Blocks
 
@@ -459,7 +461,7 @@ User management API endpoints.
 | `POST` | `/dashboard/api/users/cleanup` | Manually trigger temporary user cleanup | shared/utils/dashboard/dashboard_server.py · trigger_user_cleanup |
 | `GET` | `/dashboard/api/users/waiting` | How many new sign-ups wait to be let in: the count beside Users | shared/utils/dashboard/dashboard_server.py · get_waiting_users |
 | `DELETE` | `/dashboard/api/users/{user_id}` | Delete a user | shared/utils/dashboard/dashboard_server.py · delete_user |
-| `PUT` | `/dashboard/api/users/{user_id}` | Update a user's platform roles (admin, pending) and profile data | shared/utils/dashboard/dashboard_server.py · update_user |
+| `PUT` | `/dashboard/api/users/{user_id}` | Update a user's platform roles (admin, pending) and profile data: the text written before 2.5 (documents/design/profile-facts.md), which clear_profile empties | shared/utils/dashboard/dashboard_server.py · update_user |
 
 ### Dashboard - Widget Keys
 

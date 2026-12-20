@@ -223,7 +223,7 @@ def own_memories(workspace_id: int, person: str, agent_name: Optional[str] = Non
     session = open_session()
     try:
         memories = person_memory.memories_of_person(session, workspace_id, person, agent_name)
-        return [{"id": m.id, "agent": m.agent_name, "content": m.content,
+        return [{"id": m.id, "agent": m.agent_name, "kind": m.kind, "content": m.content,
                  "created_at": _when(m.created_at), "updated_at": _when(m.updated_at),
                  "expires_at": _when(m.expires_at)} for m in memories]
     finally:
@@ -248,3 +248,66 @@ def forget_own(actor: str, workspace_id: int, person: str, request: Request,
         audit_service.log(actor, audit_service.ACTION_PERSON_MEMORY_DELETE, audit_service.RESOURCE_AGENT,
                           resource_id=name, details=details, request=request, workspace_id=workspace_id)
     return sum(counts.values())
+
+
+# The user profile as facts (#587, 0.3): what the Users page, which is a platform
+# administrator's (dashboard_authz.PLATFORM_ONLY_PATHS), lists and deletes of a user, in
+# every workspace. documents/design/profile-facts.md.
+
+profile_router = APIRouter(prefix="/dashboard/api/users", tags=["Dashboard - Memory"])
+
+
+def _person_of_user(user_id: str) -> str:
+    person = person_memory.person_of_user(user_id)
+    if not person_memory.is_person(person):
+        raise HTTPException(status_code=404, detail="User not found")
+    return person
+
+
+def _profile_facts(session: Session, person: str) -> Any:
+    from shared.utils.models import PersonMemory
+    return session.query(PersonMemory).filter(PersonMemory.person == person,
+                                              PersonMemory.kind == person_memory.KIND_PROFILE)
+
+
+@profile_router.get("/{user_id}/profile-facts")
+def list_profile_facts(user_id: str, ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """The user's profile facts of every root agent in every workspace, the most recently
+    saved first, expired ones too, with the agent's and the workspace's name."""
+    from shared.utils.models import PersonMemory, Workspace
+    person = _person_of_user(user_id)
+    session = open_session()
+    try:
+        facts = _profile_facts(session, person).order_by(PersonMemory.updated_at.desc(),
+                                                         PersonMemory.id.desc()).all()
+        names = dict(session.query(Workspace.id, Workspace.name).filter(
+            Workspace.id.in_({f.workspace_id for f in facts})).all()) if facts else {}
+        listed = [{"id": f.id, "content": f.content, "via": f.via, "agent": f.agent_name,
+                   "workspace_id": f.workspace_id,
+                   "workspace": names.get(f.workspace_id), "created_at": _when(f.created_at),
+                   "updated_at": _when(f.updated_at), "expires_at": _when(f.expires_at)} for f in facts]
+    finally:
+        session.close()
+    return {"facts": listed, "retention_days": person_memory.PROFILE_RETENTION_DAYS}
+
+
+@profile_router.delete("/{user_id}/profile-facts/{fact_id}")
+def delete_profile_fact(user_id: str, fact_id: int, request: Request,
+                        ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """Deletes one of the user's profile facts."""
+    from shared.utils.models import PersonMemory
+    person = _person_of_user(user_id)
+    session = open_session()
+    try:
+        fact = _profile_facts(session, person).filter(PersonMemory.id == fact_id).first()
+        if fact is None:
+            raise HTTPException(status_code=404, detail="Fact not found")
+        workspace_id, agent_name = fact.workspace_id, fact.agent_name
+        session.delete(fact)
+        session.commit()
+    finally:
+        session.close()
+    audit_service.log(ctx.user_id, audit_service.ACTION_PERSON_MEMORY_DELETE, audit_service.RESOURCE_AGENT,
+                      resource_id=agent_name, request=request, workspace_id=workspace_id,
+                      details={"scope": "profile", "person": person, "memory_id": fact_id})
+    return {"success": True, "deleted": 1}

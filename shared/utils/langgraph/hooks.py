@@ -1,6 +1,6 @@
 """
-Cross-cutting hooks for the LangGraph run loop: RBAC, guardrails and user
-profile injection.
+Cross-cutting hooks for the LangGraph run loop: RBAC and guardrails. The user
+profile is read by the executor (person_memory.profile_block_of_run).
 
 These call the same ADK-free services the ADK callbacks delegate to
 (rbac_middleware, user_service, guardrails engine, guardrail_log_service), so
@@ -212,25 +212,3 @@ def check_output_guardrails(engine: Any, text: str, agent_name: str,
         if result.action == GuardrailAction.REDACT and result.redacted_text:
             return result.redacted_text
     return None
-
-
-# --- User profile injection ---------------------------------------------------
-
-def get_user_profile_block(user_id: Optional[str]) -> Optional[str]:
-    """The profile block appended to the system prompt (same text as user_profile_callback)."""
-    if not user_id:
-        return None
-    try:
-        from shared.utils.user_service import get_user_service
-        profile_data = get_user_service().get_user_profile(user_id)
-        if not profile_data:
-            return None
-        return (
-            "== USER PROFILE ==\n\n"
-            f"{profile_data}\n\n"
-            "== END USER PROFILE ==\n\n"
-            "Use this information to personalize your responses."
-        )
-    except Exception as e:
-        logger.debug(f"User profile injection skipped: {e}")
-        return None

@@ -1,22 +1,28 @@
 """
 User profile callback for automatically injecting user profile data into agent context.
 
-This callback runs before model execution to automatically add user profile information
-to the agent's context, so the agent has immediate access to user information without
-needing to call get_user_profile() tool. Only an agent with the profile tools, or a
-sub-agent whose root agent has them, is given the profile (tool_config.user_profile).
+This callback runs before model execution to add the person's profile to the agent's
+system instruction, so the agent has it without calling get_user_profile(). Only an
+agent with the profile tools, or a sub-agent whose root agent has them, is given the
+profile (tool_config.user_profile). The profile is facts per workspace
+(documents/design/profile-facts.md).
 """
 
+import asyncio
 import logging
+from collections import OrderedDict
 from typing import Optional
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
-from google.genai import types
-from ..utils.user_service import get_user_service
 from ..utils.context_values import user_id_of as _get_user_id
 
 logger = logging.getLogger(__name__)
+
+# invocation id -> the profile block (None: nothing to add). Bounded: an entry is only
+# needed while its invocation runs.
+_given: "OrderedDict[str, Optional[str]]" = OrderedDict()
+_MAX_GIVEN = 1024
 
 
 def _given_profile(callback_context: CallbackContext) -> bool:
@@ -26,108 +32,41 @@ def _given_profile(callback_context: CallbackContext) -> bool:
     return has_profile_tools(agent) or has_profile_tools(getattr(agent, "root_agent", None))
 
 
-def user_profile_context_callback(
-    callback_context: CallbackContext, 
+async def user_profile_context_callback(
+    callback_context: CallbackContext,
     llm_request: LlmRequest
 ) -> Optional[LlmResponse]:
     """
-    Callback that automatically injects user profile data into the agent context.
-    
-    This callback:
-    1. Extracts user_id from callback context
-    2. Retrieves user profile data from database
-    3. Injects profile data as a system message at the beginning of the conversation
-    
-    Args:
-        callback_context: The callback context containing session information
-        llm_request: The LLM request being processed
-        
-    Returns:
-        None to continue normally (modifies llm_request in place)
+    Adds the person's profile to the system instruction of an agent with the profile
+    tools, or of a sub-agent whose root has them: their profile facts in the agent's
+    workspace, the best for their latest message first, then the text written before 2.5
+    (person_memory.profile_block_of_run). Read once per invocation, off the event loop:
+    it queries the database and may embed the query. memory_recall_callback calls it,
+    once the call goes on to the model. Never answers instead of the model; a failure
+    leaves the request as it was.
     """
     try:
-        # Extract user information
-        user_id = _get_user_id(callback_context)
-        if not user_id:
-            logger.debug("No user ID found in context, skipping user profile injection")
-            return None
         if not _given_profile(callback_context):
             return None
-
-        # Get user profile
-        user_service = get_user_service()
-        profile_data = user_service.get_user_profile(user_id)
-        
-        if not profile_data:
-            logger.debug(f"No profile data found for user {user_id}, skipping injection")
-            return None
-        
-        # Check if we've already injected profile data in this session
-        # Use state to track if we've already added profile
-        if not hasattr(callback_context, 'state'):
-            callback_context.state = {}
-        
-        profile_key = f'user_profile_injected_{user_id}'
-        if callback_context.state.get(profile_key):
-            # Already injected in this session, skip
-            logger.debug(f"User profile already injected for user {user_id} in this session")
-            return None
-        
-        # Prepare user profile content
-        profile_content = f"""== USER PROFILE ==
-
-{profile_data}
-
-== END USER PROFILE ==
-
-Use this information to personalize your responses."""
-        
-        # Inject profile as a system message at the beginning
-        # Check if llm_request has contents
-        if not hasattr(llm_request, 'contents') or llm_request.contents is None:
-            # Initialize contents if it doesn't exist
-            llm_request.contents = []
-        
-        # Create system message with user profile
-        system_message = types.Content(
-            role="system",
-            parts=[types.Part(text=profile_content)]
-        )
-        
-        # Insert at the beginning of contents (before any user messages)
-        # Check if there's already a system message - if so, prepend to it
-        has_system_message = False
-        for i, content in enumerate(llm_request.contents):
-            if content.role == "system":
-                # Prepend user profile to existing system message
-                # Safely extract existing text with defensive checks
-                existing_text = ""
-                if content.parts and len(content.parts) > 0:
-                    first_part = content.parts[0]
-                    if hasattr(first_part, 'text') and first_part.text:
-                        existing_text = first_part.text
-                combined_text = f"{profile_content}\n\n---\n\n{existing_text}"
-                llm_request.contents[i] = types.Content(
-                    role="system",
-                    parts=[types.Part(text=combined_text)]
-                )
-                has_system_message = True
-                break
-        
-        if not has_system_message:
-            # Insert system message at the beginning
-            llm_request.contents.insert(0, system_message)
-        
-        # Mark as injected in state
-        callback_context.state[profile_key] = True
-        logger.debug(f"Injected user profile for user {user_id} into agent context")
-        
-        return None  # Continue with normal processing
-        
+        invocation_id = callback_context.invocation_id
+        if invocation_id in _given:
+            block = _given[invocation_id]
+        else:
+            from ..utils import person_memory
+            from ..utils.end_users import of_metadata
+            from .memory_recall_callback import _query, _root_name
+            person = of_metadata(getattr(callback_context.run_config, "custom_metadata", None))
+            block = await asyncio.to_thread(
+                person_memory.profile_block_of_run, _root_name(callback_context), person,
+                _query(callback_context, llm_request), _get_user_id(callback_context))
+            _given[invocation_id] = block
+            while len(_given) > _MAX_GIVEN:
+                _given.popitem(last=False)
+        if block:
+            llm_request.append_instructions([block])
     except Exception as e:
-        logger.error(f"Error injecting user profile into context: {e}", exc_info=True)
-        # Don't block the request if profile injection fails
-        return None
+        logger.error(f"Error adding the user profile to the model call: {e}", exc_info=True)
+    return None
 
 
 def combined_user_profile_and_rbac_callback(
@@ -137,10 +76,10 @@ def combined_user_profile_and_rbac_callback(
     """
     Combined callback that:
     1. Captures model name
-    2. Injects user profile into context
-    3. Performs RBAC check
-    
-    This ensures user profile is available and all necessary checks are performed.
+    2. Performs RBAC check
+    3. Runs input guardrails
+
+    The user profile is added after it, by memory_recall_callback.
     
     Args:
         callback_context: The callback context
@@ -155,12 +94,6 @@ def combined_user_profile_and_rbac_callback(
         capture_model_name_callback(callback_context, llm_request)
     except Exception as e:
         logger.warning(f"Error in token usage callback: {e}")
-    
-    # Then inject user profile
-    try:
-        user_profile_context_callback(callback_context, llm_request)
-    except Exception as e:
-        logger.warning(f"Error in user profile callback: {e}")
     
     # Then perform RBAC check
     try:

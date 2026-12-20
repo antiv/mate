@@ -35,8 +35,8 @@ class MatePlugin(BasePlugin):
     async def before_model_callback(
         self, *, callback_context: CallbackContext, llm_request: LlmRequest
     ) -> Optional[LlmResponse]:
-        # Model name capture + user profile injection + RBAC + input guardrails,
-        # then the person's memories when the call goes on to the model
+        # Model name capture + RBAC + input guardrails, then the person's profile and
+        # memories when the call goes on to the model
         response = combined_user_profile_and_rbac_callback(callback_context, llm_request)
         if response is not None:
             return response

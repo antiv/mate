@@ -52,6 +52,10 @@ const UsersPage = (function () {
         table.setRows(users);
         document.getElementById('createUserForm').addEventListener('submit', _create);
         document.getElementById('editUserForm').addEventListener('submit', _update);
+        document.getElementById('editUserFacts').addEventListener('click', (event) => {
+            const button = event.target.closest('[data-delete-fact]');
+            if (button) _deleteFact(button);
+        });
     }
 
     function _provider(u) {
@@ -117,11 +121,42 @@ const UsersPage = (function () {
         document.getElementById('editUserEmail').value = user.email || '';
         document.getElementById('editUserRoles').value = user.roles.join(', ');
         document.getElementById('editUserProfile').value = user.profile_data || '';
+        _loadFacts(userId);
         document.getElementById('editUserProviderBadge').innerHTML = PROVIDERS[_provider(user)] || PROVIDERS.local;
         mateDialog.open('editUserModal', { focus: 'editUserRoles' });
     }
 
     function closeEdit() { mateDialog.close('editUserModal'); }
+
+    // The user's profile facts, of every root agent in every workspace (server/memory_routes.py, profile_router)
+    const factsUrl = (userId, suffix) => `/dashboard/api/users/${encodeURIComponent(userId)}/profile-facts${suffix || ''}`;
+
+    async function _loadFacts(userId) {
+        const list = document.getElementById('editUserFacts');
+        list.textContent = 'Loading…';
+        try {
+            const res = await fetch(factsUrl(userId), { credentials: 'same-origin' });
+            if (!res.ok) { list.textContent = res.status === 404 ? 'None.' : 'Could not load the facts.'; return; }
+            const facts = (await res.json()).facts || [];
+            if (!facts.length) { list.textContent = 'None.'; return; }
+            list.innerHTML = facts.map((f) => `<li class="m-row" data-fact="${esc(f.id)}">
+                <span class="m-badge">${esc(f.workspace || `Workspace ${f.workspace_id}`)} · ${esc(f.agent)}</span>
+                <span>${esc(f.content)}</span>
+                <button type="button" class="m-btn m-btn-secondary m-btn-sm" data-delete-fact="${esc(f.id)}"
+                        aria-label="Delete this fact">Delete</button></li>`).join('');
+        } catch (e) { list.textContent = 'Could not load the facts.'; }
+    }
+
+    async function _deleteFact(button) {
+        const userId = document.getElementById('editUserId').value;
+        button.disabled = true;
+        try {
+            const res = await fetch(factsUrl(userId, `/${encodeURIComponent(button.dataset.deleteFact)}`),
+                                    { method: 'DELETE', credentials: 'same-origin' });
+            if (res.ok) { showNotification('Fact deleted'); _loadFacts(userId); }
+            else { showNotification('Failed to delete the fact', 'error'); button.disabled = false; }
+        } catch (e) { showNotification('Failed to delete the fact', 'error'); button.disabled = false; }
+    }
 
     async function _submit(button, busyText, request) {
         const text = button.textContent;
@@ -157,7 +192,8 @@ const UsersPage = (function () {
         const roles = document.getElementById('editUserRoles').value;
         fd.append('roles', JSON.stringify(roles ? roles.split(',').map((r) => r.trim()).filter(Boolean) : []));
         const profile = document.getElementById('editUserProfile').value;
-        if (profile) fd.append('profile_data', profile);
+        if (profile.trim()) fd.append('profile_data', profile);
+        else fd.append('clear_profile', '1');
         await _submit(document.getElementById('editUserSubmitBtn'), 'Updating…', async () => {
             try {
                 const res = await (await fetch(`/dashboard/api/users/${encodeURIComponent(userId)}`,

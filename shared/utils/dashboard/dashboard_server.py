@@ -5874,8 +5874,11 @@ class DashboardServer:
                 return {"success": False, "message": "Invalid roles format"}
 
         @self.app.put("/dashboard/api/users/{user_id}", tags=["Dashboard - Users"])
-        def update_user(user_id: str, request: Request, ctx: RequestContext = Depends(get_request_context), roles: str = Form(...), profile_data: str = Form(None)):
-            """Update a user's platform roles (admin, pending) and profile data. Agent roles
+        def update_user(user_id: str, request: Request, ctx: RequestContext = Depends(get_request_context), roles: str = Form(...), profile_data: str = Form(None),
+                        clear_profile: str = Form(None)):
+            """Update a user's platform roles (admin, pending) and profile data: the text
+            written before 2.5 (documents/design/profile-facts.md), which clear_profile
+            empties. Agent roles
             are a workspace's, set on its Members page (server/member_routes.py). Roles the
             user already has may stay: a widget visitor's widget, a system caller's agent
             roles (shared/utils/workspaces.py, SYSTEM_CALLERS)."""
@@ -5894,7 +5897,7 @@ class DashboardServer:
                         "roles stay as they are." if reserved else
                         f"Only the platform roles {', '.join(settable)} are set here. Set agent "
                         "roles on each workspace's Members page.")}
-                profile_data_value = profile_data if profile_data else None
+                profile_data_value = profile_data if profile_data else ("" if clear_profile else None)
                 success = self._update_user(user_id, roles_list, profile_data_value)
                 if success:
                     audit_service.log(ctx.user_id, audit_service.ACTION_USER_UPDATE, audit_service.RESOURCE_USER, resource_id=user_id, details={"roles": roles_list}, request=request)

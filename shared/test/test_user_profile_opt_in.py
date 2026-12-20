@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
-The user profile tools are an option per agent (#592): an agent has get_user_profile
-and update_user_profile only when its tool_config turns user_profile on.
+The user profile tools are an option per agent (#592): an agent has get_user_profile,
+remember_about_user and forget_about_user only when its tool_config turns user_profile
+on, and only such an agent, or a sub-agent of a root with them, is given the profile.
+The facts themselves: test_profile_facts.py.
 """
 
+import asyncio
 import json
 import os
 import sys
@@ -12,10 +15,10 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from shared.utils.tools.tool_factory import ToolFactory
-from shared.utils.tools.user_profile_tools import (keep_agents_profile_choice, snapshot_with_profile_tools,
-                                                   update_user_profile)
+from shared.utils.tools.user_profile_tools import (keep_agents_profile_choice, remember_about_user,
+                                                   snapshot_with_profile_tools)
 
-PROFILE_TOOLS = {"get_user_profile", "update_user_profile"}
+PROFILE_TOOLS = {"get_user_profile", "remember_about_user", "forget_about_user", "update_user_profile"}
 
 
 def _names(tool_config: object) -> set:
@@ -45,13 +48,13 @@ class TestUserProfileOptIn(unittest.TestCase):
                 self.assertFalse(_names({"user_profile": value}) & PROFILE_TOOLS)
 
     def test_description_asks_for_stated_facts_only(self) -> None:
-        doc = update_user_profile.__doc__ or ""
+        doc = remember_about_user.__doc__ or ""
         self.assertNotIn("AUTOMATICALLY", doc)
         self.assertIn("Do not infer", doc)
 
 
 class TestTemplatesThatUseTheProfile(unittest.TestCase):
-    """Templates whose instructions call update_user_profile turn the tools on."""
+    """Templates whose instructions call the profile tools turn them on."""
 
     def test_templates_turn_it_on_where_their_instructions_use_it(self) -> None:
         folder = os.path.join(os.path.dirname(__file__), "..", "..", "templates", "agent_templates")
@@ -62,8 +65,9 @@ class TestTemplatesThatUseTheProfile(unittest.TestCase):
                 template = json.load(f)
             blocks = " ".join(b.get("value", "") for b in template.get("memory_blocks", []))
             for agent in template.get("agents", []):
-                uses = "update_user_profile" in (agent.get("instruction") or "") or (
-                    "update_user_profile" in blocks and "system_instruction_shared_" in (agent.get("instruction") or ""))
+                instruction = agent.get("instruction") or ""
+                uses = "remember_about_user" in instruction or (
+                    "remember_about_user" in blocks and "system_instruction_shared_" in instruction)
                 if not uses:
                     continue
                 with self.subTest(template=file_name, agent=agent["name"]):
@@ -132,86 +136,43 @@ class TestWhoIsGivenTheProfile(unittest.TestCase):
         from types import SimpleNamespace
         from unittest.mock import MagicMock, patch
         from shared.callbacks import user_profile_callback
+        from shared.utils import person_memory
         root = SimpleNamespace(name="root", tools=root_tools or [])
         agent = SimpleNamespace(name="agent", tools=agent_tools, root_agent=root)
         context = MagicMock()
         context._invocation_context.agent = agent
         context._invocation_context.user_id = "ana"
-        context.state = {}
+        context.invocation_id = f"inv-{id(agent)}"
         request = MagicMock()
-        request.contents = []
-        service = MagicMock()
-        service.get_user_profile.return_value = "Ana, a chess coach."
-        with patch.object(user_profile_callback, "get_user_service", return_value=service):
-            user_profile_callback.user_profile_context_callback(context, request)
-        return bool(request.contents)
+        with patch.object(person_memory, "profile_block_of_run", return_value="PROFILE"):
+            asyncio.run(user_profile_callback.user_profile_context_callback(context, request))
+        return request.append_instructions.call_args[0][0] if request.append_instructions.called else None
 
     def test_adk_agent_without_the_tools_is_not_given_it(self) -> None:
-        self.assertFalse(self._adk([]))
+        self.assertIsNone(self._adk([]))
 
     def test_adk_agent_with_the_tools_is_given_it(self) -> None:
-        self.assertTrue(self._adk([update_user_profile]))
+        self.assertEqual(self._adk([remember_about_user]), ["PROFILE"])
 
     def test_adk_sub_agent_of_a_root_with_the_tools_is_given_it(self) -> None:
-        self.assertTrue(self._adk([], root_tools=[update_user_profile]))
+        self.assertEqual(self._adk([], root_tools=[remember_about_user]), ["PROFILE"])
 
     def _langgraph(self, with_profile: bool) -> str:
-        from unittest.mock import patch
         from langchain_core.messages import HumanMessage
         from shared.utils.langgraph.agent_builder import _make_prompt
-        with patch("shared.utils.langgraph.hooks.get_user_profile_block", return_value="PROFILE"):
-            prompt = _make_prompt("You help.", with_profile=with_profile)
-            return prompt.invoke({"messages": [HumanMessage(content="hi")]},
-                                 config={"configurable": {"user_id": "ana"}})[0].content
+        from shared.utils.langgraph.tool_adapter import RunContext, reset_run_context, set_run_context
+        run_context = RunContext(app_name="root", user_id="ana", session_id="s1", agent_name="root")
+        run_context.profile = "PROFILE"
+        token = set_run_context(run_context)
+        try:
+            return _make_prompt("You help.", with_profile=with_profile).invoke(
+                {"messages": [HumanMessage(content="hi")]})[0].content
+        finally:
+            reset_run_context(token)
 
     def test_langgraph_prompt(self) -> None:
         self.assertEqual(self._langgraph(False), "You help.")
         self.assertEqual(self._langgraph(True), "You help.\n\nPROFILE")
-
-
-class TestWhatIsSaved(unittest.TestCase):
-    """#587, 0.2: a profile is checked as a fact long-term memory keeps."""
-
-    def _save(self, text, guardrail_config=None, guarded=None):
-        from types import SimpleNamespace
-        from unittest.mock import MagicMock, patch
-        from shared.utils.tools import user_profile_tools
-        service = MagicMock()
-        service.update_user_profile.return_value = True
-        agent = SimpleNamespace(name="coach", guardrail_config=guardrail_config, project_id=1)
-        context = SimpleNamespace(user_id="ana", agent_name="coach", session_id="s1")
-        with patch.object(user_profile_tools, "get_user_service", return_value=service), \
-                patch.object(user_profile_tools, "_agent_config", return_value=agent), \
-                patch("shared.utils.memory_extraction.guarded_text", side_effect=guarded or (lambda a, t, s: t)):
-            answer = update_user_profile(text, context)
-        saved = service.update_user_profile.call_args[0][1] if service.update_user_profile.called else None
-        return answer, saved
-
-    def test_a_plain_profile_is_saved(self) -> None:
-        answer, saved = self._save("Ana. Plays the Sicilian.")
-        self.assertEqual(saved, "Ana. Plays the Sicilian.")
-
-    def test_a_secret_is_refused(self) -> None:
-        for text in ("Ana. Password: hunter2", "Card 4111 1111 1111 1111", "key sk-abcdefghijklmnopqrstu"):
-            with self.subTest(text=text):
-                answer, saved = self._save(text)
-                self.assertIsNone(saved)
-                self.assertTrue(answer.startswith("Not saved"), answer)
-
-    def test_the_guardrails_can_block_or_redact(self) -> None:
-        answer, saved = self._save("Ana, ana@example.com", guardrail_config="{}",
-                                   guarded=lambda a, t, s: None)
-        self.assertIsNone(saved)
-        self.assertIn("guardrails", answer)
-        answer, saved = self._save("Ana, ana@example.com", guardrail_config="{}",
-                                   guarded=lambda a, t, s: "Ana, [EMAIL]")
-        self.assertEqual(saved, "Ana, [EMAIL]")
-
-    def test_guardrails_that_dont_load_refuse_the_save(self) -> None:
-        def broken(a, t, s):
-            raise ValueError("bad config")
-        answer, saved = self._save("Ana", guardrail_config="{", guarded=broken)
-        self.assertIsNone(saved)
 
 
 if __name__ == "__main__":

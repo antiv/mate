@@ -415,7 +415,7 @@ from server.oauth_routes import router as oauth_router
 from server.proxy_routes import router as proxy_router
 from server.browser_routes import router as browser_router
 from server.knowledge_routes import router as knowledge_router
-from server.memory_routes import router as memory_router
+from server.memory_routes import router as memory_router, profile_router as profile_facts_router
 from server.openai_routes import router as openai_router
 from server.widget_routes import (
     router as widget_router,
@@ -457,6 +457,7 @@ app.include_router(invitation_router)
 app.include_router(workspace_model_router)
 app.include_router(knowledge_router)
 app.include_router(memory_router)
+app.include_router(profile_facts_router)
 app.include_router(public_artifacts_router)
 app.include_router(csp_report_router)
 app.include_router(proxy_router)

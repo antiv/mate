@@ -115,7 +115,9 @@ Workroom and the widget's chat don't show them yet.
 - **A widget visitor:** an app that gives the widget its own visitor ids calls
   `/widget/api/memories` with the visitor's id. See [Website widget](widget.md).
 
-Each sees only their own facts. Their deletions are written to the audit log too.
+Each sees only their own facts, the profile facts agents with the **User Profile**
+tool kept among them (`"kind": "profile"`). Their deletions are written to the audit
+log too.
 
 ## What else deletes it
 

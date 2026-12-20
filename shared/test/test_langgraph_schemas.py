@@ -88,8 +88,7 @@ def _build(config, model, tools=None):
 
     with patch("shared.utils.langgraph.agent_builder.AgentBuilder._build_tools", side_effect=build_tools), \
             patch("shared.utils.langgraph.model_factory.create_chat_model", return_value=model), \
-            patch("shared.utils.utils.resolve_agent_endpoint", return_value=(None, None)), \
-            patch("shared.utils.langgraph.hooks.get_user_profile_block", return_value=None):
+            patch("shared.utils.utils.resolve_agent_endpoint", return_value=(None, None)):
         return _run(builder._build_react_agent(config, {}))
 
 
@@ -226,8 +225,7 @@ class TestIncludeContents(unittest.TestCase):
 
     def test_prompt_still_carries_the_instruction(self):
         prompt = _make_prompt("Be brief.", include_contents="none")
-        with patch("shared.utils.langgraph.hooks.get_user_profile_block", return_value=None):
-            built = prompt.invoke({"messages": list(self.HISTORY)})
+        built = prompt.invoke({"messages": list(self.HISTORY)})
         self.assertEqual(built[0].content, "Be brief.")
         self.assertEqual([m.content for m in built[1:]], ["second question"])
 

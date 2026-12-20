@@ -214,14 +214,21 @@ that an application will use when it calls an agent through the API.
 
 ## Profiles
 
-Each user has **Profile Data**: free text about the person. Agents with the **User
-Profile** tool ([Tools and MCP servers](tools-and-mcp.md)), and the sub-agents of a
-root agent that has it, receive it with every conversation, use it to personalise
-their answers, and can add to it what the person says about themselves. Edit or clear
-it from the user's row.
+Agents with the **User Profile** tool ([Tools and MCP servers](tools-and-mcp.md)),
+and the sub-agents of a root agent that has it, keep facts the person says about
+themselves and are given them with every conversation. The facts belong to the root
+agent that kept them: another root agent, in the same workspace or another, doesn't
+see them.
 
-A profile is the person's in every workspace they are a member of: what an agent saves
-in one workspace is given to the agents with the tool in the others.
+Open a user's row to see **Profile facts**: every fact agents kept about them, with
+the workspace and the root agent each belongs to. **Delete** removes one; the deletion
+is written to the audit log. Facts also go when the agent, the user or the workspace is
+deleted, and the person can list and delete them with their own memories
+([Long-term memory](long-term-memory.md)).
+
+**Profile Data (before 2.5)** is the free text agents wrote before the facts existed.
+Agents with the tool are still given it, in every workspace, but nothing adds to it
+any more. Edit it, or clear it and save, from the same dialog.
 
 ## Users you did not create
 

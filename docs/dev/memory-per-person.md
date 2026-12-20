@@ -118,6 +118,11 @@ known tag of `widget_<key>_<visitor>` is only ever the visitor's.
   `updated_at` (last added, confirmed or changed) and `expires_at` (`updated_at` plus the
   retention).
 - **Indexes:** `(workspace_id, agent_name, person)` and `expires_at`.
+- **`kind`** (V073): `memory`, or `profile` for a fact kept with the profile tools
+  ([The user profile](user-profile.md)). Recall, extraction, `people`,
+  `delete_memories` (the Memory tab) and the retiming on a new **Keep for** take
+  `memory` rows only. The person's own routes, and every deletion and move in
+  "Where memories go", take both.
 
 **`memory_extractions`:**
 

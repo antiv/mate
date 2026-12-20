@@ -132,6 +132,8 @@ POST /dashboard/api/users
 PUT /dashboard/api/users/{user_id}
 DELETE /dashboard/api/users/{user_id}
 POST /dashboard/api/users/cleanup
+GET /dashboard/api/users/{user_id}/profile-facts
+DELETE /dashboard/api/users/{user_id}/profile-facts/{fact_id}
 POST /dashboard/api/audit-logs/retention
 GET /dashboard/api/audit-logs/retention-config
 DELETE /dashboard/api/templates/{template_id}

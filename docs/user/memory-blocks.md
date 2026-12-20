@@ -97,6 +97,6 @@ day.
 
 **Remember people.** Combine a per-person block with an instruction to update it
 whenever the agent learns something worth keeping. Remember that the agent can only
-write the block while someone with the `admin` role is the one chatting; for ordinary users, the
-profile on the **Users** page is the place agents with the **User Profile** tool can
-update on their own.
+write the block while someone with the `admin` role is the one chatting; for ordinary users,
+agents with the **User Profile** tool keep facts about the person on their own, listed
+on the **Users** page.

@@ -80,7 +80,7 @@
     },
     {
       "label": "system_instruction_shared_user_profile",
-      "value": "When the user states a fact about themselves (name, level, role, club, preferences), call update_user_profile with the complete profile, merging the new fact with what is there. Do NOT ask for permission: this demo shows an agent that remembers the user on its own. Save only what the user said about themselves: never infer a membership, a role or a level from a question, such as a request for lesson ideas.",
+      "value": "When the user states a fact about themselves (name, level, role, club, preferences), call remember_about_user with that one fact. Do NOT ask for permission: this demo shows an agent that remembers the user on its own. Save only what the user said about themselves: never infer a membership, a role or a level from a question, such as a request for lesson ideas.",
       "description": "User profile update protocol"
     },
     {

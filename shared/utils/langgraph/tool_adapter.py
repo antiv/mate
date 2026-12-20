@@ -48,6 +48,12 @@ class MateState(dict):
         return delta
 
 
+def _end_user_metadata(end_user: Optional[str]) -> Dict[str, Any]:
+    """The run's custom_metadata as ADK's tools find it: the end-user tag only."""
+    from shared.utils.end_users import METADATA_KEY
+    return {METADATA_KEY: end_user} if end_user else {}
+
+
 class MateToolContext:
     """Duck-typed stand-in for google.adk ToolContext, backed by MATE services."""
 
@@ -67,6 +73,7 @@ class MateToolContext:
             app_name=run_context.app_name,
             session=self.session,
             agent=SimpleNamespace(name=run_context.agent_name),
+            run_config=SimpleNamespace(custom_metadata=_end_user_metadata(run_context.end_user)),
         )
         # The model's id of the call, as ADK's; None when the tool was not called by the model
         self.function_call_id = function_call_id
@@ -113,6 +120,11 @@ class RunContext:
         self.artifact_adapter = artifact_adapter
         # The person's memories block for the system prompt (person_memory.recall_block)
         self.memories: Optional[str] = None
+        # The person's profile block, given to agents with the profile tools
+        # (person_memory.profile_block_of_run)
+        self.profile: Optional[str] = None
+        # The run's end-user tag (end_users.py), which the profile tools keep facts under
+        self.end_user: Optional[str] = None
 
     def get_artifact_adapter(self) -> Any:
         if self.artifact_adapter is not None:

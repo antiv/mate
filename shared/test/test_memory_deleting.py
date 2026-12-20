@@ -390,7 +390,7 @@ class TestOwnRoutes(_Memories):
     def test_mine(self):
         body = self._client().get("/api/client/memories").json()
         self.assertEqual([m["content"] for m in body["memories"]], ["Fact 0 of user.", "Fact 1 of user."])
-        self.assertEqual(set(body["memories"][0]), {"id", "agent", "content", "created_at", "updated_at", "expires_at"})
+        self.assertEqual(set(body["memories"][0]), {"id", "agent", "kind", "content", "created_at", "updated_at", "expires_at"})
         self.assertEqual(body["memories"][0]["agent"], ROOT)
         self.assertTrue(body["memories"][0]["expires_at"].endswith("+00:00"))
         # In the other workspace, that one's
