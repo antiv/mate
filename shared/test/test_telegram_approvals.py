@@ -100,7 +100,8 @@ class TestLinking(_Telegram):
         self.assertEqual(channel_links.redeem("telegram", "5001", code.lower()), BOB)
         self.assertIsNone(channel_links.redeem("telegram", "5002", code))
         self.assertEqual(channel_links.user_of("telegram", "5001"), BOB)
-        self.assertEqual([link["external_id"] for link in channel_links.links_of(BOB)], ["5001"])
+        # bob's other account (9999) is _TwoWorkspaces' own row
+        self.assertIn("5001", [link["external_id"] for link in channel_links.links_of(BOB)])
 
     def test_an_expired_or_replaced_code_does_not_link(self) -> None:
         old, _ = channel_links.new_code(BOB, "telegram")
@@ -153,7 +154,8 @@ class TestLinking(_Telegram):
         response = bob.post("/dashboard/api/channel-links/code")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(channel_links.redeem("telegram", "5001", response.json()["code"]), BOB)
-        link_id = bob.get("/dashboard/api/channel-links").json()["links"][0]["id"]
+        link_id, = [link["id"] for link in bob.get("/dashboard/api/channel-links").json()["links"]
+                    if link["external_id"] == "5001"]
         self.assertEqual(alice.get("/dashboard/api/channel-links").json()["links"], [])
         self.assertEqual(alice.delete(f"/dashboard/api/channel-links/{link_id}").status_code, 404)
         self.assertEqual(bob.delete(f"/dashboard/api/channel-links/{link_id}").status_code, 200)
