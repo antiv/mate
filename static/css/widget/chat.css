@@ -650,3 +650,8 @@ html, body {
 }
 
 
+
+/* An operator's answer: a person of the team, not the AI (shared/utils/handoff.py) */
+.widget-message-wrapper.operator-message .widget-message.agent { border-left: 3px solid #0f766e; }
+.widget-operator-label { font-size: 11px; font-weight: 600; color: #0f766e; margin-bottom: 4px; }
+[data-theme="dark"] .widget-operator-label { color: #5eead4; }

@@ -168,6 +168,34 @@ def open_for(session_id: Optional[str]) -> Optional[Dict[str, Any]]:
             session.close()
 
 
+def is_open(app_name: str, user_id: str, session_id: str) -> bool:
+    """Whether this user's conversation with the agent is with the team now. Blocking."""
+    from .models import Handoff
+    session = _session()
+    if session is None:
+        return False
+    try:
+        return session.query(Handoff.id).filter(
+            Handoff.open_session == session_id, Handoff.app_name == app_name,
+            Handoff.user_id == user_id).first() is not None
+    finally:
+        session.close()
+
+
+def for_the_person(events: List[Dict[str, Any]], since: float = 0.0) -> List[Dict[str, Any]]:
+    """What a chat draws of a hand-over after `since` (a timestamp): the operators'
+    answers, and the notices that the team handed it back or no one came. The notice
+    that passed it on came with the run that the gate ended."""
+    found = []
+    for event in events or []:
+        if (event.get("timestamp") or 0) <= since:
+            continue
+        mark = (event.get("customMetadata") or event.get("custom_metadata") or {}).get("mate_handoff")
+        if event.get("author") == "operator" or mark in ("back", "expired"):
+            found.append(event)
+    return found
+
+
 def count_message(handoff_id: int) -> None:
     """One more message from the person while the conversation is with the team.
     Never raises. Blocking."""
