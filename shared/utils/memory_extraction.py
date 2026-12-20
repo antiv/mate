@@ -288,6 +288,13 @@ def _guarded(engine: Any, content: str, agent_name: str, session_id: str) -> Opt
     return content
 
 
+def guarded_text(agent: AgentConfig, content: str, session_id: str) -> Optional[str]:
+    """A text an agent is about to store, as its output guardrails leave it, or None when
+    they block it. The user profile is checked by it too (user_profile_tools.py).
+    Raises when the agent's guardrails can't be loaded."""
+    return _guarded(_guardrail_engine(agent), content, agent.name, session_id)
+
+
 def checked(agent: AgentConfig, session_id: str, operations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The operations whose text may be stored, as the agent's output guardrails leave it.
     The guardrails log through a session of their own, so this runs before the pass's

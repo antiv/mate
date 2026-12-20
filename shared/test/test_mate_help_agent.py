@@ -158,8 +158,8 @@ class TestMigration(unittest.TestCase):
         model, roles, tools, parents, disabled, hardcoded, instruction, project = rows[0]
         self.assertIsNone(model)  # the server's default model until an admin picks one
         self.assertEqual(json.loads(roles), ["admin", "user"])
-        # user_profile: V071 keeps the profile tools on for the agents made before it
-        self.assertEqual(json.loads(tools), {"docs": True, "user_profile": True})
+        # V071 turned the profile tools on for it, V072 off again
+        self.assertEqual(json.loads(tools), {"docs": True})
         self.assertEqual(json.loads(parents), [])
         self.assertEqual((disabled, hardcoded), (0, 0))
         self.assertIn("search_docs", instruction)

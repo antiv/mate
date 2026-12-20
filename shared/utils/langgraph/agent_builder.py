@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional, Set, Tuple
 
 from shared.utils.model_groups import group_of
+from shared.utils.tools.user_profile_tools import profile_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -208,9 +209,11 @@ def _fallback_model(config: Dict[str, Any]) -> Optional[str]:
 
 
 def _make_prompt(instruction: Optional[str], transfer_note: Optional[str] = None,
-                 structured_note: Optional[str] = None, include_contents: Optional[str] = None):
-    """Prompt runnable: instruction + optional transfer note + per-user profile block +
-    the person's memories, which the executor read for the run (RunContext.memories).
+                 structured_note: Optional[str] = None, include_contents: Optional[str] = None,
+                 with_profile: bool = False):
+    """Prompt runnable: instruction + optional transfer note + per-user profile block (for
+    an agent with the profile tools, or whose root agent has them) + the person's
+    memories, which the executor read for the run (RunContext.memories).
 
     include_contents="none" shows the model only the current turn, as on ADK."""
     from langchain_core.messages import SystemMessage
@@ -227,7 +230,7 @@ def _make_prompt(instruction: Optional[str], transfer_note: Optional[str] = None
         if structured_note:
             sections.append(structured_note)
         user_id = ((config or {}).get("configurable") or {}).get("user_id")
-        profile_block = get_user_profile_block(user_id)
+        profile_block = get_user_profile_block(user_id) if with_profile else None
         if profile_block:
             sections.append(profile_block)
         run_context = get_run_context()
@@ -463,7 +466,8 @@ class AgentBuilder:
                                  transfer_note: Optional[str] = None,
                                  client_tools: Optional[List[Dict[str, Any]]] = None,
                                  group_model: Any = None,
-                                 client_tool_names: Optional[Set[str]] = None) -> Any:
+                                 client_tool_names: Optional[Set[str]] = None,
+                                 root_config: Optional[Dict[str, Any]] = None) -> Any:
         """The agent's react graph. client_tool_names, when given, gets the names of the
         client's tools the agent was given."""
         from langgraph.prebuilt import create_react_agent
@@ -538,7 +542,9 @@ class AgentBuilder:
             tools=tools,
             prompt=_make_prompt(config.get("instruction"), transfer_note,
                                 _STRUCTURED_RESPONSE_NOTE if output_model is not None else None,
-                                include_contents),
+                                include_contents,
+                                with_profile=profile_enabled(config.get("tool_config")) or profile_enabled(
+                                    (root_config or {}).get("tool_config"))),
             name=app_name,
             checkpointer=checkpointer,
         )
@@ -572,7 +578,8 @@ class AgentBuilder:
                 # never end up with more than its parent.
                 client_tools=client_tools if agent_name == root_name else None,
                 group_model=(group_models or {}).get(agent_name),
-                client_tool_names=client_tool_names if agent_name == root_name else None)
+                client_tool_names=client_tool_names if agent_name == root_name else None,
+                root_config=tree[root_name])
             builder.add_node(agent_name, node_graph)
             builder.add_edge(agent_name, END)
 

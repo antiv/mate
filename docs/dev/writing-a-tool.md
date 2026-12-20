@@ -109,7 +109,9 @@ order: tracing, the thread offload, and the approval wrapper for names listed un
 and that migration added `"user_profile": true` to the agents that existed then.
 Restoring a version saved before V071 adds it too (`snapshot_with_profile_tools`), and a
 template sync keeps an agent's value when the template doesn't name one
-(`keep_agents_profile_choice`).
+(`keep_agents_profile_choice`). The same option decides whether the agent is given
+the profile in its prompt, and `update_user_profile` checks what it saves with
+`person_memory.looks_like_secret` and `memory_extraction.guarded_text`.
 
 ## 3. The dashboard switch
 

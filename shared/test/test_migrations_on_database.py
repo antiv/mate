@@ -91,10 +91,12 @@ class TestMigrationsOnDatabase(unittest.TestCase):
         self._migrate()
         self._assert_holds_the_models()
         after = self._rows(before)
-        # V071 turns the user profile tools on for every agent that existed
+        # V071 turns the user profile tools on for every agent that existed, and V072
+        # off again for MATE Help
         for row in after["agents_config"]:
             config = json.loads(row["tool_config"])
-            self.assertIs(config.pop("user_profile"), True, row["name"])
+            if row["name"] != "mate_help":
+                self.assertIs(config.pop("user_profile"), True, row["name"])
             row["tool_config"] = config
         for row in before["agents_config"]:
             row["tool_config"] = json.loads(row["tool_config"] or "{}")
