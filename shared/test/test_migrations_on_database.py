@@ -165,6 +165,30 @@ class TestMigrationsOnDatabase(unittest.TestCase):
         self.assertEqual(second, (409, "Another operator took it"))
         self.assertEqual((total, listed[0]["status"]), (1, "taken"))
 
+    def test_the_channel_links_table(self) -> None:
+        """V077 on this database (#587, 2.2): any number of codes waiting to be sent (no
+        account yet), one link per account, and a code that is used once."""
+        from datetime import datetime
+        from sqlalchemy.exc import IntegrityError
+        self._migrate()
+        now = datetime(2026, 12, 20)
+
+        def row(user_id: str, external_id: Optional[str], code_hash: Optional[str]) -> models.ChannelLink:
+            return models.ChannelLink(platform="telegram", user_id=user_id, external_id=external_id,
+                                      code_hash=code_hash, created_at=now)
+
+        with Session(self.engine) as session:
+            session.add_all([row("ana", None, "h1"), row("bob", None, "h2"), row("ana", "5001", None),
+                             row("bob", "5002", None)])
+            session.commit()
+            session.add(row("bob", "5001", None))
+            with self.assertRaises(IntegrityError):
+                session.commit()
+            session.rollback()
+            session.add(row("cy", None, "h1"))
+            with self.assertRaises(IntegrityError):
+                session.commit()
+
     def _fill(self) -> Dict[str, List[Dict[str, Any]]]:
         """Rows in the tables a migration is likely to change. Only the columns this
         database has are written: a later model has more."""

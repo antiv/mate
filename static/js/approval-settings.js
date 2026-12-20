@@ -23,7 +23,7 @@ if (typeof mateActions !== 'undefined') {
 
     const KEY = 'require_confirmation';
     const APPROVERS = ['chat', 'inbox', 'either'];
-    const NOTIFY_TYPES = ['http', 'email', 'slack', 'discord'];
+    const NOTIFY_TYPES = ['http', 'email', 'slack', 'discord', 'telegram'];
     const MAX_MINUTES = 60 * 24 * 90;
     const PLATFORM_ROLES = ['admin', 'pending', 'widget'];
 
@@ -303,9 +303,12 @@ if (typeof mateActions !== 'undefined') {
         const type = el('approvalSettingsNotifyType').value;
         el('approvalSettingsTargetField').hidden = !type;
         el('approvalSettingsTargetLabel').textContent = type === 'email' ? 'Email address'
-            : type === 'slack_app' ? 'Channel (its ID, or #name)' : 'Webhook URL';
-        el('approvalSettingsTarget').type = type === 'email' ? 'email' : type === 'slack_app' ? 'text' : 'url';
+            : type === 'slack_app' ? 'Channel (its ID, or #name)'
+            : type === 'telegram' ? 'Chat ID' : 'Webhook URL';
+        el('approvalSettingsTarget').type = type === 'email' ? 'email'
+            : type === 'slack_app' || type === 'telegram' ? 'text' : 'url';
         el('approvalSettingsSlackAppHint').hidden = type !== 'slack_app';
+        el('approvalSettingsTelegramHint').hidden = type !== 'telegram';
     }
 
     function open(agent, onSave) {
@@ -319,7 +322,8 @@ if (typeof mateActions !== 'undefined') {
         el('approvalSettingsRole').value = s.approverRole;
         el('approvalSettingsNotifyType').value = _choice(s.notify);
         el('approvalSettingsTarget').value = !s.notify ? ''
-            : (s.notify.type === 'email' ? s.notify.to : _choice(s.notify) === 'slack_app' ? s.notify.channel : s.notify.url) || '';
+            : (s.notify.type === 'email' ? s.notify.to
+                : ['slack_app', 'telegram'].includes(_choice(s.notify)) ? s.notify.channel : s.notify.url) || '';
         el('approvalSettingsExpires').value = s.expires === null ? '' : String(s.expires);
         _renderRules(ruleRows(s.rules));
         _renderClientTools(clientTools(toolConfig));
@@ -354,7 +358,7 @@ if (typeof mateActions !== 'undefined') {
             delete notify.url;
             delete notify.to;
             delete notify.channel;
-            notify[type === 'email' ? 'to' : choice === 'slack_app' ? 'channel' : 'url'] = target;
+            notify[type === 'email' ? 'to' : ['slack_app', 'telegram'].includes(choice) ? 'channel' : 'url'] = target;
         }
         const ruled = rulesOf(_rowsFromDialog());
         if (ruled.error) {

@@ -593,7 +593,8 @@ def claim_decision(request_id: int, *, decision: Any, decided_by: str, note: Any
                    audit: Optional[Dict[str, Any]] = None) -> Tuple[int, Any]:
     """
     Decide a pending request in the inbox: (200, snapshot), or an HTTP status and a message.
-    via is where it was decided: "inbox", or "slack" for its buttons (slack_approvals.py);
+    via is where it was decided: "inbox", or "slack" or "telegram" for their buttons
+    (slack_approvals.py, telegram_approvals.py);
     audit adds to the audit entry's details.
 
     - 404 when no row has that id among row_filters (another workspace's), whatever

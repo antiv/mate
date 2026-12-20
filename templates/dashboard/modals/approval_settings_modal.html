@@ -72,6 +72,7 @@
                         <option value="">No message</option>
                         <option value="slack_app">Slack channel, with Approve and Reject</option>
                         <option value="slack">Slack webhook</option>
+                        <option value="telegram">Telegram chat, with Approve and Reject</option>
                         <option value="discord">Discord</option>
                         <option value="http">Webhook (HTTP POST)</option>
                         <option value="email">Email</option>
@@ -83,6 +84,7 @@
                 </div>
             </div>
             <p class="m-hint">The message names the agent, the tool and the arguments' names, never their values, with a link to the request. Without one here, agents of the Default workspace use the server's default, if one is set.</p>
+            <p class="m-hint" id="approvalSettingsTelegramHint" hidden>Posted by this workspace's Telegram bot (Integrations), which has to be in the chat. Get the chat's id from the bot's updates or a bot such as @userinfobot. Whoever decides with the buttons links their Telegram account first, in the account menu under Linked chat accounts.</p>
             <p class="m-hint" id="approvalSettingsSlackAppHint" hidden>Posted by this workspace's Slack app (Channels), which has to be in the channel and have the users:read and users:read.email scopes. An owner or admin of the workspace whose MATE email is their Slack email decides with the buttons.</p>
 
             <div class="m-field">

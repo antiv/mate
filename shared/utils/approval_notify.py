@@ -73,6 +73,10 @@ def send(request: Dict[str, Any], destination: Optional[Dict[str, Any]]) -> Tupl
     if not target:
         return False, "no destination"
     from . import slack_approvals
+    if target.get("type") == "telegram":
+        from . import telegram_approvals
+        chat = str(target.get("channel") or "").strip()
+        return telegram_approvals.post_request(request, chat) if chat else (False, "no destination")
     channel = slack_approvals.channel_destination(target)
     if channel and not target.get("url"):
         return slack_approvals.post_request(request, channel)

@@ -61,6 +61,9 @@ USER_ROUTES = {
     ("POST", "/dashboard/api/invitations/accept"),
     ("GET", "/dashboard/api/apps"),
     ("DELETE", "/dashboard/api/apps/{app_id}"),
+    ("GET", "/dashboard/api/channel-links"),
+    ("POST", "/dashboard/api/channel-links/code"),
+    ("DELETE", "/dashboard/api/channel-links/{link_id}"),
 }
 
 _PARAM = re.compile(r"\{(\w+)(?::(\w+))?\}")

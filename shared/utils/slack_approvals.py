@@ -145,8 +145,7 @@ def decider(session: Any, email: str, workspace_id: int, request_id: Optional[in
     more than one MATE user has the email: whose click it is would be a guess."""
     from sqlalchemy import func, or_
 
-    from .models import DEFAULT_WORKSPACE_ID, ApprovalRequest, User
-    from .workspaces import ROLE_ADMIN, ROLE_OWNER, member_role
+    from .models import User
     email = (email or "").strip().lower()
     if not email:
         return None
@@ -154,7 +153,15 @@ def decider(session: Any, email: str, workspace_id: int, request_id: Optional[in
                                            func.lower(User.user_id) == email)).limit(2).all()
     if len(users) != 1:
         return None
-    user = users[0]
+    return may_decide(session, users[0], workspace_id, request_id, own_runs)
+
+
+def may_decide(session: Any, user: Any, workspace_id: int, request_id: Optional[int] = None,
+               own_runs: Iterable[str] = ()) -> Optional[str]:
+    """The user's id when they may decide the request (as decider), else None. A
+    Telegram click names its MATE user by a linked account (telegram_approvals.py)."""
+    from .models import DEFAULT_WORKSPACE_ID, ApprovalRequest
+    from .workspaces import ROLE_ADMIN, ROLE_OWNER, member_role
     if workspace_id == DEFAULT_WORKSPACE_ID and "admin" in user.get_roles():
         return user.user_id
     if member_role(session, workspace_id, user.user_id) in (ROLE_OWNER, ROLE_ADMIN):

@@ -45,7 +45,7 @@ APPROVER_INBOX = "inbox"
 APPROVER_EITHER = "either"
 APPROVERS = (APPROVER_CHAT, APPROVER_INBOX, APPROVER_EITHER)
 
-NOTIFY_TYPES = ("http", "email", "slack", "discord")
+NOTIFY_TYPES = ("http", "email", "slack", "discord", "telegram")
 MAX_EXPIRE_MINUTES = 60 * 24 * 90
 
 KEY = "require_confirmation"
@@ -172,6 +172,9 @@ def validate(tool_config: Any) -> List[str]:
                                                 or str(notify.get("channel") or "").strip()):
             # A channel: the workspace's Slack app posts it, with Approve and Reject (slack_approvals.py)
             errors.append("require_confirmation.notify needs a url or a channel for slack")
-        elif notify["type"] not in ("email", "slack") and not str(notify.get("url") or "").strip():
+        elif notify["type"] == "telegram" and not str(notify.get("channel") or "").strip():
+            # The workspace's Telegram bot posts it, with Approve and Reject (telegram_approvals.py)
+            errors.append("require_confirmation.notify.channel (a chat id) is required for telegram")
+        elif notify["type"] not in ("email", "slack", "telegram") and not str(notify.get("url") or "").strip():
             errors.append(f"require_confirmation.notify.url is required for {notify['type']}")
     return errors

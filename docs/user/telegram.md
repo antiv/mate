@@ -70,7 +70,15 @@ Telegram to stop sending them.
   ..." at once. A notice that the assistant is back comes the same way.
 
 Each Telegram user is a person of their own for the agent's memory and rate limits.
-Approving a tool call from Telegram is not available yet.
+
+## Approvals and linking your account
+
+The bot can post an approval request with **Approve** and **Reject** buttons (see
+[Deciding in Telegram](approvals.md#deciding-in-telegram)). To decide with them, link
+your Telegram account to your MATE user: in the account menu, **Linked chat accounts**
+→ **Get a code**, then send `/link` and the code to the bot in a private chat. `/unlink`
+removes the link. After five wrong codes the bot stops taking `/link` from you for a
+few minutes.
 
 ## What MATE checks
 

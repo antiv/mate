@@ -134,6 +134,29 @@ A Slack webhook URL still works, as a message without buttons. Without settings 
 own, an agent of the Default workspace uses `APPROVALS_NOTIFY_CHANNEL` when your
 administrator sets `APPROVALS_NOTIFY_TYPE=slack` without a URL.
 
+## Deciding in Telegram
+
+A workspace with a [Telegram integration](telegram.md) can get the request in a
+Telegram chat with **Approve** and **Reject** buttons. In the agent's approval settings,
+choose **Telegram chat, with Approve and Reject** and enter the chat's id (a group's id
+starts with `-`). It is the same as `"notify": {"type": "telegram", "channel": "-100123"}`
+in the tool config.
+
+- **The bot posts it:** the integration of the agent, or else the workspace's oldest
+  active one. Add the bot to the group.
+- **Link your account first.** Telegram doesn't tell MATE who you are, so open the
+  account menu, **Linked chat accounts**, click **Get a code**, and send `/link` and the
+  code to the bot in a private chat within 10 minutes. The bot answers which MATE user
+  the account is now linked to. `/unlink` in the private chat, or **Unlink** in the
+  account menu, removes the link.
+- **Who may click:** as in Slack, an owner or admin of the request's workspace, or a
+  member holding the role that decides it, not for their own run; for the Default
+  workspace, a platform administrator too. Anyone else, or an account that isn't
+  linked, is told so in an alert only they see, and nothing is decided.
+- **After a click** the buttons give way to "Approved in Telegram" or "Rejected in
+  Telegram". The decision is in the audit log with the MATE user and the Telegram user
+  id beside it.
+
 ## History
 
 The **History** tab lists every request of the workspace, newest first, including
@@ -142,7 +165,7 @@ those a person answered in a chat:
 | Column | Shows |
 |---|---|
 | **Decision** | `waiting`, `waiting in the chat`, `approved`, `rejected`, `expired` (nobody decided in time) or `cancelled` (the agent was deleted) |
-| **Decided by** | Who decided, and where: `inbox`, `slack`, `chat`, or `system` for an expiry |
+| **Decided by** | Who decided, and where: `inbox`, `slack`, `telegram`, `chat`, or `system` for an expiry |
 | **Run** | After a decision in the inbox or an expiry: `resuming`, `continued`, or `failed` if the run could not be continued |
 
 Filter it by decision and by source, or search by agent, tool or user. It shows 25

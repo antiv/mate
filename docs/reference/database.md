@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**54** tables defined in `shared/utils/models.py`; migrations are at **V076**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**55** tables defined in `shared/utils/models.py`; migrations are at **V077**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -94,6 +94,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V074 | handoffs | ✓ | ✓ | ✓ |
 | V075 | lg event metadata | ✓ | ✓ | ✓ |
 | V076 | handoff prepared | ✓ | ✓ | ✓ |
+| V077 | channel links | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -864,6 +865,21 @@ Model `PersonMemory`. A short fact a root agent remembers about a person (memory
 | `updated_at` | `DateTime` | not null | `(computed)` | When it was last added, confirmed or changed |
 | `expires_at` | `DateTime` | not null | — | — |
 | `kind` | `String(10)` | not null | `'memory'` | memory (extracted by long-term memory) or profile (kept with remember_about_user), V073 |
+
+## `channel_links`
+
+Model `ChannelLink`. A person's chat account (a Telegram user id) linked to their MATE user (V077, #587 2.2), so their click on Approve there is theirs.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `platform` | `String(20)` | not null | — | — |
+| `external_id` | `String(64)` | — | — | — |
+| `user_id` | `String(255)` | not null | — | — |
+| `code_hash` | `String(64)` | — | — | — |
+| `code_expires_at` | `DateTime` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `linked_at` | `DateTime` | — | — | — |
 
 ## `handoffs`
 

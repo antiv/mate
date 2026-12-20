@@ -5,8 +5,11 @@ the channel adapter (shared/utils/channels/telegram.py).
 Every update must carry the integration's secret token in
 X-Telegram-Bot-Api-Secret-Token (setWebhook gave it to Telegram), else it is refused
 with 401. An update id is handled once. A private chat's messages all reach the agent;
-in a group, those that name the bot (@its username), reply to it, or are a command
-for it. A click on a card's button is sent to the agent as the person's message.
+in a group, those that name the bot (@its username) or reply to it. A click on a
+card's button is sent to the agent as the person's message; a click on Approve or
+Reject goes to telegram_approvals.decide. /link <code> and /unlink, in a private chat,
+link the Telegram account to a MATE user (shared/utils/channel_links.py); wrong codes
+are limited per Telegram user.
 """
 
 import json
@@ -29,6 +32,17 @@ _seen: "OrderedDict[str, float]" = OrderedDict()
 _SEEN_MAX = 2000
 
 EXPIRED = "This button has expired. Type your answer instead."
+LINK_IN_PRIVATE = "Send /link with your code to me in a private chat."
+LINKED = "Your Telegram account is linked to MATE as {user}. Its Approve and Reject buttons are now yours."
+NOT_A_CODE = "That code isn't one I know, or it has expired. Get a new one in MATE's account menu."
+TOO_MANY = "Too many wrong codes. Try again in a few minutes."
+UNLINKED = "Your Telegram account is no longer linked to MATE."
+NOTHING_LINKED = "Your Telegram account isn't linked to MATE."
+_LINK = re.compile(r"^/(link|unlink)(?:\s+(\S+))?\s*$", re.IGNORECASE)
+# Wrong /link codes per Telegram user: at most _MAX_TRIES in _TRY_WINDOW seconds
+_tries: Dict[str, list] = {}
+_MAX_TRIES = 5
+_TRY_WINDOW = 600
 
 
 def _already_handled(key: str) -> bool:
@@ -44,6 +58,41 @@ def _snapshot(integration: Any) -> Dict[str, Any]:
     return {"agent_name": integration.agent_name, "bot_token": integration.bot_token,
             "team_id": integration.team_id, "team_name": integration.team_name,
             "project_id": integration.project_id}
+
+
+def _too_many(telegram_user: str) -> bool:
+    now = time.time()
+    recent = [t for t in _tries.pop(telegram_user, []) if now - t < _TRY_WINDOW]
+    if recent:
+        _tries[telegram_user] = recent
+    return len(recent) >= _MAX_TRIES
+
+
+def _link(text: str, telegram_user: str) -> str:
+    """The answer to /link <code> or /unlink (shared/utils/channel_links.py). Blocking."""
+    from shared.utils import channel_links
+    match = _LINK.match(text)
+    if match.group(1).lower() == "unlink":
+        user_id = channel_links.user_of("telegram", telegram_user)
+        if not user_id:
+            return NOTHING_LINKED
+        channel_links.unlink(user_id, platform="telegram", external_id=telegram_user)
+        return UNLINKED
+    if _too_many(telegram_user):
+        return TOO_MANY
+    user_id = channel_links.redeem("telegram", telegram_user, match.group(2) or "")
+    if not user_id:
+        _tries.setdefault(telegram_user, []).append(time.time())
+        return NOT_A_CODE
+    _tries.pop(telegram_user, None)
+    return LINKED.format(user=user_id)
+
+
+async def _answer_link(adapter: Any, integration: Dict[str, Any], place: channels.Place,
+                       text: str, telegram_user: str) -> None:
+    import asyncio
+    reply = await asyncio.to_thread(_link, text, telegram_user) if place.private else LINK_IN_PRIVATE
+    await adapter.send(integration, place, reply, cards=False)
 
 
 def _addressed(message: Dict[str, Any], bot_id: str, username: str) -> Optional[str]:
@@ -98,7 +147,10 @@ def telegram_update(bot_id: str, request: Request, background_tasks: BackgroundT
     if isinstance(message, dict):
         sender = message.get("from") or {}
         text = _addressed(message, bot_id, integration.team_name or "")
-        if text and sender.get("id") and not sender.get("is_bot"):
+        if text and sender.get("id") and not sender.get("is_bot") and _LINK.match(text):
+            background_tasks.add_task(_answer_link, adapter, snapshot, _place(bot_id, message), text,
+                                      str(sender["id"]))
+        elif text and sender.get("id") and not sender.get("is_bot"):
             background_tasks.add_task(channels.dispatch, adapter, snapshot, _place(bot_id, message),
                                       str(sender["id"]), text)
         return Response(status_code=200)
@@ -106,6 +158,11 @@ def telegram_update(bot_id: str, request: Request, background_tasks: BackgroundT
     query = update.get("callback_query")
     if isinstance(query, dict) and query.get("id"):
         sender = query.get("from") or {}
+        # Approve or Reject on a request waiting in the approvals inbox
+        from shared.utils.telegram_approvals import is_approval
+        if is_approval(query.get("data")):
+            background_tasks.add_task(adapter.decide, snapshot, query)
+            return Response(status_code=200)
         value = telegram.value_of(query.get("data"))
         message = query.get("message") or {}
         background_tasks.add_task(_answer_click, integration.bot_token, query["id"],

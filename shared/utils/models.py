@@ -1674,6 +1674,29 @@ class PersonMemory(Base):
     )
 
 
+class ChannelLink(Base):
+    """A person's chat account (a Telegram user id) linked to their MATE user (V077,
+    #587 2.2), so their click on Approve there is theirs. A row waits with code_hash, the
+    sha256 of a one-time code, until the code is sent to the bot; external_id is then
+    set and the code cleared. See shared/utils/channel_links.py."""
+
+    __tablename__ = 'channel_links'
+    __table_args__ = (
+        UniqueConstraint('platform', 'external_id', name='uq_channel_links_external'),
+        UniqueConstraint('code_hash', name='uq_channel_links_code'),
+        Index('idx_channel_links_user', 'user_id'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    platform = Column(String(20), nullable=False)
+    external_id = Column(String(64), nullable=True)
+    user_id = Column(String(255), nullable=False)
+    code_hash = Column(String(64), nullable=True)
+    code_expires_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    linked_at = Column(DateTime, nullable=True)
+
+
 class Handoff(Base):
     """A conversation handed to a person, an operator of the workspace (V074, #587 1.1).
 
