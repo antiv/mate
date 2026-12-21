@@ -85,6 +85,12 @@ your Telegram account to your MATE user: in the account menu, **Linked chat acco
 removes the link. After five wrong codes the bot stops taking `/link` from you for a
 few minutes.
 
+A link holds in the workspace of the bot you sent the code to. To decide requests of
+another workspace too, get a new code and send it to that workspace's bot; **Linked
+chat accounts** lists each link with its workspace. A workspace's admins hold its bot's
+secret, so they could send their own bot a message in your name: keeping your link to
+that workspace means nothing sent through it changes your links elsewhere.
+
 ## What MATE checks
 
 Every message from Telegram must carry the integration's secret token, otherwise it is

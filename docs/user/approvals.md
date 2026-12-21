@@ -147,7 +147,8 @@ in the tool config.
 - **Link your account first.** Telegram doesn't tell MATE who you are, so open the
   account menu, **Linked chat accounts**, click **Get a code**, and send `/link` and the
   code to the bot in a private chat within 10 minutes. The bot answers which MATE user
-  the account is now linked to. `/unlink` in the private chat, or **Unlink** in the
+  the account is now linked to. The link holds in that bot's workspace: link once
+  through a bot of each workspace whose requests you decide. `/unlink` in the private chat, or **Unlink** in the
   account menu, removes the link.
 - **Who may click:** as in Slack, an owner or admin of the request's workspace, or a
   member holding the role that decides it, not for their own run; for the Default

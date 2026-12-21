@@ -11,9 +11,10 @@ A click reaches /integrations/telegram/<bot> (server/telegram_routes.py) with th
 integration's secret token. decide() then:
 
 - takes only a request of the integration's own MATE workspace;
-- finds the clicker's MATE user by their linked Telegram account
-  (channel_links.py: a one-time code from the account menu, sent to the bot as
-  /link <code>); without one the clicker is told to link it, and nothing happens;
+- finds the clicker's MATE user by their Telegram account linked in that workspace
+  (channel_links.py: a one-time code from the account menu, sent to a bot of the
+  workspace as /link <code>); without one the clicker is told to link it, and nothing
+  happens;
 - lets them decide when slack_approvals.may_decide does (an owner or admin of the
   workspace, a platform administrator for the default workspace, or a member holding
   the request's approver_role), never for a run of their own;
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 PREFIX = "a:"
 DECISIONS = {"approve": "approve", "reject": "reject"}
-NOT_LINKED = ("Link your Telegram account first: in MATE, open your account menu, "
+NOT_LINKED = ("Link your Telegram account to this workspace first: in MATE, open your account menu, "
               "Linked chat accounts, and send me /link with the code.")
 
 
@@ -167,7 +168,7 @@ async def decide(integration: Dict[str, Any], query: Dict[str, Any]) -> None:
         await answer()
         await show(row)
         return
-    member_id = await asyncio.to_thread(channel_links.user_of, "telegram", clicker)
+    member_id = await asyncio.to_thread(channel_links.user_of, "telegram", clicker, workspace_id)
     if not member_id:
         await answer(NOT_LINKED)
         return

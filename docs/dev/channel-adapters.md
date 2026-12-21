@@ -157,3 +157,33 @@ build a `Place` and call `channels.dispatch`.
   `OUTSIDE_WINDOW`. `post_event` returns it, and the handoff answer route returns it as
   `not_delivered`, which the Handed over page shows the operator.
 - **Not here:** approval buttons, which would mostly fall outside the window.
+
+## What a webhook trusts
+
+The security review of #587 (step 2.5) checked the three webhooks for a forged request,
+a replayed one, and a token reaching another workspace.
+
+- **Forged:** each request is checked with the secret of the integration it names:
+  Slack's `X-Slack-Signature` with the signing secret, Telegram's secret token header
+  with `signing_secret` (`hmac.compare_digest`, none refuses), WhatsApp's
+  `X-Hub-Signature-256` with the app secret of the change's own number. The integration
+  is found by the team, bot or number the request names, and one of them belongs to one
+  integration (`UNIQUE (team_id)`), so another workspace's secret verifies nothing of
+  it. An inactive integration, or one of a closed workspace, answers as none.
+- **Replayed:** Slack refuses a timestamp older than 5 minutes and handles an event id
+  once; Telegram an `update_id`, WhatsApp a message id, once per process (in memory).
+  Telegram's secret token and WhatsApp's signature carry no time, so a captured request
+  could be sent again after the memory forgets it. Only TLS keeps it from being
+  captured; it would be answered as a new message of the same person.
+- **Another workspace:** tokens and secrets never leave the dashboard's routes
+  (`to_dict` without `include_secrets`; a carried integration has none,
+  `integration_carry`). A person's user id holds the bot or team and, outside the
+  default workspace, the workspace, so memory, profile and roles stay per workspace.
+- **Who sent an update** is only as true as the integration's secret, which the
+  workspace's admins hold: they can send their own bot an update in anyone's name.
+  That reaches only their own workspace. Slack's approvals and Telegram's take only a
+  request of the integration's workspace, which its admins may decide anyway; what
+  such an update could fake is the name in the audit log. A Telegram link
+  (`channel_links`) holds in the workspace whose bot got the `/link` (V078): `user_of`,
+  `redeem` and `unlink` take that workspace, so a `/link` or `/unlink` sent through
+  another workspace's bot changes nothing here.
