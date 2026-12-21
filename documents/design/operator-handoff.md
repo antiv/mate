@@ -42,7 +42,7 @@ A new table, `handoffs`, one row per hand-over of a conversation:
 | `channel`, `channel_ref` | `widget` (the key's id), `slack` (integration id, channel and thread), `client` (Work Room, MATE Workroom, API) |
 | `person` | the end-user tag, when the run had one |
 | `status` | `waiting`, `taken`, `closed`, `expired`, `cancelled` |
-| `reason`, `started_by` | `tool` (the agent called it), `rule`, `operator` (taken from the inbox); the rule or the operator |
+| `reason`, `started_by` | `tool` (the agent called it), `rule`, `operator` (taken by hand from Session Tracking); the rule or the operator |
 | `summary` | made by a model when it starts (§4) |
 | `operator`, `taken_at`, `closed_at`, `expires_at` | |
 
@@ -74,8 +74,9 @@ A message that comes while the row is `waiting` or `taken` is also put on the ro
   "human", "operator", in the languages the deployer lists). Checked by the same gate,
   before the model; a match starts the hand-over instead of answering. A guardrail
   that blocked is not a rule yet.
-- **An operator** takes a conversation from the Session Tracking page or the inbox by
-  hand: a row with `reason` `operator`, `status` `taken` at once.
+- **An operator** (an owner or admin of the workspace) takes a conversation from the
+  Session Tracking page by hand: a row with `reason` `operator`, `status` `taken` at
+  once.
 
 A run without a person (no `id:` tag) can't be handed over: the tool answers that no
 one would see the operator's reply.

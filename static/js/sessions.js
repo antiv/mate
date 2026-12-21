@@ -9,7 +9,8 @@
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
 mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionId',
-                  'sessionsApp.deleteSession', 'sessionsApp.inspectSession', 'sessionsApp.reload');
+                  'sessionsApp.deleteSession', 'sessionsApp.inspectSession', 'sessionsApp.reload',
+                  'sessionsApp.takeOver');
 
 (function () {
     const esc = MateTable.esc;
@@ -116,6 +117,12 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
             <dt>User ID</dt><dd>${esc(session.user_id || session.userId || EMPTY_VALUE)}</dd>
             <dt>Runtime</dt><dd>${_runtimeBadge(session.runtime)}</dd>
         </dl>
+        <div class="m-row">
+            <button type="button" data-click="sessionsApp.takeOver"
+                data-args="${mateActions.attr([session.app_name || session.appName || '', session.user_id || session.userId || '', session.id])}"
+                class="m-btn m-btn-secondary m-btn-sm" title="Stop the agent and answer the person yourself">
+                <i class="fas fa-headset" aria-hidden="true"></i>Take over</button>
+        </div>
         <div class="m-tabs" role="tablist" aria-label="Session" id="inspectorTabs">
             <button type="button" class="m-tab" role="tab" id="tabBtnTurns" aria-controls="inspectorTabTurns" aria-selected="true">
                 <i class="fas fa-comments" aria-hidden="true"></i>Conversation View <span class="m-count">${events.length}</span></button>
@@ -228,7 +235,28 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
         }
     }
 
-    window.sessionsApp = { reload, inspectSession, closeSessionInspector, deleteSession, copySessionId };
+    // The agent stops answering the conversation; the operator answers it from the
+    // Handed over page until they hand it back
+    async function takeOver(appName, userId, sessionId) {
+        if (!await showConfirm('The agent stops answering this conversation until you hand it back. '
+                               + 'You answer the person from the Handed over page.',
+                               'Take over the conversation', 'Take over', 'Cancel')) return;
+        try {
+            const res = await fetch('/dashboard/api/handoffs/take-over', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ app_name: appName, user_id: userId, session_id: sessionId }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail || `Status ${res.status}`);
+            window.location.href = `/dashboard/handoffs?id=${encodeURIComponent(data.handoff.id)}`;
+        } catch (err) {
+            showNotification(`Could not take over: ${err.message}`, 'error');
+        }
+    }
+
+    window.sessionsApp = { reload, inspectSession, closeSessionInspector, deleteSession, copySessionId, takeOver };
 
     document.addEventListener('DOMContentLoaded', init);
 })();
