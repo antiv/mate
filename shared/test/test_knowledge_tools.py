@@ -201,9 +201,9 @@ class TestRuntimes(KnowledgeToolCase):
         from langchain_core.tools import tool as as_tool
         from shared.utils.langgraph.tool_adapter import adapt_tools
         self.source("Handbook", [{"content": "Billing questions go to the finance team.", "title": "Billing"}])
-        tool = as_tool(adapt_tools([self.factory_tool()])[0])
-        self.assertEqual(list(tool.args), ["query"])
-        found = _run(tool.ainvoke({"query": "billing"}))
+        adapted = adapt_tools([self.factory_tool()])[0]
+        self.assertEqual(list(as_tool(adapted).args), ["query"])
+        found = _run(adapted(query="billing"))
         self.assertEqual([r["title"] for r in found["results"]], ["Billing"])
 
 

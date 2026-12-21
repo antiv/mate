@@ -2114,7 +2114,7 @@ class KnowledgeSource(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     workspace_id = Column(Integer, nullable=False)
     project_id = Column(Integer, nullable=False)
-    # upload | site | gdrive | s3
+    # upload | site | gdrive | s3 | client (a person's folder, sent by an app)
     kind = Column(String(20), nullable=False)
     name = Column(String(255), nullable=False)
     embedding_model = Column(String(255), nullable=True)
@@ -2131,6 +2131,11 @@ class KnowledgeSource(Base):
     status = Column(String(20), nullable=False, default='idle')
     error = Column(Text, nullable=True)
     created_by = Column(String(255), nullable=True)
+    # A client source is one person's (V079): only their runs search it, unless sharing
+    # is 'yes'. NULL for every other source
+    owner_user_id = Column(String(255), nullable=True)
+    # NULL, 'requested' by the owner, or 'yes' once an admin allowed it
+    sharing = Column(String(20), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc),
                         onupdate=lambda: datetime.now(timezone.utc), nullable=False)

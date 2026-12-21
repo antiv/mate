@@ -7,6 +7,7 @@ covers:
   - templates/dashboard/knowledge.html
   - static/js/knowledge-page.js
   - shared/utils/dashboard/dashboard_server.py::dashboard_knowledge
+  - server/client_knowledge_routes.py
 ---
 
 # Knowledge
@@ -127,6 +128,34 @@ nothing filters it out: guardrails check what a person sends, not what a tool re
 Give an agent only sources you trust as much as its other inputs, and put approvals on
 the tools of an agent that acts (see [Approvals](approvals.md) and
 [guardrails](guardrails.md)).
+
+## A person's own folder
+
+An app such as [MATE Workroom](https://github.com/antiv/mate_workroom) can send a folder
+from the person's computer as their own source. The app picks an agent the person
+chats with. The folder goes into that agent's project, as a source of the kind
+**A person's folder**, and only the person's own conversations with the project's
+agents find it. Their colleagues' conversations don't, and neither does **Try**. The
+app sends only the text of each file, and only what changed since the last time.
+
+On this page you see each such folder with its owner and how many documents it holds.
+You don't see its documents.
+
+- **Share** puts the folder in the project for everyone, but only after its owner
+  asked to share it from the app. Then **Documents** and **Try** show it too.
+- **Stop sharing** makes it the owner's alone again. The owner can do the same from
+  the app at any time.
+- **Delete** removes the folder and its passages. The app sends it again only if the
+  person adds it again.
+
+A person has at most 5 folders per project. A folder holds at most 2,000 documents and
+50 million characters of text, and one document at most 1 million. The app is told
+which limit it reached.
+
+A folder is never copied with an agent, exported, or kept in a template. When its
+whole project moves to another workspace, the folder moves with it and stays its
+owner's. Everything about what the agent does with what it finds, above, holds for a
+folder too.
 
 ## Knowledge and File Search
 

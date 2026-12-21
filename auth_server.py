@@ -413,6 +413,7 @@ def service_worker():
 from server.auth_routes import router as auth_router
 from server.app_auth_routes import router as app_auth_router, dashboard_router as connected_apps_router
 from server.client_routes import router as client_router
+from server.client_knowledge_routes import router as client_knowledge_router
 from server.oauth_routes import router as oauth_router
 from server.proxy_routes import router as proxy_router
 from server.browser_routes import router as browser_router
@@ -446,6 +447,7 @@ app.include_router(auth_router)
 app.include_router(app_auth_router)
 app.include_router(connected_apps_router)
 app.include_router(client_router)
+app.include_router(client_knowledge_router)
 app.include_router(oauth_router)
 app.include_router(openai_router)
 app.include_router(widget_router)

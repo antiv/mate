@@ -57,7 +57,9 @@ def used_sources(session: Session, project_id: int, tool_configs: Iterable[Any])
             ids.update(settings["source_ids"])
     if not every and not ids:
         return []
-    query = session.query(KnowledgeSource).filter(KnowledgeSource.project_id == project_id)
+    # A person's own folder is theirs: it is never copied, exported or kept by a template
+    query = session.query(KnowledgeSource).filter(KnowledgeSource.project_id == project_id,
+                                                  KnowledgeSource.kind != "client")
     if not every:
         query = query.filter(KnowledgeSource.id.in_(sorted(ids)))
     return query.order_by(KnowledgeSource.id).all()
