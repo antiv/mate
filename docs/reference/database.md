@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**55** tables defined in `shared/utils/models.py`; migrations are at **V078**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**55** tables defined in `shared/utils/models.py`; migrations are at **V079**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -96,6 +96,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V076 | handoff prepared | ✓ | ✓ | ✓ |
 | V077 | channel links | ✓ | ✓ | ✓ |
 | V078 | channel links per workspace | ✓ | ✓ | ✓ |
+| V079 | knowledge source owner | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -1061,7 +1062,7 @@ Model `KnowledgeSource`. A source of a project's knowledge: an upload, a site, a
 | `id` | `Integer` | PK | — | — |
 | `workspace_id` | `Integer` | not null | — | — |
 | `project_id` | `Integer` | not null | — | — |
-| `kind` | `String(20)` | not null | — | upload \| site \| gdrive \| s3 |
+| `kind` | `String(20)` | not null | — | upload \| site \| gdrive \| s3 \| client (a person's folder, sent by an app) |
 | `name` | `String(255)` | not null | — | — |
 | `embedding_model` | `String(255)` | — | — | — |
 | `config` | `Text` | — | — | The kind's settings, JSON: a site's url, a folder id, a bucket and prefix |
@@ -1073,6 +1074,8 @@ Model `KnowledgeSource`. A source of a project's knowledge: an upload, a site, a
 | `status` | `String(20)` | not null | `'idle'` | idle \| syncing \| ok \| error |
 | `error` | `Text` | — | — | — |
 | `created_by` | `String(255)` | — | — | — |
+| `owner_user_id` | `String(255)` | — | — | A client source is one person's (V079): only their runs search it, unless sharing is 'yes'. NULL for every other source |
+| `sharing` | `String(20)` | — | — | NULL, 'requested' by the owner, or 'yes' once an admin allowed it |
 | `created_at` | `DateTime` | not null | `(computed)` | — |
 | `updated_at` | `DateTime` | not null | `(computed)` | — |
 

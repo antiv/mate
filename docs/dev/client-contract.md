@@ -5,6 +5,7 @@ audience: dev
 order: 43
 covers:
   - server/client_routes.py
+  - server/client_knowledge_routes.py
   - server/client_tools.py
   - server/client_notifications.py
   - server/client_context.py
@@ -36,8 +37,8 @@ needs no sign-in, and answers:
 
 ```json
 {"server": "mate", "version": "2.2.2", "contract": 1,
- "features": ["app_sign_in", "client_tool_rules", "client_tools", "memories",
-              "notifications", "operator_inbox", "session_context", "skills"]}
+ "features": ["app_sign_in", "client_tool_rules", "client_tools", "local_knowledge",
+              "memories", "notifications", "operator_inbox", "session_context", "skills"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -54,7 +55,8 @@ needs no sign-in, and answers:
   [what the app polls for](#notifications), `operator_inbox` is
   [the conversations handed over to the team](#handed-over-conversations), the
   `handoffs` of the notifications and their stream, `session_context` is
-  [what an agent's model calls hold](#an-agents-context), and `skills` is
+  [what an agent's model calls hold](#an-agents-context), `local_knowledge` is
+  [a person's own folder](#a-persons-own-folder) as a knowledge source, and `skills` is
   [an agent's skills](#an-agents-skills).
 
 A server that answers 404 here predates the contract (2.2 and older).
@@ -500,6 +502,40 @@ workspace, a sub-agent, or one the person's roles don't allow, answers 404.
 - The conversation itself isn't here: a client counts it from the session's events,
   their `usageMetadata` and `actions.compaction`. That count tells it how many
   invocations remain before the next compaction.
+
+## A person's own folder
+
+An app can send a folder of the person's as a knowledge source that only their own
+runs search ([Knowledge](../user/knowledge.md#a-persons-own-folder)). The app reads the
+files and sends their text; the server never reads the person's disk.
+
+```
+GET    /api/client/knowledge/sources?agent=bot
+POST   /api/client/knowledge/sources            {"agent": "bot", "name": "Notes"}
+DELETE /api/client/knowledge/sources/{id}
+POST   /api/client/knowledge/sources/{id}/manifest    {"documents": [{"path": "a.md", "hash": "<sha256>"}]}
+PUT    /api/client/knowledge/sources/{id}/documents   {"documents": [{"path": "a.md", "title": "A", "text": "...", "hash": "<sha256>"}]}
+PUT    /api/client/knowledge/sources/{id}/sharing     {"share": true}
+```
+
+- **A folder** is made in the project of `agent`, a root agent the person may chat
+  with (404 otherwise). A source answers `{"id", "project_id", "name", "sharing",
+  "documents", "created_at"}`. The list, of the workspace or of `agent`'s project,
+  also gives `limits`.
+- **A sync:**
+  1. Send the manifest of the whole folder: each path, at most 1,000 characters, with
+     the sha256 of its text in lowercase hex. The answer is `{"send": [paths], "deleted":
+     n, "kept": n}`; the documents the folder no longer has are deleted.
+  2. Send the texts of `send`, up to 20 a call: `{"written": n, "unchanged": n}`. A
+     text that doesn't hash to its `hash` answers 400.
+- **Who finds it.** Only the person's runs of the project's agents with the Knowledge
+  tool search it. `share: true` asks an admin to share it with the project (`sharing`
+  `requested`, then `yes` once allowed). `share: false` makes it theirs alone again.
+- **Limits.** Past one, a call changes nothing and answers 413 (409 for the number of
+  folders) with `{"detail", "limit", "limits"}`. `limit` is one of
+  `sources_per_project` (5), `documents` (2,000), `document_chars` (1,000,000),
+  `source_chars` (50,000,000) or `batch` (20).
+- Anyone else's folder, another workspace's, or a source of another kind is a 404.
 
 ## An agent's skills
 

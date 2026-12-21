@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **377** routes. 44 have no docstring and so no summary here.
+Every HTTP route declared in the code: **384** routes. 45 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 350 routes.
+Port 8000. Everything a browser or an external client talks to. 357 routes.
 
 ### Authentication
 
@@ -52,6 +52,12 @@ Bearer token generation and management endpoints.
 |---|---|---|---|
 | `GET` | `/api/client/context` | What one of the root agents the caller may chat with holds in each model call before the conversation, estimated in tokens, and how the server keeps its context: its model and w | server/client_routes.py · client_context |
 | `GET` | `/api/client/info` | The server's version and what it supports, for a client to tell an older server before it signs in | server/client_routes.py · client_info |
+| `GET` | `/api/client/knowledge/sources` | The caller's folders in the workspace, or in the project of one agent, and the limits | server/client_knowledge_routes.py · list_own_sources |
+| `POST` | `/api/client/knowledge/sources` | A new folder of the caller's in the project of an agent they may chat with | server/client_knowledge_routes.py · create_own_source |
+| `DELETE` | `/api/client/knowledge/sources/{source_id}` | — | server/client_knowledge_routes.py · delete_own_source |
+| `PUT` | `/api/client/knowledge/sources/{source_id}/documents` | Writes documents' texts, at most LIMITS["batch"]: each split, and embedded when the source has a model | server/client_knowledge_routes.py · put_own_documents |
+| `POST` | `/api/client/knowledge/sources/{source_id}/manifest` | The folder as it is now: deletes what it no longer has, and answers which paths to send | server/client_knowledge_routes.py · own_source_manifest |
+| `PUT` | `/api/client/knowledge/sources/{source_id}/sharing` | {"share": true} asks an admin to share the folder with the project; false keeps it, or makes it again, the caller's own | server/client_knowledge_routes.py · share_own_source |
 | `GET` | `/api/client/me` | The caller's user id, which their sessions are under (/apps/{agent}/users/{user_id}), and the workspace the request works in: X-MATE-Workspace's, else their default | server/client_routes.py · client_me |
 | `DELETE` | `/api/client/memories` | Deletes what the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget |
 | `GET` | `/api/client/memories` | What the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names, the most recently updated first | server/client_routes.py · client_memories |
@@ -221,6 +227,7 @@ Documentation pages and search, served from the docs/ folder.
 | `GET` | `/dashboard/api/knowledge/sources/{source_id}/documents` | A source's documents, with their chunks, at most MAX_DOCUMENTS_LISTED | server/knowledge_routes.py · list_documents |
 | `DELETE` | `/dashboard/api/knowledge/sources/{source_id}/documents/{document_id}` | Deletes one document of a source | server/knowledge_routes.py · delete_document |
 | `POST` | `/dashboard/api/knowledge/sources/{source_id}/files` | Adds a file to an upload source, or replaces the one of the same name; its text is split, and embedded when the source has a model | server/knowledge_routes.py · upload_file |
+| `POST` | `/dashboard/api/knowledge/sources/{source_id}/sharing` | {"allow": true} shares a person's own folder with its project, once its owner asked (409 before); {"allow": false} makes it theirs alone again | server/knowledge_routes.py · allow_sharing |
 | `POST` | `/dashboard/api/knowledge/sources/{source_id}/sync` | Starts a sync of the source in the background (Sync now); 409 while one runs | server/knowledge_routes.py · sync_source |
 
 ### Dashboard - Members

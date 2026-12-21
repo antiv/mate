@@ -50,6 +50,10 @@ EMBED_BATCH = 64
 SCAN_BATCH = 2000
 # Reciprocal rank fusion's constant
 RRF_K = 60
+
+# A person's own source (kind client) that its owner asked to share, and one an admin
+# allowed: the project's to search (KnowledgeSource.sharing)
+REQUESTED, SHARED = "requested", "yes"
 # Results a search may ask for, at most
 MAX_RESULTS = 20
 # pgvector's HNSW indexes `vector` up to this many dimensions
@@ -604,16 +608,27 @@ def _keyword_ids(session: Session, workspace_id: int, project_id: int, source_id
     return [r[0] for r in rows]
 
 
+def visible_to(user_id: Optional[str]) -> Any:
+    """The filter of the sources a run of this user searches: the project's, the shared
+    ones, and the user's own (#587, 3.1). None, as for an admin's search or a run with
+    no user, finds no one's own."""
+    from sqlalchemy import or_
+    shown = or_(KnowledgeSource.owner_user_id.is_(None), KnowledgeSource.sharing == SHARED)
+    return or_(shown, KnowledgeSource.owner_user_id == user_id) if user_id else shown
+
+
 def search(session: Session, workspace_id: int, project_id: int, query: str, k: int = 5,
-           source_ids: Optional[Iterable[int]] = None) -> List[Dict[str, Any]]:
-    """The k chunks of a project's sources that best answer the query, best first.
+           source_ids: Optional[Iterable[int]] = None, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The k chunks of a project's sources that best answer the query, best first. A
+    source someone owns is searched only for them (user_id), unless it is shared.
 
     Each source's chunks are compared with the query embedded by the source's model, and
     all of them are matched by keyword; the lists are merged by reciprocal rank fusion.
     A result names its source (id and name), document, title and URL, and how it was found."""
     k = max(1, int(k))
     found = session.query(KnowledgeSource).filter(KnowledgeSource.workspace_id == workspace_id,
-                                                  KnowledgeSource.project_id == project_id)
+                                                  KnowledgeSource.project_id == project_id,
+                                                  visible_to(user_id))
     if source_ids is not None:
         found = found.filter(KnowledgeSource.id.in_(list(source_ids)))
     sources = found.all()

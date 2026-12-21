@@ -32,9 +32,11 @@ CONTRACT = 1
 # session_context: GET /api/client/context
 # operator_inbox: the hand-over routes of /dashboard/api/handoffs, handoffs in the
 # notifications, and GET /api/client/notifications/stream (#587, 4)
+# local_knowledge: a person's own folder as a knowledge source, /api/client/knowledge
+# (server/client_knowledge_routes.py, #587, 3.1)
 # skills: GET /api/client/skills (#587, 3.2)
-FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "memories", "notifications",
-            "operator_inbox", "session_context", "skills")
+FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "local_knowledge", "memories",
+            "notifications", "operator_inbox", "session_context", "skills")
 
 
 @router.get("/info")

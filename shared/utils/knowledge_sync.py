@@ -559,7 +559,8 @@ def claim(session: Session, source_id: int) -> bool:
 
 def _entries(source: KnowledgeSource) -> Optional[Iterator[Entry]]:
     config, credentials = config_of(source), credentials_of(source)
-    if source.kind == "upload":
+    if source.kind in ("upload", "client"):
+        # Their documents come through a route: a sync embeds what is pending
         return None
     if source.kind == "site":
         return None  # crawled within sync_source, which owns the browser
@@ -758,6 +759,9 @@ def public(session: Session, source: KnowledgeSource) -> Dict[str, Any]:
         "chunks": chunks.count(),
         "embedded_chunks": chunks.filter(KnowledgeChunk.embedding.isnot(None)).count(),
         "created_by": source.created_by,
+        # A person's own folder (kind client): theirs alone until sharing is 'yes'
+        "owner_user_id": source.owner_user_id,
+        "sharing": source.sharing,
         "created_at": _iso(source.created_at),
         "updated_at": _iso(source.updated_at),
     }

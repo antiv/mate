@@ -14,7 +14,7 @@ mateActions.allow('KnowledgePage.changeProject', 'KnowledgePage.openNew', 'Knowl
                   'KnowledgePage.closeSource', 'KnowledgePage.showKind', 'KnowledgePage.saveSource',
                   'KnowledgePage.remove', 'KnowledgePage.sync', 'KnowledgePage.openDocuments',
                   'KnowledgePage.closeDocuments', 'KnowledgePage.uploadFiles', 'KnowledgePage.removeDocument',
-                  'KnowledgePage.tryQuery');
+                  'KnowledgePage.tryQuery', 'KnowledgePage.share');
 const KnowledgePage = (function () {
     'use strict';
 
@@ -23,7 +23,9 @@ const KnowledgePage = (function () {
     // The project the Agents page and the Visual Builder last showed, shared with them
     const STORAGE_KEY = 'agentDashboardSelectedProjectId';
     const EXCERPT_CHARS = 600;
-    const KIND_LABELS = { upload: 'Upload', site: 'Site', gdrive: 'Google Drive', s3: 'S3' };
+    const KIND_LABELS = { upload: 'Upload', site: 'Site', gdrive: 'Google Drive', s3: 'S3', client: "A person's folder" };
+    // A person's own folder (kind client): theirs alone until an admin shares it
+    const SHARING = { null: 'searched only for them', requested: 'asks to share it', yes: 'shared with the project' };
     const esc = MateTable.esc;
 
     let table = null;
@@ -129,6 +131,7 @@ const KnowledgePage = (function () {
         if (s.kind === 'site') return c.url || '';
         if (s.kind === 'gdrive') return c.folder_id ? `folder ${c.folder_id}` : '';
         if (s.kind === 's3') return c.bucket ? `s3://${c.bucket}/${c.prefix || ''}` : '';
+        if (s.kind === 'client') return `${s.owner_user_id}, ${SHARING[s.sharing] || s.sharing}`;
         return '';
     }
 
@@ -157,6 +160,7 @@ const KnowledgePage = (function () {
 
     function _next(s) {
         if (s.kind === 'upload') return 'Files added here';
+        if (s.kind === 'client') return 'Sent by their app';
         if (!s.schedule) return 'When asked';
         return s.next_sync_at ? `Next ${_when(s.next_sync_at)}` : s.schedule;
     }
@@ -166,6 +170,14 @@ const KnowledgePage = (function () {
             data-args="${mateActions.attr([s.id])}" class="m-btn m-btn-ghost m-btn-icon${danger ? ' m-btn-danger' : ''}"
             title="${label}" aria-label="${esc(`${label} ${s.name}`)}"${disabled ? ' disabled' : ''}><i class="fas ${icon}" aria-hidden="true"></i></button>`;
         const syncing = s.status === 'syncing';
+        if (s.kind === 'client') {
+            // Its documents are its owner's until it is shared
+            const shared = s.sharing === 'yes';
+            const toggle = `<button type="button" data-click="KnowledgePage.share" data-args="${mateActions.attr([s.id, !shared])}"
+                class="m-btn m-btn-ghost m-btn-sm"${!shared && s.sharing !== 'requested' ? ' disabled title="Its owner hasn\'t asked"' : ''}>${shared ? 'Stop sharing' : 'Share'}</button>`;
+            return `<span class="m-cell-actions">${toggle}${button('sync', 'fa-rotate', 'Embed what is not embedded', false, syncing)}${
+                shared ? button('openDocuments', 'fa-file-lines', 'Documents') : ''}${button('remove', 'fa-trash', 'Delete', true, syncing)}</span>`;
+        }
         return `<span class="m-cell-actions">${button('sync', 'fa-rotate', s.kind === 'upload' ? 'Embed what is not embedded' : 'Sync now', false, syncing)}${
             button('openDocuments', 'fa-file-lines', 'Documents')}${button('openEdit', 'fa-pen', 'Edit')}${
             button('remove', 'fa-trash', 'Delete', true, syncing)}</span>`;
@@ -330,6 +342,19 @@ const KnowledgePage = (function () {
             load();
         } catch (err) {
             _notify(`Could not sync ${s.name}: ${err.message}`, 'error');
+        }
+    }
+
+    // A person's folder: share it with the project once its owner asked, or stop
+    async function share(id, allow) {
+        const s = sources.get(id);
+        if (!s) return;
+        try {
+            await _json(`${API}/sources/${id}/sharing`, 'POST', { allow });
+            _notify(allow ? `${s.name} is shared with the project.` : `${s.name} is ${s.owner_user_id}'s alone again.`, 'success');
+            load();
+        } catch (err) {
+            _notify(`Could not change ${s.name}: ${err.message}`, 'error');
         }
     }
 
@@ -505,7 +530,7 @@ const KnowledgePage = (function () {
     document.addEventListener('DOMContentLoaded', init);
 
     return { changeProject, openNew, openEdit, closeSource, showKind, saveSource, remove, sync, openDocuments,
-             closeDocuments, uploadFiles, removeDocument, tryQuery };
+             closeDocuments, uploadFiles, removeDocument, tryQuery, share };
 })();
 
 window.KnowledgePage = KnowledgePage;

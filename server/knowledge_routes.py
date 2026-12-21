@@ -9,6 +9,11 @@ says only whether it has them. Every change writes an audit entry, without the
 credentials.
 
 The work is in shared/utils/knowledge_sync.py and knowledge_store.py.
+
+A person's own folder (kind client, #587 3.1, server/client_knowledge_routes.py) is
+listed with its owner, and deleted, renamed or synced like any source. Its documents
+are not shown, and Try doesn't search it, until an admin allows the owner's request to
+share it (sharing).
 """
 
 import json
@@ -44,6 +49,13 @@ def _source(session: Session, ctx: RequestContext, source_id: int) -> KnowledgeS
     source = session.query(KnowledgeSource).filter(KnowledgeSource.id == source_id,
                                                    KnowledgeSource.workspace_id == ctx.workspace_id).first()
     if source is None:
+        raise HTTPException(status_code=404, detail="Knowledge source not found")
+    return source
+
+
+def _readable(source: KnowledgeSource) -> KnowledgeSource:
+    """A person's own folder's documents are theirs until it is shared: 404."""
+    if source.owner_user_id is not None and source.sharing != knowledge_store.SHARED:
         raise HTTPException(status_code=404, detail="Knowledge source not found")
     return source
 
@@ -259,7 +271,7 @@ def list_documents(source_id: int, ctx: RequestContext = Depends(get_api_request
     from shared.utils.models import KnowledgeChunk
     session = open_session()
     try:
-        source = _source(session, ctx, source_id)
+        source = _readable(_source(session, ctx, source_id))
         counts = dict(session.query(KnowledgeChunk.document_id, func.count(KnowledgeChunk.id)).filter(
             KnowledgeChunk.source_id == source.id).group_by(KnowledgeChunk.document_id).all())
         documents = session.query(KnowledgeDocument).filter_by(source_id=source.id).order_by(
@@ -280,7 +292,7 @@ def delete_document(source_id: int, document_id: int, request: Request,
     while the source still has it."""
     session = open_session()
     try:
-        source = _source(session, ctx, source_id)
+        source = _readable(_source(session, ctx, source_id))
         document = session.query(KnowledgeDocument).filter_by(id=document_id, source_id=source.id).first()
         if document is None:
             raise HTTPException(status_code=404, detail="Document not found")
@@ -288,6 +300,35 @@ def delete_document(source_id: int, document_id: int, request: Request,
         session.commit()
         _audit(ctx, "knowledge_source.delete_document", source, {"document": document.external_id}, request)
         return {"deleted": document_id}
+    finally:
+        session.close()
+
+
+@router.post("/sources/{source_id}/sharing")
+def allow_sharing(source_id: int, request: Request, raw: Any = Body(...),
+                  ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """{"allow": true} shares a person's own folder with its project, once its owner asked
+    (409 before); {"allow": false} makes it theirs alone again."""
+    session = open_session()
+    try:
+        source = _source(session, ctx, source_id)
+        allow = _body(raw).get("allow")
+        if not isinstance(allow, bool):
+            raise HTTPException(status_code=400, detail="allow must be true or false")
+        if source.owner_user_id is None:
+            raise HTTPException(status_code=400, detail="Only a person's own folder is shared this way")
+        before = source.sharing
+        if allow:
+            if before is None:
+                raise HTTPException(status_code=409, detail="Its owner hasn't asked to share it")
+            source.sharing = knowledge_store.SHARED
+        else:
+            source.sharing = None
+        session.commit()
+        if source.sharing != before:
+            _audit(ctx, "knowledge_source.sharing", source,
+                   {"sharing": source.sharing, "owner": source.owner_user_id}, request)
+        return knowledge_sync.public(session, source)
     finally:
         session.close()
 

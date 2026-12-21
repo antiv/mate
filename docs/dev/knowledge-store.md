@@ -15,6 +15,9 @@ covers:
   - shared/utils/knowledge_sync.py
   - shared/utils/knowledge_text.py
   - server/knowledge_routes.py
+  - server/client_knowledge_routes.py
+  - shared/utils/client_knowledge.py
+  - shared/sql/migrations/*/V079__knowledge_source_owner.sql
   - shared/utils/tools/knowledge_tools.py
   - shared/test/test_knowledge_store.py
   - shared/test/test_knowledge_sync.py
@@ -34,10 +37,12 @@ covers:
 
 The measurements and the choices behind the store are in `documents/design/knowledge-store.md`.
 
-## Tables (V068, V069)
+## Tables (V068, V069, V079)
 
 - **`knowledge_sources`:** a project's source.
-  - `workspace_id`, `project_id`, `kind` (`upload`, `site`, `gdrive`, `s3`), `name`;
+  - `workspace_id`, `project_id`, `kind` (`upload`, `site`, `gdrive`, `s3`, `client`), `name`;
+  - `owner_user_id` and `sharing` (V079), for a person's own folder: see
+    [A person's own folder](#a-persons-own-folder);
   - `embedding_model`;
   - `config`: the kind's settings, JSON;
   - `credentials`: the kind's secrets, JSON, encrypted with `MATE_SECRET_KEY`
@@ -110,8 +115,10 @@ models:
 
 ## Searching
 
-`search(session, workspace_id, project_id, query, k, source_ids)` returns the best k
-chunks. It filters by workspace and project, and by `source_ids` when given.
+`search(session, workspace_id, project_id, query, k, source_ids, user_id)` returns the
+best k chunks. It filters by workspace and project, by `source_ids` when given, and by
+`visible_to(user_id)`: sources with no owner, shared ones, and `user_id`'s own. With no
+`user_id` it finds no one's own.
 
 1. **By meaning:**
    - The project's sources are grouped by model.
@@ -325,8 +332,10 @@ The `knowledge` key of an agent's `tool_config` gives it `search_knowledge(query
   with no whole number) turn the tool off: an entry that names sources never searches
   every one.
 
-The tool calls `search` with the agent's `project_id` and that project's workspace,
-looked up when it runs. An id of another project's or workspace's source is in the
+The tool calls `search` with the agent's `project_id`, that project's workspace,
+looked up when it runs, and the run's user (`context_values.user_id_of(tool_context)`),
+so a person's own folder counts only in their runs. It takes `tool_context`, which
+neither runtime puts in the declaration the model sees. An id of another project's or workspace's source is in the
 `IN` list but outside the filter, so it finds nothing.
 
 A result is `source`, `title`, `link` (the document's URL, none for an upload) and
@@ -359,11 +368,53 @@ workspace:
 | `DELETE /sources/{source_id}/documents/{document_id}` | One document. A synced source makes it again while the source has it |
 | `POST /search` | What a query returns from a project's sources: `project_id`, `query`, `k`, `source_ids` |
 
+| `POST /sources/{source_id}/sharing` | A person's own folder: `{"allow": true}` shares it once its owner asked (409 before), `false` makes it theirs again |
+
+- **A person's own folder** is listed with `owner_user_id` and `sharing`. Its
+  documents (list and delete) are a 404, and `POST /search` passes no user, so neither
+  shows it until it is shared. Sync only embeds what is pending, as for an upload.
 - **Credentials** are written and never read back: a source says only
   `has_credentials`.
 - **Another workspace's** source or project is a 404.
 - **Every change** writes an audit entry (`knowledge_source.*`), without the
   credentials.
+
+## A person's own folder
+
+A source of kind `client` (#587, 3.1) is one person's, sent as text by an app from a
+folder on their computer. `shared/utils/client_knowledge.py` keeps it and
+`server/client_knowledge_routes.py` serves the app ([A client's
+contract](client-contract.md#a-persons-own-folder)).
+
+- **Owner.** `owner_user_id` is the caller who made it, in the project of a root agent
+  they may chat with (`_chat_agents`). Every client route is the owner's only: anyone
+  else's source, another workspace's, or another kind is a 404 (`own_source`).
+- **Sharing.** `sharing` is NULL, then `requested` when the owner asks
+  (`PUT .../sharing {"share": true}`), then `yes` when an admin allows it on the
+  Knowledge page. The owner or an admin sets it back to NULL. Each change is audited as
+  `knowledge_source.sharing`.
+- **A sync** is two calls:
+  - `manifest` takes every path with the sha256 of its text, deletes the documents no
+    longer listed, and answers the paths whose hash differs from `content_hash`.
+  - `documents` takes up to 20 texts. Each must hash to the sha256 it names, and is
+    written by `write_document` as an upload's is: chunked, and embedded by the
+    source's model on the workspace's key, under the same rules as every source.
+- **Limits** (`client_knowledge.LIMITS`):
+  - 5 sources per person per project (409);
+  - 2,000 documents per source;
+  - 1,000,000 characters per document;
+  - 50,000,000 characters per source, counted as the sum of its chunks' lengths;
+  - 20 documents per call.
+
+  A call past one changes nothing and answers 413 with `limit` and `limits`.
+- **Carrying.** `used_sources` leaves out every `client` source, so a copied tree,
+  an export and a template never hold one. Moving a whole project moves its folders
+  with their owners.
+- **Whose runs.** A run's user is the person who sends it: the proxy holds a non-admin
+  to their own `user_id`, an A2A call carries its caller, and widget, channel and
+  trigger runs have user ids of their own that no MATE user has. An admin of the
+  workspace can send a run as any `user_id`, so they can reach a person's folder
+  through an agent, as they can read that person's sessions.
 
 ## Tests
 

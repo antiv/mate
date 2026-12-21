@@ -69,7 +69,7 @@ def create_knowledge_tools_from_config(config: Dict[str, Any]) -> List[Any]:
     source_ids = settings["source_ids"]
     max_results = settings["max_results"]
 
-    def search_knowledge(query: str) -> Dict[str, Any]:
+    def search_knowledge(query: str, tool_context: Optional[Any] = None) -> Dict[str, Any]:
         """Search this agent's knowledge sources (documents, sites, drives) for what answers a question.
 
         Use it before answering a question the sources may cover. Ask in plain words, as
@@ -99,8 +99,9 @@ def create_knowledge_tools_from_config(config: Dict[str, Any]) -> List[Any]:
             workspace_id = workspace_of_project(session, project_id)
             if workspace_id is None:
                 return {"status": "error", "error_message": "This agent's project has no workspace."}
+            from shared.utils.context_values import user_id_of
             found = knowledge_store.search(session, workspace_id, project_id, text, k=max_results,
-                                           source_ids=source_ids)
+                                           source_ids=source_ids, user_id=user_id_of(tool_context))
         except Exception:
             logger.exception("search_knowledge failed for project %s", project_id)
             return {"status": "error", "error_message": "The search failed; try again later."}
