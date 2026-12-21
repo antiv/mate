@@ -10,7 +10,7 @@ generated: true
 
 # Configuration reference
 
-Every environment variable the code reads: **151** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
+Every environment variable the code reads: **153** in total. Descriptions come from the comments in `.env.example`; defaults come from the code. A ⚠ marks a variable read with different defaults in different places.
 
 | Variable | Default | Description | Read in |
 |---|---|---|---|
@@ -29,6 +29,8 @@ Every environment variable the code reads: **151** in total. Descriptions come f
 | `APPROVALS_NOTIFY_TO` | — | ...the address for email | `shared/utils/approval_notify.py` |
 | `APPROVALS_NOTIFY_TYPE` | — | Default workspace: where a waiting request is announced (http, email, slack, discord), unless the agent sets notify | `shared/utils/approval_notify.py` |
 | `APPROVALS_NOTIFY_URL` | — | ...the webhook URL for http, slack and discord | `shared/utils/approval_notify.py` |
+| `APP_REDIRECT_SCHEMES` | `(computed)` | Phone apps' own schemes an app sign-in may return to (reverse domain names, comma-separated); empty = none | `server/app_tokens.py` |
+| `APP_REDIRECT_URLS` | — | Phone apps' claimed https addresses an app sign-in may return to; one ending in / allows the paths under it | `server/app_tokens.py` |
 | `ARTIFACT_SERVICE` | `none` | local_folder, supabase or s3; unset or none keeps artifacts in memory, lost on restart | `shared/utils/settings.py` |
 | `AUDIT_RETENTION_DAYS` | `0` | Audit log retention (EU AI Act compliance). 0 = keep forever; N = delete entries older than N days | `shared/utils/audit_service.py` |
 | `AUTH_PASSWORD` | `mate` | default mate, which MATE_ENV=production refuses; set your own | `shared/utils/settings.py` |

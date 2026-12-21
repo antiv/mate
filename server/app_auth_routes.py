@@ -70,7 +70,8 @@ def _session(request: Request) -> Optional[Dict[str, Any]]:
 
 
 def _back_to_app(pending: Dict[str, Any], **params: str) -> RedirectResponse:
-    """A redirect to the app's loopback address with params and its state."""
+    """A redirect to the app's address (loopback, its scheme or its claimed https) with
+    params and its state."""
     if pending.get("state"):
         params["state"] = pending["state"]
     uri = pending["redirect_uri"]
@@ -85,7 +86,8 @@ def _checked_request(query: Dict[str, str]) -> Dict[str, Any]:
         raise ValueError("client_id must be lowercase letters, digits and hyphens")
     redirect_uri = query.get("redirect_uri", "")
     if not app_tokens.valid_redirect(redirect_uri):
-        raise ValueError("redirect_uri must be http://127.0.0.1 or http://[::1] with a port")
+        raise ValueError("redirect_uri must be http://127.0.0.1 or http://[::1] with a port, "
+                         "or an app's address this server allows")
     if query.get("response_type") != "code":
         raise ValueError("response_type must be code")
     if query.get("code_challenge_method") != "S256":

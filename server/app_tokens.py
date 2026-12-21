@@ -25,6 +25,7 @@ workspace as a personal access token.
 import base64
 import hashlib
 import logging
+import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -54,6 +55,10 @@ LAST_USED_SECONDS = 60
 MAX_DEVICE_NAME = 100
 MAX_REDIRECT_URI = 255
 _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+# A private-use scheme is a reverse domain name (RFC 8252 7.1), such as com.example.app
+_SCHEME = re.compile(r"[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+")
+# MATE Workroom's phone apps (antiv/mate_workroom#5), when APP_REDIRECT_SCHEMES is unset
+DEFAULT_REDIRECT_SCHEMES = "rs.antonijevic.mate.desktop"
 # RFC 7636 4.1: 43-128 unreserved characters
 _VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
 # A S256 challenge: base64url of 32 bytes, no padding
@@ -90,18 +95,49 @@ def _session() -> Session:
     return session
 
 
+def _listed(name: str, default: str = "") -> List[str]:
+    return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
+
+
+def redirect_schemes() -> List[str]:
+    """The private-use schemes a phone app may be sent back on (APP_REDIRECT_SCHEMES),
+    each a reverse domain name; others in the setting are ignored."""
+    return [s.lower() for s in _listed("APP_REDIRECT_SCHEMES", DEFAULT_REDIRECT_SCHEMES)
+            if _SCHEME.fullmatch(s.lower())]
+
+
+def redirect_urls() -> List[str]:
+    """The https addresses an app claims (APP_REDIRECT_URLS): a redirect must be one of
+    them, or under one that ends in /."""
+    return [u for u in _listed("APP_REDIRECT_URLS") if u.startswith("https://")]
+
+
 def valid_redirect(uri: str) -> bool:
-    """A loopback redirect (RFC 8252 7.3): http to 127.0.0.1 or [::1] on a port, with no
-    user info or fragment. Not "localhost", which a hosts file can point elsewhere."""
-    if not isinstance(uri, str) or len(uri) > MAX_REDIRECT_URI:
+    """Where an app may be sent back to, with no user info or fragment:
+
+    - a loopback address (RFC 8252 7.3), for a desktop app: http to 127.0.0.1 or [::1] on
+      a port. Not "localhost", which a hosts file can point elsewhere;
+    - a private-use scheme of APP_REDIRECT_SCHEMES (7.1), for a phone app, as
+      com.example.app:/callback;
+    - a claimed https address of APP_REDIRECT_URLS (7.2), for a phone app's App Link
+      or Universal Link."""
+    if not isinstance(uri, str) or len(uri) > MAX_REDIRECT_URI or "#" in uri:
         return False
     try:
         parts = urlsplit(uri)
         port = parts.port
     except ValueError:
         return False
-    return (parts.scheme == "http" and parts.hostname in ("127.0.0.1", "::1") and port is not None
-            and "@" not in parts.netloc and not parts.fragment and "#" not in uri)
+    if "@" in parts.netloc or parts.fragment:
+        return False
+    if parts.scheme == "http":
+        return parts.hostname in ("127.0.0.1", "::1") and port is not None
+    if parts.scheme in redirect_schemes():
+        # The app's own scheme names no host: com.example.app:/callback
+        return not parts.netloc and uri[len(parts.scheme) + 1:].startswith("/")
+    if parts.scheme == "https":
+        return any(uri == url or (url.endswith("/") and uri.startswith(url)) for url in redirect_urls())
+    return False
 
 
 def valid_client_id(client_id: str) -> bool:
