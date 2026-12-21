@@ -8,6 +8,7 @@ names (shared/test/test_cross_workspace.py's two workspaces).
 
 import base64
 import hashlib
+import os
 import re
 import secrets
 import unittest
@@ -170,6 +171,53 @@ class TestTheBrowserPage(_AppSignIn):
                                    headers={"Authorization": f"Bearer {tokens['access_token']}"},
                                    follow_redirects=False)
         self.assertEqual(response.headers["location"], "/login?redirect=%2Fauth%2Fapp%2Fauthorize")
+
+
+
+class TestPhoneApps(_AppSignIn):
+    """A phone app is sent back on its own scheme or a claimed https address
+    (#587, 3.3; antiv/mate_workroom#5)."""
+
+    SCHEME = "rs.antonijevic.mate.desktop:/oauth/callback"
+
+    def test_which_addresses(self):
+        with patch.dict(os.environ, {"APP_REDIRECT_URLS": "https://app.example/cb, https://links.example/mate/"}):
+            os.environ.pop("APP_REDIRECT_SCHEMES", None)
+            for uri in (self.SCHEME, "rs.antonijevic.mate.desktop:///cb", "RS.Antonijevic.Mate.Desktop:/cb?x=1",
+                        "https://app.example/cb", "https://links.example/mate/auth"):
+                self.assertTrue(app_tokens.valid_redirect(uri), uri)
+            for uri in ("rs.antonijevic.mate.desktop://evil.example/cb", "rs.antonijevic.mate.desktop:cb",
+                        "rs.antonijevic.mate.desktop:/cb#x", "com.other.app:/cb", "javascript:/alert(1)",
+                        "https://app.example/cb2", "https://app.example/cb/x", "https://links.example/mate",
+                        "https://links.example/matex/a", "https://user@links.example/mate/a",
+                        "https://app.example.evil.example/cb", "http://app.example/cb", "data:/x"):
+                self.assertFalse(app_tokens.valid_redirect(uri), uri)
+        # The setting replaces the default; a scheme that is no reverse domain is ignored
+        with patch.dict(os.environ, {"APP_REDIRECT_SCHEMES": "com.example.app, myapp, javascript"}):
+            self.assertEqual(app_tokens.redirect_schemes(), ["com.example.app"])
+            self.assertTrue(app_tokens.valid_redirect("com.example.app:/cb"))
+            self.assertFalse(app_tokens.valid_redirect(self.SCHEME))
+            self.assertFalse(app_tokens.valid_redirect("myapp:/cb"))
+        with patch.dict(os.environ, {"APP_REDIRECT_SCHEMES": ""}):
+            self.assertFalse(app_tokens.valid_redirect(self.SCHEME))
+            self.assertTrue(app_tokens.valid_redirect(REDIRECT))
+
+    def test_a_phone_app_signs_in_on_its_scheme(self):
+        os.environ.pop("APP_REDIRECT_SCHEMES", None)
+        pkce = _pkce()
+        browser = self.browser(ALICE)
+        page = browser.get("/auth/app/authorize", params=_authorize_query(
+            pkce, redirect_uri=self.SCHEME, client_id="mate-mobile"))
+        self.assertEqual(page.status_code, 200, page.text)
+        nonce = re.search(r'name="nonce" value="([^"]+)"', page.text).group(1)
+        answer = browser.post("/auth/app/authorize", data={"nonce": nonce, "decision": "allow"},
+                              follow_redirects=False)
+        self.assertEqual(answer.status_code, 303, answer.text)
+        location = answer.headers["location"]
+        self.assertTrue(location.startswith(self.SCHEME + "?code="), location)
+        code = parse_qs(urlsplit(location).query)["code"][0]
+        response = self.exchange(code, pkce, redirect_uri=self.SCHEME, client_id="mate-mobile")
+        self.assertEqual(response.status_code, 200, response.text)
 
 
 class TestTheCode(_AppSignIn):

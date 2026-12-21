@@ -39,7 +39,8 @@ to one app: any client that follows the steps below can sign in.
      at most 64. No registration is needed.
    - `redirect_uri` must be `http://127.0.0.1:<port>/...` or `http://[::1]:<port>/...`:
      a port is required, with no user info and no fragment. `localhost` is refused,
-     since a hosts file can point it elsewhere.
+     since a hosts file can point it elsewhere. A phone app uses its own address
+     instead: see [Phone apps](#phone-apps).
    - Only `S256` is accepted. `device_name` is cut to 100 printable characters and
      defaults to the `client_id`.
 
@@ -106,6 +107,26 @@ The person sees and signs out their apps under **Connected apps** in the user me
 `DashboardAuthzMiddleware` allowlists both for non-admins.
 `test_cross_workspace.py` lists the first under `ABOUT_THE_CALLER`, and calls the
 second with an app of the other workspace's user.
+
+
+## Phone apps
+
+A phone app has no loopback listener. RFC 8252 gives it two other addresses, and
+`app_tokens.valid_redirect` takes both, with no user info and no fragment:
+
+- **Its own scheme** (7.1): `com.example.app:/callback`. The scheme must be one of
+  `APP_REDIRECT_SCHEMES`, each a reverse domain name; anything else in the setting is
+  ignored. The address names no host, so `com.example.app://host/...` is refused.
+  Unset, the setting is `rs.antonijevic.mate.desktop`, MATE Workroom's apps; set it
+  empty to allow none.
+- **A claimed https address** (7.2), an Android App Link or an iOS Universal Link: it
+  must be one of `APP_REDIRECT_URLS`, or under one that ends in `/`. None by default.
+
+Everything else is the same: PKCE with `S256`, the page, the code bound to its
+`client_id` and `redirect_uri`, and the tokens. Another app on the phone can register
+the same scheme. It can't use a code it catches, which needs the verifier, but it can
+start a sign-in of its own, as any app on a computer can on loopback. So the page
+names the device and the app, and the person allows it.
 
 ## What the token is
 
