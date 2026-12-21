@@ -37,7 +37,7 @@ needs no sign-in, and answers:
 ```json
 {"server": "mate", "version": "2.2.2", "contract": 1,
  "features": ["app_sign_in", "client_tool_rules", "client_tools", "memories",
-              "notifications", "operator_inbox", "session_context"]}
+              "notifications", "operator_inbox", "session_context", "skills"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -53,8 +53,9 @@ needs no sign-in, and answers:
   [what the agents remember about the person](#memories), `notifications` is
   [what the app polls for](#notifications), `operator_inbox` is
   [the conversations handed over to the team](#handed-over-conversations), the
-  `handoffs` of the notifications and their stream, and `session_context` is
-  [what an agent's model calls hold](#an-agents-context).
+  `handoffs` of the notifications and their stream, `session_context` is
+  [what an agent's model calls hold](#an-agents-context), and `skills` is
+  [an agent's skills](#an-agents-skills).
 
 A server that answers 404 here predates the contract (2.2 and older).
 
@@ -496,6 +497,27 @@ workspace, a sub-agent, or one the person's roles don't allow, answers 404.
 - The conversation itself isn't here: a client counts it from the session's events,
   their `usageMetadata` and `actions.compaction`. That count tells it how many
   invocations remain before the next compaction.
+
+## An agent's skills
+
+```
+GET /api/client/skills?agent=bot
+```
+
+answers the skills of one of the root agents the person may chat with, for a
+composer's `/skill`:
+
+```json
+{"agent": "bot", "skills": [{"name": "pdf-tools", "description": "Reads PDFs."}]}
+```
+
+- They come in the order the agent's `tool_config.skills` names them
+  ([Skills](../user/skills.md#give-an-agent-skills)).
+- A name the workspace has no skill of is left out, as the agent's runs leave it out.
+- An agent of another workspace, a sub-agent, or one the person's roles don't allow,
+  answers 404, as [its context](#an-agents-context) does.
+- The agent reads a skill itself, with `load_skill`. A client that writes `/skill
+  pdf-tools` into the message only points the agent at it.
 
 ## Ratings, usage, connected apps and search
 
