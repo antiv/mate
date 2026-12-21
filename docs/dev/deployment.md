@@ -47,7 +47,8 @@ works without activating it.
 Every release tag publishes `ghcr.io/antiv/mate` for `linux/amd64` and `linux/arm64`,
 tagged with the version (`1.5.0`), the minor version (`1.5`) and, for the newest
 release only, `latest` (`.github/workflows/docker.yml`; see [Releases](releases.md)). The workflow first builds the image for the runner and
-starts it, and pushes nothing unless it answers `/health` within three minutes.
+starts it, and pushes nothing unless it answers `/health` within three minutes and the
+[contract test's seeded agent](contract-test-image.md) answers through `/run_sse`.
 
 ```bash
 export AUTH_PASSWORD=$(openssl rand -hex 16); echo "MATE password: $AUTH_PASSWORD"

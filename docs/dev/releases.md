@@ -38,7 +38,8 @@ The tag starts two workflows:
   commit as the release notes, publishes the GitHub release and opens a thread for it in
   the Announcements discussion category. With no such section it fails and publishes
   nothing.
-- **`docker.yml`** builds the image, starts it and checks `/health`, then pushes
+- **`docker.yml`** builds the image, starts it and checks `/health` and the
+  [contract test's seed](contract-test-image.md), then pushes
   `ghcr.io/antiv/mate` for `linux/amd64` and `linux/arm64`, tagged `X.Y.Z` and `X.Y`.
 
 Both mark the release as the newest one (the GitHub release as *Latest*, the image as
