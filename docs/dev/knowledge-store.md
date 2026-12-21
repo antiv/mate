@@ -410,6 +410,11 @@ contract](client-contract.md#a-persons-own-folder)).
 - **Carrying.** `used_sources` leaves out every `client` source, so a copied tree,
   an export and a template never hold one. Moving a whole project moves its folders
   with their owners.
+- **Whose runs.** A run's user is the person who sends it: the proxy holds a non-admin
+  to their own `user_id`, an A2A call carries its caller, and widget, channel and
+  trigger runs have user ids of their own that no MATE user has. An admin of the
+  workspace can send a run as any `user_id`, so they can reach a person's folder
+  through an agent, as they can read that person's sessions.
 
 ## Tests
 
