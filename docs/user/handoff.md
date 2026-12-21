@@ -148,6 +148,17 @@ conversations, but never one of their own. A member who is an operator gets
 
 **History** lists every hand-over and how it ended.
 
+## Take over a conversation yourself
+
+An owner or admin of the workspace can take any conversation from its agent, also one
+the agent never handed over and one of an agent without these settings. Open
+**Session Tracking**, **Inspect** the session and click **Take over**. The agent stops
+answering at once: the person's next messages get the notice that a person will
+answer. The **Handed over** page opens on the conversation, taken by you, and you
+answer and hand it back as above. The team isn't notified and no summary is written.
+A conversation already handed over is taken as **Take** takes it; one another operator
+took can't be taken over.
+
 An app that signs in to MATE, such as MATE Workroom, can do the same with the routes of
 [A client's contract](../dev/client-contract.md#handed-over-conversations), and hear of a
 new hand-over within seconds from its notifications.

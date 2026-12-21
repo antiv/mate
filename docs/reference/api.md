@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **375** routes. 44 have no docstring and so no summary here.
+Every HTTP route declared in the code: **376** routes. 44 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 348 routes.
+Port 8000. Everything a browser or an external client talks to. 349 routes.
 
 ### Authentication
 
@@ -201,6 +201,7 @@ Documentation pages and search, served from the docs/ folder.
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `GET` | `/dashboard/api/handoffs` | The hand-overs the caller operates: open=true the waiting and taken ones, oldest first; open=false all of them, newest first | server/handoff_routes.py · list_handoffs |
+| `POST` | `/dashboard/api/handoffs/take-over` | Take a conversation over by hand, one the agent still holds or one already handed over: the Take over button of Session Tracking | server/handoff_routes.py · take_over_conversation |
 | `GET` | `/dashboard/api/handoffs/{handoff_id}` | One hand-over and the conversation's events, read from the agent server (events is null when it can't be read) | server/handoff_routes.py · get_handoff |
 | `POST` | `/dashboard/api/handoffs/{handoff_id}/answer` | Answer the person in a conversation the caller took | server/handoff_routes.py · answer_handoff |
 | `POST` | `/dashboard/api/handoffs/{handoff_id}/hand-back` | Give the conversation back to the agent | server/handoff_routes.py · hand_back_handoff |

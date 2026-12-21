@@ -24,9 +24,9 @@ covers:
 # Operator handoff
 
 The design is `documents/design/operator-handoff.md` (#587, part 1). This guide covers
-what is built: starting a hand-over (step 1.1), the operator inbox with its
-summary and notification (step 2), and the agent's history after it (step 3). The
-widget, Slack and taking a conversation by hand come later.
+what is built: starting a hand-over and taking a conversation over by hand (step
+1.1), the operator inbox with its summary and notification (step 2), the agent's
+history after it, the widget and the chat platforms (step 3).
 
 ## The table
 
@@ -131,6 +131,26 @@ row never expires. `answer` needs the row taken by the caller, checked before th
 body is read, so another workspace's id is a 404 whatever the body. `hand-back`
 closes an open row (a member only one waiting or one they took) and frees
 `open_session`, so the gate lets the agent answer again.
+
+## Taking a conversation over by hand
+
+`POST /dashboard/api/handoffs/take-over` with `{"app_name", "user_id", "session_id"}`
+is the **Take over** button of Session Tracking. It is admin-only: it is on none of
+`DashboardAuthzMiddleware`'s member lists, as the page isn't. The route checks, in
+order, that the agent is the workspace's (`handoff.agent_in_workspace`; an agent only
+in code counts as the default workspace's), that the agent server holds the session
+(else 404, 502 when it can't be read), then `handoff.take_over`:
+
+- no open row: a new one with reason `operator`, `started_by` and `operator` the
+  caller, status `taken` at once, no `expires_at`, and `prepared_at` set so the
+  preparing pass neither tells the team nor writes a summary; audited as
+  `handoff.start` and `handoff.take`, actor the caller;
+- an open row (handed over by the agent or the words, or taken meanwhile): `take` on
+  it, so a waiting one is taken and one another operator holds is a 409;
+- the caller's own conversation: 400.
+
+The gate holds the conversation from the next message, as for any open row, whatever
+the agent's settings: an agent without hand-over settings gets the default notice.
 
 ## An operator's answer in the session
 
