@@ -57,8 +57,10 @@ MAX_REDIRECT_URI = 255
 _CLIENT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 # A private-use scheme is a reverse domain name (RFC 8252 7.1), such as com.example.app
 _SCHEME = re.compile(r"[a-z][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+")
-# MATE Workroom's phone apps (antiv/mate_workroom#5), when APP_REDIRECT_SCHEMES is unset
-DEFAULT_REDIRECT_SCHEMES = "rs.antonijevic.mate.desktop"
+# None unless APP_REDIRECT_SCHEMES names them: any app on a phone may claim a scheme, so a
+# server allows one only when its admin wants that app. MATE Workroom's phone apps use
+# rs.antonijevic.mate.desktop (antiv/mate_workroom#5).
+DEFAULT_REDIRECT_SCHEMES = ""
 # RFC 7636 4.1: 43-128 unreserved characters
 _VERIFIER = re.compile(r"[A-Za-z0-9\-._~]{43,128}")
 # A S256 challenge: base64url of 32 bytes, no padding

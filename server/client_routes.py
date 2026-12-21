@@ -73,14 +73,26 @@ def client_notifications(request: Request, since: Optional[str] = None,
 def client_notifications_stream(request: Request, since: Optional[str] = None,
                                 ctx: RequestContext = Depends(get_api_request_context)) -> StreamingResponse:
     """The notifications as server-sent events: the answer at once, then each time there
-    is something new, until the stream ends after a few minutes with its next_since."""
-    from server.client_notifications import parse_since, stream
+    is something new, until the stream ends after a few minutes with its next_since.
+    429 while the caller holds MAX_STREAMS open."""
+    from server.client_notifications import MAX_STREAMS, claim_stream, parse_since, release_stream, stream
     try:
         after = parse_since(since)
     except ValueError:
         raise HTTPException(status_code=400, detail="since must be an ISO 8601 time")
-    events = stream(request, getattr(request.app.state, "dashboard_server", None), ctx, after)
-    return StreamingResponse(events, media_type="text/event-stream",
+    key = claim_stream(ctx.user_id)
+    if key is None:
+        raise HTTPException(status_code=429, detail=f"At most {MAX_STREAMS} notification streams at a time; "
+                                                    "close one, or poll /api/client/notifications")
+
+    async def events():
+        try:
+            async for event in stream(request, getattr(request.app.state, "dashboard_server", None), ctx, after):
+                yield event
+        finally:
+            release_stream(ctx.user_id, key)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 

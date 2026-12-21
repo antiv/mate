@@ -143,7 +143,9 @@ build a `Place` and call `channels.dispatch`.
   handled when the integration of its `metadata.phone_number_id` verifies
   `X-Hub-Signature-256` (sha256 HMAC of the raw body with the app secret,
   `signature_ok`); a request none of whose changes verifies is 401. A message id is
-  handled once per number (in memory, 5,000).
+  handled once per number (in memory, 5,000). The secret is the app's, not the
+  number's: numbers of one Meta app connected in two workspaces trust each other's
+  admins, which the user guide warns of.
 - **Users and sessions:** `whatsapp_<number id>_<wa id>`, or
   `whatsapp_w<workspace>_<number id>_<wa id>` outside the default workspace; the session
   is `whatsapp_<number id>_<wa id>`, always private.

@@ -17,11 +17,16 @@ processes. The answer's next_since goes into the next call; it starts a few seco
 back, so an item may come twice and a client keys on its id.
 
 stream() gives the same answers as server-sent events, so the app hears of them without
-waiting for its next poll (GET /api/client/notifications/stream).
+waiting for its next poll (GET /api/client/notifications/stream). A person holds at
+most MAX_STREAMS of them open at a time in one server process (claim_stream): each
+reads the database every CHECK_SECONDS.
 """
 
 import asyncio
+import itertools
 import json
+import threading
+import time
 
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -37,6 +42,37 @@ LIMIT = 50
 CHECK_SECONDS = 3.0
 KEEPALIVE_SECONDS = 15.0
 STREAM_SECONDS = 600.0
+# Streams one person may hold open at a time, such as the app on a computer and a phone
+MAX_STREAMS = 3
+
+# The open streams of each person: their keys and when each started (time.monotonic)
+_streams: Dict[str, Dict[int, float]] = {}
+_streams_lock = threading.Lock()
+_stream_keys = itertools.count()
+
+
+def claim_stream(user_id: str) -> Optional[int]:
+    """A key for one more stream of the person, None when they hold MAX_STREAMS. A
+    stream that never started, and so never gave its key back, stops counting once it
+    would have ended."""
+    now = time.monotonic()
+    with _streams_lock:
+        held = {k: t for k, t in _streams.get(user_id, {}).items() if now - t < STREAM_SECONDS + 60}
+        if len(held) >= MAX_STREAMS:
+            _streams[user_id] = held
+            return None
+        key = next(_stream_keys)
+        held[key] = now
+        _streams[user_id] = held
+        return key
+
+
+def release_stream(user_id: str, key: int) -> None:
+    with _streams_lock:
+        held = _streams.get(user_id, {})
+        held.pop(key, None)
+        if not held:
+            _streams.pop(user_id, None)
 
 
 def parse_since(raw: Optional[str]) -> Optional[datetime]:

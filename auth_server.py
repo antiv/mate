@@ -306,6 +306,10 @@ if os.getenv("RATE_LIMIT_ENABLED", "false").lower() in ("true", "1", "yes"):
     from server.rate_limit_middleware import RateLimitMiddleware
     app.add_middleware(RateLimitMiddleware)
 
+# The largest request body taken (MAX_REQUEST_BYTES), before any middleware reads one
+from server.body_limit import BodyLimitMiddleware
+app.add_middleware(BodyLimitMiddleware)
+
 # Outermost: how long the event loop is held and by which requests (EVENT_LOOP_LAG_WARN_MS)
 from server.loop_monitor import LoopMonitorMiddleware
 app.add_middleware(LoopMonitorMiddleware)

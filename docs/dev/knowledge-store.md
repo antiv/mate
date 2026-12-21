@@ -412,9 +412,11 @@ contract](client-contract.md#a-persons-own-folder)).
   with their owners.
 - **Whose runs.** A run's user is the person who sends it: the proxy holds a non-admin
   to their own `user_id`, an A2A call carries its caller, and widget, channel and
-  trigger runs have user ids of their own that no MATE user has. An admin of the
-  workspace can send a run as any `user_id`, so they can reach a person's folder
-  through an agent, as they can read that person's sessions.
+  trigger runs have user ids of their own that no MATE user has. Only a platform
+  administrator (`is_admin_user`: the installation's own login, a token, or a user
+  with the admin role) may send a run as another `user_id` through the proxy, so only
+  they can reach a person's folder through an agent. An owner or admin of a workspace
+  is held to their own `user_id` there, as every member is.
 
 ## Tests
 
