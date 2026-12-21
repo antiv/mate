@@ -72,8 +72,8 @@ A message that comes while the row is `waiting` or `taken` is also put on the ro
   the conversation from the next message on.
 - **A rule** on the agent: words in the person's message (`tool_config.handoff.words`,
   "human", "operator", in the languages the deployer lists). Checked by the same gate,
-  before the model; a match starts the hand-over instead of answering. A guardrail
-  that blocked is not a rule yet.
+  before the model; a match starts the hand-over instead of answering. So does an
+  input guardrail's block, for the types `tool_config.handoff.guardrails` names.
 - **An operator** takes a conversation from the Session Tracking page or the inbox by
   hand: a row with `reason` `operator`, `status` `taken` at once.
 

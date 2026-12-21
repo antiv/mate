@@ -53,6 +53,9 @@ class Settings:
     team_name: str = DEFAULT_TEAM_NAME
     operators: List[str] = field(default_factory=list)
     words: List[str] = field(default_factory=list)
+    # Input guardrails whose block hands the conversation over: their types, or "*" for
+    # any (true in the settings)
+    guardrails: List[str] = field(default_factory=list)
     show_operator_name: bool = False
     # Where the team is told of a new hand-over (approval_config's destinations); None:
     # the agent's approvals' destination, else the default workspace's
@@ -93,6 +96,11 @@ def parse_settings(tool_config: Any) -> Optional[Settings]:
         values = raw.get(key)
         if isinstance(values, list):
             setattr(settings, key, [v.strip() for v in values if isinstance(v, str) and v.strip()])
+    guardrails = raw.get("guardrails")
+    if guardrails is True:
+        settings.guardrails = ["*"]
+    elif isinstance(guardrails, list):
+        settings.guardrails = [v.strip() for v in guardrails if isinstance(v, str) and v.strip()]
     settings.show_operator_name = raw.get("show_operator_name") is True
     from .approval_config import NOTIFY_TYPES
     notify = raw.get("notify")
@@ -355,6 +363,30 @@ def gate(*, agent_name: Optional[str], app_name: str, user_id: Optional[str], se
         return notice(settings)
     except Exception as e:
         logger.warning("Hand-over check of %s failed, the agent answers: %s", session_id, e)
+        return None
+
+
+def on_input_blocked(*, app_name: str, user_id: Optional[str], session_id: Optional[str],
+                     person: Optional[str], guardrail_types: List[str]) -> Optional[str]:
+    """The notice that replaces an input guardrail's block when the root agent's
+    settings hand such a block over (guardrails): a hand-over with reason rule, started
+    by "guardrail:<type>". None when they don't, for a run without a person, or on a
+    failure: the person gets the block's own message. Blocking."""
+    try:
+        if not person or not session_id or not user_id:
+            return None
+        settings = settings_of_agent(app_name)
+        if settings is None or not settings.guardrails:
+            return None
+        matched = [t for t in guardrail_types if "*" in settings.guardrails or t in settings.guardrails]
+        if not matched:
+            return None
+        start(agent_name=app_name, app_name=app_name, user_id=user_id, session_id=session_id,
+              person=person, reason=REASON_RULE, started_by=f"guardrail:{matched[0]}"[:100],
+              settings=settings)
+        return notice(settings)
+    except Exception as e:
+        logger.warning("Hand-over on a guardrail's block of %s failed: %s", session_id, e)
         return None
 
 

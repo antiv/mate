@@ -49,6 +49,11 @@ class GuardrailCheckSummary:
         return [r for r in self.results if r.triggered]
 
     @property
+    def block_types(self) -> List[str]:
+        return [r.guardrail_type for r in self.results
+                if r.triggered and r.action == GuardrailAction.BLOCK]
+
+    @property
     def block_reasons(self) -> List[str]:
         return [
             r.details or f"Blocked by {r.guardrail_type}"

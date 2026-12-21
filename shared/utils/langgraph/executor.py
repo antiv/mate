@@ -326,6 +326,23 @@ async def _handoff_notice(app_name: str, user_id: str, session_id: str,
         return None
 
 
+async def _handoff_on_block(app_name: str, user_id: str, session_id: str,
+                            end_user: Optional[str], guardrail_types: List[str]) -> Optional[str]:
+    """The hand-over notice that replaces an input guardrail's block when the root
+    agent's settings hand such a block over (handoff.on_input_blocked), or None."""
+    import asyncio
+    from shared.utils import handoff
+    from shared.utils.person_memory import person_of_run
+    try:
+        person = await asyncio.to_thread(person_of_run, end_user, user_id) if end_user else None
+        return await asyncio.to_thread(
+            handoff.on_input_blocked, app_name=app_name, user_id=user_id, session_id=session_id,
+            person=person, guardrail_types=guardrail_types)
+    except Exception as e:
+        logger.warning("Hand-over on a guardrail's block skipped: %s", e)
+        return None
+
+
 def _as_the_guardrails_let(engine: Any, text: str) -> Optional[str]:
     """A message of the person's as the input guardrails let the model see it: None
     when one blocks it, redacted when one redacts it. The gate ended its run before the
@@ -484,7 +501,11 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
             yield notice_event
             return
         if block_message:
-            block_event = _notice_event(app_name, invocation_id, block_message)
+            handed_over = await _handoff_on_block(app_name, user_id, session_id, end_user,
+                                                  meta.get("blocked_by") or [])
+            block_event = _notice_event(app_name, invocation_id, handed_over or block_message)
+            if handed_over:
+                block_event["customMetadata"] = {HANDOFF_MARKER: True}
             store.append_event(session_id, block_event)
             yield block_event
             return

@@ -8,7 +8,7 @@ input/output checks, logging triggers and optionally blocking responses.
 
 import logging
 import uuid
-from typing import Optional
+from typing import List, Optional
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
@@ -134,6 +134,28 @@ def _log_guardrail_results(results, agent_name, meta):
         logger.warning(f"Failed to log guardrail results: {e}")
 
 
+def _handoff_on_block(callback_context: CallbackContext, guardrail_types: List[str]) -> Optional[str]:
+    """The hand-over notice that replaces the block when the root agent's settings hand
+    such a block over (handoff.on_input_blocked), or None."""
+    try:
+        from ..utils import handoff
+        from ..utils.end_users import of_metadata
+        from ..utils.person_memory import person_of_run
+        inv = getattr(callback_context, "_invocation_context", None)
+        if inv is None:
+            return None
+        user_id = getattr(inv, "user_id", None)
+        tag = of_metadata(getattr(getattr(inv, "run_config", None), "custom_metadata", None))
+        person = person_of_run(tag, user_id) if tag else None
+        return handoff.on_input_blocked(
+            app_name=getattr(inv, "app_name", None) or "", user_id=user_id,
+            session_id=getattr(getattr(inv, "session", None), "id", None), person=person,
+            guardrail_types=guardrail_types)
+    except Exception as e:
+        logger.warning(f"Hand-over on a guardrail's block skipped: {e}")
+        return None
+
+
 def guardrail_before_model_callback(
     callback_context: CallbackContext,
     llm_request: LlmRequest,
@@ -168,6 +190,13 @@ def guardrail_before_model_callback(
         if summary.should_block:
             reasons = "; ".join(summary.block_reasons)
             logger.warning(f"Guardrail BLOCK on input for agent {agent_name}: {reasons}")
+            handed_over = _handoff_on_block(callback_context, summary.block_types)
+            if handed_over:
+                # Marked as the hand-over plugin marks its notice
+                from .handoff_plugin import MARKER
+                return LlmResponse(
+                    content=types.Content(role="model", parts=[types.Part(text=handed_over)]),
+                    custom_metadata={MARKER: True})
             return LlmResponse(
                 content=types.Content(
                     role="model",

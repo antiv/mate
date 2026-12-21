@@ -39,6 +39,10 @@ Visual Builder, **Configure** under **Guardrails** opens the same checks in a di
 | **Warn** | Nothing changes for the person. The hit is recorded and written to the server log. | the same |
 | **Log** | Nothing changes. The hit is recorded. | the same |
 
+An agent with [hand-over](handoff.md#how-a-conversation-is-handed-over) can pass the
+conversation to your team when an input guardrail blocks, instead of the "I cannot
+process this request" message (`guardrails` in its hand-over settings).
+
 A sensible start: **Redact** for PII, **Block** for prompt injection, and **Log** for
 anything you are still tuning, so you can see how often it would fire before it
 affects anyone.
