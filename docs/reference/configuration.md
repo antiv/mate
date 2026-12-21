@@ -119,7 +119,7 @@ Every environment variable the code reads: **151** in total. Descriptions come f
 | `OUTBOUND_ALLOW_PRIVATE_NETWORK` | `false` | Let workspaces other than Default send webhooks, MCP and model requests to private-network hosts | `shared/utils/outbound.py` |
 | `PORT` | `8000` | Only when running adk_main.py/langgraph_main.py directly; auth_server.py sets it from ADK_PORT | `adk_main.py`, `langgraph_main.py` |
 | `PRINT_CONTEXT_FEATURES_STATUS` | `true` | Log context-feature flags at agent startup | `shared/template_agent/agent.py` |
-| `RATE_LIMIT_ENABLED` | `false` | Rate Limits & Budgets (optional) | `auth_server.py`, `server/openai_routes.py`, `server/proxy_routes.py` |
+| `RATE_LIMIT_ENABLED` | `false` | Rate Limits & Budgets (optional) | `auth_server.py`, `server/openai_routes.py`, `server/proxy_routes.py` +1 more |
 | `REDIS_URL` | — | Optional: distributed rate limiting | `shared/utils/rate_limit_service.py` |
 | `RESUMABILITY_ENABLED` | `false` | Resumability: resume paused or failed invocations (requires ADK >= 2.0). Tool approval works without it; with it, a turn that waits on several approvals continues once all are answered. | `shared/utils/utils.py` |
 | `ROOT_AGENT_NAME` | — | Root agent served by the standalone server | `standalone_server.py` |

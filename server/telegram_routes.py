@@ -55,7 +55,7 @@ def _already_handled(key: str) -> bool:
 
 
 def _snapshot(integration: Any) -> Dict[str, Any]:
-    return {"agent_name": integration.agent_name, "bot_token": integration.bot_token,
+    return {"id": integration.id, "agent_name": integration.agent_name, "bot_token": integration.bot_token,
             "team_id": integration.team_id, "team_name": integration.team_name,
             "project_id": integration.project_id}
 

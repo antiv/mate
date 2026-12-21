@@ -79,6 +79,12 @@ def delete_agent_rows(session: Session, agent_names: Iterable[str]) -> Dict[str,
     delete("agent_file_search_stores",
            session.query(AgentFileSearchStore).filter(AgentFileSearchStore.agent_name.in_(names)))
     delete("widget_api_keys", session.query(WidgetApiKey).filter(WidgetApiKey.agent_name.in_(names)))
+    # An integration's limit first: a later integration may get the same id
+    integration_ids = [str(i) for (i,) in session.query(ChannelIntegration.id).filter(
+        ChannelIntegration.agent_name.in_(names))]
+    if integration_ids:
+        delete("integration_limits", session.query(RateLimitConfig).filter(
+            RateLimitConfig.scope == "integration", RateLimitConfig.scope_id.in_(integration_ids)))
     delete("channel_integrations",
            session.query(ChannelIntegration).filter(ChannelIntegration.agent_name.in_(names)))
     delete("agent_triggers", session.query(AgentTrigger).filter(AgentTrigger.agent_name.in_(names)))

@@ -1,6 +1,7 @@
 /**
  * Rate Limits page — MATE Dashboard (GET /dashboard/api/rate-limits): the workspace's
  * configs, a dialog that adds or edits one, and the usage of a scope beside its limits.
+ * An integration's config is picked from the workspace's channel integrations.
  */
 
 // Handlers this page's markup calls through data-click (csp-actions.js)
@@ -15,6 +16,9 @@ const RateLimitsPage = (function () {
     let configs = [];
     // The config whose usage is shown, for its sub-agent switch and dollar budget
     let usageConfig = null;
+    // The workspace's channel integrations, by id, for the integration scope
+    let integrations = {};
+    const PLATFORM_NAMES = { slack: 'Slack', telegram: 'Telegram', whatsapp: 'WhatsApp' };
 
     function el(id) { return document.getElementById(id); }
 
@@ -30,6 +34,30 @@ const RateLimitsPage = (function () {
         ].filter(Boolean).join(' · ');
     }
 
+    function _integrationName(id) {
+        const i = integrations[id];
+        if (!i) return `integration ${id}`;
+        return `${PLATFORM_NAMES[i.platform] || i.platform}: ${i.label || i.team_name || i.agent_name}`;
+    }
+
+    function _scopeName(c) {
+        if (c.scope === 'workspace') return 'Whole workspace';
+        if (c.scope === 'integration') return _integrationName(c.scope_id);
+        return `${c.scope}:${c.scope_id}`;
+    }
+
+    async function _loadIntegrations() {
+        try {
+            const res = await apiCall('/dashboard/api/channel-integrations');
+            integrations = Object.fromEntries((res.integrations || []).map((i) => [String(i.id), i]));
+        } catch (e) {
+            integrations = {};
+        }
+        el('formIntegrationId').innerHTML = Object.keys(integrations).length
+            ? Object.keys(integrations).map((id) => `<option value="${esc(id)}">${esc(_integrationName(id))}</option>`).join('')
+            : '<option value="">No integrations in this workspace</option>';
+    }
+
     async function loadConfigs() {
         const res = await apiCall('/dashboard/api/rate-limits');
         configs = res.configs || [];
@@ -39,7 +67,7 @@ const RateLimitsPage = (function () {
             const args = mateActions.attr([c.scope, c.scope_id]);
             return `<li>
                 <div class="m-list-main">
-                    <span class="m-list-title">${c.scope === 'workspace' ? 'Whole workspace' : `${esc(c.scope)}:${esc(c.scope_id)}`}</span>
+                    <span class="m-list-title">${esc(_scopeName(c))}</span>
                     <span class="m-hint">${esc(_limits(c))}</span>
                 </div>
                 <button type="button" data-click="RateLimitsPage.loadUsageFor" data-args="${args}" class="m-btn m-btn-ghost m-btn-sm">Usage</button>
@@ -53,6 +81,11 @@ const RateLimitsPage = (function () {
         usageConfig = configs.find((c) => c.scope === scope && c.scope_id === scopeId) || null;
         if (scope === 'workspace') {
             loadWorkspaceUsage(true);
+            return;
+        }
+        if (scope === 'integration') {
+            apiCall(`/dashboard/api/rate-limits/usage?integration_id=${encodeURIComponent(scopeId)}`)
+                .then((res) => _showUsage(res, false));
             return;
         }
         el('usageUserId').value = scope === 'user' ? scopeId : '';
@@ -114,15 +147,26 @@ const RateLimitsPage = (function () {
             ${unpricedNote}`;
     }
 
-    // A workspace budget names no scope id, and has no per-caller limits
+    // A workspace budget names no scope id, and has no per-caller limits; an
+    // integration's is picked from the list, and counts requests and tokens only
     function _syncScope() {
         const workspace = el('formScope').value === 'workspace';
-        el('formScopeIdRow').hidden = workspace;
-        el('formScopeId').required = !workspace;
+        const integration = el('formScope').value === 'integration';
+        el('formScopeIdRow').hidden = workspace || integration;
+        el('formScopeId').required = !workspace && !integration;
         el('formWorkspaceNote').hidden = !workspace;
-        for (const id of ['formRequestsPerMin', 'formMaxTokensPerRequest']) {
-            el(id).disabled = workspace;
-            if (workspace) el(id).value = '';
+        el('formIntegrationNote').hidden = !integration;
+        el('formIntegrationRow').hidden = !integration;
+        el('formIntegrationId').required = integration;
+        const off = new Set(workspace ? ['formRequestsPerMin', 'formMaxTokensPerRequest']
+            : integration ? ['formMaxTokensPerRequest', 'formUsdPerDay', 'formUsdPerMonth'] : []);
+        for (const id of ['formRequestsPerMin', 'formMaxTokensPerRequest', 'formUsdPerDay', 'formUsdPerMonth']) {
+            el(id).disabled = off.has(id);
+            if (off.has(id)) el(id).value = '';
+        }
+        for (const id of ['formBlockUnpriced', 'formIncludeSubAgents']) {
+            el(id).disabled = integration;
+            if (integration) el(id).checked = false;
         }
     }
 
@@ -132,6 +176,7 @@ const RateLimitsPage = (function () {
         el('configForm').reset();
         el('formScope').disabled = false;
         el('formScopeId').disabled = false;
+        el('formIntegrationId').disabled = false;
         _syncScope();
         mateDialog.open('configModal', { focus: 'formScope' });
     }
@@ -145,6 +190,8 @@ const RateLimitsPage = (function () {
         el('formScope').disabled = true;
         el('formScopeId').value = c.scope_id;
         el('formScopeId').disabled = true;
+        el('formIntegrationId').value = c.scope === 'integration' ? c.scope_id : '';
+        el('formIntegrationId').disabled = true;
         el('formRequestsPerMin').value = c.requests_per_minute || '';
         el('formTokensPerHour').value = c.tokens_per_hour || '';
         el('formTokensPerDay').value = c.tokens_per_day || '';
@@ -171,9 +218,10 @@ const RateLimitsPage = (function () {
     async function _save(event) {
         event.preventDefault();
         const int = (v) => parseInt(v, 10);
+        const scope = el('formScope').value;
         const body = {
-            scope: el('formScope').value,
-            scope_id: el('formScopeId').value,
+            scope,
+            scope_id: scope === 'integration' ? el('formIntegrationId').value : el('formScopeId').value,
             // As before: an empty or 0 count is no limit
             requests_per_minute: el('formRequestsPerMin').value ? int(el('formRequestsPerMin').value) : null,
             tokens_per_hour: el('formTokensPerHour').value ? int(el('formTokensPerHour').value) : null,
@@ -194,7 +242,8 @@ const RateLimitsPage = (function () {
     }
 
     async function remove(scope, scopeId) {
-        if (!await showConfirm(`Delete rate limit config for ${scope}:${scopeId}?`, 'Delete Config', 'Delete', 'Cancel', 'danger')) return;
+        const name = _scopeName({ scope, scope_id: scopeId });
+        if (!await showConfirm(`Delete rate limit config for ${name}?`, 'Delete Config', 'Delete', 'Cancel', 'danger')) return;
         await apiCall(`/dashboard/api/rate-limits/${scope}/${encodeURIComponent(scopeId)}`, 'DELETE');
         showNotification('Config deleted');
         loadConfigs();
@@ -203,7 +252,7 @@ const RateLimitsPage = (function () {
     document.addEventListener('DOMContentLoaded', () => {
         el('formScope').addEventListener('change', _syncScope);
         el('configForm').addEventListener('submit', _save);
-        loadConfigs();
+        _loadIntegrations().then(loadConfigs);
     });
 
     return { closeModal, remove, edit, loadUsage, loadUsageFor, loadWorkspaceUsage, openAdd };

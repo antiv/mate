@@ -6,7 +6,8 @@ An adapter verifies an incoming request, maps the platform's user to a MATE user
 sends an answer (with the agent's cards as the platform shows them), decides an
 approval button, and posts an operator's answer to a handed-over conversation
 (part 1). `dispatch` is the part every channel shares: a /memories or /forget typed as
-a message, else the agent's run, then the answer.
+a message, else the agent's run, then the answer. A message a limit stops gets a short
+notice instead (over_limit).
 
 Slack is the first adapter (slack.py). An adapter is found by its platform, the
 `platform` column of channel_integrations (adapter_for), or by the MATE user id of a
@@ -16,12 +17,18 @@ conversation (adapter_of_user), as each platform's user ids start with its own p
 import asyncio
 import importlib
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
 ERROR_REPLY = "Sorry — I hit an error while processing that."
+# What a person gets when a limit stops their message: never the limit's figures
+LIMIT_REPLY = "Too many messages right now. Please try again later."
+# A person is told about a limit once a minute at most, so a flood isn't answered
+_LIMIT_NOTICE_SECONDS = 60
+_limit_noticed: Dict[Tuple[Any, str], float] = {}
 
 # platform -> "module:class"; imported on first use
 KNOWN = {
@@ -186,6 +193,44 @@ def post_event(found: Dict[str, Any], event: Dict[str, Any]) -> Tuple[bool, Opti
         return False, type(e).__name__
 
 
+async def over_limit(adapter: ChannelAdapter, integration: Dict[str, Any], user_id: str) -> bool:
+    """Whether a limit stops the person's message (RATE_LIMIT_ENABLED): the
+    integration's own, then the person's, the agent's, its project's and its
+    workspace's (rate_limit_service). An allowed message is counted. A check that
+    fails lets the message through."""
+    from shared.utils import rate_limit_service
+    if not rate_limit_service.enabled():
+        return False
+    svc = rate_limit_service.get_rate_limit_service()
+    integration_id = integration.get("id")
+    try:
+        result, _ = await svc.check_request_limit(
+            user_id=user_id, agent_name=integration["agent_name"], integration_id=integration_id,
+            user_prefix=adapter.user_id(integration, ""))
+        if result.allowed:
+            await svc.record_request(user_id=user_id, agent_name=integration["agent_name"],
+                                     integration_id=integration_id)
+            return False
+    except Exception as e:
+        logger.warning("Limits not checked for a %s message: %s", adapter.platform, e)
+        return False
+    logger.warning("[RATE_LIMIT] %s integration %s: %s", adapter.platform, integration_id, result.message)
+    return True
+
+
+def _notice_due(integration: Dict[str, Any], user_id: str) -> bool:
+    """Whether to tell the person their message was stopped: once a minute at most."""
+    now = time.monotonic()
+    for key, at in list(_limit_noticed.items()):
+        if now - at >= _LIMIT_NOTICE_SECONDS:
+            del _limit_noticed[key]
+    key = (integration.get("id"), user_id)
+    if key in _limit_noticed:
+        return False
+    _limit_noticed[key] = now
+    return True
+
+
 async def dispatch(adapter: ChannelAdapter, integration: Dict[str, Any], place: Place,
                    platform_user: str, text: str) -> None:
     """Answer a person's message: a /memories or /forget without the agent (listed in
@@ -199,6 +244,10 @@ async def dispatch(adapter: ChannelAdapter, integration: Dict[str, Any], place: 
         reply = (await asyncio.to_thread(adapter.command_reply, integration, user_id, command)
                  if place.private else adapter.in_a_group)
         await adapter.send(integration, place, reply, cards=False)
+        return
+    if await over_limit(adapter, integration, user_id):
+        if _notice_due(integration, user_id):
+            await adapter.send(integration, place, LIMIT_REPLY, cards=False)
         return
     adapter.before_run(integration, user_id, platform_user)
     try:

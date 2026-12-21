@@ -325,6 +325,37 @@ class TokenUsageService:
         finally:
             session.close()
 
+    def get_user_prefix_tokens_windows(self, user_prefix: str, workspace_id: int,
+                                       now: datetime) -> Tuple[int, int, int]:
+        """The tokens over the last hour, day and 30 days of the users whose id starts
+        with the prefix, in the workspace: what a channel integration's people used."""
+        session = self._get_session()
+        if not session or not user_prefix:
+            if session:
+                session.close()
+            return (0, 0, 0)
+        tokens = (func.coalesce(TokenUsageLog.prompt_tokens, 0)
+                  + func.coalesce(TokenUsageLog.response_tokens, 0))
+        hour_ago, day_ago = now - timedelta(hours=1), now - timedelta(days=1)
+        # _ and % are wildcards in LIKE, and _ is in every channel user id
+        pattern = user_prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        try:
+            row = session.query(
+                func.coalesce(func.sum(case((TokenUsageLog.timestamp >= hour_ago, tokens), else_=0)), 0),
+                func.coalesce(func.sum(case((TokenUsageLog.timestamp >= day_ago, tokens), else_=0)), 0),
+                func.coalesce(func.sum(tokens), 0),
+            ).filter(
+                TokenUsageLog.user_id.like(pattern, escape="\\"),
+                TokenUsageLog.timestamp >= now - timedelta(days=30),
+                *rows_of(TokenUsageLog, workspace_id),
+            ).one()
+            return tuple(int(value or 0) for value in row)
+        except SQLAlchemyError as e:
+            logger.error("Failed to get an integration's tokens: %s", e)
+            return (0, 0, 0)
+        finally:
+            session.close()
+
     def get_spend_since(self, scope: str, scope_id: str, since: datetime,
                         include_sub_agents: bool = False,
                         workspace_id: Optional[int] = None) -> Optional[Tuple[float, int]]:

@@ -462,6 +462,7 @@ def slack_events(request: Request, background_tasks: BackgroundTasks, request_ra
 
     # Snapshot the fields the background task needs (detached from the DB session).
     integration_dict = {
+        "id": integration.id,
         "agent_name": integration.agent_name,
         "bot_token": integration.bot_token,
         "team_id": integration.team_id,
@@ -525,6 +526,7 @@ def slack_interactions(request: Request, background_tasks: BackgroundTasks, requ
         integration.team_id or "t", channel, thread_ts, is_dm)
 
     integration_dict = {
+        "id": integration.id,
         "agent_name": integration.agent_name,
         "bot_token": integration.bot_token,
         "team_id": integration.team_id,
@@ -921,6 +923,11 @@ def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_ap
     try:
         integration = _workspace_integration(session, ctx, integration_id)
         token = integration.bot_token if integration.platform == "telegram" else None
+        # Its limit goes with it: a later integration may get the same id
+        from shared.utils.models import RateLimitConfig
+        session.query(RateLimitConfig).filter(
+            RateLimitConfig.scope == "integration",
+            RateLimitConfig.scope_id == str(integration.id)).delete(synchronize_session=False)
         session.delete(integration)
         session.commit()
         if token:

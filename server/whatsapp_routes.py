@@ -74,7 +74,7 @@ def whatsapp_handshake(request: Request):
 
 
 def _snapshot(integration: Any) -> Dict[str, Any]:
-    return {"agent_name": integration.agent_name, "bot_token": integration.bot_token,
+    return {"id": integration.id, "agent_name": integration.agent_name, "bot_token": integration.bot_token,
             "team_id": integration.team_id, "project_id": integration.project_id}
 
 

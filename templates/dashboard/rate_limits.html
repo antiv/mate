@@ -8,7 +8,7 @@
         <div>
             <h2 class="m-page-title">Rate Limits</h2>
             <p class="m-page-subtitle">
-                Configure per-user, per-agent, per-project and whole-workspace limits. Enable with <code class="m-code">RATE_LIMIT_ENABLED=true</code>.
+                Configure per-user, per-agent, per-project, per-integration and whole-workspace limits. Enable with <code class="m-code">RATE_LIMIT_ENABLED=true</code>.
                 Budget notifications live on the <a href="/dashboard/alerts" class="m-link">Alerts</a> page now.
             </p>
         </div>
@@ -57,8 +57,14 @@
                     <option value="agent">Agent</option>
                     <option value="project">Project</option>
                     <option value="workspace">Whole workspace</option>
+                    <option value="integration">Channel integration</option>
                 </select>
                 <p id="formWorkspaceNote" class="m-hint" hidden>Counts every agent of this workspace. Requests/min and max tokens/request don't apply.</p>
+                <p id="formIntegrationNote" class="m-hint" hidden>Counts everyone who writes to the bot or number together, so a flood stops at this limit. Dollars, max tokens/request and sub-agents don't apply.</p>
+            </div>
+            <div id="formIntegrationRow" class="m-field" hidden>
+                <label for="formIntegrationId">Integration</label>
+                <select id="formIntegrationId" class="m-input"></select>
             </div>
             <div id="formScopeIdRow" class="m-field">
                 <label for="formScopeId">Scope ID (user_id, agent_name, or project_id)</label>
@@ -122,5 +128,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/rate-limits-page.js?v=2"></script>
+<script src="/static/js/rate-limits-page.js?v=3"></script>
 {% endblock %}
