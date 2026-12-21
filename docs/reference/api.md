@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **383** routes. 45 have no docstring and so no summary here.
+Every HTTP route declared in the code: **402** routes. 45 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 356 routes.
+Port 8000. Everything a browser or an external client talks to. 375 routes.
 
 ### Authentication
 
@@ -51,6 +51,10 @@ Bearer token generation and management endpoints.
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `GET` | `/api/client/context` | What one of the root agents the caller may chat with holds in each model call before the conversation, estimated in tokens, and how the server keeps its context: its model and w | server/client_routes.py · client_context |
+| `GET` | `/api/client/context` | What one of the root agents the caller may chat with holds in each model call before the conversation, estimated in tokens, and how the server keeps its context: its model and w | server/client_routes.py · client_context |
+| `GET` | `/api/client/context` | What one of the root agents the caller may chat with holds in each model call before the conversation, estimated in tokens, and how the server keeps its context: its model and w | server/client_routes.py · client_context |
+| `GET` | `/api/client/info` | The server's version and what it supports, for a client to tell an older server before it signs in | server/client_routes.py · client_info |
+| `GET` | `/api/client/info` | The server's version and what it supports, for a client to tell an older server before it signs in | server/client_routes.py · client_info |
 | `GET` | `/api/client/info` | The server's version and what it supports, for a client to tell an older server before it signs in | server/client_routes.py · client_info |
 | `GET` | `/api/client/knowledge/sources` | The caller's folders in the workspace, or in the project of one agent, and the limits | server/client_knowledge_routes.py · list_own_sources |
 | `POST` | `/api/client/knowledge/sources` | A new folder of the caller's in the project of an agent they may chat with | server/client_knowledge_routes.py · create_own_source |
@@ -59,11 +63,26 @@ Bearer token generation and management endpoints.
 | `POST` | `/api/client/knowledge/sources/{source_id}/manifest` | The folder as it is now: deletes what it no longer has, and answers which paths to send | server/client_knowledge_routes.py · own_source_manifest |
 | `PUT` | `/api/client/knowledge/sources/{source_id}/sharing` | {"share": true} asks an admin to share the folder with the project; false keeps it, or makes it again, the caller's own | server/client_knowledge_routes.py · share_own_source |
 | `GET` | `/api/client/me` | The caller's user id, which their sessions are under (/apps/{agent}/users/{user_id}), and the workspace the request works in: X-MATE-Workspace's, else their default | server/client_routes.py · client_me |
+| `GET` | `/api/client/me` | The caller's user id, which their sessions are under (/apps/{agent}/users/{user_id}), and the workspace the request works in: X-MATE-Workspace's, else their default | server/client_routes.py · client_me |
+| `GET` | `/api/client/me` | The caller's user id, which their sessions are under (/apps/{agent}/users/{user_id}), and the workspace the request works in: X-MATE-Workspace's, else their default | server/client_routes.py · client_me |
+| `DELETE` | `/api/client/memories` | Deletes what the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget |
+| `DELETE` | `/api/client/memories` | Deletes what the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget |
 | `DELETE` | `/api/client/memories` | Deletes what the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget |
 | `GET` | `/api/client/memories` | What the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names, the most recently updated first | server/client_routes.py · client_memories |
+| `GET` | `/api/client/memories` | What the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names, the most recently updated first | server/client_routes.py · client_memories |
+| `GET` | `/api/client/memories` | What the agents of the request's workspace remember about the caller, or about the person X-MATE-End-User names, the most recently updated first | server/client_routes.py · client_memories |
+| `DELETE` | `/api/client/memories/{memory_id}` | Deletes one memory about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget_one |
+| `DELETE` | `/api/client/memories/{memory_id}` | Deletes one memory about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget_one |
 | `DELETE` | `/api/client/memories/{memory_id}` | Deletes one memory about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget_one |
 | `GET` | `/api/client/notifications` | The approvals waiting on the caller, the decisions on their own runs and their sessions that changed after since (ISO 8601), in the request's workspace | server/client_routes.py · client_notifications |
+| `GET` | `/api/client/notifications` | The approvals waiting on the caller, the decisions on their own runs and their sessions that changed after since (ISO 8601), in the request's workspace | server/client_routes.py · client_notifications |
+| `GET` | `/api/client/notifications` | The approvals waiting on the caller, the decisions on their own runs and their sessions that changed after since (ISO 8601), in the request's workspace | server/client_routes.py · client_notifications |
 | `GET` | `/api/client/notifications/stream` | The notifications as server-sent events: the answer at once, then each time there is something new, until the stream ends after a few minutes with its next_since | server/client_routes.py · client_notifications_stream |
+| `GET` | `/api/client/notifications/stream` | The notifications as server-sent events: the answer at once, then each time there is something new, until the stream ends after a few minutes with its next_since | server/client_routes.py · client_notifications_stream |
+| `GET` | `/api/client/notifications/stream` | The notifications as server-sent events: the answer at once, then each time there is something new, until the stream ends after a few minutes with its next_since | server/client_routes.py · client_notifications_stream |
+| `GET` | `/api/client/skills` | The skills of one of the root agents the caller may chat with, in the order its tool_config.skills names them, each with its name and description | server/client_routes.py · client_skills |
+| `GET` | `/api/client/skills` | The skills of one of the root agents the caller may chat with, in the order its tool_config.skills names them, each with its name and description | server/client_routes.py · client_skills |
+| `GET` | `/api/client/skills` | The skills of one of the root agents the caller may chat with, in the order its tool_config.skills names them, each with its name and description | server/client_routes.py · client_skills |
 
 ### Dashboard - Agent Versions
 

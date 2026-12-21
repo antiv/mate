@@ -8,6 +8,7 @@ The routes it uses after that are its contract: docs/dev/client-contract.md.
     GET /api/client/notifications/stream   the same, as server-sent events (#587, 4)
     GET, DELETE /api/client/memories   what the agents remember about the person (#555, 1.4)
     GET /api/client/context   what an agent's model calls hold before the conversation
+    GET /api/client/skills    an agent's skills, for a client's /skill (#587, 3.2)
 """
 
 from typing import Any, Dict, Optional
@@ -33,8 +34,9 @@ CONTRACT = 1
 # notifications, and GET /api/client/notifications/stream (#587, 4)
 # local_knowledge: a person's own folder as a knowledge source, /api/client/knowledge
 # (server/client_knowledge_routes.py, #587, 3.1)
+# skills: GET /api/client/skills (#587, 3.2)
 FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "local_knowledge", "memories",
-            "notifications", "operator_inbox", "session_context")
+            "notifications", "operator_inbox", "session_context", "skills")
 
 
 @router.get("/info")
@@ -162,3 +164,31 @@ def client_context(request: Request, agent: str = Query(..., max_length=255),
         return context(dashboard, ctx, agent, person)
     except AgentNotFound:
         raise HTTPException(status_code=404, detail="Agent not found")
+
+
+@router.get("/skills")
+def client_skills(request: Request, agent: str = Query(..., max_length=255),
+                  ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """The skills of one of the root agents the caller may chat with, in the order its
+    tool_config.skills names them, each with its name and description. A name the
+    workspace has no skill of is left out, as the agent's runs leave it out."""
+    from shared.utils.models import Skill
+    from shared.utils.tools.skill_tools import skill_names
+    dashboard = getattr(request.app.state, "dashboard_server", None)
+    if dashboard is None:
+        raise HTTPException(status_code=503, detail="The dashboard is not available")
+    configs = dashboard._get_all_agent_configs(workspace_id=ctx.workspace_id)
+    config = next((c for c in dashboard._chat_agents(ctx, configs) if c["name"] == agent), None)
+    if config is None:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    names = skill_names(config.get("tool_config"))
+    if not names:
+        return {"agent": agent, "skills": []}
+    from server.member_routes import open_session
+    session = open_session()
+    try:
+        rows = {name: description for name, description in session.query(Skill.name, Skill.description).filter(
+            Skill.workspace_id == ctx.workspace_id, Skill.name.in_(names))}
+    finally:
+        session.close()
+    return {"agent": agent, "skills": [{"name": n, "description": rows[n]} for n in names if n in rows]}
