@@ -110,6 +110,42 @@ def take_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_request_
     return {"handoff": _outcome(*handoff.take(handoff_id, ctx.user_id, filters))}
 
 
+@router.post("/take-over")
+async def take_over_conversation(ctx: RequestContext = Depends(get_api_request_context),
+                                 request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
+    """Take a conversation over by hand, one the agent still holds or one already handed
+    over: the Take over button of Session Tracking. Body: {"app_name", "user_id",
+    "session_id"}. The agent stops answering it until the operator hands it back. For an
+    owner or admin of the workspace (DashboardAuthzMiddleware: not on a member's
+    allowlist). 404 for a conversation of another workspace or none, 400 for their own,
+    409 when another operator holds it."""
+    try:
+        body = json.loads(request_raw or b"{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        body = None
+    values = [body.get(k) if isinstance(body, dict) else None
+              for k in ("app_name", "user_id", "session_id")]
+    if not all(isinstance(v, str) and v for v in values):
+        raise HTTPException(status_code=400, detail="Name the conversation: app_name, user_id and session_id")
+    app_name, user_id, session_id = values
+    if not await asyncio.to_thread(handoff.agent_in_workspace, app_name, ctx.workspace_id):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    # Only a conversation that exists: the agent server holds it
+    app, user, session = _session_path(
+        {"app_name": app_name, "user_id": user_id, "session_id": session_id}).split("/")
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(_agent_server_url(f"apps/{app}/users/{user}/sessions/{session}"))
+    except httpx.HTTPError as e:
+        logger.warning("Session %s not read for a take-over: %s", session_id, e)
+        raise HTTPException(status_code=502, detail="The conversation could not be read")
+    if response.status_code != 200:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    outcome = await asyncio.to_thread(
+        lambda: handoff.take_over(app_name=app_name, user_id=user_id, session_id=session_id,
+                                  operator=ctx.user_id, workspace_id=ctx.workspace_id))
+    return {"handoff": _outcome(*outcome)}
+
 @router.post("/{handoff_id}/answer")
 async def answer_handoff(handoff_id: int, ctx: RequestContext = Depends(get_api_request_context),
                          request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:

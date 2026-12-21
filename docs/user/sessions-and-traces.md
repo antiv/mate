@@ -41,7 +41,8 @@ agent or user holds what you type; the runtime menu keeps ADK's or LangGraph's.
 **Inspect** opens the **Session Inspector**: each turn in order, with the prompt the
 model received, its reasoning where the model exposes it, the tools it called with
 their arguments and results, and the final answer. Its **Session State** and **Raw
-JSON** tabs show the rest.
+JSON** tabs show the rest. **Take over** stops the agent and lets you answer the person
+yourself ([Handing a conversation to a person](handoff.md#take-over-a-conversation-yourself)).
 
 What to look for:
 

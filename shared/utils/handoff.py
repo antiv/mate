@@ -497,6 +497,81 @@ def take(handoff_id: int, operator: str, filters: Tuple,
     return 200, found
 
 
+def _in_workspace(scope: Dict[str, Optional[int]], workspace_id: int) -> bool:
+    # An agent only in code counts as the default workspace's
+    from .models import DEFAULT_WORKSPACE_ID
+    return (scope["workspace_id"] or DEFAULT_WORKSPACE_ID) == workspace_id
+
+
+def agent_in_workspace(app_name: str, workspace_id: int) -> bool:
+    """Whether the agent is one of the workspace's. Blocking."""
+    from .log_projects import scope_of_agent
+    session = _session()
+    if session is None:
+        return False
+    try:
+        return _in_workspace(scope_of_agent(session, app_name), workspace_id)
+    finally:
+        session.close()
+
+
+def take_over(*, app_name: str, user_id: str, session_id: str, operator: str, workspace_id: int,
+              now: Optional[datetime] = None) -> Tuple[int, Any]:
+    """An owner or admin of the workspace takes a conversation the agent still holds, by
+    hand: a hand-over with reason operator, taken by them at once (no wait, no expiry).
+    One already with the team is taken as take() does. (200, the row); 404 for an agent
+    of another workspace; 400 for the caller's own conversation; 409 for one another
+    operator holds. Blocking."""
+    from sqlalchemy.exc import IntegrityError
+    from .audit_service import ACTION_HANDOFF_START, ACTION_HANDOFF_TAKE
+    from .log_projects import scope_of_agent
+    from .models import Handoff
+    from .workspaces import rows_of
+    if user_id == operator:
+        return 400, "This is your own conversation"
+    now = now or _now()
+    key = open_key(app_name, user_id, session_id)
+    session = _session()
+    if session is None:
+        return 503, "The database is not available"
+    try:
+        scope = scope_of_agent(session, app_name)
+        if not _in_workspace(scope, workspace_id):
+            return 404, "Conversation not found"
+        existing = session.query(Handoff.id).filter(Handoff.open_session == key).first()
+        if existing is None:
+            channel, channel_ref = channel_of(user_id, session_id)
+            row = Handoff(status=TAKEN, workspace_id=workspace_id, project_id=scope["project_id"],
+                          agent_name=app_name, app_name=app_name, user_id=user_id,
+                          session_id=session_id, open_session=key, channel=channel,
+                          channel_ref=channel_ref, reason=REASON_OPERATOR, started_by=operator,
+                          operator=operator, new_messages=0, started_at=now, taken_at=now,
+                          expires_at=None,
+                          # The operator is the team that would be told: no notice, no summary
+                          prepared_at=now)
+            session.add(row)
+            try:
+                session.commit()
+            except IntegrityError:
+                # Handed over at the same moment: taken below like any other
+                session.rollback()
+                existing = session.query(Handoff.id).filter(Handoff.open_session == key).first()
+                if existing is None:
+                    raise
+            else:
+                found = to_dict(row)
+    finally:
+        session.close()
+    if existing is not None:
+        return take(existing[0], operator, rows_of(Handoff, workspace_id), now=now)
+    details = {"handoff_id": found["id"], "reason": REASON_OPERATOR, "session_id": session_id,
+               "started_by": operator}
+    _audit(ACTION_HANDOFF_START, app_name, workspace_id, details, actor=operator)
+    _audit(ACTION_HANDOFF_TAKE, app_name, workspace_id,
+           {"handoff_id": found["id"], "operator": operator}, actor=operator)
+    return 200, found
+
+
 def answerable(handoff_id: int, operator: str, filters: Tuple) -> Tuple[int, Any]:
     """The hand-over an operator may answer in: one they took and that is still open.
     (200, the row), 404 or 409. Blocking."""

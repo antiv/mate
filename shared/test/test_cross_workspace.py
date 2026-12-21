@@ -181,6 +181,8 @@ BODIES_NAMING_B: Dict[Route, dict] = {
         "description": "d", "instruction": "i"}},
     ("POST", "/dashboard/api/agents/generate"): {"json": {"prompt": "p", "project_id": "{project_id}"}},
     ("POST", "/dashboard/api/agents/build-binary"): {"json": {"project_id": "{project_id}"}},
+    ("POST", "/dashboard/api/handoffs/take-over"): {"json": {
+        "app_name": "{agent_name}", "user_id": "someone", "session_id": "s"}},
     ("POST", "/dashboard/api/templates/sync"): {"json": {"project_id": "{project_id}"}},
     ("POST", "/dashboard/api/knowledge/sources"): {"json": {
         "project_id": "{project_id}", "kind": "upload", "name": "s"}},
