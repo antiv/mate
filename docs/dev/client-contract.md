@@ -376,7 +376,9 @@ open instead. It answers server-sent events (`server/client_notifications.py`,
   minutes.
 
 The server reads the database every 3 seconds for each open stream, so it works with any
-number of server processes. `GET /api/client/notifications` stays as it is.
+number of server processes. A person holds at most 3 streams open at a time in one
+server process (`MAX_STREAMS`); one more answers 429 until one ends, and the app polls
+meanwhile. `GET /api/client/notifications` stays as it is.
 
 ## Handed-over conversations
 
@@ -535,6 +537,10 @@ PUT    /api/client/knowledge/sources/{id}/sharing     {"share": true}
   folders) with `{"detail", "limit", "limits"}`. `limit` is one of
   `sources_per_project` (5), `documents` (2,000), `document_chars` (1,000,000),
   `source_chars` (50,000,000) or `batch` (20).
+- **The body.** Every request to the server is at most `MAX_REQUEST_BYTES` (64 MiB by
+  default), whatever its route; a larger one answers 413 with only `{"detail"}`, no
+  `limit`. Twenty texts of a million characters each can exceed it once escaped in
+  JSON, so an app that sends large texts sends fewer of them in a call.
 - Anyone else's folder, another workspace's, or a source of another kind is a 404.
 
 ## An agent's skills

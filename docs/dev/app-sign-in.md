@@ -117,8 +117,9 @@ A phone app has no loopback listener. RFC 8252 gives it two other addresses, and
 - **Its own scheme** (7.1): `com.example.app:/callback`. The scheme must be one of
   `APP_REDIRECT_SCHEMES`, each a reverse domain name; anything else in the setting is
   ignored. The address names no host, so `com.example.app://host/...` is refused.
-  Unset, the setting is `rs.antonijevic.mate.desktop`, MATE Workroom's apps; set it
-  empty to allow none.
+  None by default: any app on a phone may register a scheme, so a server allows one only
+  when its admin names it. MATE Workroom's phone apps need
+  `APP_REDIRECT_SCHEMES=rs.antonijevic.mate.desktop`.
 - **A claimed https address** (7.2), an Android App Link or an iOS Universal Link: it
   must be one of `APP_REDIRECT_URLS`, or under one that ends in `/`. None by default.
 

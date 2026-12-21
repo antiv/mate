@@ -852,6 +852,15 @@ class TestOperatorClient(_DesktopClient):
         self.assertEqual(last[0], "event: end")
         self.assertIn("next_since", json.loads(last[1][len("data: "):]))
         self.assertEqual(len(events), 2)
+        # The ended stream gave its place back
+        self.assertEqual(client_notifications._streams, {})
+
+    def test_a_person_holds_at_most_max_streams(self):
+        from server import client_notifications
+        with patch.object(client_notifications, "MAX_STREAMS", 0):
+            resp = self.client.get("/api/client/notifications/stream", headers=self._headers())
+        self.assertEqual(resp.status_code, 429, resp.text)
+        self.assertIn("/api/client/notifications", resp.json()["detail"])
 
     def test_the_stream_needs_sign_in(self):
         self.assertEqual(self.client.get("/api/client/notifications/stream").status_code, 401)

@@ -217,5 +217,33 @@ class TestTheStream(unittest.TestCase):
         self.assertEqual(chunks[1:], [": alive\n\n", ": alive\n\n"])
 
 
+
+class TestStreamsPerPerson(unittest.TestCase):
+    """claim_stream: at most MAX_STREAMS open per person; a key given back frees its
+    place, and one never given back stops counting once its stream would have ended."""
+
+    def setUp(self):
+        from server import client_notifications as cn
+        self.cn = cn
+        self.addCleanup(cn._streams.clear)
+
+    def test_a_person_holds_at_most_max_streams(self):
+        keys = [self.cn.claim_stream("ann") for _ in range(self.cn.MAX_STREAMS)]
+        self.assertNotIn(None, keys)
+        self.assertIsNone(self.cn.claim_stream("ann"))
+        # Someone else is counted apart
+        self.assertIsNotNone(self.cn.claim_stream("bob"))
+        self.cn.release_stream("ann", keys[0])
+        self.assertIsNotNone(self.cn.claim_stream("ann"))
+
+    def test_a_key_never_given_back_stops_counting(self):
+        from unittest.mock import patch
+        for _ in range(self.cn.MAX_STREAMS):
+            self.cn.claim_stream("ann")
+        later = self.cn.time.monotonic() + self.cn.STREAM_SECONDS + 61
+        with patch.object(self.cn.time, "monotonic", return_value=later):
+            self.assertIsNotNone(self.cn.claim_stream("ann"))
+
+
 if __name__ == "__main__":
     unittest.main()

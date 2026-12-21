@@ -56,8 +56,10 @@ What it owns:
 | Trigger scheduler and system jobs | `shared/utils/trigger_runner.py` |
 
 Middleware is added in this order in the file, which means it runs in the reverse
-order on a request: rate limiting (when enabled) first, then the CSP header, the
-session cookie, `DashboardAuthzMiddleware`, proxy headers, and CORS.
+order on a request: the event loop monitor first, then the body limit
+(`server/body_limit.py`: a body over `MAX_REQUEST_BYTES` is a 413), rate limiting
+(when enabled), the CSP header, the session cookie, `DashboardAuthzMiddleware`, proxy
+headers, and CORS.
 
 Routers are included in a fixed order and `proxy_router` comes near the end,
 because it contains the catch-all that forwards unknown paths to the agent server. A

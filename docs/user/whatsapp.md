@@ -59,6 +59,11 @@ A number connects to one integration on the whole installation.
 One Meta app sends the updates of all its numbers to that one address. Each number can
 be its own integration in MATE, with the same app secret.
 
+Keep each Meta app in one MATE workspace. Whoever holds an app's secret can sign
+updates for every number of that app, so an admin of one workspace could write
+messages in the name of the people of another workspace's number of the same app. Give
+each workspace its own Meta app.
+
 ## What people see
 
 - Each person's chat with the number is one conversation, and every text message goes to

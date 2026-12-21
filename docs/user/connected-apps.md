@@ -29,8 +29,9 @@ your password into the app, and you don't create a token for it.
 An account that is still waiting to be let in can't sign an app in.
 
 On a phone, the app opens a sign-in sheet instead of the browser, and **Allow** returns
-to the app. Your server lets MATE Workroom's phone apps do this unless an admin changed
-`APP_REDIRECT_SCHEMES`; another phone app needs its scheme or link added there
+to the app. This works only for the phone apps your server's admin allowed in
+`APP_REDIRECT_SCHEMES` or `APP_REDIRECT_URLS`; MATE Workroom's need
+`APP_REDIRECT_SCHEMES=rs.antonijevic.mate.desktop`
 ([App sign-in](../dev/app-sign-in.md#phone-apps)).
 
 ## What a signed-in app can do

@@ -181,8 +181,8 @@ class TestPhoneApps(_AppSignIn):
     SCHEME = "rs.antonijevic.mate.desktop:/oauth/callback"
 
     def test_which_addresses(self):
-        with patch.dict(os.environ, {"APP_REDIRECT_URLS": "https://app.example/cb, https://links.example/mate/"}):
-            os.environ.pop("APP_REDIRECT_SCHEMES", None)
+        with patch.dict(os.environ, {"APP_REDIRECT_URLS": "https://app.example/cb, https://links.example/mate/",
+                                     "APP_REDIRECT_SCHEMES": "rs.antonijevic.mate.desktop"}):
             for uri in (self.SCHEME, "rs.antonijevic.mate.desktop:///cb", "RS.Antonijevic.Mate.Desktop:/cb?x=1",
                         "https://app.example/cb", "https://links.example/mate/auth"):
                 self.assertTrue(app_tokens.valid_redirect(uri), uri)
@@ -192,7 +192,12 @@ class TestPhoneApps(_AppSignIn):
                         "https://links.example/matex/a", "https://user@links.example/mate/a",
                         "https://app.example.evil.example/cb", "http://app.example/cb", "data:/x"):
                 self.assertFalse(app_tokens.valid_redirect(uri), uri)
-        # The setting replaces the default; a scheme that is no reverse domain is ignored
+        # Unset, no scheme is allowed
+        with patch.dict(os.environ, {}):
+            os.environ.pop("APP_REDIRECT_SCHEMES", None)
+            self.assertEqual(app_tokens.redirect_schemes(), [])
+            self.assertFalse(app_tokens.valid_redirect(self.SCHEME))
+        # A scheme that is no reverse domain is ignored
         with patch.dict(os.environ, {"APP_REDIRECT_SCHEMES": "com.example.app, myapp, javascript"}):
             self.assertEqual(app_tokens.redirect_schemes(), ["com.example.app"])
             self.assertTrue(app_tokens.valid_redirect("com.example.app:/cb"))
@@ -203,7 +208,9 @@ class TestPhoneApps(_AppSignIn):
             self.assertTrue(app_tokens.valid_redirect(REDIRECT))
 
     def test_a_phone_app_signs_in_on_its_scheme(self):
-        os.environ.pop("APP_REDIRECT_SCHEMES", None)
+        patcher = patch.dict(os.environ, {"APP_REDIRECT_SCHEMES": "rs.antonijevic.mate.desktop"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         pkce = _pkce()
         browser = self.browser(ALICE)
         page = browser.get("/auth/app/authorize", params=_authorize_query(
