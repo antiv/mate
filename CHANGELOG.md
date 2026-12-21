@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Draft an agent from a description**: `POST /dashboard/api/agents/generate` has a model write an agent's name, description and instruction from `prompt` and pick from the workspace's skills, for an app such as MATE Workroom to show and save through `POST /dashboard/api/agents`. It saves nothing, gives the agent no tool but the skills, and uses the model of **Generate** on the Skills page (`SKILL_GENERATOR_MODEL`). See `docs/dev/skills.md`.
 
+### Changed
+
+- **google-adk 2.16.0 → 2.16.1, LangGraph 1.2.25 → 1.3.3, langchain-core 1.8.5 → 1.9.4, litellm 1.108.21 → 1.108.31** (#587) - the dependencies of 2.5: the newest releases at least a week old (on or before 2026-12-13), litellm still below 1.109 and mcp still 2.3.0 (2.4.0 is newer). ADK reloads a toolset's mTLS certificate and service account token after a 401, and treats Gemini 4 Live models as Gemini 3's. LangGraph 1.3 drops Python 3.10 (MATE runs on 3.11), gives an input message without an id one derived from the run, and lets an async run stop once one of its saves has failed. litellm 1.108.25 has the fix of GHSA-mr5r-2ffj-28wp, which concerns its proxy server, which MATE doesn't run. LangGraph's SDK, its SQLite checkpointer and langsmith now use `meteorjson` (Trail of Bits) in place of `orjson`; orjson stays, since litellm needs it. No wheel has a `.pth` or `sitecustomize`. **When upgrading:** reinstall the dependencies (`pip install -r requirements.lock`) or pull the image
+
 ### Fixed
 
 - **Generate a skill works on models that take only their default temperature**, such as `openai/gpt-5` and `anthropic/claude-opus-4-7`: no temperature is sent. LiteLLM refused every call to them before it went out.
