@@ -79,6 +79,25 @@ jobs:
           docker logs mate
           exit 1
 
+      # What a client's CI runs (docs/dev/contract-test-image.md): the seed and the
+      # scripted model must work in the image
+      - name: Contract test seed
+        run: |
+          docker run -d --name mate -p 8000:8000 -e AUTH_PASSWORD=smoke-test mate:smoke sh -c \
+            "python -m shared.contract_test.fake_model & \
+             python -m shared.contract_test.seed --model-url http://127.0.0.1:9000/v1 && \
+             exec python auth_server.py"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health >/dev/null && break; sleep 3; done
+          curl -fsS -u admin:smoke-test -H 'Content-Type: application/json' \
+            -X POST http://127.0.0.1:8000/apps/contract_bot/users/admin/sessions/s1 -d '{}' >/dev/null
+          answer=$(curl -fsS -u admin:smoke-test -H 'Content-Type: application/json' -X POST \
+            http://127.0.0.1:8000/run_sse -d '{"app_name": "contract_bot", "user_id": "admin",
+            "session_id": "s1", "new_message": {"role": "user", "parts": [{"text": "hello"}]}}')
+          if echo "$answer" | grep -q 'You said: hello'; then docker rm -f mate >/dev/null; exit 0; fi
+          echo "::error::contract_bot did not answer through /run_sse"
+          echo "$answer"; docker logs mate
+          exit 1
+
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:

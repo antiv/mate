@@ -59,6 +59,9 @@ needs no sign-in, and answers:
 
 A server that answers 404 here predates the contract (2.2 and older).
 
+To test a client against a real server, with no model key, see
+[Testing a client against a real server](contract-test-image.md).
+
 ## Signing in, and who you are
 
 The app signs in as in [Signing in from an app](app-sign-in.md), and sends every request
