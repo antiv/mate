@@ -1680,11 +1680,12 @@ class ChannelLink(Base):
     """A person's chat account (a Telegram user id) linked to their MATE user (V077,
     #587 2.2), so their click on Approve there is theirs. A row waits with code_hash, the
     sha256 of a one-time code, until the code is sent to the bot; external_id is then
-    set and the code cleared. See shared/utils/channel_links.py."""
+    set and the code cleared. A link holds in the workspace whose bot the code was sent
+    to (workspace_id, V078). See shared/utils/channel_links.py."""
 
     __tablename__ = 'channel_links'
     __table_args__ = (
-        UniqueConstraint('platform', 'external_id', name='uq_channel_links_external'),
+        UniqueConstraint('platform', 'external_id', 'workspace_id', name='uq_channel_links_external'),
         UniqueConstraint('code_hash', name='uq_channel_links_code'),
         Index('idx_channel_links_user', 'user_id'),
     )
@@ -1693,6 +1694,8 @@ class ChannelLink(Base):
     platform = Column(String(20), nullable=False)
     external_id = Column(String(64), nullable=True)
     user_id = Column(String(255), nullable=False)
+    # The workspace whose bot linked it; NULL while the code waits (V078)
+    workspace_id = Column(Integer, nullable=True)
     code_hash = Column(String(64), nullable=True)
     code_expires_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

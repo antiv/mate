@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 
 import auth_server
 from server import telegram_routes
-from shared.test.test_cross_workspace import A_ROOT, ALICE, B, B_ROOT, BOB, _signed_in, _TwoWorkspaces
+from shared.test.test_cross_workspace import A, A_ROOT, ALICE, B, B_ROOT, BOB, _signed_in, _TwoWorkspaces
 from shared.utils import approval_config, approval_notify, channel_links, telegram_approvals
 from shared.utils.channels import telegram
 from shared.utils.models import ApprovalRequest, AuditLog, ChannelIntegration, ChannelLink
@@ -77,7 +77,7 @@ class _Telegram(_TwoWorkspaces):
 
     def _link(self, user_id: str, telegram_user: str) -> None:
         code, _ = channel_links.new_code(user_id, "telegram")
-        self.assertEqual(channel_links.redeem("telegram", telegram_user, code), user_id)
+        self.assertEqual(channel_links.redeem("telegram", telegram_user, code, B), user_id)
 
     def _click(self, row_id: int, kind: str = "approve", telegram_user: str = "5001") -> None:
         query = {"id": "q", "from": {"id": int(telegram_user)}, "data": f"a:{kind}:{row_id}",
@@ -97,28 +97,28 @@ class TestLinking(_Telegram):
         session = self.Session()
         self.assertNotIn(code, json.dumps([r.code_hash for r in session.query(ChannelLink).all()]))
         session.close()
-        self.assertEqual(channel_links.redeem("telegram", "5001", code.lower()), BOB)
-        self.assertIsNone(channel_links.redeem("telegram", "5002", code))
-        self.assertEqual(channel_links.user_of("telegram", "5001"), BOB)
+        self.assertEqual(channel_links.redeem("telegram", "5001", code.lower(), B), BOB)
+        self.assertIsNone(channel_links.redeem("telegram", "5002", code, B))
+        self.assertEqual(channel_links.user_of("telegram", "5001", B), BOB)
         # bob's other account (9999) is _TwoWorkspaces' own row
         self.assertIn("5001", [link["external_id"] for link in channel_links.links_of(BOB)])
 
     def test_an_expired_or_replaced_code_does_not_link(self) -> None:
         old, _ = channel_links.new_code(BOB, "telegram")
         new, _ = channel_links.new_code(BOB, "telegram")
-        self.assertIsNone(channel_links.redeem("telegram", "5001", old))
+        self.assertIsNone(channel_links.redeem("telegram", "5001", old, B))
         session = self.Session()
         session.query(ChannelLink).update({"code_expires_at": datetime.now(timezone.utc).replace(tzinfo=None)
                                            - timedelta(minutes=1)})
         session.commit()
         session.close()
-        self.assertIsNone(channel_links.redeem("telegram", "5001", new))
-        self.assertIsNone(channel_links.user_of("telegram", "5001"))
+        self.assertIsNone(channel_links.redeem("telegram", "5001", new, B))
+        self.assertIsNone(channel_links.user_of("telegram", "5001", B))
 
     def test_an_account_is_linked_to_the_last_user_it_sent_a_code_of(self) -> None:
         self._link(ALICE, "5001")
         self._link(BOB, "5001")
-        self.assertEqual(channel_links.user_of("telegram", "5001"), BOB)
+        self.assertEqual(channel_links.user_of("telegram", "5001", B), BOB)
         self.assertEqual(channel_links.links_of(ALICE), [])
 
     def test_link_and_unlink_in_a_private_chat(self) -> None:
@@ -129,11 +129,11 @@ class TestLinking(_Telegram):
                                                          "chat": {"id": 5001 if chat_type == "private" else -1,
                                                                   "type": chat_type}}}
         self._update(message(f"/link@BBot {code}", 1, "group"))
-        self.assertIsNone(channel_links.user_of("telegram", "5001"))
+        self.assertIsNone(channel_links.user_of("telegram", "5001", B))
         self._update(message(f"/link {code}", 2))
-        self.assertEqual(channel_links.user_of("telegram", "5001"), BOB)
+        self.assertEqual(channel_links.user_of("telegram", "5001", B), BOB)
         self._update(message("/unlink", 3))
-        self.assertIsNone(channel_links.user_of("telegram", "5001"))
+        self.assertIsNone(channel_links.user_of("telegram", "5001", B))
         texts = [c["text"] for c in self._calls("sendMessage")]
         self.assertEqual(texts, [telegram_routes.LINK_IN_PRIVATE, telegram_routes.LINKED.format(user=BOB),
                                  telegram_routes.UNLINKED])
@@ -145,7 +145,7 @@ class TestLinking(_Telegram):
                                                       "chat": {"id": 5001, "type": "private"}}})
         self._update({"update_id": 99, "message": {"from": {"id": 5001}, "text": f"/link {code}",
                                                    "chat": {"id": 5001, "type": "private"}}})
-        self.assertIsNone(channel_links.user_of("telegram", "5001"))
+        self.assertIsNone(channel_links.user_of("telegram", "5001", B))
         self.assertEqual(self._calls("sendMessage")[-1]["text"], telegram_routes.TOO_MANY)
 
     def test_the_account_menu_routes_keep_to_the_caller(self) -> None:
@@ -153,13 +153,13 @@ class TestLinking(_Telegram):
         alice = TestClient(auth_server.app, cookies=_signed_in(ALICE))
         response = bob.post("/dashboard/api/channel-links/code")
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(channel_links.redeem("telegram", "5001", response.json()["code"]), BOB)
+        self.assertEqual(channel_links.redeem("telegram", "5001", response.json()["code"], B), BOB)
         link_id, = [link["id"] for link in bob.get("/dashboard/api/channel-links").json()["links"]
                     if link["external_id"] == "5001"]
         self.assertEqual(alice.get("/dashboard/api/channel-links").json()["links"], [])
         self.assertEqual(alice.delete(f"/dashboard/api/channel-links/{link_id}").status_code, 404)
         self.assertEqual(bob.delete(f"/dashboard/api/channel-links/{link_id}").status_code, 200)
-        self.assertIsNone(channel_links.user_of("telegram", "5001"))
+        self.assertIsNone(channel_links.user_of("telegram", "5001", B))
 
 
 class TestDecide(_Telegram):
@@ -241,6 +241,48 @@ class TestPosting(_Telegram):
 def approval_service_notice(session: Any, row_id: int) -> Dict[str, Any]:
     from shared.utils import approval_service
     return approval_service.notice(session.get(ApprovalRequest, row_id))
+
+
+
+class TestAnotherWorkspacesBot(_Telegram):
+    """A bot's updates are only as true as its secret token, which its workspace's admins
+    hold: a /link, /unlink or click sent through workspace A's bot, whoever it names,
+    reaches only A's links (#587, 2.5)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        session = self.Session()
+        session.add(ChannelIntegration(platform="telegram", project_id=self.ids["project_a"], agent_name=A_ROOT,
+                                       team_id="888", team_name="ABot", bot_token="888:bot-of-a",
+                                       signing_secret="a-secret"))
+        session.commit()
+        session.close()
+        self._link(BOB, "5001")
+
+    def _forged(self, text: str, update_id: int) -> None:
+        response = self.client.post("/integrations/telegram/888", headers={telegram.SECRET_HEADER: "a-secret"},
+                                    json={"update_id": update_id, "message": {
+                                        "from": {"id": 5001}, "text": text, "chat": {"id": 5001, "type": "private"}}})
+        self.assertEqual(response.status_code, 200, response.text)
+
+    def test_an_unlink_through_another_workspace_s_bot_leaves_the_link(self) -> None:
+        self._forged("/unlink", 1)
+        self.assertEqual(channel_links.user_of("telegram", "5001", B), BOB)
+        self.assertEqual(self._calls("sendMessage")[-1]["text"], telegram_routes.NOTHING_LINKED)
+
+    def test_a_link_through_another_workspace_s_bot_holds_there_only(self) -> None:
+        code, _ = channel_links.new_code(ALICE, "telegram")
+        self._forged(f"/link {code}", 2)
+        self.assertEqual(channel_links.user_of("telegram", "5001", A), ALICE)
+        self.assertEqual(channel_links.user_of("telegram", "5001", B), BOB)
+        # and it decides nothing in B
+        session = self.Session()
+        session.query(ChannelLink).filter_by(workspace_id=B).delete()
+        session.commit()
+        session.close()
+        self._click(self.b_request)
+        self.assertEqual(self._status(self.b_request)[0], "pending")
+        self.assertEqual(self._calls("answerCallbackQuery")[-1]["text"], telegram_approvals.NOT_LINKED)
 
 
 if __name__ == "__main__":

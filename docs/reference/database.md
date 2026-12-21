@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**55** tables defined in `shared/utils/models.py`; migrations are at **V077**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**55** tables defined in `shared/utils/models.py`; migrations are at **V078**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -95,6 +95,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V075 | lg event metadata | ✓ | ✓ | ✓ |
 | V076 | handoff prepared | ✓ | ✓ | ✓ |
 | V077 | channel links | ✓ | ✓ | ✓ |
+| V078 | channel links per workspace | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -876,6 +877,7 @@ Model `ChannelLink`. A person's chat account (a Telegram user id) linked to thei
 | `platform` | `String(20)` | not null | — | — |
 | `external_id` | `String(64)` | — | — | — |
 | `user_id` | `String(255)` | not null | — | — |
+| `workspace_id` | `Integer` | — | — | The workspace whose bot linked it; NULL while the code waits (V078) |
 | `code_hash` | `String(64)` | — | — | — |
 | `code_expires_at` | `DateTime` | — | — | — |
 | `created_at` | `DateTime` | not null | `(computed)` | — |

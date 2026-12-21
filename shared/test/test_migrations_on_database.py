@@ -166,22 +166,24 @@ class TestMigrationsOnDatabase(unittest.TestCase):
         self.assertEqual((total, listed[0]["status"]), (1, "taken"))
 
     def test_the_channel_links_table(self) -> None:
-        """V077 on this database (#587, 2.2): any number of codes waiting to be sent (no
-        account yet), one link per account, and a code that is used once."""
+        """V077 and V078 on this database (#587, 2.2, 2.5): any number of codes waiting to
+        be sent (no account yet), one link per account in a workspace, and a code that is
+        used once."""
         from datetime import datetime
         from sqlalchemy.exc import IntegrityError
         self._migrate()
         now = datetime(2026, 12, 20)
 
-        def row(user_id: str, external_id: Optional[str], code_hash: Optional[str]) -> models.ChannelLink:
+        def row(user_id: str, external_id: Optional[str], code_hash: Optional[str],
+                workspace_id: Optional[int] = None) -> models.ChannelLink:
             return models.ChannelLink(platform="telegram", user_id=user_id, external_id=external_id,
-                                      code_hash=code_hash, created_at=now)
+                                      code_hash=code_hash, workspace_id=workspace_id, created_at=now)
 
         with Session(self.engine) as session:
-            session.add_all([row("ana", None, "h1"), row("bob", None, "h2"), row("ana", "5001", None),
-                             row("bob", "5002", None)])
+            session.add_all([row("ana", None, "h1"), row("bob", None, "h2"), row("ana", "5001", None, 1),
+                             row("bob", "5002", None, 1), row("bob", "5001", None, 2)])
             session.commit()
-            session.add(row("bob", "5001", None))
+            session.add(row("bob", "5001", None, 1))
             with self.assertRaises(IntegrityError):
                 session.commit()
             session.rollback()

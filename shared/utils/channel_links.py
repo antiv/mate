@@ -5,8 +5,13 @@ Telegram names a person only by a number, so a click on Approve in Telegram can'
 matched to a MATE user by email, as Slack's is. A MATE user gets a one-time code in
 the account menu (new_code) and sends `/link <code>` to the bot in a private chat;
 redeem then links that Telegram account to them. The code is good for CODE_MINUTES,
-once, and only its sha256 is stored. A new code replaces the user's unused one; a
-Telegram account is linked to one MATE user, the last that it sent a code of.
+once, and only its sha256 is stored. A new code replaces the user's unused one.
+
+A link holds in one MATE workspace: the one whose bot the code was sent to (V078).
+Who sent an update is only as true as the bot's secret token, which that workspace's
+admins hold, so they could send /link or /unlink in anyone's name. Kept to their own
+workspace, that reaches nothing they can't decide there anyway. In each workspace, a
+Telegram account is linked to one MATE user, the last that it sent a code of there.
 """
 
 import hashlib
@@ -55,11 +60,12 @@ def new_code(user_id: str, platform: str) -> Tuple[str, datetime]:
         session.close()
 
 
-def redeem(platform: str, external_id: str, code: str) -> Optional[str]:
-    """Link the platform account to the user whose unused, unexpired code this is.
-    Returns the MATE user id, None for a wrong or expired code. Blocking."""
+def redeem(platform: str, external_id: str, code: str, workspace_id: Optional[int]) -> Optional[str]:
+    """Link the platform account to the user whose unused, unexpired code this is, in
+    the workspace whose bot got the code. Returns the MATE user id, None for a wrong or
+    expired code. Blocking."""
     from .models import ChannelLink
-    if not code or not external_id:
+    if not code or not external_id or workspace_id is None:
         return None
     session = _session()
     if session is None:
@@ -74,9 +80,10 @@ def redeem(platform: str, external_id: str, code: str) -> Optional[str]:
             session.delete(row)
             session.commit()
             return None
-        session.query(ChannelLink).filter(ChannelLink.platform == platform,
-                                          ChannelLink.external_id == external_id).delete(synchronize_session=False)
+        session.query(ChannelLink).filter(ChannelLink.platform == platform, ChannelLink.external_id == external_id,
+                                          ChannelLink.workspace_id == workspace_id).delete(synchronize_session=False)
         row.external_id, row.code_hash, row.code_expires_at, row.linked_at = external_id, None, None, _now()
+        row.workspace_id = workspace_id
         session.commit()
         return row.user_id
     except Exception:
@@ -86,40 +93,45 @@ def redeem(platform: str, external_id: str, code: str) -> Optional[str]:
         session.close()
 
 
-def user_of(platform: str, external_id: Optional[str]) -> Optional[str]:
-    """The MATE user the platform account is linked to, else None. Blocking."""
+def user_of(platform: str, external_id: Optional[str], workspace_id: Optional[int]) -> Optional[str]:
+    """The MATE user the platform account is linked to in the workspace, else None.
+    Blocking."""
     from .models import ChannelLink
-    if not external_id:
+    if not external_id or workspace_id is None:
         return None
     session = _session()
     if session is None:
         return None
     try:
         row = session.query(ChannelLink.user_id).filter(ChannelLink.platform == platform,
-                                                        ChannelLink.external_id == str(external_id)).first()
+                                                        ChannelLink.external_id == str(external_id),
+                                                        ChannelLink.workspace_id == workspace_id).first()
         return row[0] if row else None
     finally:
         session.close()
 
 
 def links_of(user_id: str) -> List[Dict[str, Any]]:
-    """The user's linked accounts. Blocking."""
-    from .models import ChannelLink
+    """The user's linked accounts, each with the workspace it holds in. Blocking."""
+    from .models import ChannelLink, Workspace
     session = _session()
     if session is None:
         return []
     try:
-        rows = session.query(ChannelLink).filter(ChannelLink.user_id == user_id,
-                                                 ChannelLink.external_id.isnot(None)).order_by(ChannelLink.id).all()
+        rows = session.query(ChannelLink, Workspace.name).outerjoin(
+            Workspace, Workspace.id == ChannelLink.workspace_id).filter(
+            ChannelLink.user_id == user_id, ChannelLink.external_id.isnot(None)).order_by(ChannelLink.id).all()
         return [{"id": r.id, "platform": r.platform, "external_id": r.external_id,
-                 "linked_at": r.linked_at.isoformat() if r.linked_at else None} for r in rows]
+                 "workspace_id": r.workspace_id, "workspace": name,
+                 "linked_at": r.linked_at.isoformat() if r.linked_at else None} for r, name in rows]
     finally:
         session.close()
 
 
 def unlink(user_id: str, link_id: Optional[int] = None, platform: Optional[str] = None,
-           external_id: Optional[str] = None) -> bool:
-    """Remove one of the user's links, by its id or by the account. Blocking."""
+           external_id: Optional[str] = None, workspace_id: Optional[int] = None) -> bool:
+    """Remove one of the user's links, by its id or by the account in the workspace.
+    Blocking."""
     from .models import ChannelLink
     session = _session()
     if session is None:
@@ -130,7 +142,8 @@ def unlink(user_id: str, link_id: Optional[int] = None, platform: Optional[str] 
         if link_id is not None:
             query = query.filter(ChannelLink.id == link_id)
         else:
-            query = query.filter(ChannelLink.platform == platform, ChannelLink.external_id == str(external_id))
+            query = query.filter(ChannelLink.platform == platform, ChannelLink.external_id == str(external_id),
+                                 ChannelLink.workspace_id == workspace_id)
         removed = query.delete(synchronize_session=False)
         session.commit()
         return bool(removed)

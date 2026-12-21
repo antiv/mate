@@ -995,7 +995,7 @@
             <div class="m-dialog-body m-stack">
                 <div class="m-notice">
                     <i class="fas fa-info-circle" aria-hidden="true"></i>
-                    <p>Link your Telegram account to decide approval requests with the Approve and Reject buttons a MATE bot posts in Telegram. Get a code, then send <code class="m-code">/link</code> and the code to the bot in a private chat.</p>
+                    <p>Link your Telegram account to decide approval requests with the Approve and Reject buttons a MATE bot posts in Telegram. Get a code, then send <code class="m-code">/link</code> and the code to the bot in a private chat. A link holds in the workspace of that bot: to decide in another workspace too, link again through its bot.</p>
                 </div>
                 <div class="m-row">
                     <button type="button" data-click="newLinkCode" class="m-btn m-btn-primary m-btn-sm">
@@ -1009,6 +1009,7 @@
                             <tr>
                                 <th scope="col">Platform</th>
                                 <th scope="col">Account</th>
+                                <th scope="col">Workspace</th>
                                 <th scope="col">Linked</th>
                                 <th scope="col" class="is-right">Action</th>
                             </tr>
@@ -1570,7 +1571,7 @@
 
         async function loadLinks() {
             const tbody = document.getElementById('linksTableBody');
-            const note = (text, tone) => `<tr class="m-table-empty"><td colspan="4"${tone ? ` class="${tone}"` : ''}>${text}</td></tr>`;
+            const note = (text, tone) => `<tr class="m-table-empty"><td colspan="5"${tone ? ` class="${tone}"` : ''}>${text}</td></tr>`;
             tbody.innerHTML = note('<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading...');
             try {
                 const data = await apiCall('/dashboard/api/channel-links');
@@ -1586,6 +1587,7 @@
                     <tr>
                         <td class="m-cell-strong">${esc(l.platform.charAt(0).toUpperCase() + l.platform.slice(1))}</td>
                         <td class="m-mono">${esc(l.external_id)}</td>
+                        <td>${esc(l.workspace || '—')}</td>
                         <td>${formatTokenDate(l.linked_at)}</td>
                         <td class="is-right">
                             <button type="button" data-click="unlinkAccount" data-args="${mateActions.attr([l.id])}" class="m-btn m-btn-ghost m-btn-danger m-btn-sm">

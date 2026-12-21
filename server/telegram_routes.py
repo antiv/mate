@@ -8,8 +8,8 @@ with 401. An update id is handled once. A private chat's messages all reach the 
 in a group, those that name the bot (@its username) or reply to it. A click on a
 card's button is sent to the agent as the person's message; a click on Approve or
 Reject goes to telegram_approvals.decide. /link <code> and /unlink, in a private chat,
-link the Telegram account to a MATE user (shared/utils/channel_links.py); wrong codes
-are limited per Telegram user.
+link the Telegram account to a MATE user in the bot's workspace
+(shared/utils/channel_links.py); wrong codes are limited per Telegram user.
 """
 
 import json
@@ -68,19 +68,34 @@ def _too_many(telegram_user: str) -> bool:
     return len(recent) >= _MAX_TRIES
 
 
-def _link(text: str, telegram_user: str) -> str:
-    """The answer to /link <code> or /unlink (shared/utils/channel_links.py). Blocking."""
+def _workspace_of(integration: Dict[str, Any]) -> Optional[int]:
+    """The MATE workspace of the integration's project. Blocking."""
+    from shared.utils.database_client import get_database_client
+    from shared.utils.workspaces import workspace_of_project
+    db = get_database_client()
+    session = db.get_session() if db else None
+    if session is None:
+        return None
+    try:
+        return workspace_of_project(session, integration.get("project_id"))
+    finally:
+        session.close()
+
+
+def _link(text: str, telegram_user: str, workspace_id: Optional[int]) -> str:
+    """The answer to /link <code> or /unlink (shared/utils/channel_links.py), for the
+    workspace of the bot it was sent to. Blocking."""
     from shared.utils import channel_links
     match = _LINK.match(text)
     if match.group(1).lower() == "unlink":
-        user_id = channel_links.user_of("telegram", telegram_user)
+        user_id = channel_links.user_of("telegram", telegram_user, workspace_id)
         if not user_id:
             return NOTHING_LINKED
-        channel_links.unlink(user_id, platform="telegram", external_id=telegram_user)
+        channel_links.unlink(user_id, platform="telegram", external_id=telegram_user, workspace_id=workspace_id)
         return UNLINKED
     if _too_many(telegram_user):
         return TOO_MANY
-    user_id = channel_links.redeem("telegram", telegram_user, match.group(2) or "")
+    user_id = channel_links.redeem("telegram", telegram_user, match.group(2) or "", workspace_id)
     if not user_id:
         _tries.setdefault(telegram_user, []).append(time.time())
         return NOT_A_CODE
@@ -91,7 +106,11 @@ def _link(text: str, telegram_user: str) -> str:
 async def _answer_link(adapter: Any, integration: Dict[str, Any], place: channels.Place,
                        text: str, telegram_user: str) -> None:
     import asyncio
-    reply = await asyncio.to_thread(_link, text, telegram_user) if place.private else LINK_IN_PRIVATE
+    if place.private:
+        workspace_id = await asyncio.to_thread(_workspace_of, integration)
+        reply = await asyncio.to_thread(_link, text, telegram_user, workspace_id)
+    else:
+        reply = LINK_IN_PRIVATE
     await adapter.send(integration, place, reply, cards=False)
 
 

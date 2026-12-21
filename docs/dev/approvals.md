@@ -12,6 +12,7 @@ covers:
   - shared/utils/channel_links.py
   - server/channel_link_routes.py
   - shared/sql/migrations/*/V077__channel_links.sql
+  - shared/sql/migrations/*/V078__channel_links_per_workspace.sql
   - shared/utils/run_surface.py
   - shared/callbacks/approval_plugin.py
   - shared/utils/approval_config.py
@@ -428,9 +429,12 @@ of its own:
   account menu's **Linked chat accounts**) makes an 8-character code, good for 10
   minutes, once; only its sha256 is stored, in a `channel_links` row (V077) without an
   `external_id`. A new code replaces the user's unused one. `/link <code>` in a private
-  chat with any MATE bot calls `redeem`, which sets `external_id` to the Telegram user
-  id, drops that account's older link, and clears the code. A group gets "Send /link
-  ... in a private chat". `/unlink` removes the sender's link. Five wrong codes in ten
+  chat with a MATE bot calls `redeem` with the bot's workspace, which sets `external_id`
+  to the Telegram user id and `workspace_id` to that workspace (V078), drops that
+  account's older link in the workspace, and clears the code. A group gets "Send /link
+  ... in a private chat". `/unlink` removes the sender's link in the bot's workspace. A
+  link holds in its workspace only, as the bot's admins could send an update in
+  anyone's name (channel-adapters.md, What a webhook trusts). Five wrong codes in ten
   minutes per Telegram user stop `/link` for the rest of the window
   (`server/telegram_routes.py`, in memory).
 - **Posting:** `integration_for` takes the agent's active Telegram integration, else
@@ -441,7 +445,8 @@ of its own:
   on `update_id`, and goes to `TelegramAdapter.decide` in the background.
 - **`decide()`:** the request must be of the integration's workspace; one already
   decided only replaces the buttons with its outcome; the clicker's MATE user is
-  `channel_links.user_of("telegram", from.id)`, else an alert says to link the
+  `channel_links.user_of("telegram", from.id, <the integration's workspace>)`, else an
+  alert says to link the
   account; `slack_approvals.may_decide` (the part of `decider` after the email lookup)
   decides who may, with the clicker's Telegram run ids as `own_runs`;
   `claim_decision(..., via="telegram", audit={"telegram_user", "telegram_bot"})`, then
