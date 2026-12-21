@@ -104,6 +104,22 @@ class TestAdkSessionsPage(unittest.TestCase):
         self.assertEqual(page["total"], 121)
         self.assertEqual([s["id"] for s in page["sessions"]], ["s119", "lg1", "s118"])
 
+    def test_a_users_session_events_are_that_users_alone(self):
+        # Another person's session of the same agent and id, as in one Slack thread
+        with self.server._adk_session_engine().begin() as conn:
+            conn.execute(text("INSERT INTO sessions VALUES ('sales_bot', 'u2', 's119', '{}', :t, :t)"),
+                         {"t": START})
+            conn.execute(text("INSERT INTO events VALUES ('e9', 'sales_bot', 'u2', 's119', 'inv', :t, :data)"),
+                         {"t": START, "data": json.dumps({"content": {"parts": [{"text": "u2's words"}]}})})
+        store = MagicMock()
+        store.get_session.return_value = None
+        with patch("shared.utils.langgraph.session_store.get_session_store", return_value=store):
+            texts = {user: [e["content"]["parts"][0]["text"]
+                            for e in self.server._get_user_session_events("sales_bot", user, "s119")]
+                     for user in ("u1", "u2")}
+            self.assertIsNone(self.server._get_user_session_events("sales_bot", "", "s119"))
+        self.assertEqual(texts, {"u1": ["reply 0 of sales_bot", "reply 1 of sales_bot"], "u2": ["u2's words"]})
+
     def test_one_engine_serves_every_call(self):
         self._page()
         engine = self.server._adk_engine
