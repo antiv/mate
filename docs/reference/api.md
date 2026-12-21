@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **376** routes. 44 have no docstring and so no summary here.
+Every HTTP route declared in the code: **377** routes. 44 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 349 routes.
+Port 8000. Everything a browser or an external client talks to. 350 routes.
 
 ### Authentication
 
@@ -58,6 +58,7 @@ Bearer token generation and management endpoints.
 | `DELETE` | `/api/client/memories/{memory_id}` | Deletes one memory about the caller, or about the person X-MATE-End-User names | server/client_routes.py · client_forget_one |
 | `GET` | `/api/client/notifications` | The approvals waiting on the caller, the decisions on their own runs and their sessions that changed after since (ISO 8601), in the request's workspace | server/client_routes.py · client_notifications |
 | `GET` | `/api/client/notifications/stream` | The notifications as server-sent events: the answer at once, then each time there is something new, until the stream ends after a few minutes with its next_since | server/client_routes.py · client_notifications_stream |
+| `GET` | `/api/client/skills` | The skills of one of the root agents the caller may chat with, in the order its tool_config.skills names them, each with its name and description | server/client_routes.py · client_skills |
 
 ### Dashboard - Agent Versions
 
