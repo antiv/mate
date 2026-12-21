@@ -4908,6 +4908,16 @@ class DashboardServer:
         detail = self._get_session_detail(runtime="adk", app_name=app_name, user_id="", session_id=session_id)
         return detail["events"] if detail else None
 
+    def _get_user_session_events(self, app_name: str, user_id: str,
+                                 session_id: str) -> Optional[List[Dict[str, Any]]]:
+        """The events of one user's session of the agent, from whichever runtime holds
+        it; None when neither does."""
+        if not user_id:
+            return None
+        detail = self._get_session_detail(runtime="auto", app_name=app_name, user_id=user_id,
+                                          session_id=session_id)
+        return detail["events"] if detail else None
+
     def _delete_session(self, runtime: str, app_name: str, user_id: str, session_id: str) -> bool:
         """Delete a session from LangGraph or ADK session storage."""
         success = False

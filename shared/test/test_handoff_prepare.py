@@ -53,7 +53,9 @@ class _Prepare(unittest.TestCase):
         self.handoff_id, _ = handoff.start(agent_name=AGENT, app_name=AGENT, user_id="u1", session_id="hp-s1",
                                            person="id:" + "a" * 32, reason=handoff.REASON_RULE,
                                            note="order 77", now=NOW)
-        self.read = lambda session_id, app: EVENTS if (session_id, app) == ("hp-s1", AGENT) else None
+        # The hand-over's own session: its agent, its user and its id
+        self.read = lambda app, user, session_id: EVENTS if (app, user, session_id) == (AGENT, "u1", "hp-s1") \
+            else None
 
     def _clean(self):
         session = _db()
@@ -131,6 +133,17 @@ class TestPass(_Prepare):
                 patch("shared.utils.provider_keys.completion") as completion, \
                 patch("shared.utils.model_groups.aside_refusal", return_value="own servers only"):
             handoff_prepare.run_pass(self.read, now=NOW)
+        completion.assert_not_called()
+        self.assertIsNone(self._row().summary)
+
+
+    def test_another_persons_session_of_the_same_id_is_not_summarized(self):
+        # A Slack thread or a Telegram group is one session id for each person in it
+        self.read = lambda app, user, session_id: (
+            [{"author": "user", "content": {"parts": [{"text": "Someone else's words"}]}}]
+            if (app, user, session_id) == (AGENT, "u2", "hp-s1") else None)
+        count, _, completion = self._pass()
+        self.assertEqual(count, 1)
         completion.assert_not_called()
         self.assertIsNone(self._row().summary)
 

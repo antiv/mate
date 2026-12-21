@@ -367,7 +367,8 @@ class TriggerRunner:
 
     def register_handoff_preparation(self, read_events) -> None:
         """Register the pass that tells the team of each new hand-over and writes its
-        summary (shared/utils/handoff_prepare.py). read_events as for register_online_evals."""
+        summary (shared/utils/handoff_prepare.py). read_events(app_name, user_id,
+        session_id) gives that one session's events (handoff_prepare.ReadEvents)."""
         try:
             from apscheduler.triggers.interval import IntervalTrigger
             from .handoff_prepare import PASS_SECONDS, run_pass

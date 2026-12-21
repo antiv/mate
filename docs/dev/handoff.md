@@ -211,8 +211,11 @@ would send a person's words to a judge model.
 ## Telling the team, and the summary
 
 `handoff_prepare.run_pass` runs on the auth server's scheduler every 20 seconds
-(`handoff_preparation`, registered with the dashboard's `_get_session_events`, which
-reads either runtime). Not in the run that hands over: the person gets the notice
+(`handoff_preparation`, registered with the dashboard's `_get_user_session_events`,
+which reads either runtime). It reads the hand-over's own session, by its agent, user
+and id: in a Slack thread or a Telegram group each person has a session of the same
+id, and on ADK a client may name a session's id, so the agent and id alone could find
+someone else's. Not in the run that hands over: the person gets the notice
 without waiting for a model. It takes at most 10 open rows with `prepared_at` NULL
 (V076) and claims each with a conditional update, so two processes never tell the team
 twice. A row closed or expired before the pass is never prepared.
