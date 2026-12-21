@@ -6,6 +6,8 @@ order: 70
 covers:
   - shared/utils/handoff.py
   - shared/callbacks/handoff_plugin.py
+  - shared/callbacks/guardrail_callback.py::_handoff_on_block
+  - shared/utils/langgraph/executor.py::_handoff_on_block
   - shared/utils/tools/handoff_tools.py
   - shared/utils/langgraph/executor.py::_handoff_notice
   - shared/sql/migrations/*/V074__handoffs.sql
@@ -44,7 +46,7 @@ runs insert at once, catches the `IntegrityError` and returns the row that won.
 
 `handoff.parse_settings(tool_config)` reads `tool_config.handoff`: `true` for the
 defaults, an object for `wait_minutes`, `team_name`, `operators`, `words` and
-`show_operator_name` (the last two kept for the inbox), `{"enabled": false}` or
+`show_operator_name` (the last two kept for the inbox), `guardrails` (`true` is `["*"]`), `{"enabled": false}` or
 nothing for off. A value of the wrong kind takes its default. `settings_of_agent()`
 reads them from the agent's row; an agent only in code has none.
 
@@ -77,6 +79,18 @@ agent's settings, which say whether the tool is on.
 
 The person is `person_memory.person_of_run` of the run's end-user tag, as long-term
 memory uses it: a widget visitor only by their visitor id.
+
+## A guardrail's block
+
+`handoff.on_input_blocked` runs where an input guardrail blocks the person's message:
+`guardrail_before_model_callback` on ADK (`_handoff_on_block`, any agent of the tree,
+the row the root agent's) and `execute_run` on LangGraph (`executor._handoff_on_block`,
+the root agent's guardrails, with `meta["blocked_by"]` that `check_input_guardrails`
+sets). When the root agent's settings name one of the blocking types in `guardrails`
+(`"*"` for `true`) and the run has a person, it starts a row with reason `rule` and
+`started_by` `guardrail:<type>`, and the notice replaces the block's message, marked
+`mate_handoff` (ADK: the `LlmResponse`'s `custom_metadata`). Otherwise, or on a
+failure, the block's message stands. The guardrail log has the block either way.
 
 ## The tool
 

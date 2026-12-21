@@ -54,6 +54,7 @@ To change the defaults, write an object instead:
 | `wait_minutes` | How long a handed-over conversation waits for an operator before it goes back to the agent (1 minute to 7 days) | 15 |
 | `team_name` | The name the person is told, as in "passed on to Support team" | Support team |
 | `words` | Words that hand the conversation over when the person writes one of them, whole words, upper or lower case | none |
+| `guardrails` | Input guardrails whose block hands the conversation over instead of the block's message: a list of types, such as `["pii_detection", "content_policy"]`, or `true` for any | none |
 | `operators` | Agent roles whose members may answer this agent's conversations, besides the workspace's owners and admins | none |
 | `show_operator_name` | Show the operator's display name on their answers instead of `team_name` | false |
 | `notify` | Where the team is told of a new hand-over: `{"type": "slack", "url": ...}` or `"channel": "#support"`, `http`, `email` or `discord`, as approvals take it | the agent's approvals' `notify`, else the default workspace's `APPROVALS_NOTIFY_*` |
@@ -71,6 +72,10 @@ To change the defaults, write an object instead:
 - **The person asks.** When a message has one of the agent's `words`, the agent isn't
   called: the conversation is handed over and the person is told
   "Your message was passed on to Support team. A person will answer here."
+- **A guardrail blocks the message.** When one of the agent's input guardrails named in
+  `guardrails` blocks the person's message, the person gets the same notice instead of
+  "I cannot process this request", and the conversation waits for the team. The block
+  is still on the guardrail log, and the agent never sees the message.
 
 Only a conversation with a known person can be handed over: a widget visitor, a Slack,
 Telegram or WhatsApp user, a signed-in user or a person an app names. In other conversations the tool

@@ -185,6 +185,8 @@ def check_input_guardrails(engine: Any, text: str, agent_name: str,
     if summary.should_block:
         reasons = "; ".join(summary.block_reasons)
         logger.warning(f"Guardrail BLOCK on input for agent {agent_name}: {reasons}")
+        # For a hand-over on the block (handoff.on_input_blocked)
+        meta["blocked_by"] = summary.block_types
         return f"I cannot process this request. Guardrail triggered: {reasons}"
     from shared.utils.guardrails.base import GuardrailAction
     for result in summary.triggered_results:

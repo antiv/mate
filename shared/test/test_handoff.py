@@ -278,5 +278,96 @@ class TestLanggraphGate(_Agents):
         self.assertIsNone(asyncio.run(executor._handoff_notice(AGENT, "ho_ana", "ho-s2", None, "human")))
 
 
+class TestGuardrailRule(_Agents):
+    """A block of the person's message by an input guardrail hands the conversation
+    over, when the settings' guardrails name it."""
+
+    def _settings(self, guardrails):
+        session = _db()
+        config = {"handoff": {**CONFIG["handoff"], "guardrails": guardrails}}
+        session.query(AgentConfig).filter_by(name=AGENT).update({
+            "tool_config": json.dumps(config),
+            "guardrail_config": json.dumps({"guardrails": [
+                {"type": "content_policy", "enabled": True, "action": "block",
+                 "config": {"blocklist": ["lawyer"]}}]})})
+        session.commit()
+        session.close()
+
+    def _blocked(self, types_=("content_policy",), person="default", session_id="ho-s1"):
+        return handoff.on_input_blocked(app_name=AGENT, user_id="ho_ana", session_id=session_id,
+                                        person=self.person if person == "default" else person,
+                                        guardrail_types=list(types_))
+
+    def test_settings(self):
+        self.assertEqual(handoff.parse_settings({"handoff": {"guardrails": True}}).guardrails, ["*"])
+        self.assertEqual(handoff.parse_settings({"handoff": {"guardrails": ["pii_detection", 3, " "]}}).guardrails,
+                         ["pii_detection"])
+        self.assertEqual(handoff.parse_settings({"handoff": {"guardrails": "yes"}}).guardrails, [])
+
+    def test_a_named_guardrail_hands_it_over(self):
+        self._settings(["content_policy"])
+        self.assertEqual(self._blocked(), "Your message was passed on to Help desk. A person will answer here.")
+        found = handoff.open_for(AGENT, "ho_ana", "ho-s1")
+        row = self._row(found["id"])
+        self.assertEqual((row.status, row.reason, row.started_by),
+                         (handoff.WAITING, handoff.REASON_RULE, "guardrail:content_policy"))
+        # The next message is the team's
+        self.assertIsNotNone(self._gate("still there?"))
+
+    def test_any_with_true(self):
+        self._settings(True)
+        self.assertIsNotNone(self._blocked(("prompt_injection",)))
+
+    def test_the_block_stays_a_block(self):
+        self._settings(["pii_detection"])
+        self.assertIsNone(self._blocked())
+        self._settings([])
+        self.assertIsNone(self._blocked())
+        self._settings(True)
+        # No person: no one would see the team's answer
+        self.assertIsNone(self._blocked(person=None))
+        self.assertIsNone(handoff.open_for(AGENT, "ho_ana", "ho-s1"))
+        self.assertIsNone(handoff.on_input_blocked(app_name=PLAIN, user_id="ho_ana", session_id="ho-s1",
+                                                   person=self.person, guardrail_types=["content_policy"]))
+
+    def test_adk_the_notice_replaces_the_block(self):
+        from google.adk.agents.run_config import RunConfig
+        from google.adk.models.llm_request import LlmRequest
+        from shared.callbacks.guardrail_callback import guardrail_before_model_callback
+        from shared.callbacks.handoff_plugin import MARKER
+        self._settings(["content_policy"])
+        inv = SimpleNamespace(app_name=AGENT, user_id="ho_ana", session=SimpleNamespace(id="ho-s1"),
+                              run_config=RunConfig(custom_metadata={METADATA_KEY: self.person}))
+        context = SimpleNamespace(agent_name=AGENT, _invocation_context=inv)
+        request = LlmRequest(contents=[types.Content(role="user", parts=[types.Part(text="get me a lawyer")])])
+        with patch("shared.callbacks.guardrail_callback._log_guardrail_results"):
+            response = guardrail_before_model_callback(context, request)
+        self.assertEqual(response.content.parts[0].text,
+                         "Your message was passed on to Help desk. A person will answer here.")
+        self.assertTrue(response.custom_metadata[MARKER])
+        self.assertIsNotNone(handoff.open_for(AGENT, "ho_ana", "ho-s1"))
+        # Without the setting, the block's own message
+        self._settings([])
+        inv.session = SimpleNamespace(id="ho-s2")
+        with patch("shared.callbacks.guardrail_callback._log_guardrail_results"):
+            response = guardrail_before_model_callback(context, request)
+        self.assertIn("Guardrail triggered", response.content.parts[0].text)
+        self.assertIsNone(response.custom_metadata)
+
+    def test_langgraph(self):
+        from shared.utils.langgraph import executor
+        from shared.utils.langgraph.hooks import check_input_guardrails
+        from shared.utils.guardrails import GuardrailEngine
+        self._settings(["content_policy"])
+        engine = GuardrailEngine.from_json(json.dumps({"guardrails": [
+            {"type": "content_policy", "enabled": True, "action": "block", "config": {"blocklist": ["lawyer"]}}]}))
+        meta = {"request_id": "r", "session_id": "ho-s1", "user_id": "ho_ana"}
+        with patch("shared.utils.langgraph.hooks._log_guardrail_results"):
+            self.assertIsNotNone(check_input_guardrails(engine, "a lawyer", AGENT, meta))
+        self.assertEqual(meta["blocked_by"], ["content_policy"])
+        notice = asyncio.run(executor._handoff_on_block(AGENT, "ho_ana", "ho-s1", self.person, meta["blocked_by"]))
+        self.assertEqual(notice, "Your message was passed on to Help desk. A person will answer here.")
+
+
 if __name__ == "__main__":
     unittest.main()
