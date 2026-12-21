@@ -1,7 +1,8 @@
 # Design: a local folder as a knowledge source
 
 Status: step 3.1 of the 2.5.0 plan (#587), before code, for antiv/mate_workroom#10.
-The questions at the end are for the maintainer.
+The maintainer settled question 1 on 2026-12-21 as proposed: one project, the owner's
+runs only. Questions 2 and 3 go as proposed unless he says otherwise.
 
 ## Problem
 
