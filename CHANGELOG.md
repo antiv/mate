@@ -7,18 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-22
+
+**Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: google-adk, LangGraph and litellm moved, and meteorjson is new. The first start adds V071 to V079: new tables and columns, and one change to existing rows, `"user_profile": true` in every agent's `tool_config` (V071).
+
+- **The user profile tools are an option per agent.** The agents you have keep them (V071), except MATE Help (V072, unless its tool settings were edited); a new agent has them only when **User Profile** is ticked. An agent without the option, whose root agent hasn't it either, is no longer given the profile.
+- **The profile is a list of facts of each root agent, not one text per user.** `update_user_profile` saves nothing any more and names the tools that do, `remember_about_user` and `forget_about_user`: change an instruction of your own that calls it. The text saved before 2.5 is not split into facts; the agents with the option are still given it, read only, and an admin edits or clears it on the **Users** page.
+- **A person on Slack is a person to long-term memory and the profile.** An agent with either turned on now remembers the Slack users it talks to, and V071 leaves the profile tools on for every agent you have: untick **User Profile** on one that shouldn't. Before, nothing was kept about them.
+- **Channel messages count against the rate limits** when `RATE_LIMIT_ENABLED` is on. Slack messages skipped every limit before.
+- **A request body over 64 MiB gets a 413.** `MAX_REQUEST_BYTES` changes the limit, and `0` turns it off.
+- **MATE Workroom's phone apps** sign in only when `APP_REDIRECT_SCHEMES=rs.antonijevic.mate.desktop` is set. No phone app's scheme is allowed by default.
+
 ### Added
 
+- **Handing a conversation to a person** (#587, part 1): an agent passes a conversation to your team, stays silent while a person answers, and goes on when they hand it back, on both runtimes. Off by default per agent (**Hand over to a person**). See `docs/user/handoff.md` and `docs/dev/handoff.md`
+  - **What starts it** (#605, #624, #625): the agent's `handoff_to_human` tool, words the person writes (`tool_config.handoff.words`), an input guardrail that blocks their message (`handoff.guardrails`), or an admin's **Take over** in Session Tracking, which works for any agent. One that no one takes in `wait_minutes` (15) goes back to the agent. Migration V074.
+  - **The Handed over page** (#606): the waiting and taken conversations with their history, **Take**, an answer, and **Hand back to the agent**. Owners and admins of the workspace see all of them; a member sees those of the agents whose `handoff.operators` names one of their agent roles. The person sees the team's name, or the operator's with `show_operator_name`. Migration V075.
+  - **The team is told, and gets a summary** (#607): a notification without the person's words goes to `handoff.notify`, else where the agent's approvals go, and a model writes a summary for the inbox on the workspace's key (`summary_model`, or `"summary": false` for none). Migration V076.
+  - **In the channels** (#608, #609, #610): the widget and Slack show the team's answers, marked as a person's, and say when the agent is back or no one came. The agent then has the operator's answers in its history. Long-term memory never keeps what an operator wrote as a fact about the person.
+- **Telegram as a channel** (#587, step 2.2; #617, #618, #623): connect a bot by its token on the Integrations page. It answers in private chats, and in groups when it is named or replied to, with cards as inline buttons. Approval requests can go to a Telegram chat with **Approve** and **Reject**: a MATE user first links their Telegram account with a one-time code from **Linked chat accounts** in the account menu, once per workspace. Migrations V077 and V078. See `docs/user/telegram.md`
+- **WhatsApp as a channel** (#587, step 2.3; #619): connect a number of Meta's Cloud API with its access token, phone number ID and app secret; the Meta Business registration is yours. Cards become reply buttons or a list. An operator's answer that Meta refuses after its 24-hour window stays in the conversation, and the operator is told it wasn't delivered. See `docs/user/whatsapp.md`
+- **The Integrations page for every channel** (#587, step 2.4; #620): the fields follow the platform, and **Setup** shows what to enter on the platform's side, and what Telegram reports about its webhook, with a button that sets it again.
+- **Integrations go with their agents, without their tokens** (#587, step 2.4; #621): export and import, templates, **Copy to workspace** and moving an agent or a project carry them switched off, until their token is entered. See `docs/user/integrations.md`
+- **A rate limit and token budget per integration** (#587, step 2.4; #622): requests per minute, and tokens per hour, day and month, of everyone who writes to one bot or number, so a public bot that gets spam stops at its own limit. See `docs/user/rate-limits.md`
+- **A person sees and deletes what an agent keeps about them, from the chat** (#587, step 0.6; #602): `/memories` and `/forget` in the widget, Slack, Telegram and WhatsApp. On Slack they need the two slash commands set up. See `docs/user/long-term-memory.md`
+- **An eval of what an agent keeps about a person** (#587, step 0.7; #603): the method `keeps_only_stated` fails when an agent would save a fact the person never stated, and **Add memory cases** on the Evals page adds five cases. See `docs/user/evals.md`
+- **For apps such as MATE Workroom** (#587, part 3); `GET /api/client/info` lists the features named in brackets. See `docs/dev/client-contract.md`
+  - **The operator's inbox** (#612, `operator_inbox`): the hand-over routes are in the client contract, `GET /api/client/notifications` gains `handoffs`, and `GET /api/client/notifications/stream` sends the same without polling, at most three streams a person.
+  - **A person's own folder as a knowledge source** (#630, `local_knowledge`): the app sends the documents that changed to `/api/client/knowledge`. Only its owner's runs search it, in one project, until the owner asks to share it and an admin allows it. Migration V079. See `docs/user/knowledge.md`
+  - **An agent's skills** (#627, `skills`): `GET /api/client/skills?agent=`.
+  - **An agent's context** (#588, `session_context`): `GET /api/client/context?agent=` answers the model, its context window, compaction, caching and the estimated tokens of the instruction, tools and skills.
+  - **Sign-in from phone apps** (#628, #633): an app sign-in may return to an app's own scheme named in `APP_REDIRECT_SCHEMES`, or a claimed https address in `APP_REDIRECT_URLS`. Both are empty by default. See `docs/dev/app-sign-in.md`
+  - **A server for an app's contract test** (#629): the image has a seed and a scripted model, so an app's CI runs against a real server without a model key. See `docs/dev/contract-test-image.md`
 - **Draft an agent from a description**: `POST /dashboard/api/agents/generate` has a model write an agent's name, description and instruction from `prompt` and pick from the workspace's skills, for an app such as MATE Workroom to show and save through `POST /dashboard/api/agents`. It saves nothing, gives the agent no tool but the skills, and uses the model of **Generate** on the Skills page (`SKILL_GENERATOR_MODEL`). See `docs/dev/skills.md`.
 
 ### Changed
 
+- **The user profile is kept as facts, by the agents you choose** (#587, part 0; #592, #599, #600, #601): `remember_about_user` keeps one short fact the person stated about themselves, `forget_about_user` deletes one, and `get_user_profile` reads them. A fact belongs to a root agent and its sub-agents in one workspace, passes the secret check and the agent's output guardrails before it is saved, and is kept 365 days since it was last saved. The **Users** page lists a person's facts with **Delete**. Chess MATE and Desktop Assistant have the tools on in their templates. Migrations V071 to V073. See `docs/user/tools-and-mcp.md` and `docs/dev/user-profile.md`
+- **Slack is one adapter of several** (#587, step 2.1; #616): a new channel is a subclass of `ChannelAdapter` in `shared/utils/channels`. See `docs/dev/channel-adapters.md`
+- **`TRIGGER_RUNNER_ENABLED=false`** (#590) keeps an auth server process from running scheduled work: triggers, approval expiry, knowledge sync, alert rules, online evals and memory extraction. On by default.
 - **google-adk 2.16.0 → 2.16.1, LangGraph 1.2.25 → 1.3.3, langchain-core 1.8.5 → 1.9.4, litellm 1.108.21 → 1.108.31** (#587) - the dependencies of 2.5: the newest releases at least a week old (on or before 2026-12-13), litellm still below 1.109 and mcp still 2.3.0 (2.4.0 is newer). ADK reloads a toolset's mTLS certificate and service account token after a 401, and treats Gemini 4 Live models as Gemini 3's. LangGraph 1.3 drops Python 3.10 (MATE runs on 3.11), gives an input message without an id one derived from the run, and lets an async run stop once one of its saves has failed. litellm 1.108.25 has the fix of GHSA-mr5r-2ffj-28wp, which concerns its proxy server, which MATE doesn't run. LangGraph's SDK, its SQLite checkpointer and langsmith now use `meteorjson` (Trail of Bits) in place of `orjson`; orjson stays, since litellm needs it. No wheel has a `.pth` or `sitecustomize`. **When upgrading:** reinstall the dependencies (`pip install -r requirements.lock`) or pull the image
+
+### Security
+
+- **A limit on the request body** (#633): the auth server read a JSON body of any size into memory. One over `MAX_REQUEST_BYTES` (64 MiB) is now a 413, before it is read when it says its length.
+- **The security review of 2.5** (#613, #615, #623, #632): an operator's answer passes the agent's output guardrails, the audit log names the operator, and the messages a person writes while the team has the conversation pass the input guardrails before the agent reads them on LangGraph. A hand-over and its summary belong to one person's conversation, also in a Slack thread or a group that several share. The proxy refuses the agent server's route that writes an operator's answer. What each channel's webhook trusts is in `docs/dev/channel-adapters.md`.
 
 ### Fixed
 
 - **Generate a skill works on models that take only their default temperature**, such as `openai/gpt-5` and `anthropic/claude-opus-4-7`: no temperature is sent. LiteLLM refused every call to them before it went out.
 - **MATE's own model calls work on those models too**: the eval judge, suggested fixes, online evals, long-term memory's extraction, the hallucination guardrail, Work Room titles, the wizard's site analysis and the mystery game. They leave out a temperature the model doesn't take (LiteLLM's `drop_params`), and send it to every other model as before.
+- **Client tool calls made in parallel on LangGraph reach the app in the order the model made them** (#599). They came in the order their tasks happened to run.
 
 ## [2.4.0] - 2026-12-08
 
