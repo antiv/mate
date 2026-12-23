@@ -112,7 +112,7 @@ def _audit(ctx: RequestContext, action: str, user_id: str, details: Dict[str, An
 
 
 @router.get("")
-def list_members(ctx: RequestContext = Depends(get_api_request_context)):
+def list_members(ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """The current workspace's members, and whether the caller may change them."""
     session = open_session()
     try:
@@ -135,7 +135,7 @@ def list_members(ctx: RequestContext = Depends(get_api_request_context)):
 # The writes are plain functions, which FastAPI runs in its threadpool: the locking
 # read in _owners may wait for another request, and must not hold up the event loop.
 @router.post("/leave")
-def leave_workspace(request: Request, ctx: RequestContext = Depends(get_api_request_context)):
+def leave_workspace(request: Request, ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Leave the current workspace."""
     session = open_session()
     try:
@@ -155,7 +155,7 @@ def leave_workspace(request: Request, ctx: RequestContext = Depends(get_api_requ
 
 @router.put("/{user_id}")
 def update_member(user_id: str, request: Request, body: Dict[str, Any] = Body(...),
-                        ctx: RequestContext = Depends(get_api_request_context)):
+                        ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Change a member's role, agent roles or both."""
     _require_owner(ctx)
     session = open_session()
@@ -189,7 +189,7 @@ def update_member(user_id: str, request: Request, body: Dict[str, Any] = Body(..
 
 @router.delete("/{user_id}")
 def remove_member(user_id: str, request: Request,
-                        ctx: RequestContext = Depends(get_api_request_context)):
+                        ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Remove a member from the workspace. Their account stays."""
     _require_owner(ctx)
     session = open_session()

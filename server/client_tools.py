@@ -57,7 +57,7 @@ RESPONSE_FIELDS = {"id", "name", "response"}
 class ClientToolsRefused(Exception):
     """A run request the proxy doesn't forward: status and a message for the client."""
 
-    def __init__(self, status_code: int, detail: str):
+    def __init__(self, status_code: int, detail: str) -> None:
         super().__init__(detail)
         self.status_code = status_code
         self.detail = detail

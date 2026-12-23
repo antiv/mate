@@ -18,7 +18,7 @@ from typing import (Any, AsyncGenerator, Dict, List, NamedTuple, Optional, Set,
                     Tuple, Union)
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
@@ -81,7 +81,7 @@ class ChatCompletionRequest(BaseModel):
 
 
 @router.get("/models")
-def list_models(user: User = Depends(get_pat_user), workspace_id: int = Depends(pat_workspace)):
+def list_models(user: User = Depends(get_pat_user), workspace_id: int = Depends(pat_workspace)) -> Dict[str, Any]:
     """List the active root agents of the caller's workspace that have expose_as_model = True."""
     db = get_database_client()
     session = db.get_session()
@@ -375,7 +375,7 @@ async def chat_completions(
     body: ChatCompletionRequest,
     user: User = Depends(get_pat_user),
     workspace_id: int = Depends(pat_workspace),
-):
+) -> Response:
     """Execute a MATE agent using the OpenAI completions schema."""
     agent_name = body.model
     messages = body.messages

@@ -20,7 +20,7 @@ route checks it again.
 
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Request
@@ -121,7 +121,7 @@ def _audit(ctx: RequestContext, action: str, name: str, details: Dict[str, Any],
 
 
 @router.get("")
-def list_model_groups(ctx: RequestContext = Depends(_platform_admin)):
+def list_model_groups(ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Every group with its models in order and the agents that name it."""
     session = open_session()
     try:
@@ -131,7 +131,7 @@ def list_model_groups(ctx: RequestContext = Depends(_platform_admin)):
 
 
 @router.get("/check")
-def check_model(model: str = Query(...), ctx: RequestContext = Depends(_platform_admin)):
+def check_model(model: str = Query(...), ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """What is known of a model before it is put in a group: what it can do (null where
     LiteLLM doesn't say), and why it is not on the installation's own servers (null when
     it is)."""
@@ -144,7 +144,7 @@ def check_model(model: str = Query(...), ctx: RequestContext = Depends(_platform
 
 @router.post("")
 def create_model_group(request: Request, body: Dict[str, Any] = Body(...),
-                       ctx: RequestContext = Depends(_platform_admin)):
+                       ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Create a group: name and label, and optionally description, needs_tools,
     needs_images, own_servers_only and models (a list of {model, confirmed})."""
     name = body.get("name")
@@ -172,7 +172,7 @@ def create_model_group(request: Request, body: Dict[str, Any] = Body(...),
 
 @router.put("/{name}")
 def update_model_group(name: str, request: Request, body: Dict[str, Any] = Body(...),
-                       ctx: RequestContext = Depends(_platform_admin)):
+                       ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Change any of label, description, needs_tools, needs_images, own_servers_only and
     models, which replaces the whole list."""
     session = open_session()
@@ -199,7 +199,7 @@ def update_model_group(name: str, request: Request, body: Dict[str, Any] = Body(
 @router.delete("/{name}")
 def delete_model_group(name: str, request: Request, background: BackgroundTasks,
                        move_to: Optional[str] = Query(None, description="The group its agents move to"),
-                       ctx: RequestContext = Depends(_platform_admin)):
+                       ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Delete a group. 409 while agents name it, unless move_to names the group they all
     move to."""
     session = open_session()
@@ -281,7 +281,7 @@ def _suites(session: Session, group: ModelGroup) -> List[Dict[str, Any]]:
 
 
 @router.get("/{name}/evals")
-def list_group_suites(name: str, ctx: RequestContext = Depends(_platform_admin)):
+def list_group_suites(name: str, ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """The agents that name the group and have eval test cases, with their workspace and
     their latest stored results: what POST can run on a changed list."""
     session = open_session()
@@ -293,7 +293,7 @@ def list_group_suites(name: str, ctx: RequestContext = Depends(_platform_admin))
 
 @router.post("/{name}/evals")
 async def run_group_suites(name: str, request: Request, body: Dict[str, Any] = Body(...),
-                           ctx: RequestContext = Depends(_platform_admin)):
+                           ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Run the chosen agents' eval suites on the group's list as it would be saved, before
     it is: agents (names), models, and optionally needs_tools, needs_images and
     own_servers_only, as for PUT. Each agent runs with its current config on its own
@@ -307,7 +307,7 @@ async def run_group_suites(name: str, request: Request, body: Dict[str, Any] = B
         raise HTTPException(status_code=400, detail="agents must be a list of agent names")
     # The database work runs in the thread pool, the agents' runs on the event loop
 
-    def _prepare():
+    def _prepare() -> Tuple[Dict[str, bool], int, List[Tuple[Dict[str, Any], Variant, List[Case]]]]:
         session = open_session()
         try:
             group = _one(session, name)
@@ -344,7 +344,7 @@ async def run_group_suites(name: str, request: Request, body: Dict[str, Any] = B
         for _, variant, cases in runs:
             await run_variant(variant, cases, scorer)
 
-    def _collect():
+    def _collect() -> List[Dict[str, Any]]:
         session = open_session()  # opened after the runs, so it sees their token rows
         try:
             add_costs(session, [variant for _, variant, _ in runs])

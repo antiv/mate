@@ -216,7 +216,7 @@ def invitation_for_page(token: str, user_id: str) -> Dict[str, Any]:
 
 
 @router.get("")
-def list_invitations(ctx: RequestContext = Depends(get_api_request_context)):
+def list_invitations(ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """The current workspace's invitations not accepted yet, newest first."""
     session = open_session()
     try:
@@ -234,7 +234,7 @@ def list_invitations(ctx: RequestContext = Depends(get_api_request_context)):
 
 @router.post("")
 async def invite(request: Request, body: Dict[str, Any] = Body(...),
-                 ctx: RequestContext = Depends(get_api_request_context)):
+                 ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Invite an email address to the current workspace: email, and role (owner, admin
     or member; default member)."""
     _require_owner(ctx)
@@ -259,7 +259,7 @@ async def invite(request: Request, body: Dict[str, Any] = Body(...),
 
 @router.delete("/{invitation_id}")
 def revoke_invitation(invitation_id: int, request: Request,
-                            ctx: RequestContext = Depends(get_api_request_context)):
+                            ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Revoke an invitation of the current workspace that was not accepted yet."""
     _require_owner(ctx)
     session = open_session()
@@ -283,7 +283,7 @@ def revoke_invitation(invitation_id: int, request: Request,
 
 @router.post("/accept")
 def accept_invitation(request: Request, body: Dict[str, Any] = Body(...),
-                            ctx: RequestContext = Depends(get_api_request_context)):
+                            ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Accept an invitation as the signed-in user, whose id or email must be the invited
     address: by the link's token, or by its id for one of invitations_for(). The session
     then works in the workspace joined."""

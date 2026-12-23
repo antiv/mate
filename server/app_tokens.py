@@ -70,7 +70,7 @@ _CHALLENGE = re.compile(r"[A-Za-z0-9\-_]{43}")
 class AppAuthError(Exception):
     """An OAuth error (RFC 6749 5.2): the code and a description safe to show."""
 
-    def __init__(self, error: str, description: str):
+    def __init__(self, error: str, description: str) -> None:
         super().__init__(description)
         self.error = error
         self.description = description

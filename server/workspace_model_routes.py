@@ -109,7 +109,7 @@ def _image_model(workspace_id: int) -> Dict[str, Any]:
 
 # Plain functions, which FastAPI runs in its threadpool: they read the database
 @router.get("")
-def list_models_and_keys(ctx: RequestContext = Depends(get_api_request_context)):
+def list_models_and_keys(ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """The workspace's provider keys (masked), the providers it can hold a key for, its
     image model, and what the caller may change."""
     session = open_session()
@@ -137,7 +137,7 @@ def list_models_and_keys(ctx: RequestContext = Depends(get_api_request_context))
 
 
 @router.get("/groups")
-def list_groups(ctx: RequestContext = Depends(get_api_request_context)):
+def list_groups(ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """The model groups an agent of the workspace can be on, each with the model that
     would answer now, or why none would; and the model of an agent without one."""
     session = open_session()
@@ -149,7 +149,8 @@ def list_groups(ctx: RequestContext = Depends(get_api_request_context)):
 
 
 @router.get("/check")
-def check_group_model(model: str = Query(...), ctx: RequestContext = Depends(get_api_request_context)):
+def check_group_model(model: str = Query(...),
+                      ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """What is known of a model before it goes into the workspace's list for a group: what
     it can do (null where LiteLLM doesn't say), and why it is not on the installation's
     own servers (null when it is)."""
@@ -162,7 +163,7 @@ def check_group_model(model: str = Query(...), ctx: RequestContext = Depends(get
 
 @router.put("/groups/{name}")
 def set_group_list(name: str, request: Request, body: Dict[str, Any] = Body(...),
-                   ctx: RequestContext = Depends(get_api_request_context)):
+                   ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Set the workspace's own list of models for a group: models, a list of
     {model, confirmed} checked as the group's list is (what its models must do, Own
     servers only). models null drops it, and the group's list applies again."""
@@ -209,7 +210,7 @@ def set_group_list(name: str, request: Request, body: Dict[str, Any] = Body(...)
 
 @router.put("/keys")
 def set_provider_key(request: Request, body: Dict[str, Any] = Body(...),
-                     ctx: RequestContext = Depends(get_api_request_context)):
+                     ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Add or replace the workspace's key for a provider. The key is given every time,
     so a new base URL never receives a stored key."""
     _require_owner(ctx)
@@ -248,7 +249,7 @@ def set_provider_key(request: Request, body: Dict[str, Any] = Body(...),
 
 @router.delete("/keys/{provider}")
 def delete_provider_key(provider: str, request: Request,
-                        ctx: RequestContext = Depends(get_api_request_context)):
+                        ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Delete the workspace's key for a provider."""
     _require_owner(ctx)
     session = open_session()
@@ -268,7 +269,7 @@ def delete_provider_key(provider: str, request: Request,
 
 @router.put("/image-model")
 def set_image_model(request: Request, body: Dict[str, Any] = Body(...),
-                    ctx: RequestContext = Depends(get_api_request_context)):
+                    ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Set the workspace's image model, for its agents that name none; empty falls back
     to the installation's."""
     model = body.get("model")

@@ -11,7 +11,7 @@ The routes it uses after that are its contract: docs/dev/client-contract.md.
     GET /api/client/skills    an agent's skills, for a client's /skill (#587, 3.2)
 """
 
-from typing import Any, Dict, Optional
+from typing import Any, AsyncGenerator, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -85,7 +85,7 @@ def client_notifications_stream(request: Request, since: Optional[str] = None,
         raise HTTPException(status_code=429, detail=f"At most {MAX_STREAMS} notification streams at a time; "
                                                     "close one, or poll /api/client/notifications")
 
-    async def events():
+    async def events() -> AsyncGenerator[str, None]:
         try:
             async for event in stream(request, getattr(request.app.state, "dashboard_server", None), ctx, after):
                 yield event

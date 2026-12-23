@@ -271,7 +271,7 @@ def policy_headers(nonce: str, frame_ancestors: str = "'self'",
     return {name: build_policy(frame_ancestors, allow_eval, nonce=nonce)}
 
 
-async def add_csp_header(request: Request, call_next):
+async def add_csp_header(request: Request, call_next) -> Response:
     """Middleware: the dashboard policy on every HTML response that has none of its own.
 
     The nonce is made before the page renders, so templates can put it on their

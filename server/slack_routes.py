@@ -24,7 +24,7 @@ import logging
 import re
 import time
 from collections import OrderedDict
-from typing import Any, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 from urllib.parse import parse_qs
 
 import httpx
@@ -177,7 +177,7 @@ def _repair_card_json(s: str) -> str:
     return "".join(out)
 
 
-def _extract_cards(text: str):
+def _extract_cards(text: str) -> Tuple[str, List[Dict[str, Any]]]:
     """Return (cleaned_text, [card_dicts]) by stripping [[CARD]] markers."""
     cards, ranges = [], []
     for m in _CARD_RE.finditer(text):
@@ -258,7 +258,7 @@ def _card_to_blocks(card: dict, counter: list) -> list:
     return blocks
 
 
-def _build_reply(text: str):
+def _build_reply(text: str) -> Tuple[str, Optional[List[Dict[str, Any]]]]:
     """Return (fallback_text, blocks_or_None) for a Slack message."""
     cleaned, cards = _extract_cards(text)
     if not cards:
@@ -290,7 +290,7 @@ async def _post_reply(bot_token: str, channel: str, text: str,
             logger.error("Slack chat.postMessage failed: %s", data.get("error"))
 
 
-def _conversation_ids(team_id: str, channel: str, thread_ts: Optional[str], is_dm: bool):
+def _conversation_ids(team_id: str, channel: str, thread_ts: Optional[str], is_dm: bool) -> Tuple[str, Optional[str]]:
     """Map a Slack location to (session_id, reply_thread), consistent across
     message events and button interactions."""
     if is_dm:
@@ -421,8 +421,9 @@ async def _handle_event(integration_dict: dict, event: dict) -> None:
                     session_id, reply_thread, user_text, is_dm)
 
 
-@router.post("/events")
-def slack_events(request: Request, background_tasks: BackgroundTasks, request_raw: bytes = Depends(raw_body)):
+@router.post("/events", response_model=None)
+def slack_events(request: Request, background_tasks: BackgroundTasks,
+                 request_raw: bytes = Depends(raw_body)) -> Union[Response, Dict[str, Any]]:
     raw_body = request_raw
     try:
         payload = json.loads(request_raw)
@@ -474,7 +475,8 @@ def slack_events(request: Request, background_tasks: BackgroundTasks, request_ra
 
 
 @router.post("/interactions")
-def slack_interactions(request: Request, background_tasks: BackgroundTasks, request_raw: bytes = Depends(raw_body)):
+def slack_interactions(request: Request, background_tasks: BackgroundTasks,
+                       request_raw: bytes = Depends(raw_body)) -> Response:
     """Handle Block Kit button clicks. A card 'message' button carries the text
     to send back to the agent as if the user had typed it."""
     raw_body = request_raw
@@ -538,8 +540,8 @@ def slack_interactions(request: Request, background_tasks: BackgroundTasks, requ
     return Response(status_code=200)
 
 
-@router.post("/commands")
-def slack_commands(request: Request, request_raw: bytes = Depends(raw_body)):
+@router.post("/commands", response_model=None)
+def slack_commands(request: Request, request_raw: bytes = Depends(raw_body)) -> Union[Response, Dict[str, Any]]:
     """The /memories and /forget slash commands (#587, 0.6): answered to the Slack user
     alone (ephemeral), for the integration's agent, without running it."""
     from server import channel_commands
@@ -699,7 +701,7 @@ async def _webhook(integration: ChannelIntegration) -> dict:
 
 
 @dashboard_router.get("/channel-integrations")
-def list_integrations(ctx: RequestContext = Depends(get_api_request_context)):
+def list_integrations(ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -715,7 +717,8 @@ def list_integrations(ctx: RequestContext = Depends(get_api_request_context)):
 
 
 @dashboard_router.post("/channel-integrations")
-async def create_integration(request: Request, ctx: RequestContext = Depends(get_api_request_context)):
+async def create_integration(request: Request,
+                             ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     data = await request.json()
     project_id = data.get("project_id")
     agent_name = (data.get("agent_name") or "").strip()
@@ -778,7 +781,7 @@ async def create_integration(request: Request, ctx: RequestContext = Depends(get
 
 @dashboard_router.put("/channel-integrations/{integration_id}")
 async def update_integration(integration_id: int, request: Request,
-                             ctx: RequestContext = Depends(get_api_request_context)):
+                             ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     data = await request.json()
     db = get_database_client()
     session = db.get_session()
@@ -874,7 +877,7 @@ def _detached_integration(ctx: RequestContext, integration_id: int) -> ChannelIn
 
 @dashboard_router.get("/channel-integrations/{integration_id}/setup")
 async def integration_setup(integration_id: int, request: Request,
-                            ctx: RequestContext = Depends(get_api_request_context)):
+                            ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """What to enter on the platform's side for the integration: Slack's request URLs, a
     Telegram bot's webhook as Telegram has it (getWebhookInfo), or the Meta app's callback
     URL and verify token for a WhatsApp number. No token or secret."""
@@ -904,7 +907,8 @@ async def integration_setup(integration_id: int, request: Request,
 
 
 @dashboard_router.post("/channel-integrations/{integration_id}/webhook")
-async def reconnect_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)):
+async def reconnect_integration(integration_id: int,
+                                ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """Point a Telegram bot at MATE again (setWebhook), such as after MATE_PUBLIC_URL was
     set or the webhook was changed elsewhere. 400 for another platform."""
     import asyncio
@@ -915,7 +919,7 @@ async def reconnect_integration(integration_id: int, ctx: RequestContext = Depen
 
 
 @dashboard_router.delete("/channel-integrations/{integration_id}")
-def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)):
+def delete_integration(integration_id: int, ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     db = get_database_client()
     session = db.get_session()
     if not session:

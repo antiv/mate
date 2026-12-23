@@ -204,7 +204,7 @@ def _audit(ctx: RequestContext, action: str, workspace_id: int, details: Dict[st
 
 
 @router.get("")
-def list_workspaces(ctx: RequestContext = Depends(_platform_admin)):
+def list_workspaces(ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Every workspace, closed ones included, with its owners and counts."""
     session = open_session()
     try:
@@ -215,7 +215,7 @@ def list_workspaces(ctx: RequestContext = Depends(_platform_admin)):
 
 @router.post("")
 async def create_workspace(request: Request, body: Dict[str, Any] = Body(...),
-                           ctx: RequestContext = Depends(_platform_admin)):
+                           ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Create a workspace: name, slug, its first owner as either owner (an existing
     user's id) or owner_email (an address invited as owner), and optionally
     allow_platform_keys (default true) and platform_features (default none)."""
@@ -276,7 +276,7 @@ async def create_workspace(request: Request, body: Dict[str, Any] = Body(...),
 
 @router.put("/{workspace_id}")
 def update_workspace(workspace_id: int, request: Request, body: Dict[str, Any] = Body(...),
-                           ctx: RequestContext = Depends(_platform_admin)):
+                           ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Change any of name, allow_platform_keys and platform_features."""
     wanted: Dict[str, Any] = {}
     if "name" in body:
@@ -360,7 +360,7 @@ def _set_state(workspace_id: int, request: Request, ctx: RequestContext, action:
 
 @router.post("/{workspace_id}/suspend")
 def suspend_workspace(workspace_id: int, request: Request,
-                            ctx: RequestContext = Depends(_platform_admin)):
+                            ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Stop the workspace until it is resumed: its dashboard, tokens, agents, widget
     keys, Slack, triggers and alert rules."""
     return _set_state(workspace_id, request, ctx, audit_service.ACTION_WORKSPACE_SUSPEND)
@@ -368,13 +368,13 @@ def suspend_workspace(workspace_id: int, request: Request,
 
 @router.post("/{workspace_id}/resume")
 def resume_workspace(workspace_id: int, request: Request,
-                           ctx: RequestContext = Depends(_platform_admin)):
+                           ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Undo a suspension."""
     return _set_state(workspace_id, request, ctx, audit_service.ACTION_WORKSPACE_RESUME)
 
 
 @router.post("/{workspace_id}/close")
 def close_workspace(workspace_id: int, request: Request,
-                          ctx: RequestContext = Depends(_platform_admin)):
+                          ctx: RequestContext = Depends(_platform_admin)) -> Dict[str, Any]:
     """Close a workspace with no projects, for good. It keeps its name and slug."""
     return _set_state(workspace_id, request, ctx, audit_service.ACTION_WORKSPACE_CLOSE)

@@ -16,6 +16,7 @@ import logging
 import os
 
 from starlette.exceptions import HTTPException
+from starlette.types import Message
 
 logger = logging.getLogger(__name__)
 
@@ -31,17 +32,17 @@ def max_bytes() -> int:
 
 
 class RequestTooLarge(HTTPException):
-    def __init__(self, limit: int):
+    def __init__(self, limit: int) -> None:
         super().__init__(status_code=413, detail=f"The request is larger than {limit} bytes")
 
 
 class BodyLimitMiddleware:
     """Pure ASGI middleware: refuses a body larger than max_bytes() with a 413."""
 
-    def __init__(self, app):
+    def __init__(self, app) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope, receive, send) -> None:
         limit = max_bytes() if scope["type"] == "http" else 0
         if not limit:
             await self.app(scope, receive, send)
@@ -58,7 +59,7 @@ class BodyLimitMiddleware:
         received = 0
         started = False
 
-        async def counted_receive():
+        async def counted_receive() -> Message:
             nonlocal received
             message = await receive()
             if message["type"] == "http.request":
@@ -67,7 +68,7 @@ class BodyLimitMiddleware:
                     raise RequestTooLarge(limit)
             return message
 
-        async def watched_send(message):
+        async def watched_send(message) -> None:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True

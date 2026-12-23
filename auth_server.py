@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any, Dict, Optional, Union
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -25,7 +26,7 @@ try:
     import prometheus_fastapi_instrumentator.routing
     from starlette.routing import Match, Mount
 
-    def patched_get_route_name(scope, routes, route_name=None):
+    def patched_get_route_name(scope, routes, route_name=None) -> Optional[str]:
         for route in routes:
             try:
                 match, child_scope = route.matches(scope)
@@ -178,7 +179,7 @@ agent_mcp_manager = None
 dashboard_server = None
 
 
-def initialize_mcp_servers():
+def initialize_mcp_servers() -> None:
     global image_mcp_server, gdrive_mcp_server, agent_mcp_manager
     try:
         from shared.utils.mcp.image_mcp_server import ImageMCPServer
@@ -196,7 +197,7 @@ def initialize_mcp_servers():
         logger.warning("MCP servers initialization error: %s", e, exc_info=True)
 
 
-def initialize_dashboard_server():
+def initialize_dashboard_server() -> None:
     global dashboard_server
     try:
         from shared.utils.dashboard.dashboard_server import DashboardServer
@@ -207,7 +208,7 @@ def initialize_dashboard_server():
         logger.warning("Dashboard server initialization error: %s", e)
 
 
-def initialize_trigger_runner():
+def initialize_trigger_runner() -> None:
     # Off in the tests (shared/test/__init__.py): the scheduler's jobs would run in a
     # thread of their own, on the database a test is using at that moment
     if os.getenv("TRIGGER_RUNNER_ENABLED", "true").lower() != "true":
@@ -229,7 +230,7 @@ def initialize_trigger_runner():
         logger.warning("TriggerRunner initialization error: %s", e)
 
 
-def _encrypt_stored_secrets():
+def _encrypt_stored_secrets() -> None:
     session = get_database_client().get_session()
     if not session:
         return
@@ -330,7 +331,7 @@ _atexit.register(lambda: __import__(
 
 # ---------- Custom exception handler ----------
 @app.exception_handler(HTTPException)
-async def custom_http_exception_handler(request: Request, exc: HTTPException):
+async def custom_http_exception_handler(request: Request, exc: HTTPException) -> Response:
     if exc.status_code == 401 and exc.headers and "WWW-Authenticate" in exc.headers:
         return Response(
             content='{"detail":"' + exc.detail + '"}',
@@ -343,13 +344,13 @@ async def custom_http_exception_handler(request: Request, exc: HTTPException):
 
 # Handle Chrome DevTools requests
 @app.get("/.well-known/appspecific/com.chrome.devtools.json")
-def chrome_devtools():
+def chrome_devtools() -> Response:
     return Response(status_code=404)
 
 
 # ---------- Health check ----------
-@app.get("/health", tags=["System"])
-async def health_check():
+@app.get("/health", tags=["System"], response_model=None)
+async def health_check() -> Union[Response, Dict[str, Any]]:
     """Health check endpoint (no auth required)."""
     image_status = "available" if image_mcp_server and image_mcp_server.image_mcp_available else "unavailable"
     gdrive_status = "available" if gdrive_mcp_server and gdrive_mcp_server.gdrive_mcp_available else "unavailable"
@@ -376,12 +377,12 @@ from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 
 
 @app.get("/admin-openapi.json", include_in_schema=False)
-def get_admin_openapi_schema(username: str = Depends(get_auth_user)):
+def get_admin_openapi_schema(username: str = Depends(get_auth_user)) -> JSONResponse:
     return JSONResponse(app.openapi())
 
 
 @app.get("/admin-docs", include_in_schema=False)
-def get_admin_documentation(request: Request, username: str = Depends(get_auth_user)):
+def get_admin_documentation(request: Request, username: str = Depends(get_auth_user)) -> HTMLResponse:
     page = get_swagger_ui_html(
         openapi_url="/admin-openapi.json",
         title=f"{app.title} - Admin API Documentation",
@@ -394,7 +395,7 @@ def get_admin_documentation(request: Request, username: str = Depends(get_auth_u
 
 
 @app.get("/admin-redoc", include_in_schema=False)
-def get_admin_redoc(username: str = Depends(get_auth_user)):
+def get_admin_redoc(username: str = Depends(get_auth_user)) -> HTMLResponse:
     return get_redoc_html(
         openapi_url="/admin-openapi.json",
         title=f"{app.title} - Admin API Documentation",
@@ -406,7 +407,7 @@ def get_admin_redoc(username: str = Depends(get_auth_user)):
 from fastapi.responses import FileResponse
 
 @app.get("/sw.js", include_in_schema=False)
-def service_worker():
+def service_worker() -> Response:
     """Serve service worker at root for PWA scope."""
     sw_path = project_root / "static" / "sw.js"
     if sw_path.exists():
@@ -483,7 +484,7 @@ app.include_router(browser_router)
 
 # ---------- Shutdown Hooks ----------
 @app.on_event("shutdown")
-def shutdown_event():
+def shutdown_event() -> None:
     logger.info("Shutdown event triggered: stopping ADK server...")
     try:
         from shared.utils.server_control_service import ServerControlService
@@ -521,7 +522,7 @@ if __name__ == "__main__":
     from shared.utils.workspaces import run_member_sync
     run_member_sync(get_database_client())
 
-    def start_adk_in_thread():
+    def start_adk_in_thread() -> None:
         result = server_control.start_adk_server()
         if not result.get("success", True):
             logger.warning("ADK server startup: %s", result.get("message", "Unknown error"))
