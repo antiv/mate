@@ -12,9 +12,11 @@ failing.
 import asyncio
 import json
 import logging
+from collections import OrderedDict
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional, Set, Tuple
 
+from shared.utils import run_options
 from shared.utils.model_groups import group_of
 from shared.utils.tools.user_profile_tools import profile_enabled
 
@@ -24,6 +26,8 @@ PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
 CHECKPOINT_DB_PATH = PROJECT_ROOT / "lg_checkpoints.db"
 
 TRANSFER_TOOL_NAME = "transfer_to_agent"
+# Graphs kept that were built for a run's options
+_OPTIONS_KEPT = 64
 # ADK's name for the tool that carries a structured final answer
 SET_MODEL_RESPONSE_TOOL_NAME = "set_model_response"
 
@@ -186,6 +190,29 @@ def _make_set_model_response_tool(output_model: Any):
     )
 
 
+def _make_response_tool(schema: Dict[str, Any]) -> Any:
+    """set_model_response for a run's response_format (shared/utils/run_options.py): the
+    caller's JSON schema as it is, and the arguments as the answer. The OpenAI API
+    checks it."""
+    from langchain_core.tools import BaseTool
+
+    class ResponseTool(BaseTool):
+        def _run(self, /, **answer: Any) -> str:
+            return json.dumps(answer, ensure_ascii=False)
+
+    return ResponseTool(name=SET_MODEL_RESPONSE_TOOL_NAME,
+                        description="Give the final answer, in the required format.",
+                        args_schema=schema, return_direct=True)
+
+
+def _generation_config(config: Dict[str, Any], options: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The agent's generate_content_config, with what the run's caller asked for."""
+    own = _json_field(config, "generate_content_config")
+    if not options:
+        return own
+    return {**own, **run_options.generation(options, config.get("model_name"), own.get("max_output_tokens"))}
+
+
 def _current_turn(messages: List[Any]) -> List[Any]:
     """Messages from the latest human message on: include_contents="none"."""
     from langchain_core.messages import HumanMessage
@@ -339,25 +366,40 @@ class AgentBuilder:
 
     def __init__(self, require_run_context: bool = True):
         self._cache: Dict[Tuple[str, str], BuiltAgent] = {}
+        # Graphs built for a run's options, the latest used last: an app sends the same
+        # few, but anyone with its key can send others
+        self._with_options: "OrderedDict[Tuple[str, str, str], BuiltAgent]" = OrderedDict()
         # app name -> setup_of()'s measure
         self._setup: Dict[str, Dict[str, Optional[int]]] = {}
         # False only for LangGraph Studio: see _make_handoff_tool
         self._require_run_context = require_run_context
 
     def invalidate(self, agent_name: str) -> None:
-        for key in [k for k in self._cache if k[0] == agent_name]:
-            self._cache.pop(key, None)
+        for cache in (self._cache, self._with_options):
+            for key in [k for k in cache if k[0] == agent_name]:
+                cache.pop(key, None)
         self._setup.pop(agent_name, None)
 
     def invalidate_all(self) -> None:
         self._cache.clear()
+        self._with_options.clear()
         self._setup.clear()
 
     async def get(self, app_name: str,
-                  client_tools: Optional[List[Dict[str, Any]]] = None) -> BuiltAgent:
+                  client_tools: Optional[List[Dict[str, Any]]] = None,
+                  options: Optional[Dict[str, Any]] = None) -> BuiltAgent:
         # Tools the caller declares are part of the graph's identity: two callers
         # offering different tools cannot share one compiled graph.
         from shared.utils.langgraph.client_tools import client_tools_key
+        if options:
+            key = (app_name, client_tools_key(client_tools), json.dumps(options, sort_keys=True))
+            built = self._with_options.get(key) or await self._build(
+                app_name, client_tools=client_tools, options=options)
+            self._with_options[key] = built
+            self._with_options.move_to_end(key)
+            while len(self._with_options) > _OPTIONS_KEPT:
+                self._with_options.popitem(last=False)
+            return built
         cache_key = (app_name, client_tools_key(client_tools))
         if cache_key in self._cache:
             return self._cache[cache_key]
@@ -366,7 +408,8 @@ class AgentBuilder:
         return built
 
     async def _build(self, app_name: str, use_checkpointer: bool = True,
-                     client_tools: Optional[List[Dict[str, Any]]] = None) -> BuiltAgent:
+                     client_tools: Optional[List[Dict[str, Any]]] = None,
+                     options: Optional[Dict[str, Any]] = None) -> BuiltAgent:
         """use_checkpointer=False builds a graph without persistence — required when
         the graph runs under a host that provides its own (e.g. LangGraph Studio)."""
         root_config = _load_agent_config(app_name)
@@ -375,13 +418,16 @@ class AgentBuilder:
         # Before the checkpointer: an unsupported agent must not open its database
         _require_llm(root_config)
         checkpointer = await get_checkpointer() if use_checkpointer else None
-        return await self.build_for_config(root_config, checkpointer, client_tools=client_tools)
+        return await self.build_for_config(root_config, checkpointer, client_tools=client_tools,
+                                           options=options)
 
     async def build_for_config(self, root_config: Dict[str, Any], checkpointer: Any = None,
-                               client_tools: Optional[List[Dict[str, Any]]] = None) -> BuiltAgent:
+                               client_tools: Optional[List[Dict[str, Any]]] = None,
+                               options: Optional[Dict[str, Any]] = None) -> BuiltAgent:
         """Build the tree for a given root config, e.g. a stored version's snapshot.
 
         Sub-agents are loaded from their current config. The result is not cached.
+        `options` are the run's (shared/utils/run_options.py), for every agent of the tree.
         """
         app_name = root_config["name"]
         _require_llm(root_config)
@@ -403,7 +449,7 @@ class AgentBuilder:
         from shared.utils.langgraph.group_model import GroupChatModel
         from shared.utils.utils import model_context_of
         group_models = {name: GroupChatModel(group, model_context_of(config),
-                                             _json_field(config, "generate_content_config"))
+                                             _generation_config(config, options))
                         for name, config in tree.items()
                         if (group := group_of(config.get("model_name"))) is not None}
 
@@ -412,11 +458,11 @@ class AgentBuilder:
             graph = await self._build_react_agent(root_config, children_of, checkpointer=checkpointer,
                                                   client_tools=client_tools,
                                                   group_model=group_models.get(app_name),
-                                                  client_tool_names=client_tool_names)
+                                                  client_tool_names=client_tool_names, options=options)
         else:
             graph = await self._build_multi_agent_graph(app_name, tree, children_of, checkpointer,
                                                         client_tools=client_tools, group_models=group_models,
-                                                        client_tool_names=client_tool_names)
+                                                        client_tool_names=client_tool_names, options=options)
 
         logger.info(f"Built LangGraph agent '{app_name}' ({len(tree)} agent(s) in tree)")
         return BuiltAgent(name=app_name, graph=graph, model_name=root_config.get("model_name"),
@@ -464,7 +510,8 @@ class AgentBuilder:
                                  client_tools: Optional[List[Dict[str, Any]]] = None,
                                  group_model: Any = None,
                                  client_tool_names: Optional[Set[str]] = None,
-                                 root_config: Optional[Dict[str, Any]] = None) -> Any:
+                                 root_config: Optional[Dict[str, Any]] = None,
+                                 options: Optional[Dict[str, Any]] = None) -> Any:
         """The agent's react graph. client_tool_names, when given, gets the names of the
         client's tools the agent was given."""
         from langgraph.prebuilt import create_react_agent
@@ -482,30 +529,10 @@ class AgentBuilder:
             raise ModelGroupError(refusal)
         base_url, api_key = resolve_agent_endpoint(config)
         group = group_of(config.get("model_name"))
-        if group is not None:
-            if base_url or api_key:
-                raise ValueError(f"{config['model_name']} takes no endpoint or key of the agent's own; "
-                                 "those belong to one model")
-            model = None  # below, with the agent's tools
-        else:
-            model = create_chat_model(
-                config.get("model_name"),
-                generate_content_config=_json_field(config, "generate_content_config"),
-                api_key=api_key,
-                base_url=base_url,
-                context=model_context_of(config),
-            )
+        if group is not None and (base_url or api_key):
+            raise ValueError(f"{config['model_name']} takes no endpoint or key of the agent's own; "
+                             "those belong to one model")
         fallback = _fallback_model(config)
-        if fallback:
-            # Not the agent's endpoint and key, which belong to its own model: the
-            # fallback is usually on another provider's host. Its key is the
-            # workspace's or the server's (shared/utils/provider_keys.py).
-            from shared.callbacks.model_fallback_callback import PROVIDER_OUTAGE_ERRORS
-            model = model.with_fallbacks(
-                [create_chat_model(fallback,
-                                   generate_content_config=_json_field(config, "generate_content_config"),
-                                   context=model_context_of(config))],
-                exceptions_to_handle=PROVIDER_OUTAGE_ERRORS)
         # Accepted and parsed as on ADK, where input_schema only shapes an agent
         # called through AgentTool, which MATE does not use: no run-time effect.
         if _schema_model(config, "input_schema", "InputModel") is not None:
@@ -532,14 +559,49 @@ class AgentBuilder:
             tools.extend(apply_confirmation_wrapping(built, approvals.tools, agent_name=app_name,
                                                      rules=approvals.rules))
 
+        structured_note = _STRUCTURED_RESPONSE_NOTE if output_model is not None else None
+        # What the run's caller asked the answer to be; an agent's own output_schema stays
+        response_format = (options or {}).get("response_format") if output_model is None else None
+        provider_format = None
+        if response_format:
+            schema = (response_format.get("json_schema") or {}).get("schema")
+            if not tools and group is None and all(
+                    run_options.takes_schema(name) for name in (config.get("model_name"), fallback) if name):
+                provider_format = response_format
+            elif schema is not None:
+                tools.append(_make_response_tool(schema))
+                structured_note = run_options.RESPONSE_TOOL_NOTE
+            if schema is None:
+                structured_note = run_options.JSON_OBJECT_NOTE
+
         if group is not None:
             model = group_model.for_tools(tools)
+        else:
+            model = create_chat_model(
+                config.get("model_name"),
+                generate_content_config=_generation_config(config, options),
+                api_key=api_key,
+                base_url=base_url,
+                context=model_context_of(config),
+                response_format=provider_format,
+            )
+            if fallback:
+                # Not the agent's endpoint and key, which belong to its own model: the
+                # fallback is usually on another provider's host. Its key is the
+                # workspace's or the server's (shared/utils/provider_keys.py).
+                from shared.callbacks.model_fallback_callback import PROVIDER_OUTAGE_ERRORS
+                model = model.with_fallbacks(
+                    [create_chat_model(fallback,
+                                       generate_content_config=_generation_config(
+                                           {**config, "model_name": fallback}, options),
+                                       context=model_context_of(config),
+                                       response_format=provider_format)],
+                    exceptions_to_handle=PROVIDER_OUTAGE_ERRORS)
         return create_react_agent(
             model,
             tools=tools,
             prompt=_make_prompt(config.get("instruction"), transfer_note,
-                                _STRUCTURED_RESPONSE_NOTE if output_model is not None else None,
-                                include_contents,
+                                structured_note, include_contents,
                                 with_profile=profile_enabled(config.get("tool_config")) or profile_enabled(
                                     (root_config or {}).get("tool_config"))),
             name=app_name,
@@ -550,7 +612,8 @@ class AgentBuilder:
                                        children_of: Dict[str, List[str]], checkpointer: Any,
                                        client_tools: Optional[List[Dict[str, Any]]] = None,
                                        group_models: Optional[Dict[str, Any]] = None,
-                                       client_tool_names: Optional[Set[str]] = None) -> Any:
+                                       client_tool_names: Optional[Set[str]] = None,
+                                       options: Optional[Dict[str, Any]] = None) -> Any:
         from langgraph.graph import END, START, MessagesState, StateGraph
 
         # total=False: current_agent is routing state set by transfer_to_agent —
@@ -576,7 +639,7 @@ class AgentBuilder:
                 client_tools=client_tools if agent_name == root_name else None,
                 group_model=(group_models or {}).get(agent_name),
                 client_tool_names=client_tool_names if agent_name == root_name else None,
-                root_config=tree[root_name])
+                root_config=tree[root_name], options=options)
             builder.add_node(agent_name, node_graph)
             builder.add_edge(agent_name, END)
 

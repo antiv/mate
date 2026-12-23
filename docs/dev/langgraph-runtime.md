@@ -68,6 +68,12 @@ conversion (`json_schema_to_pydantic_model`). A schema that is not valid JSON or
   tool's error are sent as a function call and response and the run ends with no
   JSON text. A model that answers in plain text without calling
   the tool is not forced to; its text is returned as it is.
+- **A run's `response_format`** (from `/v1`, see
+  [OpenAI compatibility](openai-compatibility.md#json-answers-response_format)) works the same
+  way with the caller's schema, for an agent without an `output_schema`: the arguments are
+  the answer as they are, and `/v1` checks them. With no tools and a model known to take a
+  schema, it is the provider's own response format instead. The graph is built for the
+  run's options, and the 64 used last are kept.
 - **`include_contents`**: `none` shows the model the messages from the latest user
   message on (so the current turn's tool calls and results stay), as on ADK. The
   checkpoint still holds the whole conversation. Empty or `default` shows all of it.

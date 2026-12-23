@@ -74,7 +74,7 @@ class TestResumedAgentIsChecked(unittest.TestCase):
 
         builder = MagicMock()
 
-        async def get(app_name, client_tools=None):
+        async def get(app_name, client_tools=None, options=None):
             return built
         builder.get = get
 

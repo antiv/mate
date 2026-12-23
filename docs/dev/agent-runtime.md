@@ -215,10 +215,12 @@ With `MATE_PLUGINS_ENABLED=true`, the same work is done once for the whole app b
 covers agents created at runtime. The per-agent callbacks are then not attached, so
 nothing runs twice. Requires ADK 2.x.
 
-Three plugins are registered for every app whatever `MATE_PLUGINS_ENABLED` says:
-`MetricsPlugin`, `ApprovalCapturePlugin`, and `HandoffPlugin`, which ends a run with a
+Four plugins are registered for every app whatever `MATE_PLUGINS_ENABLED` says:
+`MetricsPlugin`, `ApprovalCapturePlugin`, `HandoffPlugin`, which ends a run with a
 notice, before any model call, while the conversation is with an operator
-([Operator handoff](handoff.md)).
+([Operator handoff](handoff.md)), and `RunOptionsPlugin`, which applies the
+`response_format`, `temperature` and `max_tokens` of a request to the OpenAI-compatible
+API ([OpenAI compatibility](openai-compatibility.md)).
 
 ### Fallback model
 

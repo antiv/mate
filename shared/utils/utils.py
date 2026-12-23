@@ -740,6 +740,15 @@ def create_app_with_context_caching(
     except Exception as e:
         logger.error(f"Failed to register handoff plugin: {e}. Handed-over conversations will not be held.")
 
+    # What a caller of the OpenAI API asked of the run: the answer's format, its length
+    # and the temperature. Any agent exposed as a model can be asked.
+    try:
+        from shared.callbacks.run_options_plugin import RunOptionsPlugin
+        plugins.append(RunOptionsPlugin())
+    except Exception as e:
+        logger.error(f"Failed to register run options plugin: {e}. response_format, max_tokens and temperature "
+                     "will not be applied.")
+
     if os.getenv("MATE_PLUGINS_ENABLED", "false").lower() == "true":
         try:
             from shared.callbacks.mate_plugin import MatePlugin

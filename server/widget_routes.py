@@ -139,6 +139,22 @@ def model_supports_vision(model_name: str) -> bool:
     return info.get("supports_vision") is not False
 
 
+def model_reads_pdf(model_name: str) -> bool:
+    """
+    Whether a PDF is sent to this model as it is, on either runtime: a Gemini, or a
+    model LiteLLM knows to read them. Not on OpenAI and Azure, where ADK uploads the
+    file to the provider's storage with the server's own key.
+    """
+    if "gemini" in model_name.lower():
+        return True
+    try:
+        import litellm
+        return (litellm.get_model_info(model=model_name).get("supports_pdf_input") is True
+                and litellm.get_llm_provider(model_name)[1] not in ("openai", "azure"))
+    except Exception:
+        return False
+
+
 _TEXT_EXTENSIONS = ("txt", "md", "json", "py", "js", "css", "csv", "html", "xml", "yaml", "yml")
 
 

@@ -14,7 +14,8 @@ the call's id and the tool's name, declaring its tools again, and the run resume
 prepare_run() is the only way client tools reach the agent server from the proxy:
 
 - it always removes mate_client_tools from the caller's custom_metadata, so a request
-  can't hand an agent tools around these checks;
+  can't hand an agent tools around these checks, and mate_run_options, which the OpenAI
+  API checks before it sets it;
 - only a root agent whose tool_config has "client_tools": true takes them;
 - the declarations and each result have limits;
 - a result names a tool the request declares, goes through the agent's input
@@ -32,6 +33,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from server.run_body import run_field
 from shared.utils import audit_service
+from shared.utils.run_options import METADATA_KEY as RUN_OPTIONS_KEY
 from shared.utils.tools.client_toolset import CLIENT_TOOL_METADATA_KEY, is_runtime_name
 
 logger = logging.getLogger(__name__)
@@ -207,7 +209,8 @@ def _guarded(engine: Any, app_name: str, response: Dict[str, Any],
 def prepare_run(body: bytes, actor: str, request: Any = None) -> bytes:
     """
     The run request to forward to the agent server: without the caller's own
-    mate_client_tools, and with the declared client tools when the agent allows them.
+    mate_client_tools and mate_run_options, and with the declared client tools when the
+    agent allows them.
     The bytes are returned as they came when there is nothing to change. Blocking: the
     agent's settings and guardrails are read from the database.
     """
@@ -220,9 +223,10 @@ def prepare_run(body: bytes, actor: str, request: Any = None) -> bytes:
     changed = False
     for key in ("custom_metadata", "customMetadata"):
         metadata = payload.get(key)
-        if isinstance(metadata, dict) and CLIENT_TOOL_METADATA_KEY in metadata:
-            metadata.pop(CLIENT_TOOL_METADATA_KEY)
-            changed = True
+        for internal in (CLIENT_TOOL_METADATA_KEY, RUN_OPTIONS_KEY):
+            if isinstance(metadata, dict) and internal in metadata:
+                metadata.pop(internal)
+                changed = True
     raw = payload.pop(REQUEST_FIELD, None)
     changed = changed or raw is not None
     results = _tool_results(payload)

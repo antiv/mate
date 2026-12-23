@@ -6,6 +6,9 @@ order: 51
 covers:
   - server/openai_routes.py
   - server/openai_translate.py
+  - server/response_format.py
+  - shared/utils/run_options.py
+  - shared/callbacks/run_options_plugin.py
   - server/pat_auth.py
 ---
 
@@ -63,6 +66,88 @@ Three consequences worth knowing:
 * Two conversations with the same agent that open with an identical first message share a session, unless they name different users. Send `X-MATE-Conversation-Id` or `user` if that matters.
 * If a client compacts history by replacing the opening message, MATE sees a new conversation. The agent keeps its old session while you start a fresh one, keeping behavior predictable rather than silently interleaving.
 * When the runtime holds nothing for a conversation that already has history (e.g. switching models to MATE mid-conversation, or an expired session), the history is replayed once as text with the first turn so the agent joins with context. A tool result for a call never made in the agent's session is likewise passed as text rather than as a function response.
+
+---
+
+## JSON answers: `response_format`
+
+An app that reads the answer with code asks for its format, as with OpenAI:
+
+```json
+{
+  "model": "invoice_agent",
+  "messages": [{"role": "user", "content": "Acme, 1200 EUR, due Friday"}],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "invoice",
+      "schema": {
+        "type": "object",
+        "properties": {"payee": {"type": "string"}, "amount": {"type": "number"}},
+        "required": ["payee", "amount"]
+      }
+    }
+  }
+}
+```
+
+`json_object` asks for any JSON object, and `text`, or no `response_format`, for text as
+before. The agent still uses its tools and sub-agents. What it says on the way is left
+out: `content` is its final answer alone, as JSON text.
+
+**MATE checks the answer** against the schema, whatever the model. One that doesn't
+match, or isn't JSON, is never sent as an answer. It is a `502`, told from any other by
+its `code`:
+
+```json
+{
+  "detail": "The agent's answer doesn't match response_format: amount: 'a lot' is not of type 'number'",
+  "error": {
+    "message": "The agent's answer doesn't match response_format: amount: 'a lot' is not of type 'number'",
+    "type": "invalid_response",
+    "code": "response_format_mismatch",
+    "answer": "{\"payee\": \"Acme\", \"amount\": \"a lot\"}"
+  }
+}
+```
+
+`answer` is what the agent said instead: also a refusal, a guardrail's notice, or the
+notice that a person has taken over the conversation. MATE doesn't ask the model again.
+The response carries `x-should-retry: false`, so OpenAI's own libraries don't repeat the
+request, which would be another message in the same conversation.
+
+With `stream: true` the answer comes in one piece, once it is checked, and a mismatch is
+an `error` event with the same fields before `[DONE]`. A response that calls the client's
+tools (`finish_reason: "tool_calls"`) is not an answer and is not checked.
+
+What a request may ask for (anything else is a `400` that says why):
+
+* The schema's `type` is `object`, at most 64 KB, 2000 parts and 20 levels deep.
+  `$ref` works within the schema, but not recursively. `patternProperties` is not taken.
+* `pattern`, `format`, `unevaluatedProperties` and `unevaluatedItems` reach the model but
+  are not checked in the answer.
+* **An agent with an output schema of its own** answers with that one. A request may
+  send the same schema or `json_object`. Another schema is refused.
+* An agent of the type `graph` or `loop` is refused: it has no one answer to format.
+
+How the format reaches the model, on both runtimes: when LiteLLM knows that the model
+takes a schema and the agent has no tools, as the provider's own structured output, which
+is the most reliable. Otherwise through a `set_model_response` tool, or for `json_object`
+an instruction. On ADK, a model that takes a schema beside tools gets it that way too.
+An agent that only extracts data does best with no tools and such a model.
+
+## `max_tokens` and `temperature`
+
+Both apply to every model call of the request, a sub-agent's included.
+
+* **`max_tokens`** (or `max_completion_tokens`, which wins): the lowest of the request's,
+  the agent's own `max_output_tokens` and the most the model can give. So an app can't
+  raise the agent's limit, and a client's fixed large value does no harm. An answer that was
+  cut off has `finish_reason: "length"`. A model that thinks before it answers may count
+  its thinking too.
+* **`temperature`**, from 0 to 2, replaces the agent's own. When LiteLLM knows that the
+  agent's model refuses the value, as OpenAI's reasoning models refuse all but 1, the
+  request is a `400`: leave it out. A sub-agent on such a model runs without it.
 
 ---
 
@@ -190,7 +275,37 @@ When an image cannot be forwarded — it was a URL, it was too large, or the age
 
 Vision support is read from LiteLLM's model capability map, and an image is held back only when that map positively says the agent's model is text-only. A model LiteLLM does not know — a custom or self-hosted endpoint — is allowed through, and the provider answers for itself; MATE does not guess from the model's name.
 
-LiteLLM fetches that map from upstream when it is imported and falls back to a copy bundled in the package, so nothing here needs periodic updating. A deployment that does not want the startup fetch to `raw.githubusercontent.com` can set `LITELLM_LOCAL_MODEL_COST_MAP=True` and use the bundled copy, which is sufficient for this decision.
+### PDF files
+
+A PDF goes in a `file` part, as with OpenAI:
+
+```json
+{"role": "user", "content": [
+  {"type": "text", "text": "What is the total?"},
+  {"type": "file", "file": {"filename": "invoice.pdf", "file_data": "data:application/pdf;base64,JVBERi0..."}}
+]}
+```
+
+At most **5 files of 10 MB** in a request, PDF only and inline only: a `file_id` or a URL is
+refused for the reason an image's is. Base64 adds a third, and the whole request must stay
+under `MAX_REQUEST_BYTES` (64 MiB unless set) and under the limit of a proxy in front of MATE.
+
+A Gemini model, and one LiteLLM knows to read PDFs, gets the file itself, scans included.
+OpenAI's and Azure's own models are the exception, since ADK would upload the file to the
+provider's storage. They, and all other models, get the PDF's text. A scan has no text:
+use a model that reads the file, or send its pages as images.
+
+Unlike an image, a file that can't be used is a `400` that says why, not a note to the
+agent: too large, not a PDF, unreadable, or without text for a model that needs it. A
+`503` with `Retry-After` means that too many PDFs are being read at that moment.
+
+A PDF in an `image_url` part, as some apps send it, still goes to the model as it is,
+within the image limit of 5 MB. Files of earlier messages are not sent again: the
+agent's session holds them.
+
+### The model map
+
+LiteLLM fetches that map from upstream when it is imported and falls back to a copy bundled in the package, so nothing here needs periodic updating. A deployment that does not want the startup fetch to `raw.githubusercontent.com` can set `LITELLM_LOCAL_MODEL_COST_MAP=True` and use the bundled copy, which is sufficient for these decisions.
 
 ### What MATE does not serve
 

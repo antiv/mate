@@ -311,7 +311,8 @@ class TestLangGraph(unittest.TestCase):
 
         created = []
 
-        def chat_model(name, generate_content_config=None, api_key=None, base_url=None, context=None):
+        def chat_model(name, generate_content_config=None, api_key=None, base_url=None, context=None,
+                       response_format=None):
             created.append((name, api_key, base_url))
             reply = _provider_down() if name == "openai/primary" else "hello from the fallback"
             return ChatLiteLLM(model=name, streaming=True, api_key="x",
@@ -346,7 +347,8 @@ class TestLangGraph(unittest.TestCase):
         from shared.utils.langgraph.agent_builder import AgentBuilder
         refused = litellm.ContentPolicyViolationError("refused", model="primary", llm_provider="openai")
 
-        def chat_model(name, generate_content_config=None, api_key=None, base_url=None, context=None):
+        def chat_model(name, generate_content_config=None, api_key=None, base_url=None, context=None,
+                       response_format=None):
             reply = refused if name == "openai/primary" else "hello from the fallback"
             return ChatLiteLLM(model=name, streaming=True, api_key="x",
                                model_kwargs={"mock_response": reply})

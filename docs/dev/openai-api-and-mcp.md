@@ -6,6 +6,7 @@ order: 50
 covers:
   - server/openai_routes.py
   - server/openai_translate.py
+  - server/response_format.py
   - server/pat_auth.py
   - shared/utils/mcp/**
 ---
@@ -60,6 +61,11 @@ not an LLM.
   apply to that user. The usage log also tags each row with the user the app named,
   so their number can be counted (see [Counting end users](end-users.md)). One chat-completions request counts as one request against the
   per-minute limit, even when it fans out into several model calls.
+
+- **The answer's format and files.** `response_format` gets the answer as JSON that MATE
+  has checked, `max_tokens` and `temperature` apply to the run, and a PDF can be sent as a
+  `file` part. See
+  [OpenAI compatibility](openai-compatibility.md#json-answers-response_format).
 
 ### Tool calling
 

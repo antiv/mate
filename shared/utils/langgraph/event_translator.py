@@ -100,6 +100,8 @@ def ai_message_to_event(message: AIMessage, author: str, invocation_id: str) -> 
     model_version = (message.response_metadata or {}).get("model_name")
     if model_version:
         event["modelVersion"] = model_version
+    if (message.response_metadata or {}).get("finish_reason") == "length":
+        event["finishReason"] = "MAX_TOKENS"  # as ADK says it
     return event
 
 
