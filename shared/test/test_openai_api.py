@@ -64,11 +64,9 @@ class TestPatAuthentication(unittest.TestCase):
 class TestOpenAIApiEndpoints(unittest.TestCase):
 
     @patch('server.openai_routes.get_database_client')
-    @patch('server.openai_routes.get_pat_user')
-    def test_list_models_filtering(self, mock_get_pat_user, mock_get_db):
+    def test_list_models_filtering(self, mock_get_db):
         # Setup mocks
         mock_user = User(user_id="test_dev", roles='["developer"]')
-        mock_get_pat_user.return_value = mock_user
 
         mock_session = MagicMock()
         mock_get_db.return_value.get_session.return_value = mock_session
@@ -90,7 +88,8 @@ class TestOpenAIApiEndpoints(unittest.TestCase):
 
         # Call the route handler directly
         from server.openai_routes import list_models
-        result = list_models(user=mock_user, workspace_id=1)
+        from server.pat_auth import ApiCaller
+        result = list_models(ApiCaller(mock_user.user_id, 1))
 
         self.assertEqual(result["object"], "list")
         self.assertEqual(len(result["data"]), 1)

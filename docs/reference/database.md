@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**55** tables defined in `shared/utils/models.py`; migrations are at **V079**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**58** tables defined in `shared/utils/models.py`; migrations are at **V080**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -97,6 +97,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V077 | channel links | ✓ | ✓ | ✓ |
 | V078 | channel links per workspace | ✓ | ✓ | ✓ |
 | V079 | knowledge source owner | ✓ | ✓ | ✓ |
+| V080 | client apps | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -706,6 +707,43 @@ Model `PersonalAccessToken`. Model for user Personal Access Tokens (PATs).
 | `last_refused_at` | `DateTime` | — | — | A request with the token after it expired: the last one, and how many, counted at most once a minute (server/pat_auth.py), for the token_refused alert |
 | `refused_count` | `Integer` | not null | `0` | — |
 
+## `client_apps`
+
+Model `ClientApp`. A client app that calls the workspace's agents on /v1 with a key of its own (V080, #649 part 1), without being a person.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `workspace_id` | `Integer` | not null | — | — |
+| `name` | `String(255)` | not null | — | — |
+| `created_by` | `String(255)` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+
+## `client_app_agents`
+
+Model `ClientAppAgent`. An agent a client app may call (V080).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `app_id` | `Integer` | not null | — | — |
+| `agent_name` | `String(255)` | not null | — | — |
+
+## `client_app_keys`
+
+Model `ClientAppKey`. One of a client app's keys (V080): its SHA-256 hash, and the start of it to tell it by.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `app_id` | `Integer` | not null | — | — |
+| `name` | `String(255)` | not null | — | — |
+| `key_hash` | `String(64)` | not null | — | — |
+| `key_prefix` | `String(24)` | not null | — | — |
+| `created_by` | `String(255)` | — | — | — |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `last_used_at` | `DateTime` | — | — | — |
+
 ## `app_authorization_codes`
 
 Model `AppAuthorizationCode`. A code the browser hands a signed-in app on its loopback address (V063), exchanged once with the PKCE verifier (server/app_tokens.py).
@@ -749,7 +787,7 @@ Model `RateLimitConfig`. Model for rate limit and budget configuration per user,
 | Column | Type | Constraints | Default | Notes |
 |---|---|---|---|---|
 | `id` | `Integer` | PK | — | — |
-| `scope` | `String(20)` | not null | — | user, agent, project |
+| `scope` | `String(20)` | not null | — | rate_limit_service.SCOPES |
 | `scope_id` | `String(500)` | not null | — | — |
 | `workspace_id` | `Integer` | not null | `DEFAULT_WORKSPACE_ID` | Its workspace (V046); 1.x code paths write the default one |
 | `requests_per_minute` | `Integer` | — | — | — |

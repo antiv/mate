@@ -91,6 +91,7 @@ There are two kinds of role.
 | `admin` | A platform administrator: the whole dashboard of every workspace, every agent whatever its **Allowed Roles**, and agents may change memory blocks on their behalf. Removing it also makes them a member, not an owner, of the Default workspace, even its last owner, since platform administrators manage Default; ownership of other workspaces stays. |
 | `pending` | Signed in, but not let in yet: no workspace, no agent. New single sign-on users start here. |
 | `widget` | Assigned automatically to visitors who chat through an embedded widget. |
+| `client_app` | Assigned automatically to the users of an app that calls an agent with an [app key](app-keys.md). An agent answers apps only with this role in its **Allowed Roles**. |
 
 **Agent roles** are per workspace, and set on the **Members** page. A role is a
 label: a person can have several, and you can invent your own, such as `support` or
@@ -236,11 +237,12 @@ any more. Edit it, or clear it and save, from the same dialog.
 
 A user record is also created automatically the first time an unknown id reaches an
 agent: as a member of the agent's workspace with the `user` agent role for the API
-and the dashboard, and with the `widget` role for visitors of an embedded widget. On a busy public widget this adds up.
+and the dashboard, with the `widget` role for visitors of an embedded widget, and with the
+`client_app` role for the users of an app. On a busy public widget or app this adds up.
 
 MATE removes such temporary users every night, and **Clean Up Inactive Users** does it
-immediately: a widget visitor's record each time, any other once it is five days old
-(`CLEANUP_USER_TTL_DAYS`). A visitor who comes back gets a new record. It never
+immediately: a widget visitor's or an app user's record each time, any other once it is five days old
+(`CLEANUP_USER_TTL_DAYS`). Someone who comes back gets a new record. It never
 removes:
 
 - the built-in administrator

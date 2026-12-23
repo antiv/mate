@@ -6,7 +6,7 @@ along. Left behind, they are inherited by the next agent created with the same
 name, which may belong to another project and another admin:
 
 - links and settings: its file search store links (which may point at another
-  project's stores), widget keys, chat integrations and triggers, which would
+  project's stores), widget keys, client apps, chat integrations and triggers, which would
   expose or run the new agent; its budgets, alert rules and eval test cases;
 - what its users left with it: stored OAuth credentials (Google Drive, Calendar),
   conversations on both runtimes, the memory built from them, and app-wide state;
@@ -61,7 +61,7 @@ def delete_agent_rows(session: Session, agent_names: Iterable[str]) -> Dict[str,
     should remove once the transaction has committed. Does not commit.
     """
     from .models import (AgentFileSearchStore, AgentTrigger, AlertRule, ChannelIntegration,
-                         Credential, EvalResult, LangGraphEvent, LangGraphSession, MemoryEvent,
+                         ClientAppAgent, Credential, EvalResult, LangGraphEvent, LangGraphSession, MemoryEvent,
                          MemorySession, RateLimitConfig, TestCase, WidgetApiKey)
 
     names: List[str] = sorted({n for n in agent_names if n})
@@ -79,6 +79,7 @@ def delete_agent_rows(session: Session, agent_names: Iterable[str]) -> Dict[str,
     delete("agent_file_search_stores",
            session.query(AgentFileSearchStore).filter(AgentFileSearchStore.agent_name.in_(names)))
     delete("widget_api_keys", session.query(WidgetApiKey).filter(WidgetApiKey.agent_name.in_(names)))
+    delete("client_app_agents", session.query(ClientAppAgent).filter(ClientAppAgent.agent_name.in_(names)))
     # An integration's limit first: a later integration may get the same id
     integration_ids = [str(i) for (i,) in session.query(ChannelIntegration.id).filter(
         ChannelIntegration.agent_name.in_(names))]
@@ -169,7 +170,7 @@ def rename_agent_rows(session: Session, old_name: str, new_name: str) -> Dict[st
     agent's workspace move, as another workspace may have had the old name before.
     What its users left with it moves by move_conversations()."""
     from .models import (AgentConfig, AgentFileSearchStore, AgentTrigger, AlertRule,
-                         ChannelIntegration, RateLimitConfig, ResponseFeedback, TestCase,
+                         ChannelIntegration, ClientAppAgent, RateLimitConfig, ResponseFeedback, TestCase,
                          WidgetApiKey, DEFAULT_WORKSPACE_ID)
     from .workspaces import agent_workspace, in_projects_of
 
@@ -199,6 +200,7 @@ def rename_agent_rows(session: Session, old_name: str, new_name: str) -> Dict[st
     for label, model, column in (
             ("agent_file_search_stores", AgentFileSearchStore, AgentFileSearchStore.agent_name),
             ("widget_api_keys", WidgetApiKey, WidgetApiKey.agent_name),
+            ("client_app_agents", ClientAppAgent, ClientAppAgent.agent_name),
             ("channel_integrations", ChannelIntegration, ChannelIntegration.agent_name),
             ("agent_triggers", AgentTrigger, AgentTrigger.agent_name),
             ("test_cases", TestCase, TestCase.agent_name)):
@@ -294,11 +296,12 @@ def left_behind(session: Session, name: str) -> bool:
     traces, which the trace pages keep to the workspace they record, or to the default
     one when they record none."""
     from .models import (AgentFileSearchStore, AgentTrigger, AlertRule, ChannelIntegration,
-                         Credential, LangGraphSession, MemorySession, RateLimitConfig,
+                         ClientAppAgent, Credential, LangGraphSession, MemorySession, RateLimitConfig,
                          TestCase, WidgetApiKey)
 
     for column in (AgentFileSearchStore.agent_name, WidgetApiKey.agent_name,
-                   ChannelIntegration.agent_name, AgentTrigger.agent_name, TestCase.agent_name,
+                   ClientAppAgent.agent_name, ChannelIntegration.agent_name, AgentTrigger.agent_name,
+                   TestCase.agent_name,
                    Credential.app_name, MemorySession.app_name, LangGraphSession.app_name):
         if session.query(column).filter(column == name).first():
             return True

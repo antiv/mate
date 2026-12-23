@@ -1361,6 +1361,56 @@ class PersonalAccessToken(Base):
         }
 
 
+class ClientApp(Base):
+    """A client app that calls the workspace's agents on /v1 with a key of its own (V080,
+    #649 part 1), without being a person. client_app_agents names the agents it may call,
+    client_app_keys its keys. See shared/utils/client_apps.py."""
+
+    __tablename__ = 'client_apps'
+    __table_args__ = (Index('idx_client_apps_workspace', 'workspace_id'),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    workspace_id = Column(Integer, nullable=False)
+    name = Column(String(255), nullable=False)
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class ClientAppAgent(Base):
+    """An agent a client app may call (V080)."""
+
+    __tablename__ = 'client_app_agents'
+    __table_args__ = (
+        UniqueConstraint('app_id', 'agent_name', name='uq_client_app_agents'),
+        Index('idx_client_app_agents_agent', 'agent_name'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    app_id = Column(Integer, nullable=False)
+    agent_name = Column(String(255), nullable=False)
+
+
+class ClientAppKey(Base):
+    """One of a client app's keys (V080): its SHA-256 hash, and the start of it to tell it
+    by. An app has as many as it needs, so a new version ships a new one while the
+    versions already installed keep theirs. Revoking a key deletes the row."""
+
+    __tablename__ = 'client_app_keys'
+    __table_args__ = (
+        UniqueConstraint('key_hash', name='uq_client_app_keys_hash'),
+        Index('idx_client_app_keys_app', 'app_id'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    app_id = Column(Integer, nullable=False)
+    name = Column(String(255), nullable=False)
+    key_hash = Column(String(64), nullable=False)
+    key_prefix = Column(String(24), nullable=False)
+    created_by = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
+
+
 class AppAuthorizationCode(Base):
     """A code the browser hands a signed-in app on its loopback address (V063), exchanged
     once with the PKCE verifier (server/app_tokens.py). Only its hash is kept."""
@@ -1428,7 +1478,7 @@ class RateLimitConfig(Base):
     __tablename__ = 'rate_limit_config'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    scope = Column(String(20), nullable=False)  # user, agent, project
+    scope = Column(String(20), nullable=False)  # rate_limit_service.SCOPES
     scope_id = Column(String(500), nullable=False)
     # Its workspace (V046); 1.x code paths write the default one
     workspace_id = Column(Integer, nullable=False, default=DEFAULT_WORKSPACE_ID,

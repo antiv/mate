@@ -1320,6 +1320,27 @@ class DashboardServer:
             self._require_in_workspace(ctx, project_id=int(scope_id))
         elif scope == "integration":
             self._workspace_integration_row(ctx, scope_id)
+        elif scope == "app":
+            self._require_client_app(ctx, scope_id)
+
+    def _require_client_app(self, ctx: RequestContext, app_id: Any) -> None:
+        """404 unless the client app is the workspace's."""
+        from shared.utils.models import ClientApp
+        session = self.db_client.get_session() if self.db_client else None
+        if not session:
+            raise HTTPException(status_code=500, detail="Database unavailable")
+        try:
+            if not str(app_id).isdigit() or not session.query(ClientApp.id).filter(
+                    ClientApp.id == int(app_id), ClientApp.workspace_id == ctx.workspace_id).first():
+                raise HTTPException(status_code=404, detail="App not found")
+        finally:
+            session.close()
+
+    def _client_app_usage(self, ctx: RequestContext, app_id: int) -> Any:
+        """What the users of the workspace's client app did together (blocking)."""
+        from shared.utils.rate_limit_service import get_rate_limit_service
+        self._require_client_app(ctx, app_id)
+        return get_rate_limit_service().get_app_usage(app_id, ctx.workspace_id)
 
     def _workspace_integration_row(self, ctx: RequestContext, integration_id: Any) -> Any:
         """The channel integration, detached, if it is the workspace's; 404 otherwise."""
@@ -5734,16 +5755,20 @@ class DashboardServer:
             include_sub_agents: bool = False,
             workspace: bool = False,
             integration_id: Optional[int] = None,
+            app_id: Optional[int] = None,
         ):
             """Get current usage vs limits for user/agent/project, a user's in this
-            workspace; with workspace=true, the whole workspace's; with integration_id,
-            what the people of that channel integration did together."""
+            workspace; with workspace=true, the whole workspace's; with integration_id
+            or app_id, what the people of that channel integration or client app did
+            together."""
             from shared.utils.rate_limit_service import get_rate_limit_service
             svc = get_rate_limit_service()
             if workspace:
                 usage = await asyncio.to_thread(svc.get_workspace_usage, ctx.workspace_id)
             elif integration_id is not None:
                 usage = await asyncio.to_thread(self._integration_usage, ctx, integration_id)
+            elif app_id is not None:
+                usage = await asyncio.to_thread(self._client_app_usage, ctx, app_id)
             else:
                 await run_in_threadpool(self._require_in_workspace, ctx, agent_name=agent_name, project_id=project_id)
                 usage = svc.get_usage_snapshot(
@@ -5773,7 +5798,7 @@ class DashboardServer:
             """Create or update rate limit config. A workspace budget (scope workspace)
             is the current workspace's, whatever scope_id says."""
             from shared.utils.rate_limit_service import (
-                NOT_FOR_INTEGRATION, NOT_FOR_WORKSPACE, SCOPES, get_rate_limit_service,
+                GROUP_SCOPES, NOT_FOR_INTEGRATION, NOT_FOR_WORKSPACE, SCOPES, get_rate_limit_service,
             )
             body = json.loads(request_raw)
             scope = body.get("scope")
@@ -5783,17 +5808,17 @@ class DashboardServer:
                 if given:
                     raise HTTPException(status_code=400,
                                         detail=f"A workspace budget can't have {', '.join(given)}")
-            if scope == "integration":
+            if scope in GROUP_SCOPES:
                 given = [key for key in NOT_FOR_INTEGRATION if body.get(key) not in (None, "")]
                 if given or body.get("block_unpriced"):
-                    raise HTTPException(status_code=400, detail=f"An integration's limit can't have "
+                    raise HTTPException(status_code=400, detail=f"An {scope}'s limit can't have "
                                         f"{', '.join(given or ['block_unpriced'])}")
             scope_id = body.get("scope_id")
             if not scope or not scope_id:
                 raise HTTPException(status_code=400, detail="scope and scope_id required")
             if scope not in SCOPES:
                 raise HTTPException(status_code=400,
-                                    detail="scope must be user, agent, project, workspace or integration")
+                                    detail="scope must be user, agent, project, workspace, integration or app")
             self._require_scope_in_workspace(ctx, scope, str(scope_id))
             import math
             budgets = {}
@@ -5847,7 +5872,7 @@ class DashboardServer:
             from shared.utils.rate_limit_service import SCOPES, get_rate_limit_service
             if scope not in SCOPES:
                 raise HTTPException(status_code=400,
-                                    detail="scope must be user, agent, project, workspace or integration")
+                                    detail="scope must be user, agent, project, workspace, integration or app")
             svc = get_rate_limit_service()
             if not svc.delete_config(scope=scope, scope_id=scope_id, workspace_id=ctx.workspace_id):
                 raise HTTPException(status_code=404, detail="Config not found")
@@ -9708,6 +9733,19 @@ class DashboardServer:
                 "username": ctx.user_id,
                 "projects": projects,
                 "agents": [{"name": a.get("name", ""), "type": a.get("type", ""), "project_id": a.get("project_id"), "parent_agents": a.get("parent_agents") or []} for a in agents],
+                "is_admin": True,
+            })
+
+        # ── Client apps and their keys (server/client_app_routes.py) ───────────
+
+        @self.app.get("/dashboard/app-keys", response_class=HTMLResponse, tags=["Dashboard - Pages"])
+        def dashboard_app_keys(request: Request, ctx: RequestContext = Depends(get_request_context)):
+            if not ctx.is_admin:
+                return RedirectResponse(url="/dashboard/workroom", status_code=302)
+            return self.templates.TemplateResponse(request, "dashboard/app_keys.html", {
+                "request": request,
+                "page_title": "App keys",
+                "username": ctx.user_id,
                 "is_admin": True,
             })
 

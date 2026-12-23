@@ -84,13 +84,14 @@ Nobody else is remembered: widget visitors without an id, triggers, A2A calls an
 
 The agent page's **Memory** tab, for a root agent, lists the people the agent
 remembers, the most recently updated first: how they came (a signed-in user, a widget
-visitor with the key's name, or a user an app names, with the token's owner), how many
+visitor with the key's name, or a user an app names, with the token's owner or `client_app_` and the app's number), how many
 facts it keeps of them, and when it last changed. A person is shown by the start of a
 code made from who they are, never by a name or an id, which MATE doesn't keep.
 
 - **Find a person** by what they are known by: a user's id; a widget key and the
   visitor's id; or the user id of the app token's owner and the name the app gives its
-  user. What you type makes the code and is not kept. **Show everyone** goes back to
+  user, with `client_app_<number>` in place of the owner for an app with an
+  [app key](app-keys.md). What you type makes the code and is not kept. **Show everyone** goes back to
   the list.
 - **Memories** shows a person's facts, when each was last said or confirmed, and when
   it expires.

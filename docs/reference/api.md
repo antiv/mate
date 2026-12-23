@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **384** routes. 45 have no docstring and so no summary here.
+Every HTTP route declared in the code: **391** routes. 51 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 357 routes.
+Port 8000. Everything a browser or an external client talks to. 364 routes.
 
 ### Authentication
 
@@ -109,6 +109,19 @@ Agent configuration and management API endpoints.
 | `DELETE` | `/dashboard/api/alert-rules/{rule_id}` | Delete an alert rule | shared/utils/dashboard/dashboard_server.py · delete_alert_rule |
 | `PUT` | `/dashboard/api/alert-rules/{rule_id}` | Update an alert rule | shared/utils/dashboard/dashboard_server.py · update_alert_rule |
 | `POST` | `/dashboard/api/alert-rules/{rule_id}/test` | Measure the rule now and send a test notification | shared/utils/dashboard/dashboard_server.py · test_alert_rule |
+
+### Dashboard - App Keys
+
+Client apps and the keys they call agents with.
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `GET` | `/dashboard/api/client-apps` | — | server/client_app_routes.py · list_client_apps |
+| `POST` | `/dashboard/api/client-apps` | — | server/client_app_routes.py · create_client_app |
+| `DELETE` | `/dashboard/api/client-apps/{client_app_id}` | — | server/client_app_routes.py · delete_client_app |
+| `PUT` | `/dashboard/api/client-apps/{client_app_id}` | — | server/client_app_routes.py · update_client_app |
+| `POST` | `/dashboard/api/client-apps/{client_app_id}/keys` | A new key beside the app's others | server/client_app_routes.py · create_app_key |
+| `DELETE` | `/dashboard/api/client-apps/{client_app_id}/keys/{app_key_id}` | — | server/client_app_routes.py · revoke_app_key |
 
 ### Dashboard - Approvals
 
@@ -304,6 +317,7 @@ Web interface pages for system management.
 | `GET` | `/dashboard/agents/{agent_name}` | An agent's page: its settings in the agent editor | shared/utils/dashboard/dashboard_server.py · dashboard_agent_page |
 | `GET` | `/dashboard/alerts` | — | shared/utils/dashboard/dashboard_server.py · dashboard_alerts |
 | `GET` | `/dashboard/api/palette` | The agents and the caller's own recent sessions the command palette jumps to | shared/utils/dashboard/dashboard_server.py · command_palette |
+| `GET` | `/dashboard/app-keys` | — | shared/utils/dashboard/dashboard_server.py · dashboard_app_keys |
 | `GET` | `/dashboard/approvals` | — | shared/utils/dashboard/dashboard_server.py · dashboard_approvals |
 | `GET` | `/dashboard/audit-logs` | Dashboard audit log viewer | shared/utils/dashboard/dashboard_server.py · dashboard_audit_logs |
 | `GET` | `/dashboard/docs` | Dashboard docs page | shared/utils/dashboard/dashboard_server.py · dashboard_docs |
@@ -372,7 +386,7 @@ Rate limit and budget configuration API endpoints.
 |---|---|---|---|
 | `GET` | `/dashboard/api/rate-limits` | Get rate limit configs, optionally filtered by scope (user, agent, project, workspace) | shared/utils/dashboard/dashboard_server.py · get_rate_limits_api |
 | `POST` | `/dashboard/api/rate-limits` | Create or update rate limit config | shared/utils/dashboard/dashboard_server.py · upsert_rate_limit_api |
-| `GET` | `/dashboard/api/rate-limits/usage` | Get current usage vs limits for user/agent/project, a user's in this workspace; with workspace=true, the whole workspace's; with integration_id, what the people of that channel | shared/utils/dashboard/dashboard_server.py · get_rate_limit_usage_api |
+| `GET` | `/dashboard/api/rate-limits/usage` | Get current usage vs limits for user/agent/project, a user's in this workspace; with workspace=true, the whole workspace's; with integration_id or app_id, what the people of tha | shared/utils/dashboard/dashboard_server.py · get_rate_limit_usage_api |
 | `DELETE` | `/dashboard/api/rate-limits/{scope}/{scope_id:path}` | Delete rate limit config | shared/utils/dashboard/dashboard_server.py · delete_rate_limit_api |
 
 ### Dashboard - Server Control
@@ -553,7 +567,7 @@ Example endpoints demonstrating authentication patterns.
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
 | `POST` | `/v1/chat/completions` | Execute a MATE agent using the OpenAI completions schema | server/openai_routes.py · chat_completions |
-| `GET` | `/v1/models` | List the active root agents of the caller's workspace that have expose_as_model = True | server/openai_routes.py · list_models |
+| `GET` | `/v1/models` | List the active root agents of the caller's workspace that have expose_as_model = True, and for an app's key only those the app may call | server/openai_routes.py · list_models |
 
 ### Proxy - ADK API
 

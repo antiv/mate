@@ -149,7 +149,7 @@ def _parent_effective_tools(
 
     if "code_executor" in families and parent_name:
         from .tool_factory import ToolFactory
-        if ToolFactory._agent_has_widget_key(parent_name):
+        if ToolFactory._agent_has_widget_key(parent_name) or ToolFactory._agent_in_client_app(parent_name):
             families.discard("code_executor")
 
     return families

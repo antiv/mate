@@ -15,6 +15,7 @@ What a move does:
 - the agents' model keys, and the secrets in their MCP servers and tools, are removed,
   and the same in each of their versions, which go to the target project too, so a
   rollback can't bring back the source's key;
+- a client app of the source workspace no longer calls it (client_apps.py);
 - widget keys and channel integrations stay in the source workspace, disabled; the
   target gets a copy of each integration without its token, secret and bot, switched
   off (integration_carry);
@@ -55,7 +56,7 @@ from .integration_carry import copy as copy_integration, name_of as integration_
 from .models import (
     AgentConfig, AgentConfigVersion, AgentFileSearchStore, AgentMove, AgentTrigger, AlertRule,
     ApprovalRequest, ChannelIntegration, FileSearchStore, KnowledgeSource, LangGraphSession, Project,
-    MemoryBlock, MemoryBlockVersion, RateLimitConfig, TestCase, WidgetApiKey, WizardSession, Workspace,
+    MemoryBlock, MemoryBlockVersion, RateLimitConfig, ClientApp, ClientAppAgent, TestCase, WidgetApiKey, WizardSession, Workspace,
     WorkspaceMember, parse_roles,
 )
 from .person_memory import count_of_agents, move_agents
@@ -298,6 +299,8 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
              + _role_notes(session, agents, target_workspace) + carried_notes(skills))
 
     widget_keys = session.query(WidgetApiKey).filter(WidgetApiKey.agent_name.in_(names)).all()
+    app_links = session.query(ClientAppAgent, ClientApp.name).join(
+        ClientApp, ClientApp.id == ClientAppAgent.app_id).filter(ClientAppAgent.agent_name.in_(names)).all()
     integrations = session.query(ChannelIntegration).filter(ChannelIntegration.agent_name.in_(names)).all()
     triggers = session.query(AgentTrigger).filter(AgentTrigger.agent_name.in_(names)).all()
     test_cases = session.query(TestCase).filter(
@@ -332,6 +335,7 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         "blocked": blocked,
         "to_enter": to_enter,
         "widget_keys_disabled": [key.label or f"key {key.id}" for key in widget_keys],
+        "client_apps_left": [{"agent": link.agent_name, "app": app} for link, app in app_links],
         "integrations_disabled": [i.label or i.team_name or f"{i.platform} {i.id}" for i in integrations],
         "integrations_to_enter": [integration_name(i) for i in integrations],
         "triggers_moved": len(triggers),
@@ -390,7 +394,7 @@ def _move_agents(session: Session, agents: List[AgentConfig], source_project: in
         case.workspace_id = target_workspace
     if skills:
         result["skills"] = carry_between(session, source_workspace, target_workspace, tool_configs, moved_by)
-    for link, _ in store_links:
+    for link, _ in store_links + app_links:
         session.delete(link)
 
     archive_names: Dict[str, str] = {}

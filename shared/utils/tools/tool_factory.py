@@ -250,8 +250,8 @@ class ToolFactory:
 
     @classmethod
     def code_executor_allowed(cls, config: Dict[str, Any]) -> bool:
-        """Whether this agent may run code on the host: its workspace has FEATURE_CODE
-        and no widget key reaches it. The code executor and a skill's scripts
+        """Whether this agent may run code on the host: its workspace has FEATURE_CODE,
+        no widget key and no client app reaches it. The code executor and a skill's scripts
         (skill_tools.scripts_allowed) both ask."""
         agent_name = config.get('name')
         if not may_use(FEATURE_CODE, agent_name, config.get('project_id')):
@@ -267,7 +267,31 @@ class ToolFactory:
                 agent_name,
             )
             return False
+        if agent_name and cls._agent_in_client_app(agent_name):
+            logger.error(
+                "Refusing code_executor for agent '%s': a client app calls it, or an agent "
+                "above it, with a key anyone can take out of the app. Remove the agent from "
+                "the app under App keys.", agent_name)
+            return False
         return True
+
+    @staticmethod
+    def _agent_in_client_app(agent_name: str) -> bool:
+        """True when a client app may call this agent or an agent above it (client_apps.py).
+        Whether the app has a key doesn't matter: one is a click away. Fails closed, as
+        _agent_has_widget_key does."""
+        session = None
+        try:
+            from ..client_apps import reached_by_app
+            from ..database_client import get_database_client
+            session = get_database_client().get_session()
+            return reached_by_app(session, agent_name)
+        except Exception as e:
+            logger.error("code_executor client-app check failed (%s); refusing the tool", e)
+            return True
+        finally:
+            if session is not None:
+                session.close()
 
     @staticmethod
     def _agent_has_widget_key(agent_name: str) -> bool:

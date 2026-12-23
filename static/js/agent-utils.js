@@ -301,6 +301,7 @@ function moveSections(data) {
         ([trigger, fields]) => fields.map(f => `Trigger ${trigger}: ${f}`));
     const stays = [
         ...(data.widget_keys_disabled || []).map(k => `Widget key ${k} (disabled)`),
+        ...(data.client_apps_left || []).map(a => `App ${a.app}, which can no longer call ${a.agent}`),
         ...(data.integrations_disabled || []).map(i => `Channel integration ${i} (disabled)`),
         ...(data.file_search_left_out || []).map(s => `File-search store ${s.store}, linked to ${s.agent}`),
         ...(data.rate_limits_left || []).map(n => `Budget of ${n}`),

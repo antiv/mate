@@ -1,7 +1,8 @@
 /**
  * Rate Limits page — MATE Dashboard (GET /dashboard/api/rate-limits): the workspace's
  * configs, a dialog that adds or edits one, and the usage of a scope beside its limits.
- * An integration's config is picked from the workspace's channel integrations.
+ * An integration's config is picked from the workspace's channel integrations, an app's
+ * from its client apps (App keys).
  */
 
 // Handlers this page's markup calls through data-click (csp-actions.js)
@@ -18,6 +19,8 @@ const RateLimitsPage = (function () {
     let usageConfig = null;
     // The workspace's channel integrations, by id, for the integration scope
     let integrations = {};
+    // Its client apps' names, by id, for the app scope
+    let apps = {};
     const PLATFORM_NAMES = { slack: 'Slack', telegram: 'Telegram', whatsapp: 'WhatsApp' };
 
     function el(id) { return document.getElementById(id); }
@@ -43,6 +46,7 @@ const RateLimitsPage = (function () {
     function _scopeName(c) {
         if (c.scope === 'workspace') return 'Whole workspace';
         if (c.scope === 'integration') return _integrationName(c.scope_id);
+        if (c.scope === 'app') return `App: ${apps[c.scope_id] || c.scope_id}`;
         return `${c.scope}:${c.scope_id}`;
     }
 
@@ -56,6 +60,18 @@ const RateLimitsPage = (function () {
         el('formIntegrationId').innerHTML = Object.keys(integrations).length
             ? Object.keys(integrations).map((id) => `<option value="${esc(id)}">${esc(_integrationName(id))}</option>`).join('')
             : '<option value="">No integrations in this workspace</option>';
+    }
+
+    async function _loadApps() {
+        try {
+            const res = await apiCall('/dashboard/api/client-apps');
+            apps = Object.fromEntries((res.apps || []).map((a) => [String(a.id), a.name]));
+        } catch (e) {
+            apps = {};
+        }
+        el('formAppId').innerHTML = Object.keys(apps).length
+            ? Object.keys(apps).map((id) => `<option value="${esc(id)}">${esc(apps[id])}</option>`).join('')
+            : '<option value="">No apps in this workspace</option>';
     }
 
     async function loadConfigs() {
@@ -83,8 +99,8 @@ const RateLimitsPage = (function () {
             loadWorkspaceUsage(true);
             return;
         }
-        if (scope === 'integration') {
-            apiCall(`/dashboard/api/rate-limits/usage?integration_id=${encodeURIComponent(scopeId)}`)
+        if (scope === 'integration' || scope === 'app') {
+            apiCall(`/dashboard/api/rate-limits/usage?${scope}_id=${encodeURIComponent(scopeId)}`)
                 .then((res) => _showUsage(res, false));
             return;
         }
@@ -148,25 +164,29 @@ const RateLimitsPage = (function () {
     }
 
     // A workspace budget names no scope id, and has no per-caller limits; an
-    // integration's is picked from the list, and counts requests and tokens only
+    // integration's or an app's is picked from the list, and counts requests and tokens only
     function _syncScope() {
         const workspace = el('formScope').value === 'workspace';
         const integration = el('formScope').value === 'integration';
-        el('formScopeIdRow').hidden = workspace || integration;
-        el('formScopeId').required = !workspace && !integration;
+        const app = el('formScope').value === 'app';
+        const group = integration || app;
+        el('formScopeIdRow').hidden = workspace || group;
+        el('formScopeId').required = !workspace && !group;
+        el('formAppRow').hidden = !app;
+        el('formAppId').required = app;
         el('formWorkspaceNote').hidden = !workspace;
         el('formIntegrationNote').hidden = !integration;
         el('formIntegrationRow').hidden = !integration;
         el('formIntegrationId').required = integration;
         const off = new Set(workspace ? ['formRequestsPerMin', 'formMaxTokensPerRequest']
-            : integration ? ['formMaxTokensPerRequest', 'formUsdPerDay', 'formUsdPerMonth'] : []);
+            : group ? ['formMaxTokensPerRequest', 'formUsdPerDay', 'formUsdPerMonth'] : []);
         for (const id of ['formRequestsPerMin', 'formMaxTokensPerRequest', 'formUsdPerDay', 'formUsdPerMonth']) {
             el(id).disabled = off.has(id);
             if (off.has(id)) el(id).value = '';
         }
         for (const id of ['formBlockUnpriced', 'formIncludeSubAgents']) {
-            el(id).disabled = integration;
-            if (integration) el(id).checked = false;
+            el(id).disabled = group;
+            if (group) el(id).checked = false;
         }
     }
 
@@ -177,6 +197,7 @@ const RateLimitsPage = (function () {
         el('formScope').disabled = false;
         el('formScopeId').disabled = false;
         el('formIntegrationId').disabled = false;
+        el('formAppId').disabled = false;
         _syncScope();
         mateDialog.open('configModal', { focus: 'formScope' });
     }
@@ -192,6 +213,8 @@ const RateLimitsPage = (function () {
         el('formScopeId').disabled = true;
         el('formIntegrationId').value = c.scope === 'integration' ? c.scope_id : '';
         el('formIntegrationId').disabled = true;
+        el('formAppId').value = c.scope === 'app' ? c.scope_id : '';
+        el('formAppId').disabled = true;
         el('formRequestsPerMin').value = c.requests_per_minute || '';
         el('formTokensPerHour').value = c.tokens_per_hour || '';
         el('formTokensPerDay').value = c.tokens_per_day || '';
@@ -221,7 +244,8 @@ const RateLimitsPage = (function () {
         const scope = el('formScope').value;
         const body = {
             scope,
-            scope_id: scope === 'integration' ? el('formIntegrationId').value : el('formScopeId').value,
+            scope_id: scope === 'integration' ? el('formIntegrationId').value
+                : scope === 'app' ? el('formAppId').value : el('formScopeId').value,
             // As before: an empty or 0 count is no limit
             requests_per_minute: el('formRequestsPerMin').value ? int(el('formRequestsPerMin').value) : null,
             tokens_per_hour: el('formTokensPerHour').value ? int(el('formTokensPerHour').value) : null,
@@ -252,7 +276,7 @@ const RateLimitsPage = (function () {
     document.addEventListener('DOMContentLoaded', () => {
         el('formScope').addEventListener('change', _syncScope);
         el('configForm').addEventListener('submit', _save);
-        _loadIntegrations().then(loadConfigs);
+        Promise.all([_loadIntegrations(), _loadApps()]).then(loadConfigs);
     });
 
     return { closeModal, remove, edit, loadUsage, loadUsageFor, loadWorkspaceUsage, openAdd };

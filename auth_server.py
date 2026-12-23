@@ -154,6 +154,7 @@ tags_metadata = [
     {"name": "Widget", "description": "Embeddable chat widget endpoints (public, authenticated via widget API key)"},
     {"name": "Widget - Admin API", "description": "Widget admin API for agent, memory blocks, and file management"},
     {"name": "Dashboard - Widget Keys", "description": "Widget API key management endpoints"},
+    {"name": "Dashboard - App Keys", "description": "Client apps and the keys they call agents with"},
     {"name": "Dashboard - Triggers", "description": "Trigger management API endpoints (cron, webhook, output routing)"},
     {"name": "Dashboard - Docs", "description": "Documentation pages and search, served from the docs/ folder"},
     {"name": "Examples", "description": "Example endpoints demonstrating authentication patterns"},
@@ -426,6 +427,7 @@ from server.browser_routes import router as browser_router
 from server.knowledge_routes import router as knowledge_router
 from server.memory_routes import router as memory_router, profile_router as profile_facts_router
 from server.handoff_routes import router as handoff_router
+from server.client_app_routes import router as client_app_router
 from server.openai_routes import router as openai_router
 from server.widget_routes import (
     router as widget_router,
@@ -459,6 +461,7 @@ app.include_router(openai_router)
 app.include_router(widget_router)
 app.include_router(widget_admin_api_router)
 app.include_router(dashboard_widget_router)
+app.include_router(client_app_router)
 app.include_router(wizard_router)
 app.include_router(slack_router)
 app.include_router(telegram_router)
