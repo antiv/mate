@@ -155,6 +155,7 @@ the key and address the call would go with, and is left out when it would leave:
 | Knowledge search | the source's model, or `KNOWLEDGE_EMBEDDING_MODEL` | Keyword search, for the same reason |
 | [Long-term memory](long-term-memory.md): what to remember | the memory settings' model, else the agent's | Nothing is remembered from the conversation |
 | Long-term memory: finding the closest facts | `KNOWLEDGE_EMBEDDING_MODEL` | Keyword search, for the same reason as memory search |
+| [Hand-over](handoff.md): the summary for the team | the hand-over settings' `summary_model`, else the agent's | No summary is written |
 | The hallucination guardrail | the guardrail's model | The check is skipped, and its log says why |
 | An eval judged by a model | the case's judge, or `EVAL_JUDGE_MODEL` | The case is skipped, and its result says why |
 | Suggesting a fix to the instruction | `EVAL_IMPROVE_MODEL` | Refused, with the reason |

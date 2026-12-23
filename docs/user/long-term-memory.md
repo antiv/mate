@@ -64,10 +64,12 @@ Only people the agent knows by an id:
   are one person to the agent;
 - [widget](widget.md) visitors, by the id their browser keeps. In another browser, or
   after clearing it, they are a new person. A name a site sends with the widget's key
-  in `X-MATE-End-User` is not remembered: anyone with the key could send it.
+  in `X-MATE-End-User` is not remembered: anyone with the key could send it;
+- people who write to the agent on [Slack](slack.md), [Telegram](telegram.md) or
+  [WhatsApp](whatsapp.md), each by their id there. The same person on two platforms is
+  two people to the agent.
 
-Nobody else is remembered: widget visitors without an id, triggers, Slack, A2A calls and
-evals.
+Nobody else is remembered: widget visitors without an id, triggers, A2A calls and evals.
 
 ## Change or turn it off
 
@@ -107,7 +109,7 @@ what was kept, and **Delete all** removes it before it expires.
 
 **The person themselves** can see and delete what the agent they talk to keeps of
 them, its memories and their [profile facts](users-and-roles.md#profiles), from the
-chat itself, in the website widget and in Slack:
+chat itself, in the website widget, Slack, Telegram and WhatsApp:
 
 - `/memories` lists them, each with a number.
 - `/forget 12` deletes number 12. `/forget all` deletes everything that agent keeps of
@@ -117,12 +119,12 @@ The command is answered without the agent and doesn't become part of the convers
 An anonymous visitor is told that nothing is kept about them. In Slack it works as a
 slash command, which only the person sees ([Slack](slack.md#what-the-agent-keeps-about-you)),
 or typed in a direct message; mentioned in a channel, the bot asks for a direct message
-instead of listing them where others can read.
+instead of listing them where others can read. In a Telegram group it does the same.
 
 They can also see and delete what every agent of a workspace keeps, through an app that
 offers it. The server has the routes
-([A client's contract](../dev/client-contract.md#memories)); the dashboard, MATE
-Workroom and the widget's chat don't show them yet.
+([A client's contract](../dev/client-contract.md#memories)); the dashboard and
+the widget's chat don't list every agent's.
 
 - **A signed-in user:** an app signed in as them calls `/api/client/memories`.
 - **A user an app names:** that app sends the same request with their name in
