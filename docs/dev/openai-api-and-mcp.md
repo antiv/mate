@@ -27,6 +27,7 @@ An exposed agent appears to the client as a model.
 2. Create a personal access token from the account menu. The user needs the `admin`
    role, or an agent role listed in `ALLOWED_API_ROLES` (default `admin`,
    `developer`) in the token's workspace.
+   For an app you give to other people, create an [app key](../user/app-keys.md) instead.
 3. Point the client at `https://<your-mate>/v1` with the token as the API key.
 
 ```bash
@@ -38,7 +39,7 @@ curl https://your-mate.example.com/v1/chat/completions \
 
 | Route | Returns |
 |---|---|
-| `GET /v1/models` | Active root agents of the token's workspace with `expose_as_model` set. |
+| `GET /v1/models` | Active root agents of the token's workspace with `expose_as_model` set; for an app key, those of them the app was given. |
 | `POST /v1/chat/completions` | One agent turn, streamed or not. |
 
 ### What the agent does with a request
@@ -54,7 +55,8 @@ not an LLM.
   of them gets their own sessions. See [OpenAI compatibility](openai-compatibility.md#conversation-identity).
 - **The client's system prompt** is passed along as context with the opening
   message. It does not replace the agent's configured instruction.
-- **The user** is the owner of the token. Role checks, usage logs and rate limits
+- **The user** is the owner of the token, or for an app key a user of the app's own
+  ([App keys](auth-and-access.md#app-keys)). Role checks, usage logs and rate limits
   apply to that user. The usage log also tags each row with the user the app named,
   so their number can be counted (see [Counting end users](end-users.md)). One chat-completions request counts as one request against the
   per-minute limit, even when it fans out into several model calls.

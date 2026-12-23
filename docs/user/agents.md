@@ -258,7 +258,8 @@ Type a role and press Enter, or pick one the workspace already uses: the list of
 the roles of the workspace's members and agents, and each role on the agent says how
 many members hold it, so a role nobody has stands out. A role is letters, digits,
 `_`, `.` and `-`. Add `widget` for an agent that answers on a website: the widget's
-anonymous visitors get that role ([Widget](widget.md)).
+anonymous visitors get that role ([Widget](widget.md)). Add `client_app` for one that
+an app calls with an [app key](app-keys.md).
 
 A person who is refused gets a message naming the roles required and the roles they
 have, and the refusal is recorded in the audit log. Members' roles are set on the
@@ -269,7 +270,7 @@ have, and the refusal is recorded in the audit log. Members' roles are set on th
 | Switch | Where | Effect |
 |---|---|---|
 | **Disabled** | Basics | Takes the agent out of service without deleting it. |
-| **Expose as model** | Basics | Makes the agent callable as a model through the OpenAI-compatible API. |
+| **Expose as model** | Basics | Makes the agent callable as a model through the OpenAI-compatible API, with a [personal access token](personal-access-tokens.md) or an [app key](app-keys.md). |
 | **Debug mode** | Basics | Shows detailed error messages in the chat instead of a generic one. |
 | **Hardcoded** | Advanced | Marks an agent whose code lives in the repository rather than in the database. Only a platform administrator can set it; for others it is greyed out. |
 
@@ -357,8 +358,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
     a Drive or S3 copy waits for a key.
   - Afterwards the agent server loads every agent again. If it doesn't answer, the
     result asks you to restart it: until then it may run the agents as they were.
-  - Personal access tokens, MCP clients and A2A callers of this workspace no longer
-    reach the agent.
+  - Personal access tokens, apps, MCP clients and A2A callers of this workspace no
+    longer reach the agent. The dialog names the apps that lose it.
 
   The result also says what the target workspace lacks: a key for the model, an
   agent role the agent is allowed for, or the Slack app its approval requests are
@@ -403,8 +404,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
 Deleting an agent, or the project it is in, cannot be undone. It removes, with the
 agent:
 
-- what it is connected to: its file-search store links, widget keys, Slack
-  integrations and triggers;
+- what it is connected to: its file-search store links, widget keys, the apps
+  that may call it, Slack integrations and triggers;
 - its settings: budgets, alert rules, eval test cases and their results, version
   history;
 - what people left with it: their conversations with it, the memory built from

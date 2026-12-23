@@ -29,6 +29,7 @@ covers:
   - static/js/members-page.js
   - static/js/workspaces-page.js
   - static/js/integrations-page.js
+  - static/js/app-keys-page.js
   - static/js/alerts-page.js
   - static/js/sessions.js
   - static/js/settings-page.js
@@ -96,7 +97,7 @@ Two pages are built on them alone; copy from them:
   `static/js/triggers-page.js`).
 - **Approvals:** tabs, a client-side table and one the API pages, and a dialog of
   details (`templates/dashboard/approvals.html`, `static/js/approvals-page.js`).
-- **Users, Members, Workspaces, Integrations, Alerts:** lists loaded whole, with form
+- **Users, Members, Workspaces, Integrations, App keys, Alerts:** lists loaded whole, with form
   dialogs; Members
   edits rows in place, and Users takes its rows from the page (`#usersData`, JSON).
 - **Settings, Models and keys:** forms in cards, and small tables written as `m-table`

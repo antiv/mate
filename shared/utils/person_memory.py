@@ -197,6 +197,7 @@ def is_person(tag: Any) -> bool:
 
 
 _WIDGET_VISITOR = re.compile(r"widget_(\d+)_")
+_CLIENT_APP_USER = re.compile(r"(client_app_\d+)_")
 
 
 def person_of_run(tag: Any, user_id: Optional[str]) -> Optional[str]:
@@ -213,12 +214,16 @@ def person_of_run(tag: Any, user_id: Optional[str]) -> Optional[str]:
 
 def via_of(person: str, user_id: Optional[str]) -> Tuple[str, Optional[str]]:
     """How the person came, from the session's user id: a widget's visitor (widget_<key>_…),
-    the session's user themselves (their own tag), else a user an app's token named.
+    a client app's user (client_app_<app>_…), the session's user themselves (their own
+    tag), else a user an app's token named.
     Blocking: the end-user key is read from the database once."""
     from .end_users import tag
     match = _WIDGET_VISITOR.match(user_id or "")
     if match:
         return VIA_WIDGET, match.group(1)
+    match = _CLIENT_APP_USER.match(user_id or "")
+    if match:
+        return VIA_APP, match.group(1)
     if user_id and tag(None, "", user_id, None) == person:
         return VIA_USER, None
     return VIA_APP, user_id
@@ -662,6 +667,13 @@ def delete_of_widget_key(session: Any, key_id: int) -> int:
     """A deleted widget key's visitors' memories."""
     return session.query(PersonMemory).filter(
         PersonMemory.via == VIA_WIDGET, PersonMemory.via_id == str(key_id)).delete(
+        synchronize_session=False) or 0
+
+
+def delete_of_client_app(session: Any, app_user_id: str) -> int:
+    """A deleted client app's users' memories; app_user_id is client_app_<id>."""
+    return session.query(PersonMemory).filter(
+        PersonMemory.via == VIA_APP, PersonMemory.via_id == app_user_id).delete(
         synchronize_session=False) or 0
 
 

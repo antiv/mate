@@ -62,7 +62,7 @@ from shared.utils import (
 from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
     AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, AppToken, ApprovalRequest, AuditLog, Base,
-    ChannelIntegration, ChannelLink, EvalResult, FileSearchStore, GuardrailLog, KnowledgeChunk, KnowledgeDocument, KnowledgeSource,
+    ChannelIntegration, ChannelLink, ClientApp, ClientAppKey, EvalResult, FileSearchStore, GuardrailLog, KnowledgeChunk, KnowledgeDocument, KnowledgeSource,
     Handoff, LangGraphSession, MemoryBlock, MemoryBlockVersion, PersonMemory,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, Skill, TestCase, TokenUsageLog, User,
     WidgetApiKey, Workspace, WorkspaceInvitation, WorkspaceMember, WorkspaceProviderKey, WorkspaceSetting,
@@ -220,6 +220,7 @@ BODIES_NAMING_B: Dict[Route, dict] = {
         "session_id": "s", "message_id": "m2", "rating": "up", "agent_name": "{agent_name}"}},
     ("POST", "/dashboard/api/widget-keys"): {"json": {
         "project_id": "{project_id}", "agent_name": "{agent_name}"}},
+    ("POST", "/dashboard/api/client-apps"): {"json": {"name": "a", "agents": ["{agent_name}"]}},
     ("POST", "/dashboard/api/channel-integrations"): {"json": {
         "project_id": "{project_id}", "agent_name": "{agent_name}"}},
 }
@@ -421,6 +422,8 @@ class _TwoWorkspaces(unittest.TestCase):
             # his, and nobody else's to unlink
             "link_id": ChannelLink(user_id=BOB, platform="telegram", external_id="9999", workspace_id=B,
                                    created_at=datetime.now(timezone.utc).replace(tzinfo=None)),
+            # B's client app (server/client_app_routes.py); its key follows
+            "client_app_id": ClientApp(workspace_id=B, name=f"{B_MARKER}-app"),
             # What B's agent remembers of a person (shared/utils/person_memory.py)
             "memory_id": PersonMemory(workspace_id=B, project_id=self.ids["project_b"], agent_name=B_ROOT,
                                       person=B_PERSON, via="user", content=f"Likes {B_MARKER}.",
@@ -432,6 +435,9 @@ class _TwoWorkspaces(unittest.TestCase):
         }
         session.add_all(b_ops.values())
         session.flush()
+        b_ops["app_key_id"] = ClientAppKey(app_id=b_ops["client_app_id"].id, name=B_MARKER, key_hash="k" * 64,
+                                           key_prefix="mate_app_x")
+        session.add(b_ops["app_key_id"])
         # B's document and chunk, whose words A's search must not find
         b_document = KnowledgeDocument(workspace_id=B, project_id=self.ids["project_b"],
                                        source_id=b_ops["source_id"].id, external_id=f"{B_MARKER}.txt",

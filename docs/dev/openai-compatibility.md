@@ -52,6 +52,8 @@ MATE maps each conversation onto a persistent agent session, keyed by default on
 
 A client that tracks its own conversations can pin the session explicitly with the `X-MATE-Conversation-Id` header; when present, it alone decides the session. Each request sends only what the runtime has not seen yet; the client's history is not replayed.
 
+With an [app key](../user/app-keys.md), a named user is a user of their own to the runtime, and a request that names neither a user nor a conversation gets a fresh session each time, with the history it sends replayed as text: two of the app's users who open with the same words must not share one.
+
 An app that calls with one token for all its users should name the user each request is for: in OpenAI's `user` field, or in the `X-MATE-End-User` header when it can't change the request body (the field wins when both are sent). Each of its users then has their own sessions, with or without `X-MATE-Conversation-Id`. The value is hashed into the session id, and into an HMAC tag on the usage log that counts the agent's users (see [Counting end users](end-users.md)). It is never stored itself, and the token's owner is still the user that roles, usage and rate limits apply to. A request without it keeps the session id it always had.
 
 The client's system prompt is passed as context with the opening message without replacing the agent's configured instruction.
@@ -69,9 +71,10 @@ Three consequences worth knowing:
 All requests to the `/v1` endpoints are authenticated and authorized using:
 1. **Personal Access Tokens (PATs)**: Individual users generate PATs in the MATE dashboard. The PAT is sent as a bearer token (`Authorization: Bearer mate_pat_...`). MATE stores only the SHA-256 hash of the token for security.
    An app signed in as a person (`Authorization: Bearer mate_at_...`, see [Signing in from an app](app-sign-in.md)) is accepted too, in the workspace `X-MATE-Workspace` names, with the same role check.
-2. **Role Restrictions**: Access to the OpenAI compatible endpoints is restricted by roles. By default, only users with the `admin` role, or the `developer` agent role in the token's workspace, are authorized to verify a PAT and call the API.
+   An **app key** (`Authorization: Bearer mate_app_...`, see [App keys](../user/app-keys.md)) is the one to put inside an app: it reaches only the agents the app was given, and works on `/v1` only. The role check below doesn't apply to it; the agent's `allowed_for_roles` must have `client_app`.
+2. **Role Restrictions**: For a person, access to the OpenAI compatible endpoints is restricted by roles. By default, only users with the `admin` role, or the `developer` agent role in the token's workspace, are authorized to verify a PAT and call the API.
    * *Note: Permitted roles can be custom configured in the MATE `.env` file via `ALLOWED_API_ROLES=admin,developer`.*
-3. **Rate limits and token budgets**: with `RATE_LIMIT_ENABLED=true`, the per-user, per-agent and per-project limits from [Rate limits](../user/rate-limits.md) apply to `/v1/chat/completions` too. A blocked request gets `429` with a `Retry-After` header.
+3. **Rate limits and token budgets**: with `RATE_LIMIT_ENABLED=true`, the per-user, per-agent and per-project limits from [Rate limits](../user/rate-limits.md) apply to `/v1/chat/completions` too, and before them the app's own for an app key. A blocked request gets `429` with a `Retry-After` header.
 
 ---
 

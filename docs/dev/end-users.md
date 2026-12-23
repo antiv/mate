@@ -60,6 +60,7 @@ and `stamp()` always replace, so a caller can't put its own there.
 | Entry point | Named | Known | IP |
 |---|---|---|---|
 | OpenAI API (`server/openai_routes.py`) | `user`, else `X-MATE-End-User` | the token's owner | never reached |
+| OpenAI API with an app key | the same, keyed with `client_app_<app id>` | none: an app isn't a person | when the app names no user |
 | Proxy `/run` and `/run_sse` (`server/proxy_routes.py`) | `X-MATE-End-User` | the run's `user_id`: the signed-in person's, or the one an admin's server runs as | when the body has no `user_id` |
 | Widget `/widget/api/chat` (`server/widget_routes.py`) | `X-MATE-End-User` | the visitor id, scoped to the widget key | when the visitor has no id |
 | Slack, Telegram, WhatsApp (`ChannelAdapter.person_of`) | never | the MATE user id of the platform's user | never |

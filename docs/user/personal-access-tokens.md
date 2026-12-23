@@ -93,6 +93,8 @@ at once. An expired token stops working by itself.
 
 ## Good to know
 
+- Don't put a token in an app you give to other people. Anyone can take it out, and it
+  opens every agent you can use. Give the app an [app key](app-keys.md).
 - Treat a token like a password: anyone who has it can use your agents as you, and
   their usage counts as yours on the **Usage** page and in your budgets.
 - Create one token per tool, so you can revoke one without breaking the others.

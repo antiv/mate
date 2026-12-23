@@ -39,6 +39,7 @@ API, the agent server behind the proxy, and the agent itself.
 | Single sign-on user | Signed session cookie, set after Google or GitHub login | `server/oauth_routes.py` |
 | Script or service | Bearer token from `POST /auth/token` | `shared/utils/auth_utils.py` |
 | OpenAI-compatible client | Personal access token (`mate_pat_...`) | `server/pat_auth.py` |
+| An app given to other people, on `/v1` only | App key (`mate_app_...`) | `server/pat_auth.py::get_api_caller` |
 | An app signed in as a person | Access token (`mate_at_...`) from the browser sign-in, see [Signing in from an app](app-sign-in.md) | `server/app_tokens.py` |
 | Website visitor | Widget key (`wk_...`) in `X-Widget-Key` | `server/widget_routes.py` |
 | Webhook sender | Trigger fire key, optionally an HMAC signature | see [Trigger engine](trigger-engine.md) |
@@ -66,7 +67,7 @@ On callback, `_upsert_oauth_user` creates or updates the `users` row. A new user
 `OAUTH_DEFAULT_ROLE`, which is `pending` unless changed. `OAUTH_ALLOWED_DOMAINS` and
 `OAUTH_ALLOWED_EMAILS` restrict who may sign in at all; with neither set, anyone with
 an account at the provider can create a session. An id the server gives out on its
-own, one starting with `widget_` or `trigger_runner`
+own, one starting with `widget_` or `client_app_`, or `trigger_runner`
 (`shared/utils/workspaces.py::is_reserved_user_id`), is refused at sign-in, and
 **Users** refuses to create one: an address such as `widget_7_x@example.com` would
 otherwise pass for a widget visitor.
@@ -95,6 +96,32 @@ administrator. `get_pat_user` records the workspace and routes read it from the
 work in the workspace `X-MATE-Workspace` names, or the caller's default (see
 [The workspace of a request](#the-workspace-of-a-request)).
 
+### App keys
+
+A client app (`client_apps`, V080) belongs to a workspace and names the agents it may
+call (`client_app_agents`). Each of its keys (`client_app_keys`) is stored as a SHA-256
+hash. `shared/utils/client_apps.py` holds the rules; the user guide is
+[App keys](../user/app-keys.md).
+
+- **Only `/v1` reads an app key.** Its two routes depend on `get_api_caller`, which takes
+  an app key and gives anything else to `get_pat_user`. Every other route sees an unknown
+  bearer token. A new route that should take app keys has to say so by depending on
+  `get_api_caller`, and then handle `caller.app`.
+- **The agents** are checked on each request against the app's links, the workspace,
+  `expose_as_model` and `disabled`. Any other agent is a 404, the same as one that
+  doesn't exist.
+- **The run's user** is never a person: `client_app_<app id>_<tag>` for a user the app
+  names, the tag being the HMAC of [Counting end users](end-users.md) keyed with the app,
+  or `client_app_<app id>_anonymous`. These ids have the role `client_app` and no other,
+  so an agent, or a sub-agent, answers an app only when its `allowed_for_roles` has it.
+  `/v1` answers 403 before the run when the root agent doesn't.
+- **What the app says about its user isn't checked**, and can't be while the key is the
+  only secret: a caller with the key who knows another user's id is that user. Within one
+  app, users are kept apart by ids nobody can guess. Between apps they are apart anyway,
+  as the app's id comes from the key.
+- **The code executor** is refused to every agent an app can reach
+  ([Code executor](code-executor.md#never-on-a-public-agent)).
+
 ## Who is an administrator
 
 `get_user_role` returns `admin` or `user`:
@@ -117,7 +144,7 @@ either. Owners edit memberships on the Members page (`server/member_routes.py`):
 `DELETE` removes one, and a workspace admin gets 403 from both. Anyone leaves the
 current workspace with `POST /dashboard/api/members/leave`, allowlisted for
 non-admins. The last owner can't be demoted, removed or leave (409). Agent roles are
-never a platform role (`admin`, `pending`, `widget`). Each change writes `member.update`,
+never a platform role (`admin`, `pending`, `widget`, `client_app`). Each change writes `member.update`,
 `member.remove` or `member.leave` in the workspace. The Users page sets platform roles
 only.
 
@@ -345,7 +372,7 @@ stops everywhere, for a platform administrator too:
 
 - the dashboard: `X-MATE-Workspace` naming it answers 404, a session switched to it
   falls back, and the switcher leaves it out;
-- a personal access token of it answers 403;
+- a personal access token of it answers 403, and an app key 401;
 - its agents: `caller_access` answers None first, so the RBAC callback, the proxy,
   `/list-apps`, A2A, `/run_live` and the MCP endpoints refuse them;
 - its widget keys work as no key (401), and its Slack integrations as none (404),
@@ -764,6 +791,8 @@ would not see that membership:
   server gives out) may only in the workspace of their key's project, and
   `trigger_runner` in any, both matched on their `users.roles`. An id of that shape
   without the role is matched as anyone else;
+- a client app's user (a `client_app_<app id>_...` id with the `client_app` role, which
+  only the server gives out) may only in the app's workspace, matched on `users.roles`;
 - anyone else may not, and gets "This agent is not available", as for an unknown
   agent. So does a caller for an agent with no config, unless a platform
   administrator.
@@ -772,10 +801,10 @@ A caller matched on roles needs one of the agent's `allowed_for_roles`; an empty
 list is admin-only.
 
 A user id seen for the first time gets a row with the role `user`, or `widget` when
-the id starts with `widget_` (`shared/utils/user_service.py::get_or_create_user`). The
+the id starts with `widget_`, or `client_app` when it starts with `client_app_` (`shared/utils/user_service.py::get_or_create_user`). The
 check creates it as a member of the agent's workspace, so an end user an API client
 runs through `/run_sse`, an A2A or a Slack user joins that workspace, not the
-default one. A widget visitor is no member, and `trigger_runner` joins the default
+default one. A widget visitor or a client app's user is no member, and `trigger_runner` joins the default
 workspace. Since users are installation-wide, an id that is already a member of
 another workspace is refused on this one's agents: a client of a second workspace
 should give its end users ids of their own.
@@ -826,5 +855,5 @@ accepts an empty password.
 | About the whole installation | Under a prefix `PLATFORM_ONLY_PATHS` matches, or a new pattern there, and a line in the cross-workspace test's `PLATFORM_ONLY`. |
 | Dashboard JSON for admins | Put it under `/dashboard/api/` and take `ctx: RequestContext = Depends(get_request_context)`. The middleware does the rest. Filter by `ctx.workspace_id`, and answer 404 for a row of another workspace; the cross-workspace test checks it. |
 | Dashboard JSON for every signed-in user | The same, plus an allowlist entry and its `USER_ROUTES` line in the route inventory test, plus scoping to the caller in the handler. |
-| For external programs | Depend on `get_pat_user` (PAT with role check) or `get_auth_user` (bearer or Basic). |
+| For external programs | Depend on `get_pat_user` (PAT with role check) or `get_auth_user` (bearer or Basic). `get_api_caller` lets app keys in too: only where a key taken out of an app may go. |
 | Public | No dependency. Think about rate limiting, and about what the response reveals. |

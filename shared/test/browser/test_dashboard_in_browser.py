@@ -25,7 +25,7 @@ PAGES = [
     "/dashboard/migrations", "/dashboard/usage", "/dashboard/rate-limits", "/dashboard/traces",
     "/dashboard/docs", "/dashboard/audit-logs", "/dashboard/guardrail-logs", "/dashboard/sessions",
     "/dashboard/wizard-leads", "/dashboard/wizard-pricing", "/dashboard/shop-orders",
-    "/dashboard/evals", "/dashboard/triggers", "/dashboard/integrations", "/dashboard/workroom",
+    "/dashboard/evals", "/dashboard/triggers", "/dashboard/integrations", "/dashboard/app-keys", "/dashboard/workroom",
     "/dashboard/approvals", "/dashboard/alerts", "/dashboard/settings", "/dashboard/model-groups",
     "/dashboard/skills", "/dashboard/knowledge", "/dashboard/handoffs",
 ]

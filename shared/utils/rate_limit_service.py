@@ -19,6 +19,9 @@ Enforces per-user, per-agent, per-project and per-workspace limits:
   gives them, so a public bot that gets spam stops at its own limit. Dollars, max
   tokens per request and sub-agents don't apply to it. Checked when a message comes
   in on the platform (shared/utils/channels.dispatch)
+- a client app's (scope "app", scope_id the app's id, #649 1.2), the same limits as an
+  integration's: what every user of the app does together, with any of its keys, so a
+  misused key stops at the app's own limit. Checked on /v1 (server/openai_routes.py)
 
 Actions: warn (log), throttle (delay), block (429).
 """
@@ -41,10 +44,12 @@ from .workspaces import workspace_of_project
 
 logger = logging.getLogger(__name__)
 
-SCOPES = ("user", "agent", "project", "workspace", "integration")
+SCOPES = ("user", "agent", "project", "workspace", "integration", "app")
+# The scopes that count everyone who comes through them together
+GROUP_SCOPES = ("integration", "app")
 # The limits a workspace budget can't have: both are per caller or per request
 NOT_FOR_WORKSPACE = ("requests_per_minute", "max_tokens_per_request")
-# Those an integration's can't have: it counts requests and tokens only
+# Those an integration's or a client app's can't have: it counts requests and tokens only
 NOT_FOR_INTEGRATION = ("max_tokens_per_request", "usd_per_day", "usd_per_month")
 
 
@@ -56,6 +61,11 @@ def enabled() -> bool:
 def integration_key(integration_id: Any) -> str:
     """The key an integration's requests per minute are counted under."""
     return f"integration:{integration_id}"
+
+
+def app_key(app_id: Any) -> str:
+    """The key a client app's requests per minute are counted under."""
+    return f"app:{app_id}"
 
 # In-memory: key -> deque of timestamps (sliding window for requests/min)
 _request_timestamps: Dict[str, deque] = {}
@@ -329,6 +339,15 @@ class RateLimitService:
                              tokens_last_hour=hour, tokens_last_day=day, tokens_last_month=month,
                              tokens_this_request=None)
 
+    def get_app_usage(self, app_id: int, workspace_id: int) -> UsageSnapshot:
+        """What the users of a client app did together, as its limits count it."""
+        from .client_apps import user_prefix
+        hour, day, month = self.token_service.get_user_prefix_tokens_windows(
+            user_prefix(app_id), workspace_id, datetime.now(timezone.utc))
+        return UsageSnapshot(requests_last_min=_key_count_last_minute_sync(app_key(app_id)),
+                             tokens_last_hour=hour, tokens_last_day=day, tokens_last_month=month,
+                             tokens_this_request=None)
+
     def get_workspace_usage(self, workspace_id: int) -> UsageSnapshot:
         """What every agent of the workspace used and spent, as a workspace budget
         counts it."""
@@ -353,6 +372,7 @@ class RateLimitService:
         auth_username: Optional[str],
         integration_id: Optional[int] = None,
         user_prefix: Optional[str] = None,
+        app_id: Optional[int] = None,
     ) -> Optional[Tuple[List[Tuple[str, str, SimpleNamespace]], Tuple[int, int, int]]]:
         """
         Blocking DB work for check_request_limit — run via asyncio.to_thread.
@@ -412,19 +432,20 @@ class RateLimitService:
                     requests=None,
                 )
 
-            # The integration's own limit first: it is the one a flood reaches
-            if integration_id is not None:
-                integration_cfg = _get_config(session, "integration", str(integration_id), workspace_id)
-                if integration_cfg:
-                    plain = _plain(integration_cfg, "integration")
+            # The integration's or the app's own limit first: it is the one a flood reaches
+            group, group_id = ("app", app_id) if app_id is not None else ("integration", integration_id)
+            if group_id is not None:
+                group_cfg = _get_config(session, group, str(group_id), workspace_id)
+                if group_cfg:
+                    plain = _plain(group_cfg, group)
                     if user_prefix and any(v is not None for v in (
-                            integration_cfg.tokens_per_hour, integration_cfg.tokens_per_day,
-                            integration_cfg.tokens_per_month)):
+                            group_cfg.tokens_per_hour, group_cfg.tokens_per_day,
+                            group_cfg.tokens_per_month)):
                         plain.tokens = self.token_service.get_user_prefix_tokens_windows(
                             user_prefix, workspace_id, now)
                     else:
                         plain.tokens = (0, 0, 0)
-                    configs.append(("integration", str(integration_id), plain))
+                    configs.append((group, str(group_id), plain))
 
             user_cfg = _get_config(session, "user", user_id, workspace_id)
             if user_cfg:
@@ -493,16 +514,18 @@ class RateLimitService:
         auth_username: Optional[str] = None,
         integration_id: Optional[int] = None,
         user_prefix: Optional[str] = None,
+        app_id: Optional[int] = None,
     ) -> Tuple[RateLimitResult, Optional[UsageSnapshot]]:
         """
         Check if request is allowed. Returns (result, usage_snapshot).
         Call _record_request after allowing. A message on a channel integration names
-        the integration and the prefix of the user ids its adapter gives.
+        the integration and the prefix of the user ids its adapter gives; a client app's
+        request, the app and the prefix of its users' ids.
         """
         # Blocking DB queries run in a worker thread so they don't stall the event loop
         data = await asyncio.to_thread(
             self._collect_limit_data_sync, user_id, agent_name, project_id, auth_username,
-            integration_id, user_prefix
+            integration_id, user_prefix, app_id
         )
         if data is None:
             return (
@@ -526,6 +549,8 @@ class RateLimitService:
         for scope, _, cfg in configs:
             if scope == "integration":
                 cfg.requests = await _request_count_last_minute(integration_key(integration_id))
+            elif scope == "app":
+                cfg.requests = await _request_count_last_minute(app_key(app_id))
 
         usage = UsageSnapshot(
             requests_last_min=requests_last_min,
@@ -541,11 +566,12 @@ class RateLimitService:
             # A workspace budget counts its own tokens; the others share these
             used_hour, used_day, used_month = getattr(cfg, "tokens", None) or (
                 usage.tokens_last_hour, usage.tokens_last_day, usage.tokens_last_month)
-            budget = {"workspace": "Workspace budget", "integration": "Integration budget"}.get(scope, "Token budget")
-            # An integration counts every person's requests together
+            budget = {"workspace": "Workspace budget", "integration": "Integration budget",
+                      "app": "App budget"}.get(scope, "Token budget")
+            # An integration or an app counts every person's requests together
             requests = cfg.requests if cfg.requests is not None else requests_last_min
 
-            # Requests per minute (per caller, or per integration, so never a workspace's)
+            # Requests per minute (per caller, integration or app, so never a workspace's)
             if cfg.requests_per_minute is not None and scope != "workspace":
                 if requests >= cfg.requests_per_minute:
                     if action == "block":
@@ -565,8 +591,8 @@ class RateLimitService:
                         scope, sid, requests, cfg.requests_per_minute,
                     )
 
-            # Tokens per hour (user, workspace, integration)
-            if cfg.tokens_per_hour is not None and scope in ("user", "workspace", "integration"):
+            # Tokens per hour (user, workspace, integration, app)
+            if cfg.tokens_per_hour is not None and scope in ("user", "workspace", *GROUP_SCOPES):
                 if used_hour >= cfg.tokens_per_hour:
                     if action == "block":
                         return (
@@ -601,8 +627,8 @@ class RateLimitService:
                         scope, sid, used_day, cfg.tokens_per_day,
                     )
 
-            # Tokens per month (project, workspace, integration)
-            if cfg.tokens_per_month is not None and scope in ("project", "workspace", "integration"):
+            # Tokens per month (project, workspace, integration, app)
+            if cfg.tokens_per_month is not None and scope in ("project", "workspace", *GROUP_SCOPES):
                 if used_month >= cfg.tokens_per_month:
                     if action == "block":
                         return (
@@ -669,7 +695,7 @@ class RateLimitService:
         )
 
     async def record_request(self, user_id: str, agent_name: Optional[str] = None,
-                             integration_id: Optional[int] = None):
+                             integration_id: Optional[int] = None, app_id: Optional[int] = None):
         """Record a request for rate limiting (call after allowing)."""
         key = f"user:{user_id}"
         if agent_name:
@@ -677,6 +703,8 @@ class RateLimitService:
         await _record_request(key)
         if integration_id is not None:
             await _record_request(integration_key(integration_id))
+        if app_id is not None:
+            await _record_request(app_key(app_id))
 
 
 _rate_limit_service: Optional[RateLimitService] = None

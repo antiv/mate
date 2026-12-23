@@ -221,7 +221,8 @@ What is recorded:
   each one that expired or was cancelled with its agent
   (`approval.approved`, `approval.rejected`, `approval.expired`,
   `approval.cancelled`; see [Tools and MCP servers](tools-and-mcp.md))
-- widget keys and rate limits created, changed and deleted
+- widget keys, [apps and their keys](app-keys.md), and rate limits created, changed and
+  deleted
 - templates imported, created, synced and deleted
 - database migrations, and the agent server being started, stopped or restarted
 

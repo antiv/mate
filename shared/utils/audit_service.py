@@ -90,6 +90,14 @@ ACTION_WORKSPACE_SUSPEND = "workspace.suspend"
 ACTION_WORKSPACE_RESUME = "workspace.resume"
 ACTION_WORKSPACE_CLOSE = "workspace.close"
 
+# Client apps and their keys (server/client_app_routes.py)
+RESOURCE_CLIENT_APP = "client_app"
+ACTION_CLIENT_APP_CREATE = "client_app.create"
+ACTION_CLIENT_APP_UPDATE = "client_app.update"
+ACTION_CLIENT_APP_DELETE = "client_app.delete"
+ACTION_CLIENT_APP_KEY_CREATE = "client_app_key.create"
+ACTION_CLIENT_APP_KEY_REVOKE = "client_app_key.revoke"
+
 # Workspace members (server/member_routes.py)
 RESOURCE_MEMBER = "workspace_member"
 ACTION_MEMBER_UPDATE = "member.update"

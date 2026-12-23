@@ -129,8 +129,8 @@ A tool runs with the server's permissions, for whoever is talking to the agent. 
 what an anonymous widget visitor could do with it.
 
 - For something that runs code, ask `ToolFactory.code_executor_allowed(config)`, as
-  the code executor and skill scripts do: it refuses an agent that has a widget key,
-  or whose workspace lacks the platform's code feature.
+  the code executor and skill scripts do: it refuses an agent that has a widget key
+  or that a client app reaches, or whose workspace lacks the platform's code feature.
 - For a write that only some people should trigger, check the caller's roles inside
   the tool, as `memory_blocks_tools.py` does for create, modify and delete.
 - Read secrets from the environment, never from `tool_config`: the config is stored

@@ -49,7 +49,7 @@ from sqlalchemy.orm import Mapper, Session, attributes
 
 from .models import (
     DEFAULT_WORKSPACE_ID, AgentConfig, AgentConfigVersion, AgentMove, FileSearchStore, Project, SystemSetting,
-    TestCase, User, WidgetApiKey, Workspace, WorkspaceMember, parse_roles,
+    ClientApp, TestCase, User, WidgetApiKey, Workspace, WorkspaceMember, parse_roles,
 )
 
 if TYPE_CHECKING:
@@ -62,9 +62,9 @@ ROLE_ADMIN = "admin"
 ROLE_MEMBER = "member"
 MEMBER_ROLES = (ROLE_OWNER, ROLE_ADMIN, ROLE_MEMBER)
 # The roles users.roles keeps; every other role is an agent role, per membership
-PLATFORM_ROLES = ("admin", "pending", "widget")
+PLATFORM_ROLES = ("admin", "pending", "widget", "client_app")
 # Users with one of these roles belong to no workspace (see the module docstring)
-NON_MEMBER_ROLES = {"widget", "pending"}
+NON_MEMBER_ROLES = {"widget", "client_app", "pending"}
 # The agent roles of a member added with none given (workspace_members' default)
 DEFAULT_AGENT_ROLES = ["user"]
 # system_settings row set once move_roles_to_members() has moved users.roles
@@ -535,14 +535,15 @@ def missing_from(session: Session, workspace_id: int, *, is_platform_admin: bool
 SYSTEM_CALLERS = {"trigger_runner"}
 
 _WIDGET_USER = re.compile(r"^widget_(\d+)_")
+_CLIENT_APP_USER = re.compile(r"^client_app_(\d+)_")
 
 
 def is_reserved_user_id(user_id: str) -> bool:
-    """True for an id the server gives out on its own: a system caller, or a widget
-    visitor's widget_<key id>_<uid> (any id starting widget_, which
-    UserService.get_or_create_user gives the widget role). A sign-in or a new account
-    can't take one."""
-    return user_id in SYSTEM_CALLERS or user_id.startswith("widget_")
+    """True for an id the server gives out on its own: a system caller, a widget
+    visitor's widget_<key id>_<uid> or a client app's user's client_app_<app id>_<tag>
+    (any id starting widget_ or client_app_, which UserService.get_or_create_user gives
+    the role of that name). A sign-in or a new account can't take one."""
+    return user_id in SYSTEM_CALLERS or user_id.startswith(("widget_", "client_app_"))
 
 
 def caller_access(session: Session, user: User,
@@ -558,6 +559,8 @@ def caller_access(session: Session, user: User,
       gives out) reaches the workspace of their key's project, and a system caller
       any workspace, both on users.roles. Neither id can be signed in with
       (is_reserved_user_id).
+    - A client app's user (client_app_<app id>_..., with the client_app role) reaches
+      the app's workspace the same way (client_apps.py).
     - No one uses the agents of a closed or suspended workspace, a platform
       administrator included.
     """
@@ -574,6 +577,11 @@ def caller_access(session: Session, user: User,
             WidgetApiKey, WidgetApiKey.project_id == Project.id).filter(
             WidgetApiKey.id == int(widget.group(1))).scalar()
         return (False, roles) if key_workspace == workspace_id else None
+    client_app = _CLIENT_APP_USER.match(user.user_id)
+    if client_app and "client_app" in roles:
+        app_workspace = session.query(ClientApp.workspace_id).filter(
+            ClientApp.id == int(client_app.group(1))).scalar()
+        return (False, roles) if app_workspace == workspace_id else None
     if user.user_id in SYSTEM_CALLERS:
         return False, roles
     member = session.query(WorkspaceMember.role, WorkspaceMember.agent_roles).filter(

@@ -2,12 +2,13 @@ import os
 import hashlib
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import NamedTuple, Optional
 from fastapi import Request, HTTPException, Depends, status
 
 from shared.utils.database_client import get_database_client
 from shared.utils.models import PersonalAccessToken, User
 from shared.utils.auth_utils import verify_token
+from shared.utils.client_apps import KEY_PREFIX, AppCaller, anonymous_user, app_of_key
 # The credentials are read from server.auth when used: configure_auth() sets them at
 # startup, possibly after this module was imported, and a copy taken here would stay empty
 from server import auth
@@ -269,3 +270,29 @@ def get_pat_user(request: Request) -> User:
 def pat_workspace(request: Request, user: User = Depends(get_pat_user)) -> int:
     """FastAPI dependency: the workspace of a request get_pat_user authenticated."""
     return request.state.workspace_id
+
+
+class ApiCaller(NamedTuple):
+    """Who calls /v1: a person, or a client app (app set), whose user_id is that of its
+    users with no name (shared/utils/client_apps.py)."""
+    user_id: str
+    workspace_id: int
+    app: Optional[AppCaller] = None
+
+
+def get_api_caller(request: Request) -> ApiCaller:
+    """FastAPI dependency of the /v1 routes, the only ones that take a client app's key.
+    Anything else in the Authorization header is get_pat_user's."""
+    auth_header = request.headers.get("Authorization", "")
+    key = auth_header[7:].strip() if auth_header.startswith("Bearer ") else ""
+    if not key.startswith(KEY_PREFIX):
+        user = get_pat_user(request)
+        return ApiCaller(user.user_id, pat_workspace(request, user))
+    try:
+        app = app_of_key(key)
+    except RuntimeError:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database connection failed")
+    if app is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or revoked app key",
+                            headers={"WWW-Authenticate": "Bearer"})
+    return ApiCaller(anonymous_user(app.app_id), app.workspace_id, app)

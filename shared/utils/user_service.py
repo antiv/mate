@@ -31,7 +31,7 @@ class UserService:
     def get_or_create_user(self, user_id: str, workspace_id: Optional[int] = None) -> Optional[User]:
         """
         Get existing user by user_id or create a new one with the default role
-        ('user'; 'widget' for widget visitors; 'admin' and 'user' for AUTH_USERNAME).
+        ('user'; 'widget' for widget visitors; 'client_app' for client apps' users; 'admin' and 'user' for AUTH_USERNAME).
         
         Args:
             user_id: User identifier from the request
@@ -69,6 +69,9 @@ class UserService:
                 roles = ["admin", "user"]
             elif user_id.startswith("widget_"):
                 roles = ["widget"]
+            # And the users of a client app, "client_app_{app id}_{tag}" (client_apps.py)
+            elif user_id.startswith("client_app_"):
+                roles = ["client_app"]
             else:
                 roles = ["user"]
             new_user = User(user_id=user_id)
