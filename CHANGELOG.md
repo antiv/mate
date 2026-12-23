@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-23
+
+Fixes only: no migration and no dependency change. If an agent on Telegram or WhatsApp has tools that ask first, upgrade: on 2.5.0, unless its approver is `inbox` or `either`, nobody can answer its requests.
+
 ### Fixed
 
 - **An approval request from Telegram or WhatsApp waits in the inbox**, as Slack's does. It counted as a request of the dashboard's chat, so with the default approver it waited for a card nobody sees, was not on the Approvals page and never expired. A request recorded before the upgrade stays as it was. A member who decides by an agent role no longer sees these platforms' requests on the page, since MATE can't tell whose they are: an owner or admin decides them there, or the member with Telegram's buttons.
