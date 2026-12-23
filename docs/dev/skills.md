@@ -170,7 +170,7 @@ On each runtime:
 `scripts_allowed(config)` is true when the agent's `tool_config` has `code_executor`
 (not `false`) and `ToolFactory.code_executor_allowed(config)` lets it run code: its
 workspace has `FEATURE_CODE` (`may_use`), and no widget key names it, unless
-`MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` is set. The code executor's own creator asks the
+`MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` is set, and no client app reaches it. The code executor's own creator asks the
 same method, so the two can't drift apart. Giving an agent the code executor is a
 platform-only change (`platform_only.features_added`). A skill with no scripts
 offers no `run_skill_script`.

@@ -525,7 +525,7 @@
     <!-- Navigation -->
     <nav class="dashboard-nav">
         {% set cp = request.url.path %}
-        {% if cp.startswith('/dashboard/agents') or cp in ['/dashboard/knowledge', '/dashboard/triggers', '/dashboard/templates', '/dashboard/evals', '/dashboard/traces', '/dashboard/integrations'] %}
+        {% if cp.startswith('/dashboard/agents') or cp in ['/dashboard/knowledge', '/dashboard/triggers', '/dashboard/templates', '/dashboard/evals', '/dashboard/traces', '/dashboard/integrations', '/dashboard/app-keys'] %}
           {% set active_space = 'studio' %}
         {% elif cp == '/dashboard/workroom' %}
           {% set active_space = 'workroom' %}
@@ -682,6 +682,10 @@
                     <a href="/dashboard/integrations" class="mate-nav-item {% if request.url.path == '/dashboard/integrations' %}sidebar-active{% endif %}" title="Integrations">
                         <i class="fas fa-plug sidebar-icon"></i>
                         <span class="sidebar-text">Integrations</span>
+                    </a>
+                    <a href="/dashboard/app-keys" class="mate-nav-item {% if request.url.path == '/dashboard/app-keys' %}sidebar-active{% endif %}" title="App keys">
+                        <i class="fas fa-mobile-screen sidebar-icon"></i>
+                        <span class="sidebar-text">App keys</span>
                     </a>
                 </div>
                 <p class="sidebar-section-header">Templates</p>

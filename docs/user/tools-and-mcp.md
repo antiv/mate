@@ -77,7 +77,8 @@ anonymous caller) keeps nothing.
 > **The code executor is not a sandbox.** Whatever the agent decides to run, runs on
 > the server with the server's permissions. MATE refuses to load it on an agent that
 > has a widget key, because anyone visiting the site could then run commands on your
-> host.
+> host, and on one that an app may call with an [app key](app-keys.md), itself or
+> through an agent above it.
 >
 > An agent with the code executor also runs the scripts of its
 > [skills](skills.md#scripts).

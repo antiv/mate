@@ -212,7 +212,7 @@ request context (`docs/dev/auth-and-access.md`, "The workspace of a request"):
     `(workspace_id, setting_key)`. No row means the installation's value applies.
 - **A membership holds the user's `role` and `agent_roles` in its workspace**, edited
   on the Members page (`server/member_routes.py`). `users.roles` keeps the platform
-  roles (`workspaces.PLATFORM_ROLES`: `admin`, `pending`, `widget`). The server's own
+  roles (`workspaces.PLATFORM_ROLES`: `admin`, `pending`, `widget`, `client_app`). The server's own
   callers (`SYSTEM_CALLERS`, `trigger_runner`) belong to no workspace and keep their
   agent roles there. What is left of phase 2's derivation from `users.roles`
   (`shared/utils/workspaces.py`):
@@ -223,8 +223,9 @@ request context (`docs/dev/auth-and-access.md`, "The workspace of a request"):
     workspace is the default one, or the one `get_or_create_user(user_id,
     workspace_id)` names for a user the platform creates for an agent of another
     workspace (`home_workspace_id`).
-  - A user with the `widget` or `pending` role is no member. A widget reaches its
-    workspace through its key's project. A role change to `pending` or `widget`
+  - A user with the `widget`, `client_app` or `pending` role is no member. A widget
+    reaches its workspace through its key's project, a client app's user through the
+    app. A role change to one of the three
     removes every membership of the user. Approving a pending user who is a member
     nowhere adds them to the default workspace, with the agent roles the change
     wrote or `["user"]`.
@@ -240,7 +241,7 @@ request context (`docs/dev/auth-and-access.md`, "The workspace of a request"):
     phase 2 did, which also adds the users of a database that has just migrated
     from 1.x, and leaves `users.roles` the platform roles; the
     `workspaces.roles_moved_to_members` row of `system_settings` records that it
-    ran. Every start it removes the memberships of `pending` and `widget` users. It
+    ran. Every start it removes the memberships of `pending`, `widget` and `client_app` users. It
     reads users and members as plain rows, since widget visitors can make `users` a
     large table.
   - Deleting a user deletes their memberships (`ON DELETE CASCADE`).

@@ -71,9 +71,9 @@ one injected instruction away.
 
 Three consequences worth knowing:
 
-- **The parent's widget exposure is the child's.** `code_executor` is refused for
-  an agent reachable through a widget key, and a child of such an agent is
-  refused it too. The check is the factory's own, called rather than restated, so
+- **The parent's exposure is the child's.** `code_executor` is refused for
+  an agent reachable through a widget key or an [app key](app-keys.md), and a child
+  of such an agent is refused it too. The check is the factory's own, called rather than restated, so
   the two cannot drift apart.
 - **A child inherits the parent's settings for a tool, not a bare `true`.** A
   subagent given `shop` gets the parent's catalog and vendor details, not an

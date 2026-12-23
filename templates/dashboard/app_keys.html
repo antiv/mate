@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}App keys - MATE{% endblock %}
+
+{% block content %}
+<div class="m-stack">
+    <div class="m-page-head">
+        <div>
+            <h2 class="m-page-title">App keys</h2>
+            <p class="m-page-subtitle">Let a mobile, desktop or web app call chosen agents, with a key that isn't a person's</p>
+        </div>
+        <button type="button" data-click="AppKeysPage.openNew" class="m-btn m-btn-primary">
+            <i class="fas fa-plus" aria-hidden="true"></i>New app
+        </button>
+    </div>
+
+    <div class="m-notice">
+        <i class="fas fa-info-circle" aria-hidden="true"></i>
+        <p>
+            The app calls <code id="appKeysBaseUrl" class="m-code"></code> as an OpenAI-compatible API, with the key in the
+            <code class="m-code">Authorization</code> header. Anyone can take a key out of an app, so give the app only the
+            agents it needs and a limit under <a href="/dashboard/rate-limits" class="m-link">Rate Limits</a>.
+            See <a href="/dashboard/docs/user/app-keys" class="m-link">App keys</a>.
+        </p>
+    </div>
+
+    <div id="appTable"></div>
+</div>
+
+<!-- Add or edit an app -->
+<div id="appModal" class="m-dialog-backdrop" hidden>
+    <form id="appForm" class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="appModalTitle">
+        <div class="m-dialog-head">
+            <h3 id="appModalTitle" class="m-dialog-title">New app</h3>
+            <button type="button" aria-label="Close" data-click="AppKeysPage.closeApp" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="appName">Name</label>
+                <input type="text" id="appName" maxlength="255" required placeholder="My app" class="m-input">
+            </div>
+            <div class="m-field">
+                <span class="m-label">Agents the app may call</span>
+                <div id="appAgents" class="m-stack"></div>
+                <p class="m-hint">Root agents with <strong>Expose as model</strong> on. One that runs code, itself or in a sub-agent, can't be given to an app.</p>
+            </div>
+            <p id="appError" class="m-error" role="alert" hidden></p>
+        </div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="AppKeysPage.closeApp" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="submit" id="appSubmit" class="m-btn m-btn-primary">Save</button>
+        </div>
+    </form>
+</div>
+
+<!-- An app's keys -->
+<div id="keysModal" class="m-dialog-backdrop" hidden>
+    <div class="m-dialog m-dialog-lg" role="dialog" aria-modal="true" aria-labelledby="keysModalTitle">
+        <div class="m-dialog-head">
+            <h3 id="keysModalTitle" class="m-dialog-title">Keys</h3>
+            <button type="button" aria-label="Close" data-click="AppKeysPage.closeKeys" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <p class="m-hint">To replace a key, create a new one, ship it in the next version of the app, and revoke the old one
+                when <strong>Last used</strong> shows that no installed version sends it any more.</p>
+            <form id="keyForm" class="m-row m-row-end">
+                <div class="m-field m-grow">
+                    <label for="keyName">New key</label>
+                    <input type="text" id="keyName" maxlength="255" required placeholder="e.g. Version 1.4" class="m-input">
+                </div>
+                <button type="submit" id="keySubmit" class="m-btn m-btn-primary">Create key</button>
+            </form>
+            <div id="newKey" class="m-notice m-notice-warning" hidden>
+                <i class="fas fa-key" aria-hidden="true"></i>
+                <div class="m-stack">
+                    <p>Copy the key now. It is shown only once.</p>
+                    <code id="newKeyText" class="m-code m-cell-break"></code>
+                    <div><button type="button" data-click="AppKeysPage.copyKey" class="m-btn m-btn-secondary m-btn-sm">
+                        <i class="fas fa-copy" aria-hidden="true"></i>Copy</button></div>
+                </div>
+            </div>
+            <p id="keysEmpty" class="m-hint" hidden>No keys. The app can't call its agents until it has one.</p>
+            <ul id="keyList" class="m-list"></ul>
+        </div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="AppKeysPage.closeKeys" class="m-btn m-btn-primary">Close</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/app-keys-page.js?v=1"></script>
+{% endblock %}

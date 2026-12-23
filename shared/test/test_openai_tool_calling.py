@@ -27,7 +27,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import server.openai_routes as openai_routes
-from server.pat_auth import get_pat_user, pat_workspace
+from server.pat_auth import ApiCaller, get_api_caller
 from shared.utils.rate_limit_service import RateLimitResult
 
 RECEIVED = {"run_sse": [], "sessions": []}
@@ -164,10 +164,7 @@ class StubRuntimeCase(unittest.TestCase):
 
         app = FastAPI()
         app.include_router(openai_routes.router)
-        user = MagicMock()
-        user.user_id = "tester"
-        app.dependency_overrides[get_pat_user] = lambda: user
-        app.dependency_overrides[pat_workspace] = lambda: 1
+        app.dependency_overrides[get_api_caller] = lambda: ApiCaller("tester", 1)
         self.client = TestClient(app)
 
     def _post(self, messages, tools=None, stream=False):
@@ -491,8 +488,9 @@ class TestRateLimiting(StubRuntimeCase):
         response = self._post([{"role": "user", "content": "hi"}])
         self.assertEqual(response.status_code, 200)
         self.svc.check_request_limit.assert_awaited_once_with(
-            user_id="tester", agent_name="coder", project_id=7, auth_username="tester")
-        self.svc.record_request.assert_awaited_once_with(user_id="tester", agent_name="coder")
+            user_id="tester", agent_name="coder", project_id=7, auth_username="tester",
+            app_id=None, user_prefix=None)
+        self.svc.record_request.assert_awaited_once_with(user_id="tester", agent_name="coder", app_id=None)
 
     def test_a_request_that_fans_out_into_two_runtime_turns_counts_once(self):
         SCRIPT["session"] = _session_holding_calls("adk-1")

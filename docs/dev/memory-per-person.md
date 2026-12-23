@@ -95,6 +95,7 @@ person came, from the session's `user_id`:
 |---|---|---|
 | `widget` | the widget key's id | the `user_id` is `widget_<key>_<visitor>` |
 | `user` | NULL | the tag is the `user_id`'s own: a signed-in user, or a token used without naming a user |
+| `app` | `client_app_<app id>` | the `user_id` is a client app's user, `client_app_<app id>_<tag>` ([app keys](auth-and-access.md#app-keys)) |
 | `app` | the token owner's user id | any other tag: a user an app's token named |
 
 A token used without `user` or `X-MATE-End-User` is its owner. That is right for MATE
@@ -326,6 +327,7 @@ Datetimes are sent as UTC (`+00:00`).
 | A tree or a project moves to another workspace | its memories, to the target workspace and project. The preview counts them (`person_memories_moved`) | `move_agents`, from `agent_move._move_agents` |
 | A user is deleted on the Users page | the memories with their tag, and those with `via` `app` and their user id | `delete_of_user`, from `_delete_user` |
 | A widget key is deleted | the memories with `via` `widget` and its id | `delete_of_widget_key`, from `delete_widget_key` |
+| A client app is deleted | the memories with `via` `app` and `client_app_<id>` | `delete_of_client_app`, from `client_apps.delete_app` |
 | A workspace is closed | what is left in it | `delete_of_workspace`, from `_set_state` |
 
 `user_cleanup.py` doesn't delete memories: a widget visitor's record goes every night,

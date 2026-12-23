@@ -25,7 +25,7 @@ if (typeof mateActions !== 'undefined') {
     const APPROVERS = ['chat', 'inbox', 'either'];
     const NOTIFY_TYPES = ['http', 'email', 'slack', 'discord', 'telegram'];
     const MAX_MINUTES = 60 * 24 * 90;
-    const PLATFORM_ROLES = ['admin', 'pending', 'widget'];
+    const PLATFORM_ROLES = ['admin', 'pending', 'widget', 'client_app'];
 
     // The tools MATE Workroom declares to an agent with "client_tools": true. Rules match
     // the name the app declares, so these are the names to write.

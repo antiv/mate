@@ -24,7 +24,7 @@ def cleanup_inactive_users(ttl_days: int = None) -> Dict[str, Any]:
     - Users with admin role
     - Users with active Personal Access Tokens (PATs)
     
-    For candidate temporary users: delete a widget visitor's record, and any other
+    For candidate temporary users: delete a widget visitor's or a client app user's record, and any other
     once it is older than ttl_days. Their memories (person_memories) stay until they
     expire: a visitor or a user named again by the same id is the same person.
     """
@@ -71,7 +71,7 @@ def cleanup_inactive_users(ttl_days: int = None) -> Dict[str, Any]:
             if created_time.tzinfo is None:
                 created_time = created_time.replace(tzinfo=timezone.utc)
 
-            if candidate.user_id.startswith("widget_") or created_time < cutoff:
+            if candidate.user_id.startswith(("widget_", "client_app_")) or created_time < cutoff:
                 users_to_delete.append(candidate.user_id)
 
         if not users_to_delete:

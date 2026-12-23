@@ -167,7 +167,8 @@ On each successful OAuth login MATE **upserts** a row in the `users` table:
 | `roles` | The platform roles only (`admin`, `pending`); unchanged on subsequent logins |
 
 `users.roles` holds platform roles: `admin` (platform administrator), `pending` (not
-let in yet) and `widget` (a widget visitor). A user's agent roles, matched against an
+let in yet), `widget` (a widget visitor) and `client_app` (a client app's user). A
+user's agent roles, matched against an
 agent's `allowed_for_roles`, are per workspace, on their `workspace_members` row
 (`shared/utils/workspaces.py`). A first login with `OAUTH_DEFAULT_ROLE` set to an agent
 role such as `user` makes the user a member of the Default workspace with that role.

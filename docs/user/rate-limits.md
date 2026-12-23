@@ -1,6 +1,6 @@
 ---
 title: Rate limits and budgets
-summary: Cap how many requests, tokens and dollars a user, an agent, a project, a chat integration or the whole workspace may use, and choose what happens at the cap.
+summary: Cap how many requests, tokens and dollars a user, an agent, a project, a chat integration, an app or the whole workspace may use, and choose what happens at the cap.
 audience: user
 order: 100
 covers:
@@ -24,7 +24,7 @@ them. Limits put a ceiling on that. They are set in
 ## What can be limited
 
 A limit is attached to a **scope**: one user, one agent, one project, one chat
-integration, or the whole workspace.
+integration, one app, or the whole workspace.
 
 | Scope | Scope ID | Limits you can set |
 |---|---|---|
@@ -33,8 +33,9 @@ integration, or the whole workspace.
 | **Project** | the project id | Tokens per month |
 | **Whole workspace** | none: the workspace you are working in | Tokens per hour, per day and per month |
 | **Channel integration** | picked from the workspace's integrations | Requests per minute, tokens per hour, per day and per month |
+| **App** | picked from the workspace's apps | Requests per minute, tokens per hour, per day and per month |
 
-Any scope but a channel integration can also have a budget in **US dollars per day**
+Any scope but a channel integration and an app can also have a budget in **US dollars per day**
 and **per month**.
 
 Leave a field empty to set no limit of that kind.
@@ -103,6 +104,17 @@ Please try again later." at most once a minute, and never the limit's figures.
 Deleting the integration deletes its limit. `/memories` and `/forget` are not
 limited.
 
+### An app
+
+An **App** configuration limits one app of the [App keys](app-keys.md) page: everyone who
+uses the app counts together, with any of its keys. Its requests per minute are all their
+requests in the last minute, and its token limits count what the agent and its
+sub-agents used for them. Anyone can take a key out of an app, so this is the limit that
+stops a misused key before it uses up the agent's or the workspace's budget.
+
+A request with an app key is checked against the app's limit first, then the user's, the
+agent's, its project's and the workspace's. Deleting the app deletes its limit.
+
 Limits apply to chat in the dashboard, to the website widget, to the
 OpenAI-compatible API, and to Slack, Telegram and WhatsApp.
 
@@ -123,7 +135,7 @@ looks like, then switch to Block with a limit comfortably above it.
 
 1. Click **Add Config**.
 2. Choose the **Scope** and enter the **Scope ID** (none for **Whole workspace**; for
-   **Channel integration**, pick the integration).
+   **Channel integration** or **App**, pick it from the list).
 3. Fill in the limits and the action, then **Save**.
 
 Saving a configuration for a scope and id that already has one replaces it.
@@ -132,7 +144,7 @@ Saving a configuration for a scope and id that already has one replaces it.
 
 Click **Usage** on a configuration's row to see, under **Usage vs Limits**, the tokens
 the scope used in the last hour, day and 30 days, whichever limits it has, its
-requests in the last minute (a user's, or everyone's on an integration), and what it spent in dollars over the last
+requests in the last minute (a user's, or everyone's on an integration or in an app), and what it spent in dollars over the last
 day and 30 days. For an agent config with **Include sub-agents**, the spend and the
 tokens include the sub-agents. When the
 scope had calls without a price, a warning under the spend gives their number and
