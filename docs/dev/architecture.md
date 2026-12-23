@@ -20,12 +20,12 @@ MATE is two processes. The **auth server** is everything a browser or an externa
 client talks to. The **agent server** runs the agents and is never exposed directly.
 
 ```
- browser / widget / API client / Slack
+ browser / widget / API client / Slack, Telegram, WhatsApp
                 │  :8000
         ┌───────▼────────────────────────────────────────────┐
         │ auth server  (auth_server.py, FastAPI)             │
         │  auth · dashboard pages + API · widget · wizard    │
-        │  OpenAI-compatible API · MCP endpoints · Slack     │
+        │  OpenAI-compatible API · MCP endpoints · channels  │
         │  trigger scheduler · rate limits · CSP             │
         └───────┬────────────────────────────────────────────┘
                 │  proxy, :8001 on localhost
@@ -51,7 +51,7 @@ What it owns:
 | Authentication and the login page | `server/auth.py`, `server/auth_routes.py`, `server/oauth_routes.py` |
 | Dashboard pages and their JSON API | `shared/utils/dashboard/dashboard_server.py` (`DashboardServer`, registered on the same app) |
 | Proxy to the agent server | `server/proxy_routes.py` |
-| Widget, wizard, Slack, OpenAI-compatible API, docs, workspaces, members, invitations | `server/*_routes.py`, one router each |
+| Widget, wizard, Slack, Telegram, WhatsApp, operator hand-over, OpenAI-compatible API, docs, workspaces, members, invitations | `server/*_routes.py`, one router each |
 | MCP endpoints (images, Google Drive, exposed agents) | `shared/utils/mcp/` |
 | Trigger scheduler and system jobs | `shared/utils/trigger_runner.py` |
 
@@ -118,7 +118,7 @@ code live in the same `agents/` folder with their own `agent.py`.
 7. After each model call, output guardrails run and token usage is written to
    `token_usage_logs`.
 
-Widgets, Slack, triggers, evals and the OpenAI-compatible API all end in the same
+Widgets, chat platforms, triggers, evals and the OpenAI-compatible API all end in the same
 `/run_sse` call on the agent server; they differ in how the caller is authenticated
 and which `user_id` is used. See [Agent runtime](agent-runtime.md) for steps 5 to 7.
 

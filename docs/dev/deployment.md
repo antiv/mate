@@ -207,7 +207,7 @@ requests: a webhook trigger answers only when its agent has finished.
 
 ### Secrets at rest
 
-MATE stores some secrets it has to read back: a Slack integration's bot token and
+MATE stores some secrets it has to read back: a chat integration's (Slack, Telegram, WhatsApp) token and
 signing secret, a webhook trigger's signing secret, an agent's **Model API Key**
 when it is typed literally rather than as `${VAR}`, a workspace's provider keys
 (**Models and keys**), the keys in an agent's MCP servers and tools, and the address and
@@ -226,7 +226,7 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 - **Keep the key with your database backups, separately from them.** It is not
   `SECRET_KEY`, so rotating the session secret does not touch it. A secret stored
   with one key does not decrypt without it: it reads as empty, the server logs an
-  error, Slack requests and signed webhooks to it are refused, and the secret has
+  error, the chat platforms' requests and signed webhooks to it are refused, and the secret has
   to be entered again. There is no key rotation yet.
 - **Without the key** the auth server refuses to start with `MATE_ENV=production`,
   unless `MATE_ALLOW_INSECURE_DEFAULTS` is set. Elsewhere nothing changes from 1.x,

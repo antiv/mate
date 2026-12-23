@@ -62,13 +62,14 @@ and `stamp()` always replace, so a caller can't put its own there.
 | OpenAI API (`server/openai_routes.py`) | `user`, else `X-MATE-End-User` | the token's owner | never reached |
 | Proxy `/run` and `/run_sse` (`server/proxy_routes.py`) | `X-MATE-End-User` | the run's `user_id`: the signed-in person's, or the one an admin's server runs as | when the body has no `user_id` |
 | Widget `/widget/api/chat` (`server/widget_routes.py`) | `X-MATE-End-User` | the visitor id, scoped to the widget key | when the visitor has no id |
+| Slack, Telegram, WhatsApp (`ChannelAdapter.person_of`) | never | the MATE user id of the platform's user | never |
 
 The proxy and the widget take the IP address from `_client_ip` in
 `shared/utils/audit_service.py`. Behind a reverse proxy, that is `X-Forwarded-For` only
 when `TRUSTED_PROXY_HOSTS` names the proxy. Without it, every visitor has the proxy's
 address and counts as one.
 
-Runs that come in another way have no tag and a NULL `end_user`: triggers, Slack, A2A,
+Runs that come in another way have no tag and a NULL `end_user`: triggers, A2A,
 `run_live`, evals and calls to the agent server that don't go through the auth server.
 
 ## On the runtimes

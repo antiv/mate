@@ -42,7 +42,7 @@ docker run -d -p 127.0.0.1:8000:8000 -e AUTH_PASSWORD -e GOOGLE_API_KEY=your-key
 - 🎨 **Build without code** — draw agent hierarchies, attach tools and MCP servers, and edit prompts on a canvas. Every change is live, versioned and one click from a rollback.
 - 🏛️ **Govern production** — RBAC per agent, cost in US dollars per agent and project, budgets that warn or block, guardrails, alerts to Slack, Discord, email or a webhook, and audit logs.
 - 🧪 **Ship without regressions** — eval suites scored by exact match, similarity or an LLM judge, a regression webhook, and a Playground that compares models and prompts side by side.
-- 🔌 **Plug in anywhere** — an embeddable chat widget, an OpenAI-compatible API, A2A, and every agent served as an MCP server.
+- 🔌 **Plug in anywhere** — an embeddable chat widget, Slack, Telegram and WhatsApp, an OpenAI-compatible API, A2A, and every agent served as an MCP server.
 
 Created by [Ivan Antonijević](https://antonijevic.rs). If MATE saves you a redeploy, **[give it a ⭐](https://github.com/antiv/mate/stargazers)** — it is how other people find it.
 
@@ -287,6 +287,12 @@ Drill into individual request logs — cost and prompt / response / thought / to
 - Light/dark/auto theme, configurable accent color, optional file attachments
 - Page context injection: widget auto-reads the embedding page's URL and title and passes it to the agent as conversation context
 
+**Channels & Hand-over to a Person**
+- Connect a root agent to Slack, a Telegram bot or a WhatsApp number (Meta's Cloud API) from the Integrations page, with a rate limit and token budget per integration
+- An agent passes a conversation to your team when it can't help or the person asks, stays silent while someone answers, and goes on when they hand it back; off by default per agent
+- Works in the widget, Slack, Telegram and WhatsApp, with a summary of the conversation for the operator
+- `/memories` and `/forget` let a person see and delete what the agent keeps about them, from the chat
+
 **OpenAI Compatibility & External Clients**
 - OpenAI-compatible API bridge mapping MATE agents as standard LLM models at `/v1`
 - Point an agent at an OpenAI-compatible endpoint you already run, and MATE's RBAC, guardrails, evals and cost tracking apply to it
@@ -472,6 +478,8 @@ Clients authenticate with a personal access token from the dashboard's account m
 - **[docs/user/external-agents.md](docs/user/external-agents.md)** — governing an agent that runs outside MATE
 - **[docs/dev/openai-compatibility.md](docs/dev/openai-compatibility.md)** — OpenAI-compatible API bridge, PAT generation, and external client setup (OpenCode, Continue, Cline)
 - **[docs/user/widget.md](docs/user/widget.md)** — embed code, widget admin panel, JS API, security, theming, page context
+- **[docs/user/integrations.md](docs/user/integrations.md)** — connecting Slack, Telegram and WhatsApp
+- **[docs/user/handoff.md](docs/user/handoff.md)** — handing a conversation to a person of your team
 - **[docs/dev/sso-setup.md](docs/dev/sso-setup.md)** — Google and GitHub SSO setup, enterprise domain restrictions, session security
 - **[docs/dev/evals.md](docs/dev/evals.md)** — eval methods, regression alerts, LLM-as-Judge configuration, API reference
 - **[docs/dev/mcp-servers.md](docs/dev/mcp-servers.md)** — MCP server configuration, client setup (Claude Desktop, Cursor), protocol details

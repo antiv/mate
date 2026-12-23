@@ -121,7 +121,8 @@ Each run is counted by the first of these that it has:
    header. The same name from two different apps counts as two people.
 2. **What MATE knows.** The person signed in to the dashboard, the Work Room or an app
    such as MATE Workroom, the desktop app. The `user_id` a server sends on `/run_sse`. A widget
-   visitor's id, which the widget keeps in the visitor's browser. A call to the OpenAI
+   visitor's id, which the widget keeps in the visitor's browser. A person's id on
+   Slack, Telegram or WhatsApp. A call to the OpenAI
    API that names no user counts as the token's owner.
 3. **The visitor's IP address**, when nothing else is there. An address counts once
    a day: someone who comes back on three days counts three times over a week. Behind
@@ -133,8 +134,8 @@ with a secret key of the server, enough to tell two people apart. The day's key 
 addresses is deleted the next day. The name only counts people. It doesn't sign
 anyone in or give them any access.
 
-Not counted: scheduled and webhook runs, Slack, A2A, voice, evals, and usage from
-before 2.3.
+Not counted: scheduled and webhook runs, A2A, voice, evals, usage from before 2.3, and
+Slack's from before 2.5.
 
 For example, an app that sends each of its customers' ids as `user`:
 
