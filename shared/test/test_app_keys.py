@@ -361,6 +361,16 @@ class TestCodeExecutor(_Apps):
             self.assertIn(name, response.json()["detail"])
             self._edit(name, tool_config=None)
 
+    def test_a_graph_reaches_the_agents_it_names(self):
+        self._edit(B_ROOT, type="graph", planner_config=json.dumps({"edges": [["START", B_OTHER]]}))
+        self._edit(B_OTHER, tool_config=self.CODE)
+        response = self.bob.post(API, json={"name": "x", "agents": [B_ROOT]})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(B_OTHER, response.json()["detail"])
+        self._edit(B_OTHER, tool_config=None)
+        self._new_app()
+        self.assertFalse(self._runs_code(B_OTHER))
+
     def test_code_added_later_isn_t_run(self):
         self.assertTrue(self._runs_code(B_ROOT) and self._runs_code(B_SUB))
         app_id = self._new_app()
