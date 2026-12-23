@@ -27,8 +27,8 @@ from shared.utils import models
 from shared.utils.migration_system import MigrationSystem
 
 URL = os.getenv("MATE_MIGRATIONS_URL")
-# The last migration of the last release (2.4.0), from which an installation upgrades
-RELEASED = 70
+# The last migration of the last release (2.5.0), from which an installation upgrades
+RELEASED = 79
 
 
 class TestMigrationsOnDatabase(unittest.TestCase):
@@ -91,20 +91,11 @@ class TestMigrationsOnDatabase(unittest.TestCase):
         self._migrate()
         self._assert_holds_the_models()
         after = self._rows(before)
-        # V071 turns the user profile tools on for every agent that existed, and V072
-        # off again for MATE Help
-        for row in after["agents_config"]:
-            config = json.loads(row["tool_config"])
-            if row["name"] != "mate_help":
-                self.assertIs(config.pop("user_profile"), True, row["name"])
-            row["tool_config"] = config
-        for row in before["agents_config"]:
-            row["tool_config"] = json.loads(row["tool_config"] or "{}")
         self.assertEqual(after, before)
 
-    def test_agents_of_the_last_release_keep_the_profile_tools(self) -> None:
+    def test_agents_from_before_2_5_keep_the_profile_tools(self) -> None:
         """V071: "user_profile": true is added to each agent's tool_config, whatever its shape."""
-        self._migrate(up_to=RELEASED)
+        self._migrate(up_to=70)
         stored = {
             "none": None,
             "empty": "",
