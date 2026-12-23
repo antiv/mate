@@ -3,8 +3,8 @@ Image generation tools for agents.
 
 Generation goes through LiteLLM, so any image model it supports can be used:
 OpenAI, Azure, OpenRouter, Gemini/Imagen, Vertex AI, Bedrock, Black Forest Labs,
-fal.ai, Recraft, Stability, xAI and others. Image data extraction (vision) is at
-the end of the file.
+fal.ai, Recraft, Stability, xAI and others. Editing an image does too, with the
+models that can. Image data extraction (vision) is at the end of the file.
 """
 
 import asyncio
@@ -270,13 +270,18 @@ def get_model_config(model: str, custom_config: dict = None) -> dict:
         config = {"size": "1024x1024", "n": 1}
         if model == "dall-e-3":
             config["quality"] = "standard"
-    if custom_config:
-        ignored = sorted(k for k in custom_config if k != "model" and k not in _ALLOWED_PARAMS)
-        if ignored:
-            logger.warning("Ignoring image tool settings that are not image parameters: %s",
-                           ", ".join(ignored))
-        config.update({k: v for k, v in custom_config.items() if k in _ALLOWED_PARAMS})
+    config.update(_image_params(custom_config))
     return config
+
+
+def _image_params(custom_config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The agent's own settings that are image parameters (_ALLOWED_PARAMS)."""
+    custom_config = custom_config or {}
+    ignored = sorted(k for k in custom_config if k != "model" and k not in _ALLOWED_PARAMS)
+    if ignored:
+        logger.warning("Ignoring image tool settings that are not image parameters: %s",
+                       ", ".join(ignored))
+    return {k: v for k, v in custom_config.items() if k in _ALLOWED_PARAMS}
 
 
 def _image_private_network_allowed() -> bool:
@@ -361,9 +366,10 @@ async def _openrouter_image(model: str, prompt: str, params: Dict[str, Any],
 
 async def _generate_image_internal(prompt: str, tool_context: ToolContext = None,
                                    model: Optional[str] = None, model_config: dict = None,
-                                   context: Optional[ModelContext] = None) -> dict:
+                                   context: Optional[ModelContext] = None,
+                                   source_image: Optional[bytes] = None) -> dict:
     """
-    Generate one image through LiteLLM and save it as an artifact.
+    Generate one image through LiteLLM, or edit source_image, and save it as an artifact.
 
     Args:
         prompt: The text prompt to generate the image from.
@@ -371,24 +377,34 @@ async def _generate_image_internal(prompt: str, tool_context: ToolContext = None
         model: Any LiteLLM image model; None for the default.
         model_config: Request parameters from the agent's tool_config.
         context: The agent the image is for: its workspace's model and key.
+        source_image: The image to change as the prompt says; None to generate one.
 
     Returns:
         A dictionary describing the saved image, or an error. Never the image
         bytes: they would flood the agent's context.
     """
+    editing = source_image is not None
     try:
         import litellm
         from ..provider_keys import guarded, redacting
 
         model, credentials, guard = _resolve(model, context)
-        params = get_model_config(model, model_config)
-        if model.startswith("openrouter/"):
+        # An edit keeps the size the model gives it, unless the agent names one
+        params = _image_params(model_config) if editing else get_model_config(model, model_config)
+        if editing and image_model_name(model).split("/")[-1] == "dall-e-3":
+            # The built-in default; OpenAI's own refusal doesn't say what to do about it
+            raise ValueError(f"image edit is not supported for {model}")
+        if model.startswith("openrouter/") and not editing:
             with guarded(guard), redacting(credentials.get("api_key")):
                 image_url, image_b64 = await _openrouter_image(model, prompt, params, credentials)
         else:
             with guarded(guard), redacting(credentials.get("api_key")):
-                response = await litellm.aimage_generation(
-                    model=model, prompt=prompt, drop_params=True, **params, **credentials)
+                if editing:
+                    response = await litellm.aimage_edit(
+                        image=source_image, model=model, prompt=prompt, drop_params=True, **params, **credentials)
+                else:
+                    response = await litellm.aimage_generation(
+                        model=model, prompt=prompt, drop_params=True, **params, **credentials)
             if not response.data:
                 raise ValueError("the provider returned no image")
             image_data = response.data[0]
@@ -430,7 +446,7 @@ async def _generate_image_internal(prompt: str, tool_context: ToolContext = None
 
                     # Create a unique filename within the session namespace
                     timestamp = int(time.time())
-                    filename = f"generated_image_{timestamp}.{extension}"
+                    filename = f"{'edited' if editing else 'generated'}_image_{timestamp}.{extension}"
 
                     # Save artifact via ToolContext (async)
                     saved_version = await tool_context.save_artifact(filename, part)
@@ -467,7 +483,7 @@ async def _generate_image_internal(prompt: str, tool_context: ToolContext = None
             "model": model,
             "success": True,
             "status": "COMPLETE",
-            "note": "Image generation is DONE. Do NOT call this tool again for the same request. Present the result to the user."
+            "note": f"Image {'editing' if editing else 'generation'} is DONE. Do NOT call this tool again for the same request. Present the result to the user."
         }
 
         # Add appropriate image data based on what's available
@@ -489,14 +505,20 @@ async def _generate_image_internal(prompt: str, tool_context: ToolContext = None
         # The agent (and so the chat) gets the first line only; LiteLLM's messages
         # can carry tracebacks and server paths, which stay in the log.
         first_line = (str(e).strip().splitlines() or [type(e).__name__])[0][:300]
-        error_msg = f"Image generation failed: {first_line}"
-        logger.error(f"Image generation error for model {model}: {e}")
+        action = "editing" if editing else "generation"
+        error_msg = f"Image {action} failed: {first_line}"
+        logger.error(f"Image {action} error for model {model}: {e}")
 
         # Determine error type for better handling
         error_type = "unknown_error"
         error_str = str(e).lower()
 
-        if "api key" in error_str or "api_key" in error_str or "authentication" in error_str \
+        if "image edit is not supported" in error_str:
+            error_type = "editing_not_supported"
+            error_msg = (f"Image editing failed: the model {model} can't edit images. An administrator can choose "
+                         "one that can in the agent's Image Editing tool, such as gpt-image-1 or "
+                         "gemini/gemini-2.5-flash-image.")
+        elif "api key" in error_str or "api_key" in error_str or "authentication" in error_str \
                 or "unauthorized" in error_str:
             error_type = "authentication_error"
         elif "rate" in error_str or "limit" in error_str or "quota" in error_str:
@@ -587,6 +609,118 @@ def create_image_tools_from_config(config: Dict[str, Any]) -> list:
                     f"(model={model or 'default'!r}) for agent {config.get('name', 'unknown')}")
 
     return tools
+
+
+def _last_attached_image(tool_context: Any) -> Optional[bytes]:
+    """The image the person attached last in this conversation, on either runtime."""
+    if hasattr(type(tool_context), "last_attached_image"):  # LangGraph's MateToolContext
+        return tool_context.last_attached_image()
+    invocation = getattr(tool_context, "_invocation_context", None)
+    session = getattr(invocation, "session", None)
+    for event in reversed(getattr(session, "events", None) or []):
+        if getattr(event, "author", None) != "user":
+            continue
+        for part in reversed(getattr(getattr(event, "content", None), "parts", None) or []):
+            inline = getattr(part, "inline_data", None)
+            if inline and inline.data and (inline.mime_type or "").startswith("image/"):
+                return inline.data
+    return None
+
+
+def _download_image_to_edit(url: str) -> bytes:
+    """The image at a URL the agent was given. Whoever talks to the agent can choose it, so
+    it is stricter than _download_image: never an internal address, whatever
+    IMAGE_ALLOW_PRIVATE_NETWORK says, and the address checked is the one connected to
+    (outbound.pinned_http_client). A data: URL is decoded here. Blocking."""
+    if url.startswith("data:"):
+        return base64.b64decode(url.split(",", 1)[-1])
+    if urlparse(url).scheme not in ("http", "https"):
+        raise ValueError("the image URL is not http(s)")
+    from ..outbound import pinned_http_client
+    with pinned_http_client(allow_internal=False, timeout=30) as client, client.stream("GET", url) as response:
+        response.raise_for_status()
+        data = bytearray()
+        for chunk in response.iter_bytes():
+            data.extend(chunk)
+            if len(data) > _MAX_IMAGE_BYTES:
+                break  # _image_to_edit refuses it
+    return bytes(data)
+
+
+async def _image_to_edit(image_url: str, tool_context: Any) -> bytes:
+    """The image an edit starts from: the one at the URL, else the one saved in this
+    conversation under that name (an image the agent made), else the one attached last.
+    Raises ValueError when there is none."""
+    image_url = (image_url or "").strip()
+    data = None
+    if re.match(r"[a-z][a-z0-9+.-]*:", image_url, re.IGNORECASE) and not image_url.startswith("user:"):
+        data = await asyncio.to_thread(_download_image_to_edit, image_url)
+    elif tool_context is not None:
+        if image_url:
+            # The name, or the artifact_path generate_image answers with
+            in_path = re.search(r"/artifacts/([^/]+)", image_url)
+            part = await tool_context.load_artifact(in_path.group(1) if in_path else image_url)
+            data = part.inline_data.data if part and part.inline_data else None
+        data = data or await asyncio.to_thread(_last_attached_image, tool_context)
+    if not data:
+        raise ValueError("there is no image to edit: attach one, or give its http(s) URL")
+    if len(data) > _MAX_IMAGE_BYTES:
+        raise ValueError("the image to edit is too large")
+    if not (data.startswith(tuple(s for s, _, _ in _MIME_SIGNATURES))
+            or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")):
+        raise ValueError("what was given to edit is not a PNG, JPEG, GIF or WebP image")
+    return data
+
+
+def create_image_editing_tools_from_config(config: Dict[str, Any]) -> list:
+    """
+    Create the image editing tool based on agent configuration.
+
+    ``tool_config.image_editing`` is ``true`` for the default image model, or
+    ``{"model": "...", ...}`` with a LiteLLM model that edits images and its request
+    parameters.
+
+    Args:
+        config: Agent configuration dictionary
+
+    Returns:
+        List with edit_image, or an empty one
+    """
+    import json
+    try:
+        settings_of_tool = json.loads(config.get("tool_config") or "{}").get("image_editing")
+    except json.JSONDecodeError:
+        logger.warning(f"Invalid JSON in tool_config for agent {config.get('name', 'unknown')}")
+        return []
+    if not (settings_of_tool is True or isinstance(settings_of_tool, dict)):
+        return []
+    model_config = dict(settings_of_tool) if isinstance(settings_of_tool, dict) else {}
+    model = (model_config.pop("model", None) or "").strip() or None
+    context = model_context_of(config)
+
+    async def edit_image(prompt: str, image_url: str = "", tool_context: ToolContext = None) -> dict:
+        """
+        Change an existing image as described, and save the result as a new artifact.
+
+        Args:
+            prompt: What to change, for example "make the background white".
+            image_url: The image to change: its http(s) URL, or the filename of an image
+                saved in this conversation (from generate_image or an earlier edit_image).
+                Leave empty for the image the user attached last.
+
+        Returns:
+            Where the edited image was saved, or an error.
+        """
+        try:
+            source = await _image_to_edit(image_url, tool_context)
+        except Exception as e:
+            logger.warning("No image to edit for agent %s: %s", config.get("name", "unknown"), e)
+            first_line = (str(e).strip().splitlines() or [type(e).__name__])[0][:300]
+            return {"error": f"Image editing failed: {first_line}", "prompt": prompt,
+                    "error_type": "source_image_error", "success": False}
+        return await _generate_image_internal(prompt, tool_context, model, model_config, context, source)
+
+    return [edit_image]
 
 
 # Specific model wrapper functions for MCP integration

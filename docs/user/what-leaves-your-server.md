@@ -111,7 +111,8 @@ doesn't send anything there.
 | `file_search` | Google's File Search (the Gemini API) | The uploaded files, and the queries |
 | `google_drive`, `cv_tools` | Google Drive, on the service account | The file and folder ids it reads |
 | `google_calendar` | Google Calendar, on the service account | The events it reads and creates |
-| `image_tools` | The image model's provider (`IMAGE_MODEL`, unset: OpenAI's `dall-e-3`) | The prompt, and an image to edit |
+| `image_tools` | The image model's provider (`IMAGE_MODEL`, unset: OpenAI's `dall-e-3`) | The prompt |
+| `image_editing` | The image model's provider, as for `image_tools`; and the site of an image given by its URL | The prompt and the image to edit |
 | `image_data_extraction` | Ollama at `OLLAMA_HOST`, or OpenRouter or OpenAI | The image |
 | `browser` | Any page the agent opens | What a browser sends: the address, what the agent types |
 | `mcp` | Wherever the MCP server is | The tool's arguments. A server started with `npx` or `uvx` downloads its package from npm or PyPI the first time |
@@ -181,7 +182,7 @@ server doesn't download any code, except an MCP server started with `npx` or `uv
 | `TITLE_GEN_MODEL`, `EVAL_JUDGE_MODEL`, `CONTEXT_COMPACTION_SUMMARIZER_MODEL` | Unset, or local models |
 | `LITELLM_LOCAL_MODEL_COST_MAP`, `LITELLM_LOCAL_ANTHROPIC_BETA_HEADERS` | `True` |
 | `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `TAVILY_API_KEY`, ... | Unset |
-| Tools | None of `google_search`, `file_search`, `google_drive`, `google_calendar`, `cv_tools`, `image_tools`. `mcp` only for servers on your network |
+| Tools | None of `google_search`, `file_search`, `google_drive`, `google_calendar`, `cv_tools`, `image_tools`, `image_editing`. `mcp` only for servers on your network |
 | Tracing | `LANGSMITH_TRACING` off. An OpenTelemetry collector only on your network |
 
 With these, the server connects only to your own machines. The dashboard's CDNs remain,

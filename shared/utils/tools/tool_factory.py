@@ -35,6 +35,7 @@ class ToolFactory:
             'handoff': self._create_handoff_tools,
             'code_executor': self._create_code_executor_tools,
             'image_data_extraction': self._create_image_data_extraction_tools,
+            'image_editing': self._create_image_editing_tools,
             'browser': self._create_browser_tools,
             'google_calendar': self._create_google_calendar_tools,
             'shop': self._create_shop_tools,
@@ -298,6 +299,11 @@ class ToolFactory:
         except Exception as e:
             logger.error("code_executor widget-exposure check failed (%s); refusing the tool", e)
             return True
+
+    def _create_image_editing_tools(self, config: Dict[str, Any]) -> List[Any]:
+        """Create edit_image, which changes an existing image (LiteLLM image edit)."""
+        from .image_tools import create_image_editing_tools_from_config
+        return create_image_editing_tools_from_config(config)
 
     def _create_image_data_extraction_tools(self, config: Dict[str, Any]) -> List[Any]:
         """Create image data extraction (vision) tools."""

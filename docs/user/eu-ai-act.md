@@ -92,7 +92,7 @@ embeds the widget, and the notice is not theirs to remove.
 From 2 December 2026, synthetic image, audio, video and text must be marked in a
 machine-readable form so it can be detected as artificially generated.
 
-Images generated through MATE's image tools carry an XMP packet declaring the
+Images generated or edited through MATE's image tools carry an XMP packet declaring the
 IPTC digital source type
 `http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia` — the
 same marker the major image generators write, so anything that already reads

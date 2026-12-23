@@ -18,8 +18,8 @@ app, a user and a session, and every save creates a new numbered version.
 
 Two tools save artifacts today:
 
-- the image tool (`shared/utils/tools/image_tools.py`) saves each generated image as
-  `generated_image_<timestamp>.<ext>`;
+- the image tools (`shared/utils/tools/image_tools.py`) save each generated image as
+  `generated_image_<timestamp>.<ext>`, and each edited one as `edited_image_<timestamp>.<ext>`;
 - browser automation (`shared/utils/tools/browser_tools.py`) saves screenshots as
   `browser_screenshot_<timestamp>.png`.
 
@@ -173,5 +173,5 @@ able to read, overwrite or delete other users' artifacts (#180).
 | `shared/utils/artifacts/local_folder_artifact_service.py` | local folder backend |
 | `shared/utils/artifacts/s3_artifact_service.py` | S3 backend |
 | `shared/utils/artifacts/supabase_artifact_service.py` | Supabase backend |
-| `shared/utils/tools/image_tools.py` | saves generated images and builds their public links |
+| `shared/utils/tools/image_tools.py` | saves generated and edited images and builds their public links |
 | `shared/utils/tools/supabase_tools.py` | Supabase storage tools and the `public/` refusal |

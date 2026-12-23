@@ -180,7 +180,7 @@ A subagent can be given these tools, by name or alias, and only those its parent
 - **Web & Search**: `google_search` (or `search`, `web_search`), `browser` (or `web_browser`, `playwright`)
 - **Code & Execution**: `code_executor` (or `python`, `code`, `bash`, `terminal`)
 - **RAG & Storage**: `file_search` (or `files`, `rag`), `memory_blocks` (or `memory`), `google_drive` (or `drive`), `supabase_storage`
-- **Productivity**: `google_calendar` (or `calendar`), `image_tools` (or `image`, `generate_image`), `cv_tools`, `image_data_extraction`, `user_profile`, `shop`, `custom_functions`
+- **Productivity**: `google_calendar` (or `calendar`), `image_tools` (or `image`, `generate_image`), `image_editing` (or `edit_image`), `cv_tools`, `image_data_extraction`, `user_profile`, `shop`, `custom_functions`
 - **MCP Protocols**: `mcp` (the parent's MCP servers)
 
 ---

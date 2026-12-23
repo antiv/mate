@@ -98,6 +98,20 @@ class MateToolContext:
             version=version,
         )
 
+    def last_attached_image(self) -> Optional[bytes]:
+        """The image the person attached last in this conversation. Reads the database."""
+        import base64
+        from shared.utils.langgraph.session_store import get_session_store
+        for event in reversed(get_session_store().get_events(self.session.id, self.app_name)):
+            if event.get("author") != "user":
+                continue
+            for part in reversed((event.get("content") or {}).get("parts") or []):
+                inline = part.get("inlineData") or part.get("inline_data") or {}
+                mime = inline.get("mimeType") or inline.get("mime_type") or ""
+                if mime.startswith("image/") and inline.get("data"):
+                    return base64.b64decode(inline["data"])
+        return None
+
     def __getattr__(self, name: str) -> Any:
         # Loud diagnostic for ToolContext surface the shim doesn't cover yet
         logger.warning(f"MateToolContext: tool accessed unsupported attribute '{name}'")

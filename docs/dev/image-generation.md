@@ -1,6 +1,6 @@
 ---
 title: "Image generation"
-summary: How the image tool picks a model, which keys it needs, and where generated images are stored.
+summary: How the image tools pick a model, which keys they need, how an image is edited, and where images are stored.
 audience: dev
 order: 230
 covers:
@@ -111,6 +111,41 @@ key, or a model the provider does not have, shows up on the first generation as 
    artifact service has one (S3 or Supabase). The image bytes never go back to the
    model, because they would fill its context.
 
+## Editing an image
+
+`tool_config.image_editing` gives the agent `edit_image(prompt, image_url="")`
+(`create_image_editing_tools_from_config`). Its value is `true`, or an object with a
+`model` and the same request parameters as `image_tools`. The model, the default and
+the key are chosen as for generation, the two tools apart: an agent may generate with one
+model and edit with another.
+
+**The image it starts from** (`_image_to_edit`):
+
+1. With a URL, the image there. Whoever talks to the agent can choose the URL, so the
+   download is stricter than for a provider's: never an internal address, whatever
+   `IMAGE_ALLOW_PRIVATE_NETWORK` says, no redirects, at most 25 MB, and it connects to the
+   address it checked (`outbound.pinned_http_client`, which ignores the environment's
+   proxies).
+2. With a name, the artifact of this session saved under it, so an agent can edit what
+   `generate_image` or an earlier `edit_image` made. The `artifact_path` those tools answer
+   with works too.
+3. With neither, or a name that isn't saved, the image the person attached last in the
+   conversation: from the session's events on ADK, from `lg_events` on LangGraph
+   (`MateToolContext.last_attached_image`).
+
+Anything but a PNG, JPEG, GIF or WebP is refused before the provider is called
+(`error_type` `source_image_error`).
+
+**The call** is `litellm.aimage_edit`, for OpenRouter's models as well: unlike
+`aimage_generation`, it asks them for an image. No `size` is added for a bare OpenAI name,
+so the model keeps its own default. The result is marked, saved as
+`edited_image_<timestamp>.<ext>` and returned as a generated image is.
+
+**A model that can't edit** gives `error_type` `editing_not_supported` and names ones that
+can. That is LiteLLM's refusal for a provider it has no edit call for, and MATE's own for
+`dall-e-3`, the built-in default. For another model of a provider that has the call, the
+answer is the provider's error.
+
 ## MCP server
 
 `/images/mcp` exposes three fixed tools for MCP clients:
@@ -129,7 +164,6 @@ server is up, not which model or keys are set.
 
 ## Not covered yet
 
-- Image editing (`litellm.aimage_edit`).
 - The vision tool, `image_data_extraction`, still has its own provider routing at
   the end of `image_tools.py`, through the OpenAI SDK rather than LiteLLM. Its key is
   looked up as for any model call (`_vision_endpoint`, see

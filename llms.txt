@@ -90,7 +90,7 @@ The links below are the documentation in the repository, as Markdown. Each page 
 - [Evals: methods, runs and API](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/evals.md): How eval methods score, how the agent is run for a test, and the eval API.
 - [Browser automation setup](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/browser-automation.md): Set up the server-side browser tool and its live view.
 - [Code executor setup](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/code-executor.md): What the code executor tool runs, where, and how to contain it.
-- [Image generation](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/image-generation.md): How the image tool picks a model, which keys it needs, and where generated images are stored.
+- [Image generation](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/image-generation.md): How the image tools pick a model, which keys they need, how an image is edited, and where images are stored.
 - [Artifact storage](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/artifact-storage.md): Where files that agents produce are stored, how ARTIFACT_SERVICE picks the backend, and how each backend lays out keys and versions.
 - [Documentation system](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/documentation.md): How the docs are generated, checked for drift, served in the dashboard and searched.
 
