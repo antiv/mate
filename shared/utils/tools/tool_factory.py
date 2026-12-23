@@ -250,8 +250,8 @@ class ToolFactory:
 
     @classmethod
     def code_executor_allowed(cls, config: Dict[str, Any]) -> bool:
-        """Whether this agent may run code on the host: its workspace has FEATURE_CODE
-        no widget key names it and no client app reaches it. The code executor and a skill's scripts
+        """Whether this agent may run code on the host: its workspace has FEATURE_CODE,
+        no widget key and no client app reaches it. The code executor and a skill's scripts
         (skill_tools.scripts_allowed) both ask."""
         agent_name = config.get('name')
         if not may_use(FEATURE_CODE, agent_name, config.get('project_id')):
@@ -261,8 +261,8 @@ class ToolFactory:
             return False
         if agent_name and cls._agent_has_widget_key(agent_name):
             logger.error(
-                "Refusing code_executor for agent '%s': it has a widget API key, which "
-                "would give anonymous visitors shell access to the host. Delete the "
+                "Refusing code_executor for agent '%s': it, or an agent above it, has a widget "
+                "API key, which would give anonymous visitors shell access to the host. Delete the "
                 "widget key or set MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET=true to override.",
                 agent_name,
             )
@@ -295,7 +295,8 @@ class ToolFactory:
 
     @staticmethod
     def _agent_has_widget_key(agent_name: str) -> bool:
-        """True when a widget API key points at this agent and the override is off.
+        """True when a widget API key points at this agent or an agent above it (its
+        parents, a graph it is a node of), and the override is off.
 
         Fails closed: if the check itself cannot run, the tool is refused rather
         than granted, since the whole point is to not hand out shell access by
@@ -306,6 +307,7 @@ class ToolFactory:
         try:
             from ..database_client import get_database_client
             from ..models import WidgetApiKey
+            from ..workspaces import agents_above
             db_client = get_database_client()
             if not db_client:
                 logger.error("code_executor widget-exposure check: no database client; refusing the tool")
@@ -316,7 +318,7 @@ class ToolFactory:
                 return True
             try:
                 return session.query(WidgetApiKey.id).filter(
-                    WidgetApiKey.agent_name == agent_name
+                    WidgetApiKey.agent_name.in_(agents_above(session, agent_name))
                 ).first() is not None
             finally:
                 session.close()

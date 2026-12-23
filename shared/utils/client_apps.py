@@ -132,17 +132,28 @@ def lets_apps_in(allowed_for_roles: Optional[str]) -> bool:
 
 
 def reached_by_app(session: Session, agent_name: str) -> bool:
-    """Whether a client app may call this agent or an agent above it, following
-    parent_agents up."""
-    seen: Set[str] = set()
-    level = {agent_name}
-    while level:
-        if session.query(ClientAppAgent.id).filter(ClientAppAgent.agent_name.in_(level)).first():
-            return True
-        seen |= level
-        level = {parent for agent in session.query(AgentConfig).filter(AgentConfig.name.in_(level))
-                 for parent in agent.get_parent_agents()} - seen
-    return False
+    """Whether a client app may call this agent or an agent above it."""
+    from .workspaces import agents_above
+    return session.query(ClientAppAgent.id).filter(
+        ClientAppAgent.agent_name.in_(agents_above(session, agent_name))).first() is not None
+
+
+def _reached_from(session: Session, root: str, workspace_id: int) -> List[AgentConfig]:
+    """The active agents a call to the root can reach: its tree, and the nodes of the
+    tree's graphs with theirs. The other way round from workspaces.agents_above."""
+    from .token_usage_service import _agent_tree
+    from .workspaces import graph_node_names, in_projects_of
+    names: Set[str] = set()
+    todo = {root}
+    while todo:
+        new = {name for start in todo for name in _agent_tree(session, start)} - names
+        names |= new
+        todo = {node for (config,) in session.query(AgentConfig.planner_config).filter(
+            AgentConfig.name.in_(new), AgentConfig.type == "graph")
+            for node in graph_node_names(config)} - names
+    return session.query(AgentConfig).filter(
+        AgentConfig.name.in_(names), AgentConfig.disabled.is_(False),
+        *in_projects_of(AgentConfig.project_id, workspace_id)).order_by(AgentConfig.name).all()
 
 
 def _runs_code(agent: AgentConfig) -> bool:
@@ -157,7 +168,6 @@ def callable_agents(session: Session, workspace_id: int) -> List[Dict[str, Any]]
     """The workspace's agents an app may be given: active root agents exposed as a model,
     each with its project and, of its tree, the agents that run code (which bar it) and
     those that don't let apps in (whose part of the work an app would be refused)."""
-    from .token_usage_service import _agent_tree
     rows = session.query(AgentConfig, Project.name).join(Project, Project.id == AgentConfig.project_id).filter(
         Project.workspace_id == workspace_id, AgentConfig.disabled.is_(False),
         AgentConfig.expose_as_model.is_(True)).order_by(AgentConfig.name).all()
@@ -165,9 +175,7 @@ def callable_agents(session: Session, workspace_id: int) -> List[Dict[str, Any]]
     for agent, project in rows:
         if agent.get_parent_agents():
             continue
-        tree = session.query(AgentConfig).filter(
-            AgentConfig.name.in_(_agent_tree(session, agent.name)),
-            AgentConfig.disabled.is_(False)).order_by(AgentConfig.name).all()
+        tree = _reached_from(session, agent.name, workspace_id)
         found.append({
             "name": agent.name, "project": project,
             "runs_code": [a.name for a in tree if _runs_code(a)],
