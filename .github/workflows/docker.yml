@@ -88,7 +88,8 @@ jobs:
              python -m shared.contract_test.seed --model-url http://127.0.0.1:9000/v1 && \
              exec python auth_server.py"
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health >/dev/null && break; sleep 3; done
-          curl -fsS -u admin:smoke-test -H 'Content-Type: application/json' \
+          # /health is the auth server's: the agent server comes up a little later, 503 until then
+          curl -fsS --retry 20 --retry-delay 3 -u admin:smoke-test -H 'Content-Type: application/json' \
             -X POST http://127.0.0.1:8000/apps/contract_bot/users/admin/sessions/s1 -d '{}' >/dev/null
           answer=$(curl -fsS -u admin:smoke-test -H 'Content-Type: application/json' -X POST \
             http://127.0.0.1:8000/run_sse -d '{"app_name": "contract_bot", "user_id": "admin",
