@@ -83,7 +83,7 @@ def resolve_workspace(request: Request, user_id: str,
 class RequestContext:
     """The signed-in caller of a dashboard route."""
 
-    def __init__(self, request: Request, user_id: str):
+    def __init__(self, request: Request, user_id: str) -> None:
         self._request = request
         self.user_id = user_id
 

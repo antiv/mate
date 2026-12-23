@@ -9,6 +9,7 @@ import asyncio
 import time
 from typing import Optional
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+from playwright.async_api import Page
 
 from shared.utils.tools.browser_tools import browser_manager
 
@@ -42,7 +43,7 @@ async def websocket_browser_interactive(
     websocket: WebSocket,
     session_id: Optional[str] = "default",
     user_id: Optional[str] = "default"
-):
+) -> None:
     """
     WebSocket endpoint for real-time interactive browser session.
     Streams page screenshot frames to the client and accepts input events (click, keyboard, scroll).
@@ -88,7 +89,7 @@ async def websocket_browser_interactive(
     # Flag to keep track of active connection state
     is_active = True
 
-    async def get_current_active_page():
+    async def get_current_active_page() -> Optional[Page]:
         """Dynamically retrieves the current active non-closed page, favoring popups/last opened pages."""
         try:
             p = await session_browser.get_page()
@@ -105,7 +106,7 @@ async def websocket_browser_interactive(
             logger.debug(f"Failed to resolve active page: {err}")
             return None
 
-    async def screencast_loop():
+    async def screencast_loop() -> None:
         """Periodically captures and streams screenshot frames to the client."""
         nonlocal is_active
         last_url = ""

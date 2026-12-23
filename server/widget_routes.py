@@ -16,11 +16,11 @@ import os
 import secrets
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, AsyncGenerator, Dict, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, File, Form, UploadFile, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, File, Form, UploadFile, Query
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -191,7 +191,7 @@ def prepare_attachments(message_parts: list, model_name: str) -> list:
     return processed_parts
 
 
-def configure_widget_proxy(adk_host: str, adk_port: int):
+def configure_widget_proxy(adk_host: str, adk_port: int) -> None:
     global ADK_HOST, ADK_PORT
     ADK_HOST = adk_host
     ADK_PORT = adk_port
@@ -289,7 +289,7 @@ def _origin_matches(origin: str, allowed_entry: str) -> bool:
     return host_ok and got[0] == want[0] and got[2] == want[2]
 
 
-def _check_origin(request: Request, widget_key: WidgetApiKey, require_origin: bool = False):
+def _check_origin(request: Request, widget_key: WidgetApiKey, require_origin: bool = False) -> None:
     allowed = widget_key.get_allowed_origins()
     origin = request.headers.get("origin") or request.headers.get("referer", "")
 
@@ -319,7 +319,7 @@ def _check_origin(request: Request, widget_key: WidgetApiKey, require_origin: bo
     raise HTTPException(status_code=403, detail="Origin not allowed for this widget key")
 
 
-def _agent_model_and_debug(app_name: str):
+def _agent_model_and_debug(app_name: str) -> Tuple[str, Optional[int], bool]:
     """The agent's model_name ("" when none), project_id and debug_mode. Blocking: call it
     in a thread."""
     try:
@@ -395,7 +395,7 @@ def verify_widget_admin_key(request: Request) -> WidgetApiKey:
 # ---------------------------------------------------------------------------
 
 @router.get("/mate-widget.js", include_in_schema=False)
-def serve_widget_js():
+def serve_widget_js() -> FileResponse:
     """Serve the embeddable widget JavaScript."""
     js_path = project_root / "static" / "js" / "widget" / "mate-widget.js"
     if not js_path.exists():
@@ -409,7 +409,7 @@ def serve_widget_js():
 
 
 @router.get("/chat", response_class=HTMLResponse, include_in_schema=False)
-def widget_chat_page(request: Request, key: str = Query(...)):
+def widget_chat_page(request: Request, key: str = Query(...)) -> Response:
     """Serve the lightweight chat page (loaded inside an iframe).
 
     This is where the embedding site is visible: the iframe navigation carries
@@ -449,7 +449,7 @@ def widget_chat_page(request: Request, key: str = Query(...)):
 
 
 @router.get("/public-config", include_in_schema=False)
-def widget_public_config(request: Request, key: str = Query(...)):
+def widget_public_config(request: Request, key: str = Query(...)) -> JSONResponse:
     """Return lightweight appearance config (button_color, theme) without full auth.
 
     The loader calls this from the embedding page, so the browser sends a
@@ -475,7 +475,7 @@ def widget_public_config(request: Request, key: str = Query(...)):
 
 
 @router.get("/admin", response_class=HTMLResponse, include_in_schema=False)
-def widget_admin_page(request: Request, key: str = Query(...)):
+def widget_admin_page(request: Request, key: str = Query(...)) -> HTMLResponse:
     """Serve the widget admin panel page (requires the admin key, not the public one)."""
     wk = _lookup_widget_admin_key(key)
     if wk is None and LEGACY_ADMIN_KEY:
@@ -498,7 +498,8 @@ def widget_admin_page(request: Request, key: str = Query(...)):
 # ---------------------------------------------------------------------------
 
 @router.post("/api/feedback")
-def widget_feedback(request: Request, sender: tuple = Depends(verify_feedback_sender), request_raw: bytes = Depends(raw_body)):
+def widget_feedback(request: Request, sender: tuple = Depends(verify_feedback_sender),
+                    request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
     """Record a visitor's thumbs up/down on one agent response.
 
     Rating is a visitor action, so it is scoped by the widget's public key. The agent
@@ -540,7 +541,7 @@ def widget_feedback(request: Request, sender: tuple = Depends(verify_feedback_se
 
 
 @router.post("/api/chat")
-async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget_key)):
+async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget_key)) -> StreamingResponse:
     """SSE streaming chat — proxies to ADK /run_sse scoped to the widget's agent."""
     body = await request.json()
     message_text = body.get("message", "")
@@ -643,7 +644,7 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
         # Prepend a JSON event with the session_id so the client can persist it.
         # An error reply is passed through as it is.
         is_stream = r.is_success
-        async def streamer():
+        async def streamer() -> AsyncGenerator[bytes, None]:
             try:
                 if is_stream:
                     # Emit session_id and debug_mode as first SSE event so the client stores them
@@ -670,7 +671,7 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
 @router.get("/api/approvals")
 async def widget_approvals(user_id: str = Query("anonymous"), session_id: str = Query(...),
                            calls: str = Query("", description="Comma-separated confirmation call ids"),
-                           wk: WidgetApiKey = Depends(verify_widget_key)):
+                           wk: WidgetApiKey = Depends(verify_widget_key)) -> Dict[str, Any]:
     """What the inbox decided on the cards of a visitor's session, as /api/chat scopes it
     (the key's agent, widget_<key>_<visitor>), and once their runs resumed, the events
     since (shared/utils/approval_chat.py)."""
@@ -682,7 +683,7 @@ async def widget_approvals(user_id: str = Query("anonymous"), session_id: str = 
 @router.get("/api/handoff")
 async def widget_handoff(user_id: str = Query("anonymous"), session_id: str = Query(...),
                          since: float = Query(0.0, description="The timestamp of the last event drawn"),
-                         wk: WidgetApiKey = Depends(verify_widget_key)):
+                         wk: WidgetApiKey = Depends(verify_widget_key)) -> Dict[str, Any]:
     """While a visitor's conversation is with the team (shared/utils/handoff.py): whether
     it still is, and the operators' answers and the notices since `since`, as /api/chat
     scopes it (the key's agent, widget_<key>_<visitor>)."""
@@ -708,7 +709,7 @@ def _visitor_command(wk: WidgetApiKey, user_id: Any, command: tuple, request: Re
     return channel_commands.answer(command, workspace_id, agent_name, person, f"widget_{wk.id}", request)
 
 
-async def _command_stream(session_id: str, app_name: str, reply: str):
+async def _command_stream(session_id: str, app_name: str, reply: str) -> AsyncGenerator[bytes, None]:
     """The reply as the agent's one event, after the session event the client stores.
     Nothing of it goes into the conversation's history."""
     import json as _json
@@ -819,7 +820,7 @@ def _agent_disclosure(agent_name: str) -> Optional[str]:
 
 
 @router.get("/api/config")
-def widget_config(wk: WidgetApiKey = Depends(verify_widget_key)):
+def widget_config(wk: WidgetApiKey = Depends(verify_widget_key)) -> Dict[str, Any]:
     """Return widget configuration (agent name, greeting, theme)."""
     cfg = wk.get_widget_config()
     return {
@@ -846,7 +847,7 @@ _ALLOWED_WIDGET_CONFIG_FIELDS = {
 
 
 @admin_api_router.get("/widget-config")
-def get_widget_config_admin(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def get_widget_config_admin(wk: WidgetApiKey = Depends(verify_widget_admin_key)) -> Dict[str, Any]:
     """Return the full widget_config for this key.
 
     The public chat widget reads its appearance from /widget/api/config and
@@ -857,7 +858,8 @@ def get_widget_config_admin(wk: WidgetApiKey = Depends(verify_widget_admin_key))
 
 
 @admin_api_router.put("/widget-config")
-def update_widget_config(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key), request_raw: bytes = Depends(raw_body)):
+def update_widget_config(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key),
+                         request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
     """Update allowed widget appearance/behaviour fields."""
     data = json.loads(request_raw)
     db = get_database_client()
@@ -907,7 +909,7 @@ def _widget_agent_view(agent: AgentConfig) -> dict:
 
 
 @admin_api_router.get("/agent")
-def get_widget_agent(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def get_widget_agent(wk: WidgetApiKey = Depends(verify_widget_admin_key)) -> Dict[str, Any]:
     """Get the agent config scoped to this widget key."""
     db = get_database_client()
     session = db.get_session()
@@ -925,7 +927,8 @@ def get_widget_agent(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
 
 
 @admin_api_router.put("/agent")
-def update_widget_agent(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key), request_raw: bytes = Depends(raw_body)):
+def update_widget_agent(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key),
+                        request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
     """Update limited agent fields (instruction, model_name, description)."""
     data = json.loads(request_raw)
     db = get_database_client()
@@ -994,7 +997,7 @@ def list_widget_memory_blocks(
     wk: WidgetApiKey = Depends(verify_widget_admin_key),
     label_search: Optional[str] = None,
     value_search: Optional[str] = None,
-):
+) -> Dict[str, Any]:
     """List memory blocks scoped to this widget's project."""
     from shared.utils.memory_blocks_service import MemoryBlocksService
     db = get_database_client()
@@ -1008,7 +1011,8 @@ def list_widget_memory_blocks(
 
 
 @admin_api_router.post("/memory-blocks")
-def create_widget_memory_block(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key), request_raw: bytes = Depends(raw_body)):
+def create_widget_memory_block(request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key),
+                               request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
     data = json.loads(request_raw)
     from shared.utils.memory_blocks_service import MemoryBlocksService
     db = get_database_client()
@@ -1035,7 +1039,7 @@ def create_widget_memory_block(request: Request, wk: WidgetApiKey = Depends(veri
 def update_widget_memory_block(
     block_id: str, request: Request, wk: WidgetApiKey = Depends(verify_widget_admin_key),
     request_raw: bytes = Depends(raw_body)
-):
+) -> Dict[str, Any]:
     data = json.loads(request_raw)
     from shared.utils.memory_blocks_service import MemoryBlocksService
     db = get_database_client()
@@ -1053,7 +1057,7 @@ def update_widget_memory_block(
 
 
 @admin_api_router.delete("/memory-blocks/{block_id}")
-def delete_widget_memory_block(block_id: str, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def delete_widget_memory_block(block_id: str, wk: WidgetApiKey = Depends(verify_widget_admin_key)) -> Dict[str, Any]:
     from shared.utils.memory_blocks_service import MemoryBlocksService
     db = get_database_client()
     svc = MemoryBlocksService(db)
@@ -1069,7 +1073,7 @@ def delete_widget_memory_block(block_id: str, wk: WidgetApiKey = Depends(verify_
 # ---------------------------------------------------------------------------
 
 @admin_api_router.get("/files")
-def list_widget_files(wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def list_widget_files(wk: WidgetApiKey = Depends(verify_widget_admin_key)) -> Dict[str, Any]:
     """List file search stores and their files for this widget's agent."""
     from shared.utils.file_search_service import FileSearchService
     db = get_database_client()
@@ -1094,7 +1098,7 @@ async def upload_widget_file(
     file: UploadFile = File(...),
     store_name: str = Form(...),
     display_name: str = Form(None),
-):
+) -> Dict[str, Any]:
     """Upload a file to a file search store scoped to this widget."""
     from shared.utils.tools.file_search_tools import upload_file_to_store
     from shared.utils.file_search_service import FileSearchService
@@ -1130,7 +1134,7 @@ async def upload_widget_file(
 
 
 @admin_api_router.delete("/files/{file_id}")
-def delete_widget_file(file_id: int, wk: WidgetApiKey = Depends(verify_widget_admin_key)):
+def delete_widget_file(file_id: int, wk: WidgetApiKey = Depends(verify_widget_admin_key)) -> Dict[str, Any]:
     """Delete a file from a file search store."""
     from shared.utils.models import FileSearchDocument, FileSearchStore
     db = get_database_client()
@@ -1180,7 +1184,7 @@ def list_widget_keys(
     request: Request,
     project_id: Optional[int] = None,
     ctx: RequestContext = Depends(get_api_request_context),
-):
+) -> Dict[str, Any]:
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -1201,7 +1205,7 @@ def create_widget_key(
     request: Request,
     ctx: RequestContext = Depends(get_api_request_context),
     request_raw: bytes = Depends(raw_body)
-):
+) -> Dict[str, Any]:
     data = json.loads(request_raw)
     project_id = data.get("project_id")
     agent_name = (data.get("agent_name") or "").strip()
@@ -1258,7 +1262,7 @@ def update_widget_key(
     request: Request,
     ctx: RequestContext = Depends(get_api_request_context),
     request_raw: bytes = Depends(raw_body)
-):
+) -> Dict[str, Any]:
     data = json.loads(request_raw)
     db = get_database_client()
     session = db.get_session()
@@ -1299,7 +1303,7 @@ def delete_widget_key(
     key_id: int,
     request: Request,
     ctx: RequestContext = Depends(get_api_request_context),
-):
+) -> Dict[str, Any]:
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -1333,7 +1337,7 @@ def get_embed_code(
     key_id: int,
     request: Request,
     ctx: RequestContext = Depends(get_api_request_context),
-):
+) -> Dict[str, Any]:
     db = get_database_client()
     session = db.get_session()
     if not session:
@@ -1401,7 +1405,7 @@ async def get_widget_artifact_proxy(
     session_id: str,
     filename: str,
     version_id: str,
-):
+) -> StreamingResponse:
     """Proxy one artifact from the agent server, for its owner or an admin."""
     from urllib.parse import quote
     segments = (app_name, user_id, session_id, filename, version_id)
@@ -1421,7 +1425,7 @@ async def get_widget_artifact_proxy(
         req = client.build_request("GET", target_url)
         r = await client.send(req, stream=True)
 
-        async def streamer():
+        async def streamer() -> AsyncGenerator[bytes, None]:
             try:
                 async for chunk in r.aiter_bytes():
                     yield chunk

@@ -146,7 +146,7 @@ async def _answer_click(token: str, query_id: str, text: Optional[str] = None) -
 
 @router.post("/{bot_id}")
 def telegram_update(bot_id: str, request: Request, background_tasks: BackgroundTasks,
-                    request_raw: bytes = Depends(raw_body)):
+                    request_raw: bytes = Depends(raw_body)) -> Response:
     adapter = channels.adapter_for("telegram")
     integration = channels.active_integration("telegram", bot_id) if bot_id.isdigit() else None
     if not integration:

@@ -10,6 +10,7 @@ from typing import Optional, Callable
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import Message
 
 from server.run_body import ConflictingFieldError, run_field
 from shared.utils.rate_limit_service import get_rate_limit_service, RateLimitResult
@@ -37,7 +38,7 @@ async def _extract_user_agent_from_body(body: bytes) -> tuple[Optional[str], Opt
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Middleware that checks rate limits before proxying to ADK."""
 
-    def __init__(self, app, skip_paths: Optional[list] = None):
+    def __init__(self, app, skip_paths: Optional[list] = None) -> None:
         super().__init__(app)
         self.skip_paths = set(skip_paths or ["/health", "/login", "/static", "/sw.js", "/docs", "/redoc", "/admin-docs", "/admin-redoc", "/admin-openapi.json"])
 
@@ -78,7 +79,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                                 media_type="application/json")
             user_id = user_id or auth_username or "anonymous"
             # Re-create request with body for downstream
-            async def receive():
+            async def receive() -> Message:
                 return {"type": "http.request", "body": body, "more_body": False}
             request = Request(request.scope, receive=receive)
         elif path.startswith("/widget/api/chat") and request.method == "POST":
@@ -89,7 +90,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             except Exception:
                 user_id = "anonymous"
             agent_name = None
-            async def receive():
+            async def receive() -> Message:
                 return {"type": "http.request", "body": body, "more_body": False}
             request = Request(request.scope, receive=receive)
 

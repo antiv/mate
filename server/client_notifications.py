@@ -29,7 +29,7 @@ import threading
 import time
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncGenerator, Dict, List, Optional
 
 from server.request_context import RequestContext
 
@@ -172,7 +172,8 @@ def _event(name: str, data: Dict[str, Any]) -> str:
     return f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
 
-async def stream(request: Any, dashboard: Any, ctx: RequestContext, since: Optional[datetime]):
+async def stream(request: Any, dashboard: Any, ctx: RequestContext,
+                 since: Optional[datetime]) -> AsyncGenerator[str, None]:
     """Server-sent events of GET /api/client/notifications/stream: a notifications event
     with the poll's answer at once, then each time something waiting changed or a
     decision or a session came that wasn't sent yet; a comment line when nothing did for

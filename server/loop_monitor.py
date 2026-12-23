@@ -55,10 +55,10 @@ class LoopMonitorMiddleware:
     """Pure ASGI middleware: keeps the requests in flight, and starts the watcher with
     the first one (there is a running loop by then)."""
 
-    def __init__(self, app):
+    def __init__(self, app) -> None:
         self.app = app
 
-    async def __call__(self, scope, receive, send):
+    async def __call__(self, scope, receive, send) -> None:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
             return

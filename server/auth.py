@@ -43,14 +43,14 @@ def credentials_match(username: str, password: str) -> bool:
     )
 
 
-def configure_auth(username: str, password: str):
+def configure_auth(username: str, password: str) -> None:
     """Set the credentials used for authentication checks."""
     global AUTH_USERNAME, AUTH_PASSWORD
     AUTH_USERNAME = username
     AUTH_PASSWORD = password
 
 
-def _get_session_user(request: Request):
+def _get_session_user(request: Request) -> Optional[str]:
     """Return the user identifier stored in the encrypted session, or None."""
     try:
         user = request.session.get("user")
@@ -168,7 +168,7 @@ def is_admin_user(request: Request) -> bool:
     return get_user_role(request) == "admin"
 
 
-def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)):
+def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)) -> HTTPBasicCredentials:
     """Verify basic auth credentials.
 
     This does NOT check logged-out status because it is used for explicit
@@ -184,7 +184,8 @@ def verify_credentials(credentials: HTTPBasicCredentials = Depends(security)):
     )
 
 
-def verify_bearer_token(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)):
+def verify_bearer_token(
+        credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)) -> HTTPAuthorizationCredentials:
     """Verify bearer token."""
     if not verify_token(credentials.credentials):
         raise HTTPException(
@@ -195,7 +196,7 @@ def verify_bearer_token(credentials: HTTPAuthorizationCredentials = Depends(bear
     return credentials
 
 
-def get_auth_user(request: Request):
+def get_auth_user(request: Request) -> str:
     """Get authenticated user from session, Bearer token, or Basic auth.
 
     Used for ADK proxy routes and admin docs; triggers browser popup for Basic auth.
@@ -255,7 +256,7 @@ def get_auth_user(request: Request):
     )
 
 
-def get_dashboard_auth_user(request: Request):
+def get_dashboard_auth_user(request: Request) -> Optional[str]:
     """Get authenticated user for dashboard routes without triggering browser popup.
 
     Returns a display name / identifier if authenticated, or None if not.
@@ -305,7 +306,7 @@ def get_dashboard_auth_user(request: Request):
     return None
 
 
-def require_dashboard_auth(request: Request):
+def require_dashboard_auth(request: Request) -> str:
     """Require authentication for dashboard routes.
 
     Redirects to login page if not authenticated.

@@ -17,7 +17,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse, Response
@@ -150,7 +150,7 @@ def _get_session(token: str) -> Optional[WizardSession]:
 def wizard_embed(request: Request, tier: Optional[str] = Query(None),
                        lang: Optional[str] = Query(None), contact: Optional[str] = Query(None),
                        currency: Optional[str] = Query(None), partner: Optional[str] = Query(None),
-                       fresh: bool = Query(False)):
+                       fresh: bool = Query(False)) -> Response:
     """Serve the wizard page (loaded inside an iframe on the customer's site).
 
     ``partner`` selects a site config (own pricing, allowed origins, contact). ``lang``,
@@ -184,14 +184,14 @@ def wizard_embed(request: Request, tier: Optional[str] = Query(None),
 
 
 @router.get("/demo", response_class=HTMLResponse, include_in_schema=False)
-def wizard_demo():
+def wizard_demo() -> FileResponse:
     """Serve the developer demo/test harness for the wizard embed."""
     demo_path = project_root / "static" / "wizard-demo.html"
     return FileResponse(str(demo_path), media_type="text/html")
 
 
 @router.get("/mate-wizard.js", include_in_schema=False)
-def serve_wizard_loader():
+def serve_wizard_loader() -> FileResponse:
     """Serve the embeddable loader script that injects the wizard iframe."""
     js_path = project_root / "static" / "js" / "wizard" / "mate-wizard.js"
     if not js_path.exists():
@@ -206,7 +206,7 @@ def serve_wizard_loader():
 
 @router.get("/api/tiers")
 def list_tiers(lang: Optional[str] = Query(None), currency: Optional[str] = Query(None),
-                     partner: Optional[str] = Query(None)):
+                     partner: Optional[str] = Query(None)) -> Dict[str, Any]:
     """Return the tier catalogue (localized) with prices for the requested currency + partner."""
     from shared.utils.wizard import partners as partners_svc
     partner_data = partners_svc.get_partner(partner) if partner else None
@@ -222,7 +222,7 @@ def list_tiers(lang: Optional[str] = Query(None), currency: Optional[str] = Quer
 
 
 @router.get("/api/session/{token}")
-def get_session_state(token: str):
+def get_session_state(token: str) -> Dict[str, Any]:
     """Return a session's state so the wizard can resume after a page refresh."""
     ws = _get_session(token)
     if not ws:
@@ -241,7 +241,7 @@ def get_session_state(token: str):
 
 
 @router.post("/api/session/start")
-def start_session(request: Request, request_raw: bytes = Depends(raw_body)):
+def start_session(request: Request, request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
     """Create a wizard session and return its opaque token."""
     ip = _client_ip(request)
     if _rate_limited("start", ip):
@@ -286,7 +286,7 @@ def start_session(request: Request, request_raw: bytes = Depends(raw_body)):
 
 
 @router.post("/api/session/step")
-def save_step(request: Request, request_raw: bytes = Depends(raw_body)):
+def save_step(request: Request, request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
     """Merge step inputs into the session's accumulated step_data."""
     body = json.loads(request_raw)
     token = body.get("session_token")
@@ -319,7 +319,7 @@ def save_step(request: Request, request_raw: bytes = Depends(raw_body)):
 
 
 @router.post("/api/session/provision")
-async def provision(request: Request):
+async def provision(request: Request) -> Dict[str, Any]:
     """Provision a live trial agent for the session's chosen tier."""
     ip = _client_ip(request)
     if _rate_limited("provision", ip):
@@ -427,7 +427,7 @@ async def provision(request: Request):
 
 
 @router.post("/api/session/abandon")
-def wizard_session_abandon(request: Request, request_raw: bytes = Depends(raw_body)):
+def wizard_session_abandon(request: Request, request_raw: bytes = Depends(raw_body)) -> Response:
     """Release an unused trial when the user leaves the wizard without submitting a lead.
 
     Called via navigator.sendBeacon on pagehide. Only acts when:
@@ -476,7 +476,7 @@ def wizard_session_abandon(request: Request, request_raw: bytes = Depends(raw_bo
 
 
 @router.post("/api/lead")
-def submit_lead(request: Request, request_raw: bytes = Depends(raw_body)):
+def submit_lead(request: Request, request_raw: bytes = Depends(raw_body)) -> Dict[str, Any]:
     """Capture the prospect's contact details as a lead and snapshot the price estimate."""
     body = json.loads(request_raw)
     token = body.get("session_token")

@@ -15,7 +15,7 @@ import os
 import posixpath
 import re
 import asyncio
-from typing import Optional, Dict, Any
+from typing import Any, AsyncGenerator, Dict, Optional, Tuple
 from pathlib import Path
 from urllib.parse import unquote, urlencode
 
@@ -205,7 +205,7 @@ ADK_HOST: str = "localhost"
 ADK_PORT: int = 8001
 
 
-def configure_proxy(adk_host: str, adk_port: int):
+def configure_proxy(adk_host: str, adk_port: int) -> None:
     """Configure the proxy target."""
     global ADK_HOST, ADK_PORT
     ADK_HOST = adk_host
@@ -213,13 +213,13 @@ def configure_proxy(adk_host: str, adk_port: int):
 
 
 @router.get("/", include_in_schema=False)
-def root(request: Request):
+def root(request: Request) -> RedirectResponse:
     """Root endpoint - redirects to dashboard."""
     return RedirectResponse(url="/dashboard/workroom", status_code=302)
 
 
 @router.get("/docs", tags=["Proxy - ADK Documentation"])
-async def proxy_adk_docs(request: Request, username: str = Depends(get_auth_user)):
+async def proxy_adk_docs(request: Request, username: str = Depends(get_auth_user)) -> Response:
     """Proxy ADK swagger documentation."""
     target_url = f"http://{ADK_HOST}:{ADK_PORT}/docs"
     try:
@@ -248,7 +248,7 @@ async def proxy_adk_docs(request: Request, username: str = Depends(get_auth_user
 
 
 @router.get("/redoc", tags=["Proxy - ADK Documentation"])
-async def proxy_adk_redoc(request: Request, username: str = Depends(get_auth_user)):
+async def proxy_adk_redoc(request: Request, username: str = Depends(get_auth_user)) -> Response:
     """Proxy ADK redoc documentation."""
     target_url = f"http://{ADK_HOST}:{ADK_PORT}/redoc"
     try:
@@ -268,7 +268,7 @@ async def proxy_adk_redoc(request: Request, username: str = Depends(get_auth_use
 
 
 @router.get("/openapi.json", tags=["Proxy - ADK Documentation"])
-def serve_openapi_schema():
+def serve_openapi_schema() -> FileResponse:
     """Serve OpenAPI schema from static folder (ADK API)."""
     openapi_path = project_root / "static" / "openapi.json"
     if not openapi_path.exists():
@@ -281,7 +281,7 @@ def serve_openapi_schema():
 
 
 @router.get("/protected", tags=["Examples"])
-def protected_endpoint(request: Request, username: str = Depends(get_auth_user)):
+def protected_endpoint(request: Request, username: str = Depends(get_auth_user)) -> Dict[str, Any]:
     """Example protected endpoint."""
     return {"message": "Access granted", "username": username}
 
@@ -293,7 +293,7 @@ async def websocket_run_live(
     user_id: str = Query(...),
     session_id: str = Query(...),
     token: Optional[str] = Query(None),
-):
+) -> None:
     """Proxy WebSocket connection to ADK server's /run_live endpoint."""
     authenticated = False
     is_admin = False
@@ -386,7 +386,7 @@ async def websocket_run_live(
 
         async with websockets.connect(backend_ws_url) as backend_ws:
 
-            async def forward_to_backend():
+            async def forward_to_backend() -> None:
                 try:
                     while True:
                         data = await websocket.receive_text()
@@ -394,7 +394,7 @@ async def websocket_run_live(
                 except (WebSocketDisconnect, websockets.exceptions.ConnectionClosed):
                     pass
 
-            async def forward_to_client():
+            async def forward_to_client() -> None:
                 try:
                     async for message in backend_ws:
                         await websocket.send_text(message)
@@ -414,7 +414,7 @@ async def websocket_run_live(
             pass
 
 
-def _agent_model_and_project(app_name: str):
+def _agent_model_and_project(app_name: str) -> Tuple[str, Optional[int]]:
     """The agent's model_name ("" when none) and project_id (None when it has no config,
     or the database fails). Blocking: call it in a thread."""
     from shared.utils.database_client import get_database_client
@@ -440,7 +440,7 @@ def _agent_model_and_project(app_name: str):
     methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     tags=["Proxy - ADK API"],
 )
-async def proxy_adk(request: Request, path: str, username: str = Depends(get_auth_user)):
+async def proxy_adk(request: Request, path: str, username: str = Depends(get_auth_user)) -> Response:
     """Proxy all requests to the ADK server, with support for streaming SSE."""
     if path.startswith("dashboard/") or _is_internal(path):
         raise HTTPException(status_code=404, detail="Not found")
@@ -537,7 +537,7 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
             )
             r = await client.send(req, stream=True)
 
-            async def streamer():
+            async def streamer() -> AsyncGenerator[bytes, None]:
                 try:
                     async for chunk in r.aiter_bytes():
                         yield chunk
@@ -564,7 +564,7 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
 
             if "text/event-stream" in r.headers.get("content-type", ""):
 
-                async def streamer():
+                async def streamer() -> AsyncGenerator[bytes, None]:
                     try:
                         async for chunk in r.aiter_bytes():
                             yield chunk

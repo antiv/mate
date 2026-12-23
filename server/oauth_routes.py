@@ -9,9 +9,13 @@ Providers are enabled only when their client ID/secret env vars are set.
 import json
 import logging
 import os
+from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
+
+if TYPE_CHECKING:
+    from authlib.integrations.starlette_client import OAuth
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +39,7 @@ def github_enabled() -> bool:
 _oauth = None
 
 
-def _get_oauth():
+def _get_oauth() -> "OAuth":
     global _oauth
     if _oauth is not None:
         return _oauth
@@ -142,7 +146,7 @@ def _upsert_oauth_user(user_id: str, email: str, display_name: str, provider: st
 
 
 @router.get("/auth/login/{provider}", tags=["Authentication"])
-async def oauth_login(provider: str, request: Request):
+async def oauth_login(provider: str, request: Request) -> Response:
     """Redirect the browser to the OAuth provider's authorization page."""
     provider = provider.lower()
     client = getattr(_get_oauth(), provider, None)
@@ -161,7 +165,7 @@ async def oauth_login(provider: str, request: Request):
 
 
 @router.get("/auth/callback/{provider}", tags=["Authentication"])
-async def oauth_callback(provider: str, request: Request):
+async def oauth_callback(provider: str, request: Request) -> RedirectResponse:
     """Exchange the authorization code, upsert the user, and open a session."""
     provider = provider.lower()
     client = getattr(_get_oauth(), provider, None)

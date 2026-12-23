@@ -66,7 +66,7 @@ def _verify_token_matches(token: str) -> bool:
 
 
 @router.get("")
-def whatsapp_handshake(request: Request):
+def whatsapp_handshake(request: Request) -> Response:
     params = request.query_params
     if params.get("hub.mode") == "subscribe" and _verify_token_matches(params.get("hub.verify_token") or ""):
         return PlainTextResponse(params.get("hub.challenge") or "")
@@ -95,7 +95,7 @@ def _text_of(message: Dict[str, Any]) -> Optional[str]:
 
 @router.post("")
 def whatsapp_update(request: Request, background_tasks: BackgroundTasks,
-                    request_raw: bytes = Depends(raw_body)):
+                    request_raw: bytes = Depends(raw_body)) -> Response:
     adapter = channels.adapter_for("whatsapp")
     try:
         update = json.loads(request_raw)

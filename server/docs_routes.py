@@ -6,7 +6,7 @@ restricts them to admins, the same audience as the Documentation page itself.
 """
 
 import logging
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -28,7 +28,7 @@ def _sections(section: Optional[str]) -> Optional[List[str]]:
 
 
 @router.get("/pages")
-def list_doc_pages(ctx: RequestContext = Depends(get_api_request_context)):
+def list_doc_pages(ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
     """List every documentation page with its title, summary and section."""
     return {"sections": list(SECTIONS), "pages": get_docs_service().pages()}
 
@@ -37,7 +37,7 @@ def list_doc_pages(ctx: RequestContext = Depends(get_api_request_context)):
 def get_doc_page(
     path: str = Query(..., max_length=300, description="Page path inside docs/, e.g. user/triggers.md"),
     ctx: RequestContext = Depends(get_api_request_context),
-):
+) -> Dict[str, Any]:
     """Return one documentation page as Markdown, with its headings."""
     page = get_docs_service().page(path)
     if page is None:
@@ -51,7 +51,7 @@ def search_docs(
     section: Optional[str] = Query(None, description="Limit to one section: user, dev or reference"),
     limit: int = Query(20, ge=1, le=50),
     ctx: RequestContext = Depends(get_api_request_context),
-):
+) -> Dict[str, Any]:
     """Search the documentation and return matching parts of pages, best first."""
     results = get_docs_service().search(q, sections=_sections(section), limit=limit)
     return {"query": q, "results": results}
