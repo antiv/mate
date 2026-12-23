@@ -26,7 +26,7 @@ from .models import AgentResponse
 
 logger = logging.getLogger(__name__)
 
-ORIGINS = ('chat', 'api', 'widget', 'trigger', 'slack', 'eval', 'mcp', 'a2a')
+ORIGINS = ('chat', 'api', 'widget', 'trigger', 'slack', 'telegram', 'whatsapp', 'eval', 'mcp', 'a2a')
 
 # On a run's custom_metadata, put there by the auth server only
 METADATA_KEY = "mate_origin"
@@ -42,6 +42,7 @@ _run_origin: ContextVar[Optional[str]] = ContextVar("mate_run_origin", default=N
 #   eval     shared/utils/dashboard/dashboard_server.py:128  user_id="eval_runner"
 #   api      server/openai_routes.py:128          session_id="openai_sess_…"
 #   slack    server/slack_routes.py:272           session_id="slack_…"
+#   telegram, whatsapp  shared/utils/channels  session_id="telegram_…", "whatsapp_…"
 #   mcp      shared/utils/mcp/agent_mcp_server.py session_id="mcp_sess_…"
 #   eval     shared/utils/online_evals.py         user_id="online_eval" (the judge's calls)
 # A2A is told by run_surface, and the auth server's surfaces by METADATA_KEY.
@@ -53,6 +54,8 @@ _USER_ID_ORIGINS = {
 _SESSION_PREFIX_ORIGINS = (
     ('openai_sess_', 'api'),
     ('slack_', 'slack'),
+    ('telegram_', 'telegram'),
+    ('whatsapp_', 'whatsapp'),
     ('mcp_sess_', 'mcp'),
 )
 

@@ -45,7 +45,8 @@ from and on the agent's `approver` setting (below):
   chatting answers on the card; the row records the answer.
 - **A chat with `approver` `inbox`:** the card has no buttons, and only an admin
   answers, in the inbox. With `either`, both may, and the first answer wins.
-- **Any other run** (a trigger, the OpenAI-compatible API, Slack, an eval, A2A, MCP):
+- **Any other run** (a trigger, the OpenAI-compatible API, Slack, Telegram, WhatsApp, an eval,
+  A2A, MCP):
   nobody is there to answer, so the request waits in the inbox, whatever `approver` says.
 
 An admin decides an inbox request on the Approvals page or with
@@ -287,9 +288,10 @@ platform administrator. For another member, the rows that pass `inbox_clause()` 
   root's (`app_name`) for an agent the database doesn't know (`_configured_roles`). A
   role taken out of the settings decides nothing more;
 - whose `user_id` is neither theirs nor one of `own_runs`;
-- and, without `own_runs`, isn't a Slack run's (`slack_...`): MATE can't tell which member
-  a Slack user is. Slack's click passes the clicker's run ids (`slack_runs`), so another
-  Slack user's run is decided there.
+- and, without `own_runs`, isn't a chat platform's run (`CHANNEL_RUN_PREFIXES`: `slack_...`,
+  `telegram_...`, `whatsapp_...`): MATE can't tell which member a person there is.
+  Slack's click passes the clicker's run ids (`slack_runs`), and Telegram's
+  (`telegram_runs`), so another person's run is decided there.
 
 `None` when none of their roles is named. A widget visitor's id is the client's: a member
 who is the visitor is not told apart.

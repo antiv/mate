@@ -27,7 +27,7 @@ selector filters responses by it.
 | `api` | the OpenAI-compatible API (`/v1/chat/completions`) |
 | `widget` | the widget's chat |
 | `a2a` | an A2A call (`run_surface`) |
-| `trigger`, `eval`, `slack`, `mcp` | guessed from the run's ids, as before (`resolve_origin`) |
+| `trigger`, `eval`, `slack`, `telegram`, `whatsapp`, `mcp` | guessed from the run's ids, as before (`resolve_origin`) |
 
 Usage rows written before 2.3 have no origin (`NULL`).
 
@@ -54,7 +54,7 @@ client id with the token's user (`app_tokens.access_of`), once a request.
 1. what the auth server stamped (`of_metadata`), which matches only the values above;
 2. `run_surface.current()`, `a2a` while the agent server serves an A2A call;
 3. `resolve_origin`: the markers of triggers, evals (`eval_runner`, and the online
-   judge's `online_eval`), Slack, MCP and the OpenAI API's sessions; else `chat`.
+   judge's `online_eval`), Slack, Telegram, WhatsApp, MCP and the OpenAI API's sessions; else `chat`.
 
 It runs once a run, at its start:
 

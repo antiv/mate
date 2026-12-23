@@ -49,6 +49,9 @@ docker run -d --name mate -p 8000:8000 -e AUTH_PASSWORD=contract-test \
 until curl -fsS http://127.0.0.1:8000/health; do sleep 3; done
 ```
 
+`/health` is the auth server's. The agent server comes up a little later, and until then
+step 2 below answers 503: try it again until it doesn't (`curl --retry 20 --retry-delay 3`).
+
 Then, for example:
 
 1. `GET /api/client/info` and the PKCE sign-in, then a refresh.

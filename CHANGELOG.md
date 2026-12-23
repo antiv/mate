@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-23
+
+Fixes only: no migration and no dependency change. If an agent on Telegram or WhatsApp has tools that ask first, upgrade: on 2.5.0, unless its approver is `inbox` or `either`, nobody can answer its requests.
+
+### Fixed
+
+- **An approval request from Telegram or WhatsApp waits in the inbox**, as Slack's does. It counted as a request of the dashboard's chat, so with the default approver it waited for a card nobody sees, was not on the Approvals page and never expired. A request recorded before the upgrade stays as it was. A member who decides by an agent role no longer sees these platforms' requests on the page, since MATE can't tell whose they are: an owner or admin decides them there, or the member with Telegram's buttons.
+- **The Usage page shows Telegram and WhatsApp as origins of their own.** Their runs were counted under **Chat**; the rows of 2.5.0 stay there.
+
 ## [2.5.0] - 2026-12-22
 
 **Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: google-adk, LangGraph and litellm moved, and meteorjson is new. The first start adds V071 to V079: new tables and columns, and one change to existing rows, `"user_profile": true` in every agent's `tool_config` (V071).

@@ -143,8 +143,9 @@ What MATE does:
   said, nothing that looks like a password, key or card number, and nothing the agent's
   output guardrails block. The person is kept as a code made from who they are, never by
   name or id.
-- **Who is remembered:** signed-in users, the users an app names, and widget visitors by
-  the id their browser keeps. Anonymous visitors, triggers, Slack and A2A calls never.
+- **Who is remembered:** signed-in users, the users an app names, widget visitors by
+  the id their browser keeps, and people on Slack, Telegram and WhatsApp by their id
+  there. Anonymous visitors, triggers and A2A calls never.
 - **For how long:** 180 days after a fact was last said or confirmed, unless the agent's
   settings say otherwise. Then it is deleted.
 - **Who reads the conversation:** after a conversation ends, a model reads it to pick
@@ -153,16 +154,18 @@ What MATE does:
   With `KNOWLEDGE_EMBEDDING_MODEL` set, the facts go to that model's provider too. See
   [What leaves your server](what-leaves-your-server.md).
 - **Seeing and deleting:** the workspace's admins see and delete them on the agent
-  page's **Memory** tab. The server has routes for the person to see and delete their
-  own ([A client's contract](../dev/client-contract.md#memories)), for an app signed in
-  as them or the app that names them; no app MATE ships calls them yet. Deleting a
+  page's **Memory** tab. The person sees and deletes what the agent they talk to keeps
+  of them with `/memories` and `/forget`, in the widget, Slack (once the two commands
+  are [set up](slack.md#what-the-agent-keeps-about-you)), Telegram and WhatsApp. For an
+  app signed in as them, or the app that names them, the server has routes
+  ([A client's contract](../dev/client-contract.md#memories)). Deleting a
   user, a widget key or the agent deletes theirs. Every deletion is written to the
   audit log as `person_memory.delete`, without the facts.
 
-What MATE doesn't do: it doesn't tell people that the agent remembers them, and neither
-the Work Room, MATE Workroom nor the widget's chat shows a person their memories. If you
-turn memory on, say so where you tell people they are talking to an AI, and name the
-provider of the model that reads the conversations. Memory is off unless you turn it on for an agent.
+What MATE doesn't do: it doesn't tell people that the agent remembers them, nor that
+`/memories` and `/forget` exist. If you turn memory on, say both where you tell people
+they are talking to an AI, and name the provider of the model that reads the
+conversations. Memory is off unless you turn it on for an agent.
 
 ## When a person answers instead of the agent
 
@@ -175,8 +178,8 @@ knowing whether it is an AI that answers. What MATE does:
   here."), and another when the agent answers again or no one came.
 - **A person's answer is marked as a person's.** In the widget it carries the team's
   name (or the operator's) and "a person from the team", in its own colour; in Slack,
-  "(a person from the team)". The AI disclosure above the widget's input stays, since
-  the agent answers again later.
+  Telegram and WhatsApp, "(a person from the team)". The AI disclosure above the
+  widget's input stays, since the agent answers again later.
 - **The same guardrails.** An operator's answer passes the agent's output guardrails,
   as the agent's own do, so a rule that keeps personal data out of answers holds for
   the team too.

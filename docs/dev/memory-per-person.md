@@ -84,8 +84,9 @@ one. A conversation without one is not read:
 - anonymous widget visitors and runs with only an IP address;
 - triggers, A2A and evals, which have no tag.
 
-A Slack user's runs carry the tag of their MATE user id (`slack_routes._person_of`,
-`run_agent(end_user=...)`), so `via` is `user` for them, as for a signed-in user.
+A Slack, Telegram or WhatsApp user's runs carry the tag of their MATE user id
+(`ChannelAdapter.person_of`, `run_agent(end_user=...)`), so `via` is `user` for
+them, as for a signed-in user.
 
 A memory row holds the tag, never the value it was made from. `via_of()` records how the
 person came, from the session's `user_id`:
@@ -306,8 +307,8 @@ Datetimes are sent as UTC (`+00:00`).
 - **From the chat** (`server/channel_commands.py`): `/memories` and `/forget <id>` /
   `/forget all` in the widget's `/widget/api/chat` and in Slack (the slash commands on
   `POST /integrations/slack/commands`, signed as events are and answered `ephemeral`,
-  or typed in a direct message) go to `own_memories` and `forget_own` for the agent of
-  the key or the integration, without running it. The widget answers with its session
+  or typed in a direct message), Telegram and WhatsApp (`channels.dispatch`) go to
+  `own_memories` and `forget_own` for the agent of the key or the integration, without running it. The widget answers with its session
   event and one agent event; a message with an attachment or a function response is
   not a command. Slack finds the person as `_dispatch` does (`_slack_user_id`) and the
   audit entry's actor is the Slack user's id; the widget's is `widget_<key id>`.
@@ -361,7 +362,8 @@ What was checked, and where it holds:
   `mate_end_user` in place of the caller's (`end_users.stamp`): the proxy's `/run` and
   `/run_sse`, the OpenAI API and the widget chat. The agent server listens only on
   `ADK_HOST`. `/run_live` and the A2A executor build their `RunConfig` without the
-  caller's top-level metadata. Triggers, Slack and evals stamp nothing.
+  caller's top-level metadata. A chat platform's runs are stamped with the tag of the
+  user the platform names, never one from the message. Triggers and evals stamp nothing.
 - **Another person's memories through recall.** `recall` filters by the agent, its
   project's workspace and the tag; a non-admin's run is under their own user id
   (`_non_admin_refusal`). A widget run is recalled by its visitor id only (above).

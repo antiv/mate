@@ -121,7 +121,8 @@ Each run is counted by the first of these that it has:
    header. The same name from two different apps counts as two people.
 2. **What MATE knows.** The person signed in to the dashboard, the Work Room or an app
    such as MATE Workroom, the desktop app. The `user_id` a server sends on `/run_sse`. A widget
-   visitor's id, which the widget keeps in the visitor's browser. A call to the OpenAI
+   visitor's id, which the widget keeps in the visitor's browser. A person's id on
+   Slack, Telegram or WhatsApp. A call to the OpenAI
    API that names no user counts as the token's owner.
 3. **The visitor's IP address**, when nothing else is there. An address counts once
    a day: someone who comes back on three days counts three times over a week. Behind
@@ -133,8 +134,8 @@ with a secret key of the server, enough to tell two people apart. The day's key 
 addresses is deleted the next day. The name only counts people. It doesn't sign
 anyone in or give them any access.
 
-Not counted: scheduled and webhook runs, Slack, A2A, voice, evals, and usage from
-before 2.3.
+Not counted: scheduled and webhook runs, A2A, voice, evals, usage from before 2.3, and
+Slack's from before 2.5.
 
 For example, an app that sends each of its customers' ids as `user`:
 
@@ -160,8 +161,10 @@ admin, their own runs only. They are also in `GET /dashboard/api/stats` as
 | **App: *name*** | An app signed in as someone, such as **App: mate-desktop** for MATE Workroom, the desktop app. The name is the app's own, as **Connected apps** shows it. |
 | **OpenAI API** | Calls of `/v1/chat/completions` |
 | **Widget** | The chat widget on a website |
-| **Triggers**, **Slack**, **Evals**, **MCP**, **A2A** | Scheduled and webhook runs, Slack, test runs and the online judge, an agent's MCP server, A2A calls |
+| **Triggers**, **Slack**, **Telegram**, **WhatsApp**, **Evals**, **MCP**, **A2A** | Scheduled and webhook runs, the chat platforms, test runs and the online judge, an agent's MCP server, A2A calls |
 | **Not recorded** | Usage from before 2.3 |
+
+In 2.5.0, Telegram and WhatsApp runs were recorded as **Chat**; those rows stay so.
 
 Like the rest of the page, it follows the period and the workspace, and for a member
 who isn't an admin, their own runs only. It is also in `GET /dashboard/api/stats` as
@@ -174,7 +177,7 @@ Latency is only meaningful for comparable traffic, so it has its own selector:
 | Selection | Covers |
 |---|---|
 | **Interactive** | People chatting in the dashboard, an app or the widget, and calls through the API. The default. |
-| **Chat**, **API**, **Widget**, **Slack** | Each of those on its own. |
+| **Chat**, **API**, **Widget**, **Slack**, **Telegram**, **WhatsApp** | Each of those on its own. |
 | **Apps** | Every connected app, such as MATE Workroom, the desktop app. |
 | **Triggers** | Scheduled and webhook runs. |
 | **Evals** | Test runs. |

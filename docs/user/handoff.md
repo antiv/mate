@@ -19,9 +19,8 @@ covers:
 An agent can pass the conversation it is in to a person of your team, an operator.
 From then on the agent doesn't answer in that conversation.
 
-Operators answer on the **Handed over** page. The widget shows their answers as they
-come; Slack doesn't yet, and there the answer is in the conversation's history
-(**Session Tracking**).
+Operators answer on the **Handed over** page. The person gets their answers where they
+wrote: in the widget, Slack, Telegram or WhatsApp.
 
 ## In the widget
 
