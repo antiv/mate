@@ -213,7 +213,7 @@ has the **code executor** tool, and only where it may use that tool:
 
 - a platform administrator enabled code for the agent's workspace (the Default
   workspace has it), and gave the agent the code executor;
-- no widget key names the agent, unless `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` is set.
+- no widget key names the agent or an agent above it, unless `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` is set.
 
 Such an agent gets one more tool, `run_skill_script`. It runs a script with the
 arguments the agent gives:

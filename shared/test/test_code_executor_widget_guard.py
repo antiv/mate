@@ -20,7 +20,7 @@ from sqlalchemy.orm import sessionmaker
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from shared.utils.models import Base, Project, WidgetApiKey
+from shared.utils.models import AgentConfig, Base, Project, WidgetApiKey
 from shared.utils.tools.tool_factory import ToolFactory
 
 CODE_EXECUTOR_TOOLS = {"execute_python_code", "execute_shell_command"}
@@ -80,6 +80,46 @@ class TestCodeExecutorWidgetGuard(unittest.TestCase):
     def test_key_for_a_different_agent_does_not_refuse(self):
         self._add_widget_key("some_other_agent")
         self.assertEqual(self._executor_tools(), CODE_EXECUTOR_TOOLS)
+
+    def _add_agent(self, name, parents=(), project_id=1, **fields):
+        session = self.Session()
+        session.add(AgentConfig(name=name, type=fields.pop("type", "llm"), project_id=project_id,
+                                parent_agents=json.dumps(list(parents)) if parents else None, **fields))
+        session.commit()
+        session.close()
+
+    def test_a_key_of_an_agent_above_refuses(self):
+        self._add_agent("root")
+        self._add_agent("middle", ["root"])
+        self._add_agent("agent_with_executor", ["other_root", "middle"])
+        self.assertEqual(self._executor_tools(), CODE_EXECUTOR_TOOLS)
+        self._add_widget_key("root")
+        self.assertEqual(self._executor_tools(), set())
+        with patch.dict(os.environ, {"MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET": "true"}):
+            self.assertEqual(self._executor_tools(), CODE_EXECUTOR_TOOLS)
+
+    def test_a_key_of_a_graph_that_names_the_agent_refuses(self):
+        self._add_agent("flow", type="graph",
+                        planner_config=json.dumps({"edges": [["START", "agent_with_executor"]]}))
+        self._add_agent("agent_with_executor")
+        self._add_widget_key("flow")
+        self.assertEqual(self._executor_tools(), set())
+
+    def test_a_key_of_an_agent_below_or_beside_does_not_refuse(self):
+        self._add_agent("root")
+        self._add_agent("agent_with_executor", ["root"])
+        self._add_agent("child", ["agent_with_executor"])
+        self._add_agent("sibling", ["root"])
+        self._add_widget_key("child")
+        self._add_widget_key("sibling")
+        self.assertEqual(self._executor_tools(), CODE_EXECUTOR_TOOLS)
+
+    def test_agents_that_are_each_others_parent_end(self):
+        self._add_agent("agent_with_executor", ["other"])
+        self._add_agent("other", ["agent_with_executor"])
+        self.assertEqual(self._executor_tools(), CODE_EXECUTOR_TOOLS)
+        self._add_widget_key("other")
+        self.assertEqual(self._executor_tools(), set())
 
     def test_override_env_var_restores_the_tools(self):
         self._add_widget_key("agent_with_executor")

@@ -502,6 +502,24 @@ def graph_node_names(planner_config: Any) -> List[str]:
     return sorted({n for n in names if isinstance(n, str) and n})
 
 
+def agents_above(session: Session, agent_name: str) -> Set[str]:
+    """The agent and every agent of its workspace that can hand it work: its parents, and
+    the graphs that name it as a node without being its parent, all the way up."""
+    workspace_id = agent_workspace(session, agent_name) or DEFAULT_WORKSPACE_ID
+    above: Dict[str, Set[str]] = {}
+    for agent in session.query(AgentConfig).filter(*in_projects_of(AgentConfig.project_id, workspace_id)):
+        above.setdefault(agent.name, set()).update(agent.get_parent_agents())
+        if agent.type == "graph":
+            for node in graph_node_names(agent.planner_config):
+                above.setdefault(node, set()).add(agent.name)
+    found, todo = {agent_name}, [agent_name]
+    while todo:
+        new = above.get(todo.pop(), set()) - found
+        found |= new
+        todo += new
+    return found
+
+
 def agents_of_other_workspaces(session: Session, workspace_id: Optional[int], names: List[str]) -> List[str]:
     """Those of the names that are agents of a workspace other than this one. A name that
     is no agent's (a router, a join, START, an agent not made yet) is none of them."""

@@ -114,13 +114,13 @@ Scripts get the packages of that `python`, which is the server's own environment
 
 This tool is not a sandbox. Enabling it on an agent grants host code execution to anyone who can prompt that agent, running as the server user with the server's environment and full filesystem and network access.
 
-MATE enforces one strict protection against exposure: **an agent that has a widget API key does not receive the code executor tools.** A widget key makes the agent promptable by anonymous visitors on an embedding site, which would turn the executor into remote shell access for the public internet. The refusal is logged at load time, and the dashboard modal (`templates/dashboard/modals/config_modals.html` / `static/js/agent-tools.js`) warns when you tick the box on such an agent.
+MATE enforces one strict protection against exposure: **an agent that has a widget API key, or that is below one that has, does not receive the code executor tools.** Below means a sub-agent at any depth, or a node of a graph (`workspaces.agents_above`). A widget key makes the agent promptable by anonymous visitors on an embedding site, which would turn the executor into remote shell access for the public internet. The refusal is logged at load time, and the dashboard modal (`templates/dashboard/modals/config_modals.html` / `static/js/agent-tools.js`) warns when you tick the box on an agent with a key of its own.
 
 With workspaces, the executor is also platform-only (`shared/utils/platform_only.py`): only a platform administrator can give it to an agent or change its configuration, and an agent receives it only in a workspace with the `code` platform feature: the default workspace, or one a platform administrator has enabled it for (`may_use(FEATURE_CODE, ...)`). That refusal is logged at load time too. See [Authentication and access control](auth-and-access.md#what-only-a-platform-administrator-may-give-an-agent).
 
 Both checks are `ToolFactory.code_executor_allowed(config)`. A skill's scripts ask the same method: an agent runs them only when it has the executor and passes it ([Skills](skills.md#scripts)).
 
-A key counts whether or not it is currently active. Reactivating an inactive key is a dashboard toggle that does not touch the agent configuration, so an inactive key represents exposure waiting to happen. To use the executor on such an agent, delete the widget key.
+A key counts whether or not it is currently active. Reactivating an inactive key is a dashboard toggle that does not touch the agent configuration, so an inactive key represents exposure waiting to happen. To use the executor on such an agent, delete the widget key, or take the agent out of the tree the key opens.
 
 | Variable | Effect |
 |---|---|
