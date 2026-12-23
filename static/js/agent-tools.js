@@ -10,7 +10,7 @@
 // when unchecked). Every OTHER key in the JSON (e.g. shop, google_search, file_search,
 // supabase_storage, custom_functions) is preserved as-is.
 const CHECKBOX_MANAGED_TOOL_KEYS = [
-    'google_drive', 'google_calendar', 'browser', 'cv_tools', 'image_tools',
+    'google_drive', 'google_calendar', 'browser', 'cv_tools', 'image_tools', 'image_editing',
     'memory_blocks', 'create_agent', 'code_executor', 'image_data_extraction', 'shop',
     'subagent_delegation', 'client_tools', 'knowledge', 'user_profile', 'handoff',
 ];
@@ -40,6 +40,7 @@ function syncToolConfigToJson(prefix = '') {
     const existingKnowledge = config.knowledge;
     const existingUserProfile = config.user_profile;
     const existingHandoff = config.handoff;
+    const existingImageEditing = config.image_editing;
     CHECKBOX_MANAGED_TOOL_KEYS.forEach(function (k) { delete config[k]; });
 
     // Check each tool checkbox
@@ -82,6 +83,15 @@ function syncToolConfigToJson(prefix = '') {
         } else {
             config.image_tools = true;
         }
+    }
+    const imageEditing = document.getElementById(prefix + 'ImageEditing');
+    if (imageEditing && imageEditing.checked) {
+        // Keep the other parameters of an object form (size, quality...) as they were
+        const editing = Object.assign({}, typeof existingImageEditing === 'object' ? existingImageEditing : null);
+        const editingModel = document.getElementById(prefix + 'ImageEditingModel');
+        delete editing.model;
+        if (editingModel && editingModel.value.trim()) editing.model = editingModel.value.trim();
+        config.image_editing = Object.keys(editing).length ? editing : true;
     }
     if (memoryBlocks && memoryBlocks.checked) {
         config.memory_blocks = true;
@@ -168,6 +178,16 @@ function handleImageToolsChange(prefix) {
         }
     }
     
+    syncToolConfigToJson(prefix);
+}
+
+/**
+ * Handle image editing checkbox change
+ */
+function handleImageEditingChange(prefix) {
+    const checkbox = document.getElementById(prefix + 'ImageEditing');
+    const container = document.getElementById(prefix + 'ImageEditingModelContainer');
+    if (checkbox && container) container.hidden = !checkbox.checked;
     syncToolConfigToJson(prefix);
 }
 
@@ -350,6 +370,14 @@ function syncJsonToToolConfig(prefix = '') {
             }
         }
         
+        const imageEditing = document.getElementById(prefix + 'ImageEditing');
+        if (imageEditing) {
+            imageEditing.checked = !!config.image_editing;
+            document.getElementById(prefix + 'ImageEditingModelContainer').hidden = !config.image_editing;
+            document.getElementById(prefix + 'ImageEditingModel').value =
+                (config.image_editing && config.image_editing.model) || '';
+        }
+
         // Handle image data extraction
         if (imageDataExtraction) {
             imageDataExtraction.checked = !!config.image_data_extraction;
@@ -573,6 +601,7 @@ function setupToolListeners(prefix) {
                     prefix + 'CvTools',
                     prefix + 'MemoryBlocks',
                     prefix + 'ImageTools',
+                    prefix + 'ImageEditing',
                     prefix + 'CreateAgent',
                     prefix + 'CodeExecutor',
                     prefix + 'ImageDataExtraction',
@@ -587,6 +616,8 @@ function setupToolListeners(prefix) {
                 if (toolCheckboxIds.includes(checkboxId)) {
                     if (checkboxId === prefix + 'ImageTools') {
                         handleImageToolsChange(prefix);
+                    } else if (checkboxId === prefix + 'ImageEditing') {
+                        handleImageEditingChange(prefix);
                     } else if (checkboxId === prefix + 'ImageDataExtraction') {
                         handleImageDataExtractionChange(prefix);
                     } else if (checkboxId === prefix + 'MemoryBlocks') {
@@ -672,6 +703,13 @@ function setupToolListeners(prefix) {
         });
     }
     
+    const imageEditingModelInput = document.getElementById(prefix + 'ImageEditingModel');
+    if (imageEditingModelInput) {
+        imageEditingModelInput.addEventListener('input', function() {
+            syncToolConfigToJson(prefix);
+        });
+    }
+
     const ideModelInput = document.getElementById(prefix + 'ImageDataExtractionModel');
     if (ideModelInput) {
         ideModelInput.addEventListener('input', function() {

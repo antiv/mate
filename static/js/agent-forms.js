@@ -96,6 +96,9 @@ function updateToolConfigSummary(prefix) {
             tools.push('image_tools');
         }
     }
+    if (parsed.image_editing) {
+        tools.push(parsed.image_editing.model ? `image_editing(${parsed.image_editing.model})` : 'image_editing');
+    }
     if (parsed.memory_blocks) {
         tools.push('memory_blocks');
     }
@@ -457,7 +460,7 @@ function clearJsonField(prefix, fieldSuffix) {
 }
 
 function resetToolConfig(prefix) {
-    const ids = ['GoogleDrive', 'CvTools', 'ImageTools', 'MemoryBlocks', 'CreateAgent', 'CodeExecutor', 'ImageDataExtraction', 'Shop', 'SubagentDelegation', 'ClientTools', 'UserProfile', 'Handoff'];
+    const ids = ['GoogleDrive', 'CvTools', 'ImageTools', 'ImageEditing', 'MemoryBlocks', 'CreateAgent', 'CodeExecutor', 'ImageDataExtraction', 'Shop', 'SubagentDelegation', 'ClientTools', 'UserProfile', 'Handoff'];
     ids.forEach(id => {
         const checkbox = document.getElementById(prefix + id);
         if (checkbox) {
@@ -478,6 +481,10 @@ function resetToolConfig(prefix) {
     if (imageModel) {
         imageModel.value = '';
     }
+    const imageEditingModelContainer = document.getElementById(prefix + 'ImageEditingModelContainer');
+    if (imageEditingModelContainer) imageEditingModelContainer.hidden = true;
+    const imageEditingModel = document.getElementById(prefix + 'ImageEditingModel');
+    if (imageEditingModel) imageEditingModel.value = '';
 
     const textarea = document.getElementById(prefix + 'ToolConfig');
     if (textarea) {

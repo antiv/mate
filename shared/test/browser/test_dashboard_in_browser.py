@@ -501,6 +501,16 @@ class TestDashboardInBrowser(unittest.TestCase):
         page.check("#agentImageTools")
         self.assertTrue(page.is_visible("#agentImageModelContainer"))
         self.assertIn('"image_tools"', page.input_value("#agentToolConfig"))
+        # Image editing (#373): its model field while ticked, and the JSON's other keys kept
+        self.assertFalse(page.is_visible("#agentImageEditingModelContainer"))
+        page.check("#agentImageEditing")
+        self.assertIs(json.loads(page.input_value("#agentToolConfig")).get("image_editing"), True)
+        page.fill("#agentImageEditingModel", "gpt-image-1")
+        self.assertEqual(json.loads(page.input_value("#agentToolConfig")).get("image_editing"),
+                         {"model": "gpt-image-1"})
+        page.fill("#agentToolConfig", '{"image_editing": {"model": "gpt-image-1", "quality": "high"}}')
+        page.fill("#agentImageEditingModel", "")
+        self.assertEqual(json.loads(page.input_value("#agentToolConfig")).get("image_editing"), {"quality": "high"})
         # Client tools (#498): true in the JSON, and the hint while ticked
         self.assertFalse(page.is_visible("#agentClientToolsHint"))
         page.check("#agentClientTools")

@@ -66,6 +66,8 @@ _CANONICAL_TOOL_MAP: Dict[str, str] = {
     "image_tools": "image_tools",
     "image": "image_tools",
     "generate_image": "image_tools",
+    "image_editing": "image_editing",
+    "edit_image": "image_editing",
     "google_drive": "google_drive",
     "drive": "google_drive",
     "google_calendar": "google_calendar",

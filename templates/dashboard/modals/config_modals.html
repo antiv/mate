@@ -57,6 +57,18 @@
                             </datalist>
                             <p class="m-hint">Any LiteLLM image model, as provider/model. Needs that provider's API key on the server.</p>
                         </div>
+                        {{ tool_check(id_prefix, 'ImageEditing', 'Image Editing', 'Change an image the person attached, one at a URL, or one the agent made') }}
+                        <div id="{{ id_prefix }}ImageEditingModelContainer" class="m-field cfg-sub" hidden>
+                            <label for="{{ id_prefix }}ImageEditingModel">Editing Model</label>
+                            <input type="text" id="{{ id_prefix }}ImageEditingModel" list="{{ id_prefix }}ImageEditingModelOptions"
+                                placeholder="default image model" class="m-input m-input-sm cfg-wide">
+                            <datalist id="{{ id_prefix }}ImageEditingModelOptions">
+                                <option value="openrouter/google/gemini-2.5-flash-image">Nano Banana via OpenRouter</option>
+                                <option value="gemini/gemini-2.5-flash-image">Nano Banana via Google</option>
+                                <option value="gpt-image-1">GPT Image 1 (OpenAI)</option>
+                            </datalist>
+                            <p class="m-hint">A LiteLLM model that can edit images, as provider/model. DALL-E 3, the built-in default, can't.</p>
+                        </div>
                         {{ tool_check(id_prefix, 'MemoryBlocks', 'Memory Blocks') }}
                         {{ tool_check(id_prefix, 'UserProfile', 'User Profile', 'Read and save what the person says about themselves') }}
                         {{ tool_check(id_prefix, 'Handoff', 'Hand over to a person', 'Pass the conversation to an operator of the workspace') }}
@@ -105,7 +117,7 @@
                             placeholder='{"google_search": true, "google_drive": true}' class="m-input m-input-mono"></textarea>
                         <div id="{{ id_prefix }}ToolConfigEditor" class="cfg-editor cfg-editor-lg" hidden></div>
                         <p class="m-hint">Available keys: google_search, google_drive, google_calendar, browser,
-                            cv_tools, image_tools, memory_blocks, knowledge, create_agent, custom_functions, code_executor, image_data_extraction,
+                            cv_tools, image_tools, image_editing, memory_blocks, knowledge, create_agent, custom_functions, code_executor, image_data_extraction,
                             shop, subagent_delegation, skills, client_tools.</p>
                         <p class="m-hint">knowledge searches the agent's project's knowledge sources: <code class="m-code">{"knowledge": true}</code>
                             for all of them, or <code class="m-code">{"knowledge": {"source_ids": [1, 2], "max_results": 5}}</code>.</p>
