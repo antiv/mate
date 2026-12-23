@@ -129,6 +129,13 @@ class TestWhoDecides(_Requests):
         finally:
             session.close()
 
+    def test_nor_a_telegram_or_whatsapp_run_s_in_the_inbox(self) -> None:
+        for platform in ("telegram", "whatsapp"):
+            with self.subTest(platform=platform):
+                run = self._request(A_ROOT, A, f"{platform}_1_2", "developer", source=platform)
+                self.assertNotIn(run, self._visible(ALICE, A, False))
+                self.assertIn(run, self._visible(ALICE, A, True))
+
     def test_the_page_is_for_a_member_whose_role_decides(self) -> None:
         self._name_role(None)
         session = self.Session()

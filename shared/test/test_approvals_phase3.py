@@ -139,6 +139,17 @@ class TestRecording(_Agent):
         self.assertEqual(self.rows()[0].source, "trigger")
         self.notified.assert_called_once()
 
+    def test_a_chat_platform_s_request_waits_in_the_inbox(self):
+        # No card is shown there, so the default approver "chat" would leave it waiting
+        for platform in ("slack", "telegram", "whatsapp"):
+            with self.subTest(platform=platform):
+                self.notified.reset_mock()
+                run = f"{platform}_1_2"
+                row_id = self.record(user_id=run, session_id=run)
+                self.assertEqual({r.id: r.source for r in self.rows()}[row_id], platform)
+                self.assertEqual(approval_service.answering(row_id), "inbox")
+                self.notified.assert_called_once()
+
     def test_either(self):
         self.configure(approver="either")
         row_id = self.record()

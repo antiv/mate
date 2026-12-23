@@ -531,7 +531,7 @@ Model `ApprovalRequest`. A tool call an agent paused on for approval (require_co
 | `tool_name` | `String(255)` | not null | — | — |
 | `tool_args` | `Text` | — | — | JSON, capped (approval_service.MAX_ARGS_CHARS) |
 | `hint` | `Text` | — | — | — |
-| `source` | `String(20)` | not null | `'chat'` | chat \| api \| trigger \| slack \| eval (response_metrics.resolve_origin) \| a2a \| mcp (run_surface) |
+| `source` | `String(20)` | not null | `'chat'` | chat \| api \| trigger \| slack \| telegram \| whatsapp \| eval (response_metrics.resolve_origin) \| a2a \| mcp (run_surface) |
 | `trigger_id` | `Integer` | — | — | — |
 | `requested_at` | `DateTime` | not null | `(computed)` | — |
 | `expires_at` | `DateTime` | — | — | — |
@@ -991,7 +991,7 @@ Model `AgentResponse`. One row per agent invocation: how long the whole response
 | `session_id` | `String(255)` | — | — | — |
 | `user_id` | `String(255)` | — | — | — |
 | `agent_name` | `String(255)` | — | — | — |
-| `origin` | `String(80)` | not null | `'chat'` | chat \| api \| widget \| app:<client id> \| trigger \| slack \| eval \| mcp \| a2a — see run_origin() |
+| `origin` | `String(80)` | not null | `'chat'` | chat \| api \| widget \| app:<client id> \| trigger \| slack \| telegram \| whatsapp \| eval \| mcp \| a2a — see run_origin() |
 | `started_at` | `DateTime` | not null | — | — |
 | `duration_ms` | `Integer` | — | — | — |
 | `status` | `String(50)` | not null | `'SUCCESS'` | — |

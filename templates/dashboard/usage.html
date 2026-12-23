@@ -78,6 +78,8 @@
                 <option value="app" {% if origin == "app" %}selected{% endif %}>Apps</option>
                 <option value="trigger" {% if origin == "trigger" %}selected{% endif %}>Triggers</option>
                 <option value="slack" {% if origin == "slack" %}selected{% endif %}>Slack</option>
+                <option value="telegram" {% if origin == "telegram" %}selected{% endif %}>Telegram</option>
+                <option value="whatsapp" {% if origin == "whatsapp" %}selected{% endif %}>WhatsApp</option>
                 <option value="eval" {% if origin == "eval" %}selected{% endif %}>Evals</option>
                 <option value="mcp" {% if origin == "mcp" %}selected{% endif %}>MCP</option>
                 <option value="a2a" {% if origin == "a2a" %}selected{% endif %}>A2A</option>
@@ -164,7 +166,7 @@
 
     {% if stats.by_origin %}
     {% set origin_names = {"chat": "Chat", "api": "OpenAI API", "widget": "Widget", "trigger": "Triggers",
-                           "slack": "Slack", "eval": "Evals", "mcp": "MCP", "a2a": "A2A"} %}
+                           "slack": "Slack", "telegram": "Telegram", "whatsapp": "WhatsApp", "eval": "Evals", "mcp": "MCP", "a2a": "A2A"} %}
     <section class="m-card" aria-label="Usage by Origin">
         <div class="m-card-body m-row"><h3 class="m-section-title">By Origin</h3><span class="m-spacer"></span>
             <span class="m-hint">Where the runs came from{% if is_admin %} · <a href="/dashboard/docs?page=user/usage-and-audit.md#where-runs-came-from" class="m-link">what each means</a>{% endif %}</span></div>

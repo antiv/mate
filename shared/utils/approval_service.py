@@ -55,7 +55,7 @@ STATUSES = (PENDING, APPROVED, REJECTED, EXPIRED, CANCELLED)
 # Where the run came from. Only a chat has someone to answer in it; every other
 # source is answered in the inbox.
 SOURCE_CHAT = "chat"
-SOURCES = (SOURCE_CHAT, "api", "trigger", "slack", "eval", "a2a", "mcp")
+SOURCES = (SOURCE_CHAT, "api", "trigger", "slack", "telegram", "whatsapp", "eval", "a2a", "mcp")
 
 # resume_status while the run is being resumed, and after
 RESUMING = "resuming"
@@ -337,7 +337,8 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
         session.close()
 
 
-SLACK_RUN_PREFIX = "slack_"
+# The user ids of the runs of people on a chat platform (ChannelAdapter.user_prefix)
+CHANNEL_RUN_PREFIXES = ("slack_", "telegram_", "whatsapp_")
 
 
 def decider_filters(session: Any, workspace_id: int, user_id: str, is_admin: bool,
@@ -349,9 +350,10 @@ def decider_filters(session: Any, workspace_id: int, user_id: str, is_admin: boo
     For any other member, the requests the inbox answers whose approver_role is one of
     their agent roles in the workspace, and still the role their agent's settings name
     now (a role taken out of the settings decides nothing more), and not of their own
-    run. own_runs are the caller's other run ids: a Slack click names the clicker's
-    Slack runs. Without them, a Slack run's request is none a member decides, as MATE
-    can't tell whose it is; an admin decides it, or the member with Slack's buttons.
+    run. own_runs are the caller's other run ids: a Slack or Telegram click names the
+    clicker's runs there. Without them, a request of a chat platform's run is none a
+    member decides, as MATE can't tell whose it is; an admin decides it, or the member
+    with Slack's or Telegram's buttons.
     None when that is none.
     """
     from sqlalchemy import and_, select
@@ -373,7 +375,8 @@ def decider_filters(session: Any, workspace_id: int, user_id: str, is_admin: boo
     mine = {user_id, *(own_runs or ())}
     filters = rows + (inbox_clause(), or_(*of_agent), ApprovalRequest.user_id.notin_(mine))
     if own_runs is None:
-        filters += (~ApprovalRequest.user_id.startswith(SLACK_RUN_PREFIX, autoescape=True),)
+        filters += tuple(~ApprovalRequest.user_id.startswith(prefix, autoescape=True)
+                         for prefix in CHANNEL_RUN_PREFIXES)
     return filters
 
 

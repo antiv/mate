@@ -160,8 +160,10 @@ admin, their own runs only. They are also in `GET /dashboard/api/stats` as
 | **App: *name*** | An app signed in as someone, such as **App: mate-desktop** for MATE Workroom, the desktop app. The name is the app's own, as **Connected apps** shows it. |
 | **OpenAI API** | Calls of `/v1/chat/completions` |
 | **Widget** | The chat widget on a website |
-| **Triggers**, **Slack**, **Evals**, **MCP**, **A2A** | Scheduled and webhook runs, Slack, test runs and the online judge, an agent's MCP server, A2A calls |
+| **Triggers**, **Slack**, **Telegram**, **WhatsApp**, **Evals**, **MCP**, **A2A** | Scheduled and webhook runs, the chat platforms, test runs and the online judge, an agent's MCP server, A2A calls |
 | **Not recorded** | Usage from before 2.3 |
+
+In 2.5.0, Telegram and WhatsApp runs were recorded as **Chat**; those rows stay so.
 
 Like the rest of the page, it follows the period and the workspace, and for a member
 who isn't an admin, their own runs only. It is also in `GET /dashboard/api/stats` as
@@ -174,7 +176,7 @@ Latency is only meaningful for comparable traffic, so it has its own selector:
 | Selection | Covers |
 |---|---|
 | **Interactive** | People chatting in the dashboard, an app or the widget, and calls through the API. The default. |
-| **Chat**, **API**, **Widget**, **Slack** | Each of those on its own. |
+| **Chat**, **API**, **Widget**, **Slack**, **Telegram**, **WhatsApp** | Each of those on its own. |
 | **Apps** | Every connected app, such as MATE Workroom, the desktop app. |
 | **Triggers** | Scheduled and webhook runs. |
 | **Evals** | Test runs. |

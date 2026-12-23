@@ -15,7 +15,8 @@ An agent can be set to ask before it uses a tool: see
 [Ask before a tool runs](tools-and-mcp.md#ask-before-a-tool-runs). In a chat, the
 person chatting answers. Requests wait on the **Approvals** page instead when:
 
-- nobody is chatting: a trigger, a call through the API, A2A or MCP, Slack, an eval;
+- nobody can click a card in the chat: a trigger, a call through the API, A2A or MCP,
+  Slack, Telegram, WhatsApp, an eval;
 - the agent's `approver` is `inbox`: an administrator decides, not the person
   chatting, whose card says it is waiting;
 - the agent's `approver` is `either`: an administrator or the person chatting,
@@ -52,12 +53,14 @@ the tool config), and give that role to those members on **Members**.
   requests of agents that name their role, among those the inbox answers: not one the
   chat it came from answers. They see the tool and its arguments, not the run's
   session or what the tool returned. They see no other admin page.
-- They decide them as an admin would, there or with [Slack's buttons](#deciding-in-slack).
+- They decide them as an admin would, there or with [Slack's](#deciding-in-slack) or
+  [Telegram's](#deciding-in-telegram) buttons.
 - **Never a request of their own run**, such as one from their own conversation with
   the agent: someone else decides it.
-- **A Slack conversation's request** is decided with Slack's buttons, where MATE knows
-  who clicked, and not by the person whose conversation it is. On the Approvals page
-  only an owner or admin decides it: MATE can't tell which member a Slack user is.
+- **A Slack or Telegram conversation's request** is decided with that platform's buttons,
+  where MATE knows who clicked, and not by the person whose conversation it is. On the
+  Approvals page only an owner or admin decides it, and a WhatsApp conversation's too:
+  MATE can't tell which member a person there is.
 - **A widget visitor** is anonymous: MATE can't tell when a member is the visitor, so
   a member holding the role could decide a request they made through the widget.
 - Owners and admins still decide every request of the workspace.
@@ -73,7 +76,7 @@ The **Waiting** tab lists the requests that wait for you, the longest-waiting fi
 |---|---|
 | **Waiting** | How long the run has been stopped |
 | **Agent**, **Tool** | The agent and the tool it wants to run |
-| **Source** | Where the run came from: `chat`, `trigger`, `api`, `a2a`, `mcp`, `slack` or `eval` |
+| **Source** | Where the run came from: `chat`, `trigger`, `api`, `a2a`, `mcp`, `slack`, `telegram`, `whatsapp` or `eval` |
 | **Started by** | The user the run belongs to, such as `trigger_runner` for a trigger |
 | **Expires** | When the request is rejected if nobody decides |
 

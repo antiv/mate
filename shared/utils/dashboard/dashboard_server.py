@@ -482,10 +482,13 @@ class DashboardServer:
         'app': ('app',),
         'trigger': ('trigger',),
         'slack': ('slack',),
+        'telegram': ('telegram',),
+        'whatsapp': ('whatsapp',),
         'eval': ('eval',),
         'mcp': ('mcp',),
         'a2a': ('a2a',),
-        'all': ('chat', 'api', 'widget', 'app', 'trigger', 'slack', 'eval', 'mcp', 'a2a'),
+        'all': ('chat', 'api', 'widget', 'app', 'trigger', 'slack', 'telegram', 'whatsapp', 'eval', 'mcp',
+                'a2a'),
     }
 
     @staticmethod
