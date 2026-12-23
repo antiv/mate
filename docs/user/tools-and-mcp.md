@@ -294,7 +294,7 @@ The rules hold for a tool of an MCP server too, on both runtimes, and for a
 ### When nobody is chatting
 
 A run that nobody is chatting in has no card to click. Examples are a trigger, an
-A2A or MCP call, the OpenAI-compatible API, Slack and an eval. Such a run stops at
+A2A or MCP call, the OpenAI-compatible API, Slack, Telegram, WhatsApp and an eval. Such a run stops at
 the tool and its request waits for an administrator of the workspace.
 
 - **Approving** runs the tool, and the agent carries on.

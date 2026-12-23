@@ -92,7 +92,11 @@ verify through the adapter.
 
 Subclass `ChannelAdapter` in `shared/utils/channels/<platform>.py`, pick a
 `user_prefix` no other adapter uses, add it to `KNOWN`, and give it routes that verify,
-build a `Place` and call `channels.dispatch`.
+build a `Place` and call `channels.dispatch`. Start its session ids with the same prefix
+and add it to `response_metrics` (`ORIGINS`, `_SESSION_PREFIX_ORIGINS`), to
+`approval_service` (`SOURCES`, `CHANNEL_RUN_PREFIXES`) and to the Usage page's origins:
+else its runs count as the dashboard's chat, and its approval requests wait for a card
+nobody sees. `test_response_metrics` checks it for every platform in `KNOWN`.
 
 ## Telegram
 

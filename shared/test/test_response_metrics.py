@@ -22,7 +22,7 @@ from sqlalchemy.orm import sessionmaker
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shared.utils.models import AgentResponse, Base
-from shared.utils.response_metrics import finish_response, resolve_origin, start_response
+from shared.utils.response_metrics import ORIGINS, finish_response, resolve_origin, start_response
 
 
 class TestResolveOrigin(unittest.TestCase):
@@ -35,6 +35,18 @@ class TestResolveOrigin(unittest.TestCase):
     def test_session_prefixes(self):
         self.assertEqual(resolve_origin("u1", "openai_sess_abc"), "api")
         self.assertEqual(resolve_origin("u1", "slack_T123_C456"), "slack")
+
+    def test_every_chat_platform_is_its_own_origin(self):
+        # A platform left out would count as the dashboard's chat, and its approval
+        # requests would wait for a card nobody sees
+        from shared.utils import approval_service, channels
+        for platform in channels.KNOWN:
+            with self.subTest(platform=platform):
+                prefix = channels.adapter_for(platform).user_prefix
+                self.assertEqual(resolve_origin(f"{prefix}1_2", f"{prefix}1_2"), platform)
+                self.assertIn(platform, ORIGINS)
+                self.assertIn(platform, approval_service.SOURCES)
+                self.assertIn(prefix, approval_service.CHANNEL_RUN_PREFIXES)
 
     def test_defaults_to_chat(self):
         self.assertEqual(resolve_origin("u1", "some-session"), "chat")
