@@ -10,7 +10,7 @@ How long conversations are kept (#649, part 3): documents/design/conversation-re
   confirmed it in the dashboard: agents_config.conversation_retention_confirmed holds the
   agent's setting as last confirmed, and the longer of the two is in force. One that came
   with an import, a template, an older version or another agent waits for that.
-- A conversation waits while something in it does: see _held.
+- A conversation waits while something in it does: see held.
 """
 
 import json
@@ -135,7 +135,7 @@ class Conversation:
     last_message: datetime
 
 
-def _held(session: Session, now: datetime) -> Set[str]:
+def held(session: Session, now: datetime) -> Set[str]:
     """The ids of conversations that wait for something: a request in the approvals inbox,
     or its answer on the way to the agent; an open hand-over; a model reading the
     conversation for long-term memory. A request only the chat answers never expires, so
@@ -160,7 +160,7 @@ class Store:
 
     def __init__(self, session: Session, adk_engine: Engine, now: datetime) -> None:
         self.session, self.adk_engine, self.now = session, adk_engine, now
-        self.held = _held(session, now)
+        self.held = held(session, now)
         self.has_adk = inspect(adk_engine).has_table("sessions")
 
     def _lg(self, app_name: str, days: int) -> List[Any]:
@@ -201,7 +201,7 @@ class Store:
     def still_due(self, conversation: Conversation, days: int) -> bool:
         """Read again: the person may have come back since, or a colleague taken over."""
         from .models import LangGraphSession as LG
-        self.held = _held(self.session, self.now)
+        self.held = held(self.session, self.now)
         if conversation.runtime == LANGGRAPH:
             return self.session.query(LG.id).filter(
                 LG.id == conversation.session_id, LG.user_id == conversation.user_id,

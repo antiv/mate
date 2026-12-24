@@ -59,6 +59,12 @@ user attached and what the tools returned. It goes where the model runs:
   your own network. It also checks every call's address and refuses calls that would
   leave.
 
+**Deleting a conversation in MATE doesn't delete it there.** That holds for a
+[time you set](conversation-retention.md), and for an app that sends `"store": false`. The
+model still gets the conversation, and its provider keeps it as long as your contract or
+account settings there say. The same goes for the traces and messages sent to the
+[integrations](#integrations-you-set-up) below.
+
 **An agent without a model** is on `GEMINI_MODEL`, which is `gemini-2.5-flash` unless you
 set it.
 

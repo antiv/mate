@@ -81,6 +81,8 @@ guardrail, what matched or the details; the two menus keep one phase or one acti
 click on a column's header sorts by it. A platform administrator can tick **All workspaces** to see every
 workspace's hits, each named with its workspace.
 
+For a conversation an app sends with `"store": false`, the hit is there without what matched.
+
 Use it to tune. Many **Log** hits on harmless messages mean a rule is too broad; no
 hits at all on a public agent may mean a rule is not doing anything.
 

@@ -122,7 +122,8 @@ wants, what the agent did and what is open. The operator sees it when they open 
 conversation. It is written on your workspace's key for the model, and its tokens show
 under the agent in **Usage**, as user `handoff`. An agent whose model has its own
 endpoint or key needs `summary_model`. A conversation of an agent on a model group kept
-to your own servers is not sent to another model. `"summary": false` turns it off.
+to your own servers is not sent to another model. `"summary": false` turns it off,
+and a conversation an app sends with `"store": false` gets none.
 
 ## Answer as an operator
 

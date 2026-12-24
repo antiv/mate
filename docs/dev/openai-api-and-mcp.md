@@ -54,6 +54,8 @@ not an LLM.
   when they share a system prompt. An app that calls with one token for all its users
   names the user in OpenAI's `user` field or the `X-MATE-End-User` header, and each
   of them gets their own sessions. See [OpenAI compatibility](openai-compatibility.md#conversation-identity).
+- **`store: false`** deletes the conversation once it is answered. See
+  [OpenAI compatibility](openai-compatibility.md#conversations-that-are-not-kept-store-false).
 - **The client's system prompt** is passed along as context with the opening
   message. It does not replace the agent's configured instruction.
 - **The user** is the owner of the token, or for an app key a user of the app's own

@@ -8,6 +8,7 @@ covers:
   - server/openai_translate.py
   - server/response_format.py
   - shared/utils/run_options.py
+  - shared/utils/unstored_conversations.py
   - shared/callbacks/run_options_plugin.py
   - server/pat_auth.py
 ---
@@ -60,6 +61,9 @@ With an [app key](../user/app-keys.md), a named user is a user of their own to t
 An app that calls with one token for all its users should name the user each request is for: in OpenAI's `user` field, or in the `X-MATE-End-User` header when it can't change the request body (the field wins when both are sent). Each of its users then has their own sessions, with or without `X-MATE-Conversation-Id`. The value is hashed into the session id, and into an HMAC tag on the usage log that counts the agent's users (see [Counting end users](end-users.md)). It is never stored itself, and the token's owner is still the user that roles, usage and rate limits apply to. A request without it keeps the session id it always had.
 
 The client's system prompt is passed as context with the opening message without replacing the agent's configured instruction.
+
+A request with `store: false` has a session of its own instead: see
+[Conversations that are not kept](#conversations-that-are-not-kept-store-false).
 
 Three consequences worth knowing:
 
@@ -148,6 +152,49 @@ Both apply to every model call of the request, a sub-agent's included.
 * **`temperature`**, from 0 to 2, replaces the agent's own. When LiteLLM knows that the
   agent's model refuses the value, as OpenAI's reasoning models refuse all but 1, the
   request is a `400`: leave it out. A sub-agent on such a model runs without it.
+
+---
+
+## Conversations that are not kept: `store: false`
+
+With `"store": false` in the request, MATE deletes the conversation once it has answered.
+Without the field, or with `true`, it is kept as before, and the agent's
+[number of days](../user/conversation-retention.md) applies.
+
+* **Each message has a session of its own.** The history the client sends is replayed to
+  the agent as text. `X-MATE-Conversation-Id` doesn't matter, and nothing is read from or
+  written to a stored conversation. Images and PDFs of earlier messages are not replayed:
+  send them again with the message that needs them.
+* **The whole conversation is deleted** right after the answer, also when the run fails:
+  messages, files and what stands beside them. The traces, which are written a moment
+  after the run, go within about two minutes. So does the conversation of a client that
+  disconnected.
+* **Usage and cost stay,** with the user and without the text, as for any deleted
+  conversation.
+* **The client's tools work as usual.** An answer with `tool_calls` keeps the session for
+  the request that brings the results, at most 24 hours. A result that comes later is
+  passed to the agent as text, with the history.
+* **Long-term memory and online evals don't read it,** the inbox gets no summary of it, and
+  the guardrail log has the hit without the text.
+* **What the agent does with its own tools stays:** a file it saved elsewhere, a memory
+  block, or a fact it wrote to the person's profile.
+* **A request in the approvals inbox or a hand-over** keeps the conversation until that
+  ends. The answer that follows can't be asked for: the next message has a new session. An
+  approval that only the chat can give is cancelled with the conversation. An agent that
+  needs either is better called with conversations stored.
+* **When MATE can't note that the conversation must be deleted,** nothing runs and the
+  request is a `503`.
+
+This is about MATE. The model's provider, LangSmith or an OpenTelemetry collector keep what
+their own settings say ([What leaves your server](../user/what-leaves-your-server.md)).
+
+How it works (`shared/utils/unstored_conversations.py`): the session's id starts with
+`openai_once_`, by which the readers above leave it out. A row in `conversation_deletions`
+(the session, when it is due, the attempts, no text) is written before the run. After the
+answer the auth server asks the agent server to delete the session. The job
+`unstored_conversations` runs every minute, deletes once more what is due, and removes the
+row. If the server stops during a run, the job deletes the conversation an hour after the run
+began. A deletion that fails is tried again, at most an hour apart.
 
 ---
 

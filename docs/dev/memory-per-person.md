@@ -84,6 +84,9 @@ one. A conversation without one is not read:
 - anonymous widget visitors and runs with only an IP address;
 - triggers, A2A and evals, which have no tag.
 
+Neither is one with [`store: false`](openai-compatibility.md#conversations-that-are-not-kept-store-false)
+(`due` leaves its session ids out).
+
 A Slack, Telegram or WhatsApp user's runs carry the tag of their MATE user id
 (`ChannelAdapter.person_of`, `run_agent(end_user=...)`), so `via` is `user` for
 them, as for a signed-in user.

@@ -118,15 +118,16 @@ job store, then calls `sync_cron_jobs()`.
 | `handoff_preparation` | every 20 s, one at a time | with the dashboard: tells the team of each new hand-over and writes its summary ([Operator handoff](handoff.md#telling-the-team-and-the-summary)) |
 | `knowledge_sync` | every 60 s, one at a time | always: syncs the knowledge sources whose schedule is due ([Knowledge store](knowledge-store.md#when-it-runs)) |
 
-`auth_server.py` adds three more once the dashboard is up, through
-`register_online_evals()`, `register_memory_extraction()` and
-`register_conversation_retention()`:
+`auth_server.py` adds four more once the dashboard is up, through
+`register_online_evals()`, `register_memory_extraction()`,
+`register_conversation_retention()` and `register_unstored_deletion()`:
 
 | Job id | Schedule | Enabled by |
 |---|---|---|
 | `online_evals` | every 300 s, one at a time | always; it judges only agents with online evals turned on ([Evals](evals.md#online-evals)) |
 | `memory_extraction` | every 300 s, one at a time | always: deletes expired memories, and reads only the conversations of agents with memory turned on ([Memory per person](memory-per-person.md#extraction)) |
 | `conversation_retention` | 5 minutes after the start, then every hour, one at a time | always: deletes the conversations older than their agent's or workspace's time, 500 at most (`shared/utils/conversation_retention.py`) |
+| `unstored_conversations` | every 60 s, one at a time | always: deletes what a `/v1` request with `store: false` left behind, 200 conversations at most ([OpenAI compatibility](openai-compatibility.md#conversations-that-are-not-kept-store-false)) |
 
 The `/dashboard/api/system-jobs` routes pause and reschedule them in memory only.
 

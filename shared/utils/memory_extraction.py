@@ -33,6 +33,7 @@ from . import person_memory
 from .database_client import get_database_client
 from .models import AgentConfig, AgentResponse, MemoryExtraction, PersonMemory, TokenUsageLog
 from .person_memory import Settings
+from .unstored_conversations import PREFIX as NOT_STORED
 from .utils import ModelContext
 
 logger = logging.getLogger(__name__)
@@ -114,6 +115,7 @@ def due(session: Any, agent_name: str, now: datetime) -> List[Dict[str, Any]]:
             .filter(AgentResponse.agent_name == agent_name, AgentResponse.session_id.isnot(None)))
     ended = (session.query(AgentResponse.session_id, last, func.max(AgentResponse.user_id))
              .filter(AgentResponse.session_id.in_(ours.scalar_subquery()),
+                     AgentResponse.session_id.notlike(f"{NOT_STORED}%"),
                      AgentResponse.origin != "eval", AgentResponse.started_at >= now - LOOKBACK - IDLE)
              .group_by(AgentResponse.session_id)
              .having(last <= now - IDLE).having(last >= now - LOOKBACK)

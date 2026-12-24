@@ -43,7 +43,8 @@ agent's memories, and their own section only says so.
 
 - **After a conversation.** Once a conversation has been quiet for 30 minutes, a model
   reads it and keeps, changes or removes the person's facts. A conversation the person
-  comes back to is read again, from where it was left. The model's tokens are counted
+  comes back to is read again, from where it was left. One an app sends with
+  `"store": false` is never read. The model's tokens are counted
   under the agent in **Usage**, and toward its budgets.
 - **What is kept.** Only short facts the person said about themselves. Never a
   password, a card number, a key or anything that looks like a secret, whatever **What

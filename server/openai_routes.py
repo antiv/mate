@@ -38,7 +38,7 @@ from server.end_users import end_user_tag
 from server.run_origin import origin_of
 from server.pat_auth import ApiCaller, get_api_caller
 from server.widget_routes import model_reads_pdf, model_supports_vision
-from shared.utils import client_apps, pdf_text, run_options
+from shared.utils import client_apps, pdf_text, run_options, unstored_conversations
 from shared.utils.database_client import get_database_client
 from shared.utils.end_users import stamp
 from shared.utils.response_metrics import stamp as stamp_origin
@@ -85,6 +85,8 @@ class ChatCompletionRequest(BaseModel):
     tool_choice: Optional[Union[str, Dict[str, Any]]] = None
     # OpenAI's id for the caller's own end user
     user: Optional[str] = None
+    # False: the conversation is deleted once it is answered (shared/utils/unstored_conversations.py)
+    store: Optional[bool] = None
 
 
 @router.get("/models")
@@ -294,10 +296,10 @@ class _SessionState(NamedTuple):
     call_ids: Set[str]
 
 
-async def _session_state(client: httpx.AsyncClient, base: str, agent_name: str,
-                         user_id: str, session_id: str) -> Optional[_SessionState]:
+async def _session_state(client: httpx.AsyncClient, base: str, agent_name: str, user_id: str,
+                         session_id: str, create: bool = True) -> Optional[_SessionState]:
     """
-    What the runtime already holds for this session, creating it if missing.
+    What the runtime already holds for this session, creating it if missing, unless told not to.
 
     None when the lookup failed: /run_sse can still create the session, and the
     turns are then built as if the runtime held the whole transcript.
@@ -306,7 +308,8 @@ async def _session_state(client: httpx.AsyncClient, base: str, agent_name: str,
     try:
         response = await client.get(url)
         if response.status_code == 404:
-            await client.post(url, json={})
+            if create:
+                await client.post(url, json={})
             return _SessionState(False, set())
         response.raise_for_status()
         events = response.json().get("events") or []
@@ -478,6 +481,60 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
                       await run_in_threadpool(_turn_usage, invocation_ids))
 
 
+async def _unstored_session(client: httpx.AsyncClient, base: str, agent_name: str, user_id: str,
+                            messages: List[Any], consumed: int, key: str) -> Tuple[str, _SessionState]:
+    """
+    The session of a request with `store: false`: the one that waits for the tool results
+    it brings, else a new one, which the client's history is replayed into. Written down
+    before the runtime has it: a 503 when that fails, as nothing would delete it.
+    """
+    results = {m.tool_call_id for m in messages[consumed:] if m.role == "tool" and m.tool_call_id}
+    try:
+        waiting = await run_in_threadpool(unstored_conversations.waiting_for_tools, agent_name, user_id,
+                                          key) if results else []
+        for session_id in waiting:
+            found = await _session_state(client, base, agent_name, user_id, session_id, create=False)
+            if found and results & found.call_ids:
+                await run_in_threadpool(unstored_conversations.begin, agent_name, user_id, session_id, key)
+                return session_id, found
+        session_id = unstored_conversations.new_session_id(user_id)
+        await run_in_threadpool(unstored_conversations.begin, agent_name, user_id, session_id, key)
+    except Exception as exc:
+        logger.error("store: false could not be kept for %s: %s", agent_name, exc)
+        raise HTTPException(status_code=503, detail="store: false can't be kept right now; try again")
+    found = await _session_state(client, base, agent_name, user_id, session_id)
+    return session_id, found or _SessionState(False, set())
+
+
+# Kept here until they end: the event loop holds tasks weakly
+_deletions: Set[asyncio.Task] = set()
+
+
+def _end_unstored(agent_name: str, user_id: str, session_id: str, how: str) -> None:
+    """Deletes the conversation in the background: the client has its answer, or is gone."""
+    task = asyncio.create_task(asyncio.to_thread(unstored_conversations.end, agent_name, user_id, session_id, how))
+    _deletions.add(task)
+    task.add_done_callback(_deletions.discard)
+
+
+async def _then_delete(chunks: AsyncGenerator[Dict[str, Any], None], agent_name: str, user_id: str,
+                       session_id: str) -> AsyncGenerator[Dict[str, Any], None]:
+    """The chunks of a run with `store: false`, and the end of its conversation."""
+    how = unstored_conversations.ABANDONED
+    try:
+        async for chunk in chunks:
+            reason = chunk["choices"][0].get("finish_reason")
+            if reason:
+                how = (unstored_conversations.CALLED_TOOLS if reason == "tool_calls"
+                       else unstored_conversations.ANSWERED)
+            yield chunk
+    except Exception:
+        how = unstored_conversations.ANSWERED
+        raise
+    finally:
+        _end_unstored(agent_name, user_id, session_id, how)
+
+
 @router.post("/chat/completions")
 async def chat_completions(
     request: Request,
@@ -512,9 +569,14 @@ async def chat_completions(
     client_tools = normalize_client_tools(body.tools, body.tool_choice)
     session_id = conversation_key(agent_name, user_id, messages, conversation_id, end_user)
     consumed = consumed_index(messages)
+    unstored = body.store is False
+    base = f"http://{ADK_HOST}:{ADK_PORT}"
     async with httpx.AsyncClient(timeout=10.0) as client:
-        session = await _session_state(client, f"http://{ADK_HOST}:{ADK_PORT}",
-                                       agent_name, user_id, session_id)
+        if unstored:
+            session_id, session = await _unstored_session(client, base, agent_name, user_id, messages,
+                                                          consumed, session_id)
+        else:
+            session = await _session_state(client, base, agent_name, user_id, session_id)
     # The caller's system prompt is context for the conversation, not a
     # replacement for the agent's configured instruction, so it rides along with
     # the opening message rather than overriding anything.
@@ -555,6 +617,8 @@ async def chat_completions(
     origin = await run_in_threadpool(origin_of, request, "api")
     chunks = _run_completion(agent_name, user_id, session_id, turns,
                              client_tools, completion_id, tag, origin, options)
+    if unstored:
+        chunks = _then_delete(chunks, agent_name, user_id, session_id)
 
     if body.stream:
         async def sse() -> AsyncGenerator[bytes, None]:

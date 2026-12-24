@@ -83,6 +83,13 @@ needs the user named, so that the next request finds the same conversation.
 Your developer finds the details in
 [OpenAI compatibility](../dev/openai-compatibility.md#json-answers-response_format).
 
+### Don't keep the conversation
+
+Send `"store": false` and MATE deletes the conversation once it has answered. The app
+sends the whole history with each message, as OpenAI's libraries do. Usage and cost are
+still counted. See
+[Conversations that are not kept](../dev/openai-compatibility.md#conversations-that-are-not-kept-store-false).
+
 ## Limit the app
 
 On **Control Room → Rate Limits**, add a configuration with the scope **App** and

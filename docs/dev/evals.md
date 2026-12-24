@@ -236,7 +236,8 @@ conversations against criteria, in the background.
 `_get_session_events`, which reads a session from either runtime. For each enabled
 agent:
 
-1. **Due.** The sessions in `agent_responses` (origin other than `eval`) that qualify:
+1. **Due.** The sessions in `agent_responses` (origin other than `eval`, and not one
+   [`store: false`](openai-compatibility.md#conversations-that-are-not-kept-store-false)) that qualify:
    - their last response started more than `IDLE` (30 minutes) ago;
    - and less than `LOOKBACK` (24 hours) ago;
    - with no row in `online_eval_scores` yet;

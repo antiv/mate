@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import handoff
+from .unstored_conversations import is_unstored
 
 logger = logging.getLogger(__name__)
 
@@ -264,7 +265,7 @@ def prepare(row: Dict[str, Any], agent: Any, read_events: ReadEvents) -> None:
             logger.warning("Hand-over %s: the team was not told: %s", row["id"], detail)
     except Exception as e:
         logger.warning("Hand-over %s: notification failed: %s", row["id"], e)
-    if not settings.summary:
+    if not settings.summary or is_unstored(row["session_id"]):
         return
     summary, reason = summarize(row, agent, settings, read_events)
     if summary:
