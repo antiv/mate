@@ -58,25 +58,24 @@ backups, and the conversations inside a standalone build.
 /apps/{app}/users/{user}/sessions/{session}` through the auth server all use it, so a
 deletion by hand becomes complete too.
 
-It has two halves, because only the agent server holds the artifact service (the
-in-memory one lives nowhere else) and the open checkpointer:
+It runs on the agent server, inside each runtime's own `DELETE` of a session, because only
+the agent server holds the artifact service (the in-memory one lives nowhere else) and the
+open checkpointer. The dashboard and the scheduler ask it to delete.
 
-1. **Agent server**, a new internal route on both runtimes beside
-   `/api/rename-artifacts`: checkpoint, artifacts, then the session with its events. The
-   auth server's proxy refuses the route from outside, as it does `/api/operator-event`.
-2. **Auth server:** traces and the texts beside the conversation, in one transaction.
+The order is: checkpoint, artifacts, the traces and the texts beside the conversation, and
+the session with its events last. When something before it fails, the conversation is still
+there and the next pass tries again. Every step may run twice.
 
-The session goes last in the first half. When something before it fails, the
-conversation is still there and the next pass tries again. Every step may run twice.
-
-**Session ids alone are not a key.** ADK allows the same id under another agent or user.
-Rows that hold no user are matched by the session and the agent's tree in its workspace.
+**Session ids alone are not a key.** ADK allows the same id under another agent or user, as
+in a Slack thread. The rows are found by the session id alone when no other conversation has
+it, since they keep the name an agent had before a rename. When another has it, only the rows
+that name this agent and user are cleared, and what names no user (traces, ratings) goes with
+the last of the conversations.
 
 **Traces** have no column for their conversation, and searching the JSON of every span is
-slow. A migration adds `trace_spans.session_id` with an index, and the exporter fills it.
-A trace is deleted whole when one of its spans names the conversation. For spans written
-before the migration, the JSON is searched only between the conversation's first and
-last message.
+slow. A migration adds `trace_spans.session_id` with an index, fills it in for the spans
+already written, and the exporter writes it from then on. A trace is deleted whole when one
+of its spans names the conversation.
 
 ### 2. Days per agent
 
@@ -148,8 +147,6 @@ dashboard.
   workspace's default, which is shown.
 - **Workspace settings:** the default.
 - **Session Tracking:** the delete button removes everything in the table above.
-- **Hand-overs, approvals, guardrail logs:** "Text deleted with the conversation" where a
-  text was.
 - A person who comes back after the deletion starts a new conversation. Slack, Telegram
   and WhatsApp use the same id again, with nothing in it.
 
