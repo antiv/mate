@@ -31,7 +31,9 @@ from shared.test.request_context_helpers import as_caller
 from shared.utils import knowledge_store, knowledge_sync
 from shared.utils.database_client import get_database_client
 from shared.utils.knowledge_sync import Entry, Page, SourceError
-from shared.utils.knowledge_text import TextError, document_text, docx_text, html_text
+from shared.utils.knowledge_text import (
+    TextError, document_text, docx_text, html_text, pptx_text, xlsx_text,
+)
 from shared.utils.models import (
     DEFAULT_WORKSPACE_ID, KnowledgeChunk, KnowledgeDocument, KnowledgeSource, Project, Workspace,
 )
@@ -46,6 +48,46 @@ def docx(*paragraphs: str) -> bytes:
     with zipfile.ZipFile(data, "w") as archive:
         archive.writestr("word/document.xml", f'<?xml version="1.0"?><w:document><w:body>{body}</w:body></w:document>')
     return data.getvalue()
+
+
+RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+
+def archive_of(parts: Dict[str, str]) -> bytes:
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in parts.items():
+            archive.writestr(name, content)
+    return data.getvalue()
+
+
+def pptx(slides: Dict[int, List[str]], order: Optional[List[int]] = None) -> bytes:
+    """A presentation of the slides by number, shown in the given order (else as passed)."""
+    parts = {
+        "ppt/presentation.xml": '<p:presentation><p:sldIdLst>' + "".join(
+            f'<p:sldId id="{255 + n}" r:id="rId{n}"/>' for n in order or slides) + "</p:sldIdLst></p:presentation>",
+        "ppt/_rels/presentation.xml.rels": "<Relationships>" + "".join(
+            f'<Relationship Id="rId{n}" Type="{RELATIONSHIPS}/slide" Target="slides/slide{n}.xml"/>'
+            for n in slides) + "</Relationships>"}
+    for n, paragraphs in slides.items():
+        body = "".join(f"<a:p><a:pPr/><a:r><a:rPr/><a:t>{p}</a:t></a:r></a:p>" for p in paragraphs)
+        parts[f"ppt/slides/slide{n}.xml"] = f"<p:sld><p:txBody>{body}</p:txBody></p:sld>"
+    return archive_of(parts)
+
+
+def xlsx(sheets: Dict[str, str], shared: str = "") -> bytes:
+    """A workbook of the sheets' rows as XML, by name."""
+    parts = {
+        "xl/workbook.xml": "<workbook><sheets>" + "".join(
+            f'<sheet name="{name}" sheetId="{i}" r:id="rId{i}"/>' for i, name in enumerate(sheets, 1))
+        + "</sheets></workbook>",
+        "xl/_rels/workbook.xml.rels": "<Relationships>" + "".join(
+            f'<Relationship Id="rId{i}" Type="{RELATIONSHIPS}/worksheet" Target="worksheets/sheet{i}.xml"/>'
+            for i in range(1, len(sheets) + 1)) + "</Relationships>",
+        "xl/sharedStrings.xml": f"<sst>{shared}</sst>"}
+    for i, rows in enumerate(sheets.values(), 1):
+        parts[f"xl/worksheets/sheet{i}.xml"] = f"<worksheet><cols><col min=\"1\"/></cols><sheetData>{rows}</sheetData></worksheet>"
+    return archive_of(parts)
 
 
 class TestText(unittest.TestCase):
@@ -70,6 +112,90 @@ class TestText(unittest.TestCase):
         with patch("shared.utils.knowledge_text.MAX_FILE_BYTES", 10):
             with self.assertRaises(TextError):
                 document_text("a.txt", b"x" * 11)
+
+
+class TestOfficeText(unittest.TestCase):
+
+    def test_pptx(self):
+        data = pptx({1: ["Q&amp;A", "Second"], 2: ["", " "], 3: ["Last"]})
+        self.assertEqual(document_text("deck.pptx", data), "Q&A\nSecond\n\nLast")
+
+    def test_pptx_line_break_and_table(self):
+        slide = ("<p:sld><a:p><a:r><a:t>One</a:t></a:r><a:br><a:rPr/></a:br><a:r><a:t>two</a:t></a:r></a:p>"
+                 "<a:tbl><a:tr><a:tc><a:p><a:r><a:t>Cell</a:t></a:r></a:p></a:tc></a:tr></a:tbl></p:sld>")
+        self.assertEqual(pptx_text(archive_of({"ppt/presentation.xml": "<p:presentation/>",
+                                               "ppt/slides/slide1.xml": slide})), "One\ntwo\nCell")
+
+    def test_pptx_slides_are_in_the_presentations_order(self):
+        slides = {n: [f"Slide {n}"] for n in range(1, 13)}
+        self.assertEqual(pptx_text(pptx(slides)).split("\n\n"), [f"Slide {n}" for n in range(1, 13)])
+        moved = [12, *range(1, 12)]
+        self.assertEqual(pptx_text(pptx(slides, moved)).split("\n\n"), [f"Slide {n}" for n in moved])
+
+    def test_pptx_without_a_list_of_slides_goes_by_number(self):
+        parts = {f"ppt/slides/slide{n}.xml": f"<a:p><a:t>Slide {n}</a:t></a:p>" for n in (10, 1, 11, 9, 2)}
+        text = pptx_text(archive_of({"ppt/presentation.xml": "<p:presentation/>", **parts}))
+        self.assertEqual(text.split("\n\n"), [f"Slide {n}" for n in (1, 2, 9, 10, 11)])
+
+    def test_xlsx(self):
+        shared = ("<si><t>Item</t></si><si/><si><r><t>Bl</t></r><r><t xml:space=\"preserve\">ue &lt;1&gt;</t></r>"
+                  "<rPh><t>phonetic</t></rPh></si>")
+        first = ('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>Price</t></is></c></row>'
+                 '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" s="1"/><c r="C2"><f>SUM(1,2)</f><v>3</v></c>'
+                 '<c r="D2" t="b"><v>1</v></c><c r="E2" t="str"><f>A1</f><v>a&#10;b</v></c></row>'
+                 '<row r="3"><c r="A3" s="1"/></row>')
+        data = xlsx({"Stock &amp; co": first, "Empty": "", "Last": '<row><c><v>7</v></c></row>'}, shared)
+        self.assertEqual(document_text("book.xlsx", data),
+                         "Stock & co\nItem\tPrice\nBlue <1>\t\t3\tTRUE\ta b\n\nEmpty\n\nLast\n7")
+
+    def test_xlsx_keeps_the_place_of_a_cell_left_out(self):
+        """Excel doesn't write an empty cell that has no style."""
+        def row(*references):
+            return "<row>" + "".join(f'<c r="{r}" t="inlineStr"><is><t>{r}</t></is></c>' for r in references) + "</row>"
+        for references, line in ((("A1", "C1"), "A1\t\tC1"), (("B2",), "\tB2"), (("Z3", "AB3"), "\t" * 25 + "Z3\t\tAB3"),
+                                 (("XFD4",), "\t" * 16383 + "XFD4"),
+                                 (("A5", "XFE5", "ZZZZ5", "5", "A5"), "A5\tXFE5\tZZZZ5\t5\tA5")):  # no valid place: next to the last
+            with self.subTest(references=references):
+                self.assertEqual(xlsx_text(xlsx({"S": row(*references)})), "S\n" + line)
+
+    def test_xlsx_with_a_namespace_prefix(self):
+        """As the Open XML SDK writes it."""
+        data = archive_of({
+            "xl/workbook.xml": '<x:workbook><x:sheets><x:sheet name="S" sheetId="1" r:id="R1"/></x:sheets></x:workbook>',
+            "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Target="/xl/worksheets/a.xml" Id="R1"/></Relationships>',
+            "xl/worksheets/a.xml": '<x:row><x:c t="s"><x:v>9</x:v></x:c><x:c><x:v>1</x:v></x:c></x:row>'})
+        self.assertEqual(xlsx_text(data), "S\n\t1")
+
+    def test_an_entity_is_not_expanded(self):
+        data = xlsx({"S": '<row><c t="str"><v>&boom;</v></c></row>'},
+                    '<!DOCTYPE x [<!ENTITY boom "expanded">]>')
+        self.assertEqual(xlsx_text(data), "S\n&boom;")
+
+    def test_a_file_that_cannot_be_read(self):
+        good = pptx({1: ["Text"]})
+        for name, data in (("a.pptx", b"not a zip"), ("a.xlsx", b"not a zip"), ("a.pptx", docx("Word")),
+                           ("a.xlsx", docx("Word")), ("a.pptx", good[:len(good) // 2]),
+                           ("a.pptx", good.replace(b"PK\x03\x04", b"PK\x00\x00"))):
+            with self.subTest(name=name, size=len(data)), self.assertRaises(TextError):
+                document_text(name, data)
+
+    def test_the_unpacked_limit_is_over_all_parts(self):
+        slides, sheets = pptx({1: ["a" * 600], 2: ["b" * 600]}), xlsx({"A": " " * 600, "B": " " * 600})
+        with patch("shared.utils.knowledge_text.MAX_OFFICE_XML_BYTES", 1200), \
+                patch("zipfile.ZipFile.read", side_effect=AssertionError("read before the check")):
+            for name, data in (("a.pptx", slides), ("a.xlsx", sheets)):
+                with self.subTest(name=name), self.assertRaisesRegex(TextError, "too large"):
+                    document_text(name, data)
+
+    def test_a_string_repeated_in_every_cell_stops_at_the_texts_limit(self):
+        rows = '<row><c t="s"><v>0</v></c></row>' * 1000
+        with patch("shared.utils.knowledge_text.MAX_CHARS", 5000):
+            self.assertLessEqual(len(xlsx_text(xlsx({"S": rows}, f"<si><t>{'x' * 1000}</t></si>"))), 5010)
+
+    def test_mime_types(self):
+        office = "application/vnd.openxmlformats-officedocument."
+        self.assertEqual(document_text("deck", pptx({1: ["Hi"]}), office + "presentationml.presentation"), "Hi")
+        self.assertEqual(document_text("book", xlsx({"S": ""}), office + "spreadsheetml.sheet"), "S")
 
 
 class TestSettings(unittest.TestCase):

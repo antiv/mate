@@ -72,7 +72,7 @@
             </div>
 
             <div data-kind="upload" class="m-stack" hidden>
-                <p class="m-hint">Add .txt, .md, .csv, .json, .html, .pdf and .docx files of up to {{ limits.file_mb }} MB
+                <p class="m-hint">Add .txt, .md, .csv, .json, .html, .pdf, .docx, .pptx and .xlsx files of up to {{ limits.file_mb }} MB
                     from <strong>Documents</strong> once the source is saved.</p>
             </div>
 
@@ -179,8 +179,8 @@
             <div id="knowledgeUpload" class="m-field" hidden>
                 <label for="knowledgeFiles">Add files</label>
                 <input type="file" id="knowledgeFiles" multiple data-change="KnowledgePage.uploadFiles"
-                    accept=".txt,.md,.markdown,.csv,.json,.html,.htm,.pdf,.docx" class="m-input m-input-sm">
-                <p class="m-hint">.txt, .md, .csv, .json, .html, .pdf and .docx, up to {{ limits.file_mb }} MB each.
+                    accept=".txt,.md,.markdown,.csv,.json,.html,.htm,.pdf,.docx,.pptx,.xlsx" class="m-input m-input-sm">
+                <p class="m-hint">.txt, .md, .csv, .json, .html, .pdf, .docx, .pptx and .xlsx, up to {{ limits.file_mb }} MB each.
                     A file of the same name replaces the one there.</p>
                 <p id="knowledgeUploadStatus" class="m-hint" role="status" hidden></p>
             </div>
