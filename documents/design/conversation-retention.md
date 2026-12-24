@@ -24,7 +24,7 @@ route removes LangGraph's checkpoint, but not the attachments or traces.
 | Artifacts of the session (memory, folder, S3, Supabase) | files and images kept under the session | deleted |
 | `trace_spans` | with tracing on, ADK writes the whole model request and answer, and tool arguments and results, into the spans (`ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS`, on by default) | the conversation's traces are deleted |
 | `handoffs` | `note`, `summary` | the texts are cleared, the row stays |
-| `approval_requests` | `tool_args`, `hint`, `note`, `resume_result` | the texts are cleared, the row stays (question 1) |
+| `approval_requests` | `tool_args`, `hint`, `note`, `resume_result` | the texts are cleared, the row stays |
 | `guardrail_logs` | `matched_content`, `details` | the texts are cleared, the row stays |
 | `response_feedback` | the person's `comment`; `question` and `answer` when a standalone build sent them | the texts are cleared, the rating stays |
 | `online_eval_scores` | the judge's reasoning in `details`, which may quote the conversation | the text is cleared, the score stays |
@@ -165,9 +165,9 @@ dashboard.
 
 ## Questions for the maintainer
 
-1. **Approvals:** clear the arguments with the conversation (proposed), or keep them as
-   evidence of what was approved? Cleared, the row still says which tool, who decided,
-   when, and the audit log has the arguments' digest.
+1. **Approvals:** settled by the maintainer on 2026-12-24: the arguments are cleared with
+   the conversation. The row still says which tool, who decided and when, and the audit
+   log has the arguments' digest.
 2. **Chats without an end:** a Telegram or WhatsApp chat is one conversation forever, so
    for a person who writes every week the days never run out. Proposed for 2.6: count from
    the last message, and say so in the guide. The alternative is to delete single messages
