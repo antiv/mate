@@ -19,7 +19,7 @@ Every environment variable the code reads: **154** in total. Descriptions come f
 | `ADK_HOST` | `127.0.0.1` | — | `shared/utils/utils.py` |
 | `ADK_PORT` | `8001` | — | `shared/utils/utils.py` |
 | `AGENTS_LIST` | — | — | `shared/utils/langgraph/studio_graph.py` |
-| `AGENT_FRAMEWORK` | `adk` | Server Configuration Agent runtime framework on port ADK_PORT: adk (Google ADK, default) or langgraph | `server/client_context.py`, `shared/utils/eval_agent_runner.py`, `shared/utils/server_control_service.py` |
+| `AGENT_FRAMEWORK` | `adk` | Server Configuration Agent runtime framework on port ADK_PORT: adk (Google ADK, default) or langgraph | `server/client_context.py`, `shared/utils/dashboard/dashboard_server.py`, `shared/utils/eval_agent_runner.py` +1 more |
 | `ALERTS_ENABLED` | `false` | Evaluate alert rules on a schedule | `shared/utils/alert_service.py` |
 | `ALERTS_INTERVAL_SECONDS` | `60` | Seconds between alert rule evaluations (minimum 10) | `shared/utils/trigger_runner.py` |
 | `ALLOWED_API_ROLES` | — | Comma-separated roles allowed on the OpenAI-compatible API (empty = admin,developer) | `server/pat_auth.py` |

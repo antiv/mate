@@ -45,6 +45,7 @@ USER_ROUTES = {
     ("DELETE", "/dashboard/api/tokens/{token_id}"),
     ("PATCH", "/dashboard/api/tokens/{token_id}"),
     ("POST", "/dashboard/api/workroom/title"),
+    ("GET", "/dashboard/api/workroom/sessions"),
     ("GET", "/dashboard/api/workroom/sessions/search"),
     ("GET", "/dashboard/api/approvals/chat"),
     ("GET", "/dashboard/api/approvals"),

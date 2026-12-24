@@ -181,8 +181,8 @@ own ratings, listing, creating and revoking one's own personal access tokens,
 listing and signing out one's own connected apps (`/dashboard/api/apps`),
 listing, linking and unlinking one's own chat accounts (`/dashboard/api/channel-links`),
 listing and switching one's workspaces, leaving one, accepting an invitation,
-searching one's own conversations (`GET /dashboard/api/workroom/sessions/search`, with an
-agent the caller may use), the command palette's agents and conversations (`GET
+listing and searching one's own conversations (`GET /dashboard/api/workroom/sessions` and
+`/dashboard/api/workroom/sessions/search`, with an agent the caller may use), the command palette's agents and conversations (`GET
 /dashboard/api/palette`, the agents the caller may chat with and their own sessions), and
 reading one's own usage logs (`GET /dashboard/api/usage/logs`, which keeps a non-admin
 to their own `user_id`), what the inbox decided on one's own cards (`GET
