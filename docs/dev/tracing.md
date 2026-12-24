@@ -117,7 +117,7 @@ A session id must match `[A-Za-z0-9._:-]{1,128}` or the route answers 400. The l
 narrows `trace_spans` with `attributes LIKE '%<id>%'` (the column cast to text on
 PostgreSQL, where it is `JSONB`, and on MySQL, where it is `JSON`) and then compares
 `gen_ai.conversation.id` exactly, so it scans the attributes of every span in the
-time window (default 7 days); there is no index on the session.
+time window (default 7 days); it doesn't use `trace_spans.session_id`.
 
 `static/js/trace-replay.js` holds the replay bar and `agentStateAt()`, which the
 builder calls for each agent node to decorate it, including the config version of
@@ -126,6 +126,15 @@ to open the version history with (`showVersionHistoryModal(configId, name, versi
 selects that version) and the latest version, to mark a run on an older one. `?replay=<session_id>` on
 `/dashboard/agents/visual` opens the bar with that session chosen; the Traces page
 links there when a trace has a `gen_ai.conversation.id`.
+
+## A deleted conversation
+
+ADK writes the model's requests and answers, and the tools' arguments and results, into
+its spans (`ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS`, on by default). So the exporter keeps
+the session a span names (`gen_ai.conversation.id`, else `gcp.vertex.agent.session_id`)
+in `trace_spans.session_id` (V081, indexed), and deleting a conversation deletes, whole,
+every trace with a span of it (`shared/utils/conversation_delete.py`). What went to an
+OTLP collector stays there.
 
 ## OTLP Export
 

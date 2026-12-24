@@ -182,6 +182,36 @@ class TestMigrationsOnDatabase(unittest.TestCase):
             with self.assertRaises(IntegrityError):
                 session.commit()
 
+    def test_deleting_a_conversation(self) -> None:
+        """V081 on this database (#649, 3): the spans written before get their conversation,
+        and clear_records deletes its traces and clears the texts beside it."""
+        from shared.utils import conversation_delete, handoff
+        self._migrate(up_to=80)
+        spans = {"1": {"gen_ai.conversation.id": "s-1"}, "2": {"gcp.vertex.agent.session_id": "s-1"},
+                 "3": {"gen_ai.conversation.id": "s-2"}, "4": {}}
+        with self.engine.begin() as db:
+            for span_id, attributes in spans.items():
+                db.execute(text("INSERT INTO trace_spans (trace_id, span_id, name, start_time, attributes) "
+                                "VALUES (:t, :s, 'x', '2026-12-24 10:00:00', :a)"),
+                           {"t": "t-2" if span_id == "3" else "t-1", "s": span_id, "a": json.dumps(attributes)})
+        self._migrate()
+        with self.engine.connect() as db:
+            found = dict(db.execute(text("SELECT span_id, session_id FROM trace_spans")).all())
+        self.assertEqual(found, {"1": "s-1", "2": "s-1", "3": "s-2", "4": None})
+
+        with Session(self.engine) as session:
+            session.add(models.Handoff(status="waiting", agent_name="bot", app_name="bot", user_id="u", session_id="s-1",
+                                       open_session="k", reason="tool", summary="a secret"))
+            session.commit()
+        client = SimpleNamespace(get_session=lambda: Session(self.engine))
+        with patch("shared.utils.database_client.get_database_client", return_value=client), \
+                patch.object(handoff, "_audit"):
+            conversation_delete.clear_records("bot", "u", "s-1")
+        with Session(self.engine) as session:
+            row = session.query(models.Handoff).one()
+            self.assertEqual((row.status, row.open_session, row.summary), ("cancelled", None, None))
+            self.assertEqual(session.execute(text("SELECT span_id FROM trace_spans")).scalars().all(), ["3"])
+
     def _fill(self) -> Dict[str, List[Dict[str, Any]]]:
         """Rows in the tables a migration is likely to change. Only the columns this
         database has are written: a later model has more."""

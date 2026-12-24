@@ -103,7 +103,9 @@ def test_delete_session_langgraph(mock_dashboard_server):
     with patch("shared.utils.langgraph.session_store.get_session_store") as mock_store_fn:
         mock_store = MagicMock()
         mock_store_fn.return_value = mock_store
-        mock_store.delete_session.return_value = True
+        mock_store.get_session.return_value = None  # deleted by the agent server
 
-        success = server._delete_session(runtime="langgraph", app_name="test_agent", user_id="test_user", session_id="session-lg-123")
+        with patch("shared.utils.conversation_delete.ask_agent_server", return_value=True) as ask:
+            success = server._delete_session(runtime="langgraph", app_name="test_agent", user_id="test_user", session_id="session-lg-123")
+        ask.assert_called_once_with("test_agent", "test_user", "session-lg-123")
         assert success is True

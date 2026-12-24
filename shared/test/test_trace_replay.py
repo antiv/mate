@@ -88,7 +88,8 @@ class TestSessionReplay(unittest.TestCase):
 
     def setUp(self):
         engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-        sql = (ROOT / "shared/sql/migrations/sqlite/V007__trace_spans.sql").read_text()
+        folder = ROOT / "shared/sql/migrations/sqlite"
+        sql = "\n".join((folder / name).read_text() for name in ("V007__trace_spans.sql", "V081__trace_span_session.sql"))
         with engine.begin() as conn:
             for statement in sql.split(";"):
                 body = "\n".join(l for l in statement.splitlines() if not l.strip().startswith("--")).strip()

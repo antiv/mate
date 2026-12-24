@@ -4,6 +4,7 @@ summary: Where files that agents produce are stored, how ARTIFACT_SERVICE picks 
 audience: dev
 order: 240
 covers:
+  - shared/utils/artifacts/delete.py
   - shared/utils/artifacts/local_folder_artifact_service.py
   - shared/utils/artifacts/s3_artifact_service.py
   - shared/utils/artifacts/supabase_artifact_service.py
@@ -69,7 +70,8 @@ To save, a service lists the existing versions and writes `max + 1`, starting at
 `0`. Listing and writing are separate steps, so two concurrent saves of the same
 filename can pick the same number, and the later write replaces the earlier one.
 `load_artifact` without a version loads the highest one. `delete_artifact` removes
-every version. None of the three services stores the `custom_metadata` argument of
+every version. Deleting a conversation removes the whole folder of its session, but not
+the user's own files (`shared/utils/artifacts/delete.py`). None of the three services stores the `custom_metadata` argument of
 `save_artifact`.
 
 ## Local folder

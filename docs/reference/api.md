@@ -404,7 +404,7 @@ ADK server control API endpoints (start, stop, restart).
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
-| `DELETE` | `/dashboard/api/sessions` | Delete a specific session and its associated events | shared/utils/dashboard/dashboard_server.py · delete_session_api |
+| `DELETE` | `/dashboard/api/sessions` | Delete a conversation whole: its events, files, traces and the texts kept beside it | shared/utils/dashboard/dashboard_server.py · delete_session_api |
 | `GET` | `/dashboard/api/sessions` | Get paginated session list across ADK and LangGraph runtimes | shared/utils/dashboard/dashboard_server.py · get_sessions_api |
 | `GET` | `/dashboard/api/sessions/detail` | Get complete history of prompts, responses, thoughts, tool calls, and state for a session | shared/utils/dashboard/dashboard_server.py · get_session_detail_api |
 

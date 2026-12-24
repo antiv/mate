@@ -4943,33 +4943,38 @@ class DashboardServer:
         return detail["events"] if detail else None
 
     def _delete_session(self, runtime: str, app_name: str, user_id: str, session_id: str) -> bool:
-        """Delete a session from LangGraph or ADK session storage."""
-        success = False
-        if runtime in ("langgraph", "auto"):
+        """Deletes a conversation whole (shared/utils/conversation_delete.py), through the
+        agent server. One the other runtime left, which the agent server doesn't have, is
+        deleted here. Raises when either fails, and the conversation is still there."""
+        from shared.utils.conversation_delete import ask_agent_server, clear_records
+        ask_agent_server(app_name, user_id, session_id)
+        if not self._get_session_detail(runtime=runtime, app_name=app_name, user_id=user_id,
+                                        session_id=session_id):
+            return True
+
+        from shared.utils.artifacts.delete import delete_session_artifacts
+        from shared.utils.langgraph.artifact_adapter import get_artifact_adapter
+        delete_session_artifacts(get_artifact_adapter()._service, app_name, user_id, session_id)
+        key = {"sid": session_id, "app": app_name, "uid": user_id}
+        if runtime == "langgraph":
+            from shared.utils.agent_cleanup import purge_langgraph_checkpoints
             from shared.utils.langgraph.session_store import get_session_store
-            try:
-                if get_session_store().delete_session(app_name, user_id, session_id):
-                    success = True
-            except Exception as e:
-                logger.warning(f"Error deleting LangGraph session: {e}")
+            purge_langgraph_checkpoints([session_id])
+            clear_records(app_name, user_id, session_id)
+            return get_session_store().delete_session(app_name, user_id, session_id)
 
-        if runtime in ("adk", "auto"):
-            try:
-                from sqlalchemy import text
-                engine = self._adk_session_engine()
-                key = {"sid": session_id, "app": app_name, "uid": user_id}
-                with engine.begin() as conn:
-                    # The whole key: another app or user may hold a session of this id
-                    conn.execute(text("DELETE FROM events WHERE session_id = :sid "
-                                      "AND app_name = :app AND user_id = :uid"), key)
-                    res = conn.execute(text("DELETE FROM sessions WHERE id = :sid "
-                                            "AND app_name = :app AND user_id = :uid"), key)
-                    if res.rowcount > 0:
-                        success = True
-            except Exception as e:
-                logger.warning(f"Error deleting ADK session: {e}")
-
-        return success
+        from sqlalchemy import text
+        with self._adk_session_engine().begin() as conn:
+            others = conn.execute(text("SELECT COUNT(*) FROM sessions WHERE id = :sid "
+                                       "AND NOT (app_name = :app AND user_id = :uid)"), key).scalar()
+        clear_records(app_name, user_id, session_id, shared_id=bool(others))
+        with self._adk_session_engine().begin() as conn:
+            # The whole key: another app or user may hold a session of this id
+            conn.execute(text("DELETE FROM events WHERE session_id = :sid "
+                              "AND app_name = :app AND user_id = :uid"), key)
+            res = conn.execute(text("DELETE FROM sessions WHERE id = :sid "
+                                    "AND app_name = :app AND user_id = :uid"), key)
+            return res.rowcount > 0
 
     def _register_endpoints(self):
         """Register all dashboard endpoints"""
@@ -5336,15 +5341,20 @@ class DashboardServer:
             all_workspaces: bool = False,
             ctx: RequestContext = Depends(get_request_context)
         ):
-            """Delete a specific session and its associated events."""
+            """Delete a conversation whole: its events, files, traces and the texts kept beside it."""
             every_workspace = self._view_workspace(ctx, all_workspaces) is None
             detail = self._get_session_detail(runtime=runtime, app_name=app_name, user_id=user_id, session_id=session_id)
             if not detail or not (every_workspace or self._session_in_workspace(ctx, detail)):
                 raise HTTPException(status_code=404, detail=f"Could not delete session {session_id}")
             # The session just checked, not whatever else the query matches
-            deleted = self._delete_session(runtime=detail.get("runtime", runtime),
-                                           app_name=detail["app_name"], user_id=detail["user_id"],
-                                           session_id=session_id)
+            try:
+                deleted = self._delete_session(runtime=detail.get("runtime", runtime),
+                                               app_name=detail["app_name"], user_id=detail["user_id"],
+                                               session_id=session_id)
+            except Exception as e:
+                logger.error(f"Session {session_id} not deleted: {e}")
+                raise HTTPException(status_code=503, detail="The conversation could not be deleted whole. "
+                                                            "Is the agent server running? Try again.")
             if not deleted:
                 raise HTTPException(status_code=404, detail=f"Could not delete session {session_id}")
             return {"success": True, "message": f"Session {session_id} deleted successfully"}

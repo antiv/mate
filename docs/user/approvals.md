@@ -168,7 +168,7 @@ those a person answered in a chat:
 
 | Column | Shows |
 |---|---|
-| **Decision** | `waiting`, `waiting in the chat`, `approved`, `rejected`, `expired` (nobody decided in time) or `cancelled` (the agent was deleted) |
+| **Decision** | `waiting`, `waiting in the chat`, `approved`, `rejected`, `expired` (nobody decided in time) or `cancelled` (the agent or the conversation was deleted) |
 | **Decided by** | Who decided, and where: `inbox`, `slack`, `telegram`, `chat`, or `system` for an expiry |
 | **Run** | After a decision in the inbox or an expiry: `resuming`, `continued`, or `failed` if the run could not be continued |
 
@@ -192,7 +192,9 @@ A request expires after a day, and the run continues as if it had been rejected.
 The agent's `expires_after_minutes` sets its own wait. Your administrator can change
 the default with `APPROVALS_EXPIRE_MINUTES`, in minutes.
 
-Deleting an agent cancels its waiting requests.
+Deleting an agent cancels its waiting requests. Deleting a conversation cancels its own,
+and clears the arguments and notes of all its requests; the audit log keeps a digest of
+the arguments.
 
 ## The record
 

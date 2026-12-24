@@ -206,7 +206,9 @@ would send a person's words to a judge model.
 
 `handoff.take`, `handoff.answer` (without the text, with `guardrails` it triggered),
 `handoff.answer_blocked` and `handoff.close` have the operator as actor and in
-`details`. `handoff.start` and `handoff.expire` are by `system`.
+`details`. `handoff.start` and `handoff.expire` are by `system`, and so is a
+`handoff.close` with `reason` "conversation deleted": deleting a conversation cancels its
+open hand-over and clears `note` and `summary` (`shared/utils/conversation_delete.py`).
 
 ## Telling the team, and the summary
 
