@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **391** routes. 51 have no docstring and so no summary here.
+Every HTTP route declared in the code: **393** routes. 51 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 364 routes.
+Port 8000. Everything a browser or an external client talks to. 366 routes.
 
 ### Authentication
 
@@ -404,6 +404,8 @@ ADK server control API endpoints (start, stop, restart).
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `GET` | `/dashboard/api/conversation-retention` | The workspace's default for how many days conversations are kept, null for no end | shared/utils/dashboard/dashboard_server.py · get_conversation_retention |
+| `PUT` | `/dashboard/api/conversation-retention` | Set the workspace's default: `days`, or null to keep conversations | shared/utils/dashboard/dashboard_server.py · set_conversation_retention |
 | `DELETE` | `/dashboard/api/sessions` | Delete a conversation whole: its events, files, traces and the texts kept beside it | shared/utils/dashboard/dashboard_server.py · delete_session_api |
 | `GET` | `/dashboard/api/sessions` | Get paginated session list across ADK and LangGraph runtimes | shared/utils/dashboard/dashboard_server.py · get_sessions_api |
 | `GET` | `/dashboard/api/sessions/detail` | Get complete history of prompts, responses, thoughts, tool calls, and state for a session | shared/utils/dashboard/dashboard_server.py · get_session_detail_api |

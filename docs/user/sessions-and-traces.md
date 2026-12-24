@@ -56,6 +56,10 @@ are not part of it. If the agent server isn't running, nothing is deleted and th
 says so. Copies outside MATE, such as in Slack, at the model's provider, in LangSmith or in
 a backup, are not touched.
 
+**Delete conversations after (days)** does this by itself for the whole workspace, that
+many days after a conversation's last message; empty, conversations are kept. An agent can
+have a time of its own ([How long conversations are kept](conversation-retention.md)).
+
 What to look for:
 
 - **The wrong sub-agent answered.** The inspector shows which agent took each turn.

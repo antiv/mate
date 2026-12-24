@@ -386,6 +386,31 @@ class TriggerRunner:
         except Exception as exc:
             logger.warning("Could not register handoff preparation: %s", exc)
 
+    def register_conversation_retention(self, adk_engine, delete) -> None:
+        """Register the pass that deletes the conversations kept for as long as their
+        agent says (shared/utils/conversation_retention.py). adk_engine() gives an engine
+        on ADK's session database; delete(runtime, app_name, user_id, session_id) deletes
+        one conversation whole."""
+        try:
+            from datetime import datetime, timedelta, timezone
+            from apscheduler.triggers.interval import IntervalTrigger
+            from .conversation_retention import PASS_SECONDS, run_pass
+            with self._scheduler_lock:
+                if not self._scheduler:
+                    return
+                self._scheduler.add_job(
+                    lambda: run_pass(adk_engine, delete),
+                    trigger=IntervalTrigger(seconds=PASS_SECONDS),
+                    id="conversation_retention",
+                    # Soon after a start too: a server restarted every hour would never run it
+                    next_run_time=datetime.now(timezone.utc) + timedelta(minutes=5),
+                    replace_existing=True,
+                    max_instances=1,
+                )
+            logger.info("TriggerRunner: registered conversation retention every %ss", PASS_SECONDS)
+        except Exception as exc:
+            logger.warning("Could not register conversation retention: %s", exc)
+
     def _register_wizard_cleanup(self) -> None:
         """Register a daily job that removes expired Agent Builder Wizard trial agents."""
         if os.getenv("WIZARD_CLEANUP_ENABLED", "true").lower() not in ("1", "true", "yes"):

@@ -48,6 +48,8 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
                 { label: 'Actions', align: 'right', render: _actions },
             ],
         });
+        document.getElementById('retentionForm').addEventListener('submit', saveRetention);
+        loadRetention();
         // A link to one session (from the Approvals page) opens it in the inspector
         const linked = new URLSearchParams(window.location.search);
         if (linked.get('session_id')) {
@@ -253,6 +255,45 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
             window.location.href = `/dashboard/handoffs?id=${encodeURIComponent(data.handoff.id)}`;
         } catch (err) {
             showNotification(`Could not take over: ${err.message}`, 'error');
+        }
+    }
+
+    // ── The workspace's default for how long conversations are kept ──
+
+    const RETENTION = '/dashboard/api/conversation-retention';
+
+    async function loadRetention() {
+        const res = await fetch(RETENTION, { credentials: 'same-origin' });
+        if (res.ok) document.getElementById('retentionDays').value = (await res.json()).workspace_days || '';
+    }
+
+    async function saveRetention(event) {
+        event.preventDefault();
+        const days = parseInt(document.getElementById('retentionDays').value, 10) || null;
+        const send = async (confirm) => {
+            const res = await fetch(RETENTION, {
+                method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ days, confirm }),
+            });
+            return { res, data: await res.json().catch(() => ({})) };
+        };
+        try {
+            let { res, data } = await send(false);
+            if (res.status === 409 && data.conversations_to_delete) {
+                const count = data.conversations_to_delete;
+                if (!await showConfirm(`${count === 1 ? '1 conversation is' : `${count} conversations are`} older than `
+                    + 'that. Saving deletes them for good, with their files, within a few hours. Usage and cost stay.',
+                    'Delete older conversations', 'Save and delete', 'Cancel', 'danger')) {
+                    loadRetention();
+                    return;
+                }
+                ({ res, data } = await send(true));
+            }
+            if (!res.ok) throw new Error(data.detail || `Status ${res.status}`);
+            showNotification(days ? `Conversations are deleted ${days} days after their last message`
+                : 'Conversations are kept until someone deletes them');
+        } catch (err) {
+            showNotification(`Not saved: ${err.message}`, 'error');
         }
     }
 

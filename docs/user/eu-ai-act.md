@@ -131,6 +131,24 @@ whose model group keeps calls on your own servers, a judge outside them is not c
 If your users are told who processes their conversations, name the judge's provider
 too. Online evals are off unless you turn them on for an agent.
 
+## How long conversations are kept
+
+Conversations are personal data as soon as people write about themselves, and MATE keeps
+them until someone deletes them, unless you set a time. If you tell people "we keep your
+messages for 30 days", set it: per agent, or for the whole workspace
+([How long conversations are kept](conversation-retention.md)). Three things to know
+before you promise a time:
+
+- It counts from the last message, so an ongoing Telegram or WhatsApp chat is kept whole
+  for as long as the person keeps writing.
+- Usage and cost records stay, with the user's id and without the text, and so do audit
+  entries. Facts of long-term memory have a time of their own.
+- Copies at the model's provider, in Slack, Telegram or WhatsApp, in LangSmith and in your
+  backups are not touched.
+
+Each automatic deletion is written to the audit log as `conversations.expire`, with the
+agent and the number of conversations.
+
 ## Long-term memory of people
 
 An agent with [long-term memory](long-term-memory.md) on keeps short facts about the

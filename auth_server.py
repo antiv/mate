@@ -226,6 +226,8 @@ def initialize_trigger_runner() -> None:
             # And a hand-over's summary for the operator inbox, from the hand-over's own
             # session: its user too, as people in one Slack thread share a session id
             get_trigger_runner().register_handoff_preparation(dashboard_server._get_user_session_events)
+            get_trigger_runner().register_conversation_retention(dashboard_server._adk_session_engine,
+                                                                 dashboard_server._delete_session)
         logger.info("TriggerRunner initialized successfully")
     except Exception as e:
         logger.warning("TriggerRunner initialization error: %s", e)

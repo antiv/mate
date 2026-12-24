@@ -212,6 +212,43 @@ class TestMigrationsOnDatabase(unittest.TestCase):
             self.assertEqual((row.status, row.open_session, row.summary), ("cancelled", None, None))
             self.assertEqual(session.execute(text("SELECT span_id FROM trace_spans")).scalars().all(), ["3"])
 
+    def test_conversations_whose_time_is_up(self) -> None:
+        """V082 on this database (#649, 3), with ADK's own tables beside MATE's: the pass
+        finds the old conversations of both runtimes, and not one that waits."""
+        from datetime import datetime, timedelta, timezone
+        from google.adk.sessions.schemas import v1
+        from shared.utils import conversation_retention as retention
+        self._migrate()
+        v1.Base.metadata.create_all(self.engine)
+        self.addCleanup(v1.Base.metadata.drop_all, self.engine)
+        now = datetime.now(timezone.utc)
+        ages = {"old": 2, "older": 3, "held": 3, "new": 0.9}
+        with Session(self.engine) as session:
+            session.add(models.AgentConfig(
+                name="kept_a_day", type="llm", project_id=session.query(models.Project.id).limit(1).scalar(),
+                tool_config='{"conversations": {"retention_days": 1}}', conversation_retention_confirmed="1"))
+            for name, age in ages.items():
+                at = now - timedelta(days=age)
+                # As the LangGraph session store and ADK's service write their times
+                session.add(models.LangGraphSession(id=f"lg-{name}", app_name="kept_a_day", user_id="u",
+                                                    updated_at=at))
+                session.add(v1.StorageSession(id=f"adk-{name}", app_name="kept_a_day", user_id="u", state={},
+                                              create_time=at.replace(tzinfo=None), update_time=at.replace(tzinfo=None)))
+                if name == "held":
+                    session.add(models.Handoff(status="taken", agent_name="kept_a_day", app_name="kept_a_day",
+                                               user_id="u", session_id="lg-held", open_session="k", reason="tool"))
+                    session.add(models.ApprovalRequest(
+                        status="pending", approver="inbox", agent_name="kept_a_day", app_name="kept_a_day", user_id="u",
+                        session_id="adk-held", confirmation_call_id="c", tool_name="pay"))
+            session.commit()
+        deleted = []
+        client = SimpleNamespace(get_session=lambda: Session(self.engine))
+        with patch("shared.utils.database_client.get_database_client", return_value=client), \
+                patch("shared.utils.audit_service.get_database_client", return_value=client):
+            count = retention.run_pass(lambda: self.engine, lambda *key: bool(deleted.append(key)) or True)
+        self.assertEqual(count, 4)
+        self.assertEqual(sorted(sid for *_, sid in deleted), ["adk-old", "adk-older", "lg-old", "lg-older"])
+
     def _fill(self) -> Dict[str, List[Dict[str, Any]]]:
         """Rows in the tables a migration is likely to change. Only the columns this
         database has are written: a later model has more."""
