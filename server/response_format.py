@@ -19,6 +19,8 @@ from jsonschema.validators import extend
 MAX_SCHEMA_BYTES = 64 * 1024
 MAX_SCHEMA_NODES = 2000
 MAX_SCHEMA_DEPTH = 20
+# The parts its references bring in, all together: a few KB can stand for many MB
+MAX_REFERENCED_BYTES = 256 * 1024
 
 ERROR_CODE = "response_format_mismatch"
 
@@ -56,8 +58,10 @@ def _written_out(schema: Dict[str, Any]) -> Dict[str, Any]:
     """The schema with each reference replaced by what it refers to: not every provider
     takes $ref, and a few of them can stand for a schema of any size."""
     nodes = 0
+    referenced = 0
 
     def target(ref: str) -> Any:
+        nonlocal referenced
         found: Any = schema
         if ref != "#" and not ref.startswith("#/"):
             raise ResponseFormatRefused(f"the schema's $ref '{ref[:100]}' is not within the schema")
@@ -66,6 +70,10 @@ def _written_out(schema: Dict[str, Any]) -> Dict[str, Any]:
             found = found.get(step) if isinstance(found, dict) else None
         if not isinstance(found, dict):
             raise ResponseFormatRefused(f"the schema's $ref '{ref[:100]}' refers to nothing")
+        referenced += len(json.dumps(found))
+        if referenced > MAX_REFERENCED_BYTES:
+            raise ResponseFormatRefused(
+                f"the schema is larger than {MAX_REFERENCED_BYTES // 1024} KB once its references are written out")
         return found
 
     def walk(node: Any, depth: int) -> Any:
