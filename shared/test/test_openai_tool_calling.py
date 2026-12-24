@@ -233,6 +233,20 @@ class TestClientToolRoundTrip(StubRuntimeCase):
         choice = self._post([{"role": "user", "content": "read a.py"}], tools=[READ_TOOL]).json()["choices"][0]
         self.assertEqual([c["id"] for c in choice["message"]["tool_calls"]], ["c1"])
 
+    def test_a_call_the_runtime_repeats_comes_back_once(self):
+        # ADK announces a call before its arguments are there; LangGraph sends one twice
+        def event(partial, *calls):
+            return {"author": "coder", "invocationId": "e-1", "partial": partial,
+                    "longRunningToolIds": [call["id"] for call in calls],
+                    "content": {"role": "model", "parts": [{"functionCall": call} for call in calls]}}
+        first, second = ({"id": f"adk-{n}", "name": "read", "args": {"path": f"{n}.py"}} for n in (1, 2))
+        SCRIPT["turns"] = [[event(True, {"id": "adk-1", "name": "read", "willContinue": True}),
+                            event(False, first, second), event(False, first, second)]]
+        response = self._post([{"role": "user", "content": "read both"}], tools=[READ_TOOL])
+        calls = response.json()["choices"][0]["message"]["tool_calls"]
+        self.assertEqual([(c["id"], json.loads(c["function"]["arguments"])) for c in calls],
+                         [("adk-1", {"path": "1.py"}), ("adk-2", {"path": "2.py"})])
+
     def test_returning_the_result_resumes_the_turn(self):
         # The tool result is a single runtime turn: the paused invocation resumes
         # and finishes with an answer.
@@ -246,7 +260,8 @@ class TestClientToolRoundTrip(StubRuntimeCase):
             {"role": "assistant", "content": None,
              "tool_calls": [{"id": "adk-1", "type": "function",
                              "function": {"name": "read", "arguments": '{"path":"a.py"}'}}]},
-            {"role": "tool", "tool_call_id": "adk-1", "name": "read", "content": "import os"},
+            # OpenAI's tool messages have no name, and ADK resumes only on the tool's own
+            {"role": "tool", "tool_call_id": "adk-1", "content": "import os"},
         ]
         response = self._post(messages, tools=[READ_TOOL])
         body = response.json()
