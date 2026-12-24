@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 def _default_model() -> str:
     return (os.getenv("WIZARD_ANALYSIS_MODEL")
             or os.getenv("TITLE_GEN_MODEL")
-            or "openrouter/google/gemini-2.5-flash")
+            or "openrouter/google/gemini-3.5-flash-lite")
 
 
 def _extract_json(text: str) -> dict:

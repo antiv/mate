@@ -28,7 +28,7 @@ from shared.utils.migration_system import MigrationSystem
 
 URL = os.getenv("MATE_MIGRATIONS_URL")
 # The last migration of the last release (2.6.0), from which an installation upgrades
-RELEASED = 84
+RELEASED = 85
 
 
 class TestMigrationsOnDatabase(unittest.TestCase):
@@ -125,6 +125,26 @@ class TestMigrationsOnDatabase(unittest.TestCase):
             "pretty": {"user_profile": True, "memory_blocks": True, "mcp": {"a": "b"}},
             "own_choice": {"user_profile": {"enabled": False}},
         })
+
+    def test_the_creative_agents_model(self) -> None:
+        """V085: the model V003 gave the creative agent is replaced, one an administrator chose isn't."""
+        def model() -> str:
+            with self.engine.connect() as db:
+                return db.execute(text("SELECT model_name FROM agents_config WHERE name = 'creative_agent'")).scalar()
+
+        self._migrate(up_to=84)
+        self.assertEqual(model(), "openrouter/google/gemini-2.5-flash")
+        self._migrate()
+        self.assertEqual(model(), "openrouter/google/gemini-3.5-flash-lite")
+
+    def test_a_creative_agent_with_another_model_keeps_it(self) -> None:
+        self._migrate(up_to=84)
+        with self.engine.begin() as db:
+            db.execute(text("UPDATE agents_config SET model_name = 'openai/gpt-4o' WHERE name = 'creative_agent'"))
+        self._migrate()
+        with self.engine.connect() as db:
+            self.assertEqual(db.execute(text("SELECT model_name FROM agents_config "
+                                             "WHERE name = 'creative_agent'")).scalar(), "openai/gpt-4o")
 
     def test_the_hand_over_table(self) -> None:
         """V074 on this database (#587, 5): one open hand-over per conversation, any number

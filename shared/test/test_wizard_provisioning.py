@@ -126,7 +126,7 @@ class TestWizardProvisioning(unittest.TestCase):
         # No analysis -> sensible fallbacks
         subs2 = svc._build_substitutions("tier1", {"site_url": "https://x.com"}, None)
         self.assertIn("x.com", subs2["AGENT_DESCRIPTION"])
-        self.assertEqual(subs2["AGENT_MODEL"], "openrouter/google/gemini-2.5-flash")  # default
+        self.assertEqual(subs2["AGENT_MODEL"], "openrouter/google/gemini-3.5-flash-lite")  # default
 
     def test_agent_model_env_override(self):
         from shared.utils.wizard.provisioning_service import WizardProvisioningService
