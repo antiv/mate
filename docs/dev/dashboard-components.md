@@ -424,8 +424,13 @@ and from **Search** in the header.
 - **Agents:** each card of the welcome page carries `data-search` (its name, display
   name and description, in lower case); a script in `workroom.html` hides the cards
   that don't hold every word. No route is involved.
-- **Sessions:** the sidebar's list keeps every session the agent server lists for
-  the user, and shows 20 at a time. Typing filters them by title. Enter asks
+- **Sessions:** the sidebar asks `GET /dashboard/api/workroom/sessions?agent=&q=&offset=&limit=`
+  for 20 sessions at a time (`DashboardServer._workroom_sessions`): id, title and time,
+  from the table of the runtime in use. The database takes the title out of the
+  session's state, so a large state isn't sent; the agent server's own list sends every
+  session with all of its state. The tab keeps the list in `sessionStorage`: opening a
+  session loads the page again, and the kept list is shown at once and then brought up
+  to date. Typing filters by title, with `q` when not every session is loaded. Enter asks
   `GET /dashboard/api/workroom/sessions/search?agent=&q=`, which reads the caller's
   own events with that agent from both runtimes' stores
   (`DashboardServer._search_session_messages`) and matches the decoded text, so

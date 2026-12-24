@@ -618,9 +618,9 @@ GET /dashboard/api/workroom/sessions/search?agent=bot&q=calendar
 ```
 
 finds the person's own sessions with the agent whose messages hold every word of `q`
-(1 to 200 characters), newest first: `{"sessions": [{"id": "...", "snippet": "...",
-"updated_at": "..."}]}`. `snippet` is the matching message around the first word. The
-answer has no title: the app has it from the session list. An agent of another
+(1 to 200 characters), newest first: `{"sessions": [{"id": "...", "title": "...",
+"snippet": "...", "updated_at": "..."}]}`. `snippet` is the matching message around the
+first word. `title` is `""` for a session without one, and missing before 2.6. An agent of another
 workspace, or one the person may not chat with, answers 404.
 
 ## Changing the contract

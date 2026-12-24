@@ -65,7 +65,7 @@ USER_WRITABLE_PATHS = [
 # recent sessions; each is scoped to the caller.
 USER_READABLE_PATHS = [
     re.compile(r"^/dashboard/api/palette/?$"),
-    re.compile(r"^/dashboard/api/workroom/sessions/search/?$"),
+    re.compile(r"^/dashboard/api/workroom/sessions(/search)?/?$"),
     # A Work Room card waiting on the inbox: the caller's own sessions only
     re.compile(r"^/dashboard/api/approvals/chat/?$"),
     # The requests a member's agent roles decide, not of their own run (decider_filters)
