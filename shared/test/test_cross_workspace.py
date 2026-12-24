@@ -1463,7 +1463,7 @@ class TestWorkspaceAdmins(_TwoWorkspaces):
             agent = session.query(AgentConfig).filter_by(name="zz_ws_b_desktop_root").one()
             project = session.query(Project).filter_by(id=agent.project_id).one()
             self.assertEqual(project.workspace_id, B)
-            self.assertEqual(agent.model_name, "openrouter/google/gemini-2.5-flash")
+            self.assertEqual(agent.model_name, "openrouter/google/gemini-3.5-flash-lite")
             self.assertTrue(agent.expose_as_model)
         finally:
             session.close()

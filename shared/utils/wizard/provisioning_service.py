@@ -45,7 +45,7 @@ class WizardProvisioningService:
         site_url = (step_data.get("site_url") or "").strip()
         subs = {
             "SITE_URL": site_url,
-            "AGENT_MODEL": os.getenv("WIZARD_AGENT_MODEL", "openrouter/google/gemini-2.5-flash"),
+            "AGENT_MODEL": os.getenv("WIZARD_AGENT_MODEL", "openrouter/google/gemini-3.5-flash-lite"),
             "EXTRA_INSTRUCTIONS": (step_data.get("instructions") or "").strip() or "(none provided)",
             "SERVICES": self._format_services_block(tier, analysis.get("services") or []),
             "AGENT_DESCRIPTION": (analysis.get("description") or "").strip()

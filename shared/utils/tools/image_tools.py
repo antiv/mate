@@ -800,7 +800,7 @@ async def extract_data_from_image(
         A dictionary containing the extracted data or an error message.
     """
     return await _extract_data_from_image_internal(
-        image_url, extraction_prompt, tool_context, "google/gemini-2.5-flash"
+        image_url, extraction_prompt, tool_context, "google/gemini-3.5-flash-lite"
     )
 
 
@@ -929,7 +929,7 @@ async def _extract_data_from_image_internal(
     image_url: str,
     extraction_prompt: str,
     tool_context: ToolContext = None,
-    model: str = "google/gemini-2.5-flash",
+    model: str = "google/gemini-3.5-flash-lite",
     context: Optional[ModelContext] = None,
 ) -> dict:
     """
@@ -939,7 +939,7 @@ async def _extract_data_from_image_internal(
     - ``ollama_chat/model`` or ``ollama/model`` → Ollama
     - ``openrouter/model`` → OpenRouter
     - ``openai/model`` → OpenAI
-    - No prefix (e.g. ``google/gemini-2.5-flash``) → OpenRouter, else OpenAI
+    - No prefix (e.g. ``google/gemini-3.5-flash-lite``) → OpenRouter, else OpenAI
 
     The key is the agent's workspace's for that provider, else the environment's
     (OLLAMA_HOST, OPENROUTER_API_KEY, OPENAI_API_KEY) where the workspace may use the
@@ -1113,7 +1113,7 @@ def create_image_data_extraction_tools_from_config(config: Dict[str, Any]) -> li
     Create image data extraction tools based on agent configuration.
 
     Reads ``tool_config.image_data_extraction`` which can be:
-    - ``true``  → use default model (google/gemini-2.5-flash)
+    - ``true``  → use default model (google/gemini-3.5-flash-lite)
     - ``{"model": "..."}`` → use specified model
 
     Args:
@@ -1153,13 +1153,13 @@ def create_image_data_extraction_tools_from_config(config: Dict[str, Any]) -> li
             return configured_extract_data_from_image
 
         if isinstance(ide_config, bool) and ide_config:
-            tools.append(create_configured_tool("google/gemini-2.5-flash"))
+            tools.append(create_configured_tool("google/gemini-3.5-flash-lite"))
             logger.info(
                 f"Created image data extraction tool with default model for agent "
                 f"{config.get('name', 'unknown')}"
             )
         elif isinstance(ide_config, dict):
-            model = ide_config.get("model", "google/gemini-2.5-flash")
+            model = ide_config.get("model", "google/gemini-3.5-flash-lite")
             tool = create_configured_tool(model)
             tools.append(tool)
             logger.info(

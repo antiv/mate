@@ -104,7 +104,7 @@ tokens at provision time (e.g. `{{SITE_URL}}`, `{{EXTRA_INSTRUCTIONS}}`,
 ## Site analysis (tailored instructions)
 
 When a tier with a website is provisioned, MATE crawls the site and runs an LLM
-(`WIZARD_ANALYSIS_MODEL`, else `TITLE_GEN_MODEL`, else `openrouter/google/gemini-2.5-flash`) to extract a short **business description** and a list of **services /
+(`WIZARD_ANALYSIS_MODEL`, else `TITLE_GEN_MODEL`, else `openrouter/google/gemini-3.5-flash-lite`) to extract a short **business description** and a list of **services /
 appointment reasons**. These are injected into the trial agent:
 
 - the agent's **description** field becomes the generated business summary (a starting point you can edit);
@@ -142,8 +142,8 @@ Open the **MATE Dashboard → Wizard Leads** (`/dashboard/wizard-leads`, admin o
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `WIZARD_AGENT_MODEL` | `openrouter/google/gemini-2.5-flash` | Model of the trial agents |
-| `WIZARD_ANALYSIS_MODEL` | `TITLE_GEN_MODEL`, then `openrouter/google/gemini-2.5-flash` | Model of the site analysis |
+| `WIZARD_AGENT_MODEL` | `openrouter/google/gemini-3.5-flash-lite` | Model of the trial agents |
+| `WIZARD_ANALYSIS_MODEL` | `TITLE_GEN_MODEL`, then `openrouter/google/gemini-3.5-flash-lite` | Model of the site analysis |
 | `WIZARD_CONTACT_EMAIL` | `sales@example.com` | Contact address shown on the final wizard screen and returned to the lead |
 | `WIZARD_CURRENCY` | `EUR` | Default price currency when the embed doesn't pass `data-currency` (overridable per-tier in the pricing editor) |
 | `WIZARD_SHOP_CURRENCY` | `EUR` | Fallback currency for the Tier 3 trial shop catalog when site analysis doesn't detect one |
