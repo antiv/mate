@@ -69,6 +69,11 @@ class TestWhatIsTaken(unittest.TestCase):
         self._refused(_format({"type": "object", "properties": {"next": {"$ref": "#"}}}), "recursive")
         self.assertLess(time.monotonic() - started, 5)
 
+    def test_references_to_a_long_text_are_refused(self):
+        long = {"type": "string", "description": "d" * 20_000}
+        many = {f"p{i}": {"$ref": "#/$defs/a"} for i in range(500)}
+        self._refused(_format({"type": "object", "$defs": {"a": long}, "properties": many}), "written out")
+
     def test_an_agent_s_own_schema(self):
         self.assertEqual(own_schema(json.dumps(WEATHER)), WEATHER)
         for raw in (None, "", "{bad", '{"type": "string"}', "[]"):
