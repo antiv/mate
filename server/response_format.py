@@ -160,8 +160,7 @@ def checked(answer: str, response_format: Dict[str, Any], cut_off: bool = False)
     except (ValueError, RecursionError):
         raise AnswerMismatch("it was cut off by the token limit" if cut_off else "it is not JSON", answer)
     if not isinstance(value, dict):
-        # A guardrail's notice comes from ADK as a JSON string
-        raise AnswerMismatch("it is not a JSON object", value if isinstance(value, str) else answer)
+        raise AnswerMismatch("it is not a JSON object", answer)
     schema = (response_format.get("json_schema") or {}).get("schema")
     if schema is not None:
         error = next(_Validator(schema).iter_errors(value), None)

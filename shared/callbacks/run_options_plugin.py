@@ -9,7 +9,6 @@ set_model_response tool, whose arguments ADK turns into the run's final text. An
 with an output_schema of its own keeps it.
 """
 
-import json
 import logging
 from typing import Any, Dict, Optional
 
@@ -42,20 +41,9 @@ class ResponseTool(BaseTool):
                                          parameters_json_schema=self._schema)
 
     async def run_async(self, *, args: Dict[str, Any], tool_context: ToolContext) -> Any:
-        # The answer is a call's arguments, which the output guardrails don't see
-        from .guardrail_callback import guardrail_after_model_callback
-        answer: Any = args
-        guarded = guardrail_after_model_callback(tool_context, LlmResponse(content=types.Content(
-            role="model", parts=[types.Part(text=json.dumps(args, ensure_ascii=False))])))
-        if guarded is not None:
-            answer = guarded.content.parts[0].text
-            try:
-                answer = json.loads(answer)  # redacted
-            except ValueError:
-                pass  # blocked: the notice
         # ADK ends the run with this as its text
-        tool_context.actions.set_model_response = answer
-        return answer
+        tool_context.actions.set_model_response = args
+        return args
 
 
 def _apply_format(model: Any, llm_request: LlmRequest, response_format: Dict[str, Any]) -> None:

@@ -43,6 +43,10 @@ An agent with [hand-over](handoff.md#how-a-conversation-is-handed-over) can pass
 conversation to your team when an input guardrail blocks, instead of the "I cannot
 process this request" message (`guardrails` in its hand-over settings).
 
+The answer of an agent with an **output schema** is checked too, as the JSON text it is. A
+blocked one is replaced by the notice, which is not in the schema's format, so whatever
+reads the answers must expect that.
+
 A sensible start: **Redact** for PII, **Block** for prompt injection, and **Log** for
 anything you are still tuning, so you can see how often it would fire before it
 affects anyone.
