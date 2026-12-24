@@ -6,9 +6,10 @@ They read the guardrail_config from the agent's DB config and run
 input/output checks, logging triggers and optionally blocking responses.
 """
 
+import json
 import logging
 import uuid
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
@@ -16,6 +17,12 @@ from google.genai import types
 from ..utils.guardrails import GuardrailEngine, GuardrailAction
 
 logger = logging.getLogger(__name__)
+
+# In an event's custom_metadata: a guardrail wrote its text, so it needn't be in the
+# format of the agent's output_schema (agent_manager.SchemaAgent)
+GUARDRAIL_MARKER = "mate_guardrail"
+# ADK's tool for the final answer of an agent with an output_schema and other tools
+_ANSWER_TOOL = "set_model_response"
 
 
 def _extract_user_text_from_request(llm_request: LlmRequest) -> str:
@@ -196,12 +203,13 @@ def guardrail_before_model_callback(
                 from .handoff_plugin import MARKER
                 return LlmResponse(
                     content=types.Content(role="model", parts=[types.Part(text=handed_over)]),
-                    custom_metadata={MARKER: True})
+                    custom_metadata={MARKER: True, GUARDRAIL_MARKER: True})
             return LlmResponse(
                 content=types.Content(
                     role="model",
                     parts=[types.Part(text=f"I cannot process this request. Guardrail triggered: {reasons}")],
-                )
+                ),
+                custom_metadata={GUARDRAIL_MARKER: True},
             )
 
         # Handle redact action — modify the last user message in-place
@@ -222,64 +230,92 @@ def guardrail_before_model_callback(
         return None
 
 
+def _checked_output(engine: GuardrailEngine, text: str, callback_context: CallbackContext) -> Optional[str]:
+    """Runs the output guardrails on a text and logs what they found. What to say instead
+    of it, None to leave it as it is."""
+    summary = engine.check_output(text)
+    if not summary.triggered_results:
+        return None
+
+    agent_name = getattr(callback_context, "agent_name", "unknown")
+    _log_guardrail_results(summary.triggered_results, agent_name, _get_context_metadata(callback_context))
+
+    if summary.should_block:
+        reasons = "; ".join(summary.block_reasons)
+        logger.warning(f"Guardrail BLOCK on output for agent {agent_name}: {reasons}")
+        return f"Response blocked by safety guardrail: {reasons}"
+
+    for result in summary.triggered_results:
+        if result.action == GuardrailAction.REDACT and result.redacted_text:
+            return result.redacted_text
+
+    # Warn/log only
+    for result in summary.triggered_results:
+        if result.action == GuardrailAction.WARN:
+            logger.warning(f"Guardrail WARNING on output for agent {agent_name}: {result.details}")
+    return None
+
+
+def _answer_call(llm_response: LlmResponse) -> Optional[types.FunctionCall]:
+    """The call that carries the agent's final answer, if the response has one."""
+    for part in (llm_response.content.parts if llm_response.content else None) or []:
+        if part.function_call and part.function_call.name == _ANSWER_TOOL:
+            return part.function_call
+    return None
+
+
+def _with_answer(llm_response: LlmResponse, args: Optional[Dict[str, Any]]) -> LlmResponse:
+    """The response with these arguments in the call that carries the final answer."""
+    changed = llm_response.model_copy(deep=True)
+    call = _answer_call(changed)
+    call.args, call.partial_args = args, None
+    return changed
+
+
 def guardrail_after_model_callback(
     callback_context: CallbackContext,
     llm_response: LlmResponse,
     guardrail_agent: Optional[str] = None,
 ) -> Optional[LlmResponse]:
     """
-    Output guardrail: runs after the model call.
+    Output guardrail: runs after the model call, on its text and on a final answer given
+    as a call of set_model_response.
     If action=block, replaces the response with a safe message.
     If action=redact, modifies the response text.
     guardrail_agent: whose guardrail config applies, when not the calling agent's.
     """
     try:
+        response_text = _extract_text_from_response(llm_response)
+        answer = _answer_call(llm_response)
+        if not response_text and not answer:
+            return None
+
         engine = _get_guardrail_engine(callback_context, guardrail_agent)
         if not engine:
             return None
 
-        response_text = _extract_text_from_response(llm_response)
-        if not response_text:
+        replacement = _checked_output(engine, response_text, callback_context) if response_text else None
+        if replacement is None and answer:
+            if llm_response.partial:
+                # A piece of the answer, which is checked when it is whole
+                return _with_answer(llm_response, None)
+            args = answer.args or {}
+            replacement = _checked_output(engine, json.dumps(args, ensure_ascii=False), callback_context)
+            if replacement is not None:
+                try:
+                    redacted = json.loads(replacement)
+                except ValueError:
+                    redacted = None  # blocked, or no longer JSON
+                # With a field's name redacted, the tool would ask the model again
+                if isinstance(redacted, dict) and redacted.keys() == args.keys():
+                    return _with_answer(llm_response, redacted)
+        if replacement is None:
             return None
-
-        summary = engine.check_output(response_text)
-        if not summary.triggered_results:
-            return None
-
-        agent_name = getattr(callback_context, "agent_name", "unknown")
-        meta = _get_context_metadata(callback_context)
-
-        _log_guardrail_results(summary.triggered_results, agent_name, meta)
-
-        # Handle block
-        if summary.should_block:
-            reasons = "; ".join(summary.block_reasons)
-            logger.warning(f"Guardrail BLOCK on output for agent {agent_name}: {reasons}")
-            return LlmResponse(
-                content=types.Content(
-                    role="model",
-                    parts=[types.Part(text=f"Response blocked by safety guardrail: {reasons}")],
-                ),
-                usage_metadata=llm_response.usage_metadata,
-            )
-
-        # Handle redact — replace response text
-        for result in summary.triggered_results:
-            if result.action == GuardrailAction.REDACT and result.redacted_text:
-                return LlmResponse(
-                    content=types.Content(
-                        role="model",
-                        parts=[types.Part(text=result.redacted_text)],
-                    ),
-                    usage_metadata=llm_response.usage_metadata,
-                )
-
-        # Warn/log only
-        for result in summary.triggered_results:
-            if result.action == GuardrailAction.WARN:
-                logger.warning(f"Guardrail WARNING on output for agent {agent_name}: {result.details}")
-
-        return None
+        return LlmResponse(
+            content=types.Content(role="model", parts=[types.Part(text=replacement)]),
+            usage_metadata=llm_response.usage_metadata,
+            custom_metadata={GUARDRAIL_MARKER: True},
+        )
 
     except Exception as e:
         logger.error(f"Error in guardrail after_model callback: {e}")

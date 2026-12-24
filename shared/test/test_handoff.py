@@ -352,7 +352,7 @@ class TestGuardrailRule(_Agents):
         with patch("shared.callbacks.guardrail_callback._log_guardrail_results"):
             response = guardrail_before_model_callback(context, request)
         self.assertIn("Guardrail triggered", response.content.parts[0].text)
-        self.assertIsNone(response.custom_metadata)
+        self.assertNotIn(MARKER, response.custom_metadata)
 
     def test_langgraph(self):
         from shared.utils.langgraph import executor

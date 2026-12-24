@@ -80,7 +80,8 @@ class _Runtime:
         config = {"name": "place_agent", "type": "llm", "instruction": "Answer.", "model_name": model,
                   "model_base_url": f"http://127.0.0.1:{self.server.server_port}/v1", "model_api_key": "k",
                   "project_id": 1, **row}
-        self.last = [e for e in self._events(config, options, text) if not e.get("partial")][-1]
+        self.events = self._events(config, options, text)
+        self.last = [e for e in self.events if not e.get("partial")][-1]
         return "".join(p.get("text") or "" for p in self.last["content"]["parts"])
 
     def _tools(self) -> List[str]:
@@ -165,19 +166,55 @@ class TestAdk(_Runtime, unittest.TestCase):
             return asyncio.run(go())
 
     blocked: Optional[str] = None
+    action = "block"
+    phase = "output"
 
     def _engine(self) -> Any:
         if not self.blocked:
             return None
         from shared.utils.guardrails.engine import GuardrailEngine
-        return GuardrailEngine({"guardrails": [{"type": "content_policy", "enabled": True, "action": "block",
-                                                "apply_to": "output", "config": {"blocklist": [self.blocked]}}]})
+        return GuardrailEngine({"guardrails": [{"type": "content_policy", "enabled": True, "action": self.action,
+                                                "apply_to": self.phase, "config": {"blocklist": [self.blocked]}}]})
+
+    def _said(self) -> str:
+        """Everything the run's events carry, but the request's own options."""
+        return json.dumps([{**event, "customMetadata": None} for event in self.events])
 
     def test_the_output_guardrails_see_an_answer_given_through_the_tool(self) -> None:
         self.blocked = "Oslo"
         answer = self._run({"response_format": FORMAT}, model=UNKNOWN)
         self.assertIn("blocked by safety guardrail", answer)
-        self.assertNotIn("Oslo", answer)
+        self.assertNotIn("Oslo", self._said())
+
+    def test_the_output_guardrails_see_the_answer_of_an_agent_with_its_own_schema(self) -> None:
+        own = json.dumps({"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]})
+        self.blocked = "Oslo"
+        # Beside other tools the answer is a call of set_model_response, without them it is text
+        for tools in ("set_model_response", None):
+            for self.action in ("block", "redact"):
+                with self.subTest(tools=tools, action=self.action):
+                    answer = self._run({}, model=UNKNOWN, output_schema=own,
+                                       tool_config=json.dumps({"memory_blocks": True}) if tools else None)
+                    self.assertEqual("set_model_response" in self._tools(), bool(tools))
+                    self.assertNotIn("Oslo", self._said())
+                    if self.action == "block":
+                        self.assertIn("blocked by safety guardrail", answer)
+                    else:
+                        self.assertIn("REDACTED", json.loads(answer)["city"])
+
+    def test_a_blocked_message_to_an_agent_with_its_own_schema(self) -> None:
+        own = json.dumps({"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]})
+        self.blocked, self.phase = "secret", "input"
+        self.assertIn("I cannot process this request", self._run({}, text="a secret", output_schema=own))
+        self.assertEqual(REQUESTS, [])
+
+    def test_a_redaction_that_breaks_the_answer_ends_the_run_with_its_text(self) -> None:
+        own = json.dumps({"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]})
+        self.blocked, self.action = "city", "redact"  # the name of a field
+        answer = self._run({}, model=UNKNOWN, output_schema=own, tool_config=json.dumps({"memory_blocks": True}))
+        self.assertIn("REDACTED", answer)
+        self.assertNotIn('"city"', self._said())
+        self.assertEqual(len(REQUESTS), 1)
 
 
 class TestLangGraph(_Runtime, unittest.TestCase):

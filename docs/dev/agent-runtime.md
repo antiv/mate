@@ -203,6 +203,10 @@ For an `llm` agent, these callbacks are attached unless plugin mode is on:
 | after the model | `guardrail_after_model_callback`, then `log_token_usage_callback` | Runs output guardrails, then writes a `token_usage_logs` row for whatever is returned. |
 | on a model error | `record_model_error_callback`, then the fallback callback when configured | Writes an `ERROR` row; with `fallback_model` set, retries the request on that model, and on a model group's next models for an agent on one. |
 
+An agent with an `output_schema` and other tools gives its final answer to ADK as a call of
+`set_model_response`. The output guardrails check that call's arguments as they check
+text, before the call is sent on or run.
+
 They live in `shared/callbacks/`. The role check is described from the user's side in
 [Users and roles](../user/users-and-roles.md); it has no bypass for administrators.
 It is skipped only for three internal agent names and for eval runs, which are

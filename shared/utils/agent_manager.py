@@ -13,9 +13,11 @@ import os
 from typing import Dict, List, Optional, Any, Type
 from google.adk.planners import BuiltInPlanner, PlanReActPlanner
 from google.adk import Workflow
+from google.adk.agents import LlmAgent
+from google.adk.events.event import Event
 from google.genai import types
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, create_model
+from pydantic import BaseModel, ValidationError, create_model
 from .agent_cleanup import may_name_as_parent
 from .database_client import get_database_client
 from .model_groups import group_of
@@ -87,6 +89,21 @@ def _get_pydantic_field_type(field_schema: dict) -> Type:
     else:
         # Default to Any for unknown types
         return Any
+
+
+class SchemaAgent(LlmAgent):
+    """An agent with an output_schema. ADK reads its final text as that schema to keep it
+    in the state, and fails the run when it can't: a guardrail's notice is kept as text."""
+
+    def _LlmAgent__maybe_save_output_to_state(self, event: Event) -> None:
+        from ..callbacks.guardrail_callback import GUARDRAIL_MARKER
+        try:
+            super()._LlmAgent__maybe_save_output_to_state(event)
+        except ValidationError:
+            if not (event.custom_metadata or {}).get(GUARDRAIL_MARKER):
+                raise
+            event.actions.state_delta[self.output_key] = "".join(
+                part.text or "" for part in event.content.parts if not part.thought)
 
 
 class GraphWorkflow(Workflow):
@@ -823,7 +840,7 @@ class AgentManager:
                 if include_contents:
                     agent_params['include_contents'] = include_contents
                 
-                agent = Agent(**agent_params)
+                agent = (SchemaAgent if output_schema else Agent)(**agent_params)
             
             logger.info(f"{agent_type.title()} agent {agent_name} initialized")
             return agent
