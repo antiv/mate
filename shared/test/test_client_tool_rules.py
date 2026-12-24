@@ -399,7 +399,7 @@ class TestOnLangGraph(_Recorded, unittest.TestCase):
         from shared.utils.tools.client_toolset import CLIENT_TOOL_METADATA_KEY
         builder = MagicMock()
 
-        async def get(app_name: str, client_tools: Optional[List[Dict[str, Any]]] = None) -> Any:
+        async def get(app_name: str, client_tools: Optional[List[Dict[str, Any]]] = None, options=None) -> Any:
             return self.built
         builder.get = get
 

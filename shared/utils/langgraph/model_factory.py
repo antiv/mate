@@ -45,10 +45,12 @@ def create_chat_model(model_name: Optional[str] = None,
                       generate_content_config: Optional[Dict[str, Any]] = None,
                       api_key: Optional[str] = None,
                       base_url: Optional[str] = None,
-                      context: Optional[ModelContext] = None) -> ChatLiteLLM:
+                      context: Optional[ModelContext] = None,
+                      response_format: Optional[Dict[str, Any]] = None) -> ChatLiteLLM:
     """Create a ChatLiteLLM model using the same routing rules as create_model().
 
     `context` is the agent and project the model is for, as in create_model().
+    `response_format` (OpenAI's) goes to the provider with each call.
     """
     from shared.utils.model_groups import group_of
     if group_of(model_name) is not None:
@@ -104,6 +106,8 @@ def create_chat_model(model_name: Optional[str] = None,
         kwargs["max_tokens"] = gen_config["max_output_tokens"]
     if gen_config.get("top_p") is not None:
         kwargs["top_p"] = gen_config["top_p"]
+    if response_format:
+        kwargs["model_kwargs"] = {**kwargs.get("model_kwargs", {}), "response_format": response_format}
 
     logger.info(f"Creating ChatLiteLLM model: {effective_model_name} ({context.describe()})")
     from ..outbound import guard_model_client

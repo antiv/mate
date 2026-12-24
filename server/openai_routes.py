@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from server import response_format as formats
 from server.openai_translate import (build_runtime_turns, consumed_index,
                                      conversation_key, event_parts, final_chunk,
                                      iter_sse_payloads, normalize_client_tools,
@@ -31,12 +32,13 @@ from server.openai_translate import (build_runtime_turns, consumed_index,
                                      tool_call_chunk, transcript_text,
                                      TextDeltaTracker, CLIENT_TOOL_METADATA_KEY,
                                      CONVERSATION_ID_HEADER, END_USER_HEADER,
-                                     end_user_of, has_image_parts)
+                                     end_user_of, has_file_parts, has_image_parts,
+                                     pdf_as_inline, FileRefused)
 from server.end_users import end_user_tag
 from server.run_origin import origin_of
 from server.pat_auth import ApiCaller, get_api_caller
-from server.widget_routes import model_supports_vision
-from shared.utils import client_apps
+from server.widget_routes import model_reads_pdf, model_supports_vision
+from shared.utils import client_apps, pdf_text, run_options
 from shared.utils.database_client import get_database_client
 from shared.utils.end_users import stamp
 from shared.utils.response_metrics import stamp as stamp_origin
@@ -74,8 +76,11 @@ class ChatCompletionRequest(BaseModel):
     model: str
     messages: List[ChatMessage]
     stream: Optional[bool] = False
-    temperature: Optional[float] = 1.0
+    temperature: Optional[float] = None
     max_tokens: Optional[int] = None
+    # OpenAI's newer name for max_tokens
+    max_completion_tokens: Optional[int] = None
+    response_format: Optional[Any] = None
     tools: Optional[List[Any]] = None
     tool_choice: Optional[Union[str, Dict[str, Any]]] = None
     # OpenAI's id for the caller's own end user
@@ -121,14 +126,21 @@ def list_models(caller: ApiCaller = Depends(get_api_caller)) -> Dict[str, Any]:
         session.close()
 
 
-def _load_exposed_agent(agent_name: str, caller: ApiCaller) -> Tuple[Optional[int], str]:
+class _ExposedAgent(NamedTuple):
+    project_id: Optional[int]
+    model_name: str
+    type: str
+    output_schema: Any
+
+
+def _load_exposed_agent(agent_name: str, caller: ApiCaller) -> _ExposedAgent:
     """
     Refuse anything that is not an agent of the workspace deliberately exposed as a model,
     and to an app's key anything but the agents the app may call.
 
-    Returns the agent's project id, which the rate limiter needs, and its model
-    name, which says whether an attached screenshot is worth forwarding — both
-    of which would otherwise cost a second query.
+    Returns the agent's project id, which the rate limiter needs, its model name, which
+    says what the request may carry, and its type and output_schema, which say whether
+    it can be asked for a format — all of which would otherwise cost a second query.
     """
     db = get_database_client()
     session = db.get_session()
@@ -147,7 +159,7 @@ def _load_exposed_agent(agent_name: str, caller: ApiCaller) -> Tuple[Optional[in
             # The runtime's RBAC check would refuse the run; say what to change instead
             raise HTTPException(status_code=403, detail=(
                 f"Agent '{agent_name}' doesn't answer apps: add the role {client_apps.ROLE} to its allowed roles"))
-        return agent.project_id, agent.model_name or ""
+        return _ExposedAgent(agent.project_id, agent.model_name or "", agent.type, agent.output_schema)
     finally:
         session.close()
 
@@ -224,6 +236,59 @@ def _turn_usage(invocation_ids: List[str]) -> Dict[str, int]:
     return usage
 
 
+# Agents that run others in turn: each would answer in the format, and none for all
+_WORKFLOW_TYPES = ("graph", "loop")
+
+
+def _run_options(body: ChatCompletionRequest, agent: _ExposedAgent) -> Dict[str, Any]:
+    """What the request asks of the run (shared/utils/run_options.py), or a 400 that says
+    why it can't be had. Blocking."""
+    options: Dict[str, Any] = {}
+    try:
+        response_format = formats.parse(body.response_format)
+    except formats.ResponseFormatRefused as e:
+        raise HTTPException(status_code=400, detail=f"response_format: {e}")
+    if response_format:
+        if agent.type in _WORKFLOW_TYPES:
+            raise HTTPException(status_code=400, detail=(
+                f"response_format: '{body.model}' is a workflow of several agents, which has no one answer to format"))
+        own = formats.own_schema(agent.output_schema)
+        if own and response_format["type"] == "json_schema" and own != body.response_format["json_schema"]["schema"]:
+            raise HTTPException(status_code=400, detail=(
+                f"response_format: '{body.model}' has an output schema of its own, and answers with it. "
+                "Send the same schema, json_object, or no response_format"))
+        options["response_format"] = response_format
+
+    limit = body.max_completion_tokens if body.max_completion_tokens is not None else body.max_tokens
+    if limit is not None:
+        if limit < 1:
+            raise HTTPException(status_code=400, detail="max_tokens must be at least 1")
+        options["max_output_tokens"] = limit
+    if body.temperature is not None:
+        if not 0 <= body.temperature <= 2:
+            raise HTTPException(status_code=400, detail="temperature must be between 0 and 2")
+        model = answering_model(agent.model_name, ModelContext(body.model, agent.project_id))
+        if not run_options.takes_temperature(model, body.temperature):
+            raise HTTPException(status_code=400, detail=(
+                f"temperature: the model of '{body.model}' doesn't take {body.temperature:g}. Leave it out"))
+        options["temperature"] = body.temperature
+    return options
+
+
+def _pdf_as_text(name: str, raw: bytes) -> Dict[str, Any]:
+    """The text of a PDF, for a model that can't read the file. Blocking."""
+    try:
+        text = pdf_text.pdf_text(raw)
+    except pdf_text.PdfBusy as e:
+        raise HTTPException(status_code=503, detail=f"File '{name}': {e}", headers={"Retry-After": "5"})
+    except pdf_text.PdfError as e:
+        raise FileRefused(f"File '{name}' could not be read: {e}")
+    if not text:
+        raise FileRefused(f"File '{name}' has no text in it, as a scan has none, and the agent's model "
+                          "doesn't read PDF files. Send its pages as images")
+    return {"text": f"[Attached PDF file '{name}']:\n{text}\n"}
+
+
 class _SessionState(NamedTuple):
     has_events: bool
     call_ids: Set[str]
@@ -265,8 +330,9 @@ async def _stream_turn(client: httpx.AsyncClient, payload: Dict[str, Any],
     the events arrive — the caller must see the answer being written, not a
     silence followed by all of it at once.
 
-    `outcome` is filled in with the invocation id and whether a client tool was
-    called; a client tool call ends the turn, because the runtime has stopped
+    `outcome` is filled in with the invocation id, whether a client tool was
+    called, the text of the agent's last message and whether the token limit cut it
+    off. A client tool call ends the turn, because the runtime has stopped
     and is waiting for the caller's result.
     """
     url = f"http://{ADK_HOST}:{ADK_PORT}/run_sse"
@@ -291,7 +357,9 @@ async def _stream_turn(client: httpx.AsyncClient, payload: Dict[str, Any],
                 error_message = event.get("errorMessage") or event.get("error_message")
                 if isinstance(event.get("error"), str):
                     raise RuntimeError(event["error"])
-                if error_message:
+                cut_off = (event.get("finishReason") or event.get("finish_reason")) == "MAX_TOKENS"
+                # An answer the token limit cut off is one still: ADK calls it an error
+                if error_message and not (cut_off and event_parts(event)):
                     raise RuntimeError(error_message)
 
                 outcome["invocation_id"] = (event.get("invocationId")
@@ -301,6 +369,12 @@ async def _stream_turn(client: httpx.AsyncClient, payload: Dict[str, Any],
                 # A call the caller runs is one the runtime paused on: long-running.
                 # LangGraph also sends the model's call before it pauses on it.
                 paused_on = set(event.get("longRunningToolIds") or event.get("long_running_tool_ids") or ())
+
+                if event_parts(event) and not event.get("partial"):
+                    # The final frame of a message has all of its text
+                    outcome["cut_off"] = cut_off
+                    outcome["answer"] = "" if any(map(part_function_call, event_parts(event))) else "".join(
+                        part.get("text") or "" for part in event_parts(event) if not part.get("thought"))
 
                 for part in event_parts(event):
                     function_call = part_function_call(part)
@@ -333,8 +407,15 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
                           client_tools: List[Dict[str, Any]],
                           completion_id: str,
                           end_user: Optional[str] = None,
-                          origin: str = "api") -> AsyncGenerator[Dict[str, Any], None]:
-    """Drive the runtime and yield OpenAI chunk dicts."""
+                          origin: str = "api",
+                          options: Optional[Dict[str, Any]] = None) -> AsyncGenerator[Dict[str, Any], None]:
+    """
+    Drive the runtime and yield OpenAI chunk dicts.
+
+    With a response_format among the options, the text is the agent's last message only,
+    sent whole once it is checked: a part of it can't be. AnswerMismatch when it isn't
+    what was asked for.
+    """
     base = f"http://{ADK_HOST}:{ADK_PORT}"
     client_tool_names = {tool["name"] for tool in client_tools}
     tracker = TextDeltaTracker()
@@ -343,6 +424,8 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
     invocation_ids: List[str] = []
     tool_call_index = 0
     saw_tool_call = False
+    response_format = (options or {}).get("response_format")
+    outcome: Dict[str, Any] = {}
 
     async with httpx.AsyncClient(timeout=_RUN_TIMEOUT_SECONDS) as client:
         for turn in turns:
@@ -355,13 +438,17 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
             }
             if client_tools:
                 payload["custom_metadata"] = {CLIENT_TOOL_METADATA_KEY: client_tools}
+            if options:
+                payload.setdefault("custom_metadata", {})[run_options.METADATA_KEY] = options
             stamp(payload, end_user)
             stamp_origin(payload, origin)
 
-            outcome: Dict[str, Any] = {}
+            outcome = {}
             async for kind, value in _stream_turn(client, payload, client_tool_names,
                                                   tracker, outcome):
                 if kind == "text":
+                    if response_format:
+                        continue
                     yield text_chunk(completion_id, agent_name, created, value)
                 else:
                     saw_tool_call = True
@@ -377,8 +464,12 @@ async def _run_completion(agent_name: str, user_id: str, session_id: str,
                 # queued for this request has to wait for the result.
                 break
 
+    cut_off = bool(outcome.get("cut_off"))
+    if response_format and not saw_tool_call:
+        yield text_chunk(completion_id, agent_name, created, await run_in_threadpool(
+            formats.checked, outcome.get("answer") or "", response_format, cut_off))
     yield final_chunk(completion_id, agent_name, created,
-                      "tool_calls" if saw_tool_call else "stop",
+                      "tool_calls" if saw_tool_call else "length" if cut_off else "stop",
                       await run_in_threadpool(_turn_usage, invocation_ids))
 
 
@@ -396,7 +487,9 @@ async def chat_completions(
         raise HTTPException(status_code=400, detail="Messages list cannot be empty")
 
     # Database work runs in the thread pool: the event loop serves every other request
-    project_id, model_name = await run_in_threadpool(_load_exposed_agent, agent_name, caller)
+    agent = await run_in_threadpool(_load_exposed_agent, agent_name, caller)
+    project_id, model_name = agent.project_id, agent.model_name
+    options = await run_in_threadpool(_run_options, body, agent)
     end_user = end_user_of(body.user, request.headers.get(END_USER_HEADER))
     # A client that tracks its own conversations can say so and keep the agent
     # session across anything it does to the transcript.
@@ -430,10 +523,17 @@ async def chat_completions(
                                               transcript_text(messages[:consumed])]))
     # Only ask whether the model can see when there is something to see: a
     # plain chat turn should not pay for a capability lookup.
-    vision = (not has_image_parts(messages, consumed)
-              or model_supports_vision(await asyncio.to_thread(
-                  answering_model, model_name, ModelContext(agent_name, project_id))))
-    turns = build_runtime_turns(messages, consumed, preamble, vision, known_call_ids)
+    vision, pdf_part = True, pdf_as_inline
+    if has_file_parts(messages, consumed) or has_image_parts(messages, consumed):
+        model = await asyncio.to_thread(answering_model, model_name, ModelContext(agent_name, project_id))
+        vision = model_supports_vision(model)
+        pdf_part = pdf_as_inline if model_reads_pdf(model) else _pdf_as_text
+    try:
+        # Reading a PDF takes time: off the event loop
+        turns = await asyncio.to_thread(build_runtime_turns, messages, consumed, preamble, vision,
+                                        known_call_ids, pdf_part)
+    except FileRefused as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     if not turns:
         raise HTTPException(
@@ -449,13 +549,15 @@ async def chat_completions(
     # Where it came from: a connected app's, else the API (shared/utils/response_metrics.py)
     origin = await run_in_threadpool(origin_of, request, "api")
     chunks = _run_completion(agent_name, user_id, session_id, turns,
-                             client_tools, completion_id, tag, origin)
+                             client_tools, completion_id, tag, origin, options)
 
     if body.stream:
         async def sse() -> AsyncGenerator[bytes, None]:
             try:
                 async for chunk in chunks:
                     yield f"data: {json.dumps(chunk)}\n\n".encode("utf-8")
+            except formats.AnswerMismatch as mismatch:
+                yield f"data: {json.dumps({'error': mismatch.error()})}\n\n".encode("utf-8")
             except Exception as exc:
                 logger.error("Error in OpenAI streaming completions: %s", exc)
                 error = {"error": {"message": str(exc), "type": "server_error"}}
@@ -483,6 +585,11 @@ async def chat_completions(
             if choice.get("finish_reason"):
                 finish_reason = choice["finish_reason"]
                 usage = chunk.get("usage") or usage
+    except formats.AnswerMismatch as mismatch:
+        # OpenAI's libraries repeat a request that ends with a 5xx: here that would be
+        # another message in the same conversation
+        return JSONResponse({"detail": str(mismatch), "error": mismatch.error()}, status_code=502,
+                            headers={"x-should-retry": "false"})
     except Exception as exc:
         logger.error("Error in OpenAI completions: %s", exc)
         raise HTTPException(status_code=502, detail=str(exc))

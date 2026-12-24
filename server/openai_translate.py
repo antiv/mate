@@ -8,9 +8,11 @@ deltas, and how a client-declared tool call crosses back — are unit testable
 on their own.
 """
 
+import base64
+import binascii
 import hashlib
 import json
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 # Key under RunConfig.custom_metadata carrying the caller's tool declarations.
 # ADK forwards custom_metadata verbatim; the LangGraph runtime mirrors it.
@@ -101,6 +103,62 @@ def image_parts(content: Any, vision: bool = True) -> List[Dict[str, Any]]:
             continue
         parts.append({"inline_data": {"mime_type": mime, "data": payload}})
     return parts
+
+
+# As the widget and the Work Room take (shared/utils/pdf_text.MAX_BYTES), and as many
+MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_FILES = 5
+
+
+class FileRefused(ValueError):
+    """Why a file part isn't taken, for the caller: a 400."""
+
+
+def file_parts(content: Any) -> List[Tuple[str, bytes]]:
+    """
+    The (name, content) of the PDFs in an OpenAI message content's `file` parts.
+
+    Unlike an image, one that can't be sent is refused: an app that sends a document
+    asks about that document. As with images, only inline data is taken.
+    """
+    if not isinstance(content, list):
+        return []
+    files: List[Tuple[str, bytes]] = []
+    for part in content:
+        if not isinstance(part, dict) or part.get("type") != "file":
+            continue
+        given = part.get("file")
+        given = given if isinstance(given, dict) else {}
+        name = str(given.get("filename") or "document.pdf")[:200]
+        data = given.get("file_data")
+        blob = _data_uri_blob(data) if isinstance(data, str) else None
+        if not blob:
+            raise FileRefused(f"File '{name}': send it inline, in file_data as "
+                              "data:application/pdf;base64,...; a file_id or a URL is not taken")
+        if len(blob[1]) * 3 // 4 > MAX_FILE_BYTES + 2:
+            raise FileRefused(f"File '{name}' is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB")
+        try:
+            raw = base64.b64decode(blob[1], validate=True)
+        except (binascii.Error, ValueError):
+            raise FileRefused(f"File '{name}' is not valid base64") from None
+        # Where readers look for it: some files have a few bytes in front
+        if blob[0] != "application/pdf" or b"%PDF-" not in raw[:1024]:
+            raise FileRefused(f"File '{name}' is not a PDF; only PDF files are taken")
+        files.append((name, raw))
+    return files
+
+
+def has_file_parts(messages: List[Any], consumed: int) -> bool:
+    """Whether the turn this request still owes carries any file."""
+    return any(isinstance(part, dict) and part.get("type") == "file"
+               for message in messages[consumed:]
+               if isinstance(content := _message_field(message, "content"), list)
+               for part in content)
+
+
+def pdf_as_inline(name: str, raw: bytes) -> Dict[str, Any]:
+    """The PDF itself, for a model that reads one."""
+    return {"inline_data": {"mime_type": "application/pdf", "data": base64.b64encode(raw).decode("ascii")}}
 
 
 def has_image_parts(messages: List[Any], consumed: int) -> bool:
@@ -280,7 +338,9 @@ def transcript_text(messages: Iterable[Any]) -> str:
 def build_runtime_turns(messages: List[Any], consumed: int,
                         system_preamble: str = "",
                         vision: bool = True,
-                        known_call_ids: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
+                        known_call_ids: Optional[Set[str]] = None,
+                        pdf_part: Callable[[str, bytes], Dict[str, Any]] = pdf_as_inline
+                        ) -> List[Dict[str, Any]]:
     """
     The `new_message` payloads the runtime still owes for this request.
 
@@ -297,12 +357,15 @@ def build_runtime_turns(messages: List[Any], consumed: int,
     result for any other call cannot resume anything — ADK rejects the whole
     message ("Function call not found for function response ids") — so it goes
     with the user text instead. None means the session was not looked at.
+
+    `pdf_part` makes the part a PDF is sent as; a file that can't be is a FileRefused.
     """
     pending = messages[consumed:] if consumed < len(messages) else []
 
     tool_parts: List[Dict[str, Any]] = []
     user_chunks: List[str] = []
-    user_images: List[Dict[str, Any]] = []
+    attachments: List[Dict[str, Any]] = []
+    files = 0
     for message in pending:
         role = _message_field(message, "role")
         if role == "tool":
@@ -322,17 +385,22 @@ def build_runtime_turns(messages: List[Any], consumed: int,
             text = extract_content_text(content)
             if text:
                 user_chunks.append(text)
-            user_images.extend(image_parts(content, vision))
+            attachments.extend(image_parts(content, vision))
+            pdfs = file_parts(content)
+            files += len(pdfs)
+            if files > MAX_FILES:
+                raise FileRefused(f"At most {MAX_FILES} files per request")
+            attachments.extend(pdf_part(name, raw) for name, raw in pdfs)
 
     turns: List[Dict[str, Any]] = []
     if tool_parts:
         turns.append({"role": "user", "parts": tool_parts})
-    if user_chunks or user_images:
+    if user_chunks or attachments:
         text = "\n\n".join(user_chunks)
         if system_preamble:
             text = f"{system_preamble}\n\n{text}".strip()
         parts: List[Dict[str, Any]] = [{"text": text}] if text else []
-        turns.append({"role": "user", "parts": parts + user_images})
+        turns.append({"role": "user", "parts": parts + attachments})
     return turns
 
 

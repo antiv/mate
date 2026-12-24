@@ -249,7 +249,8 @@ request answers 400.
 client tools from `mate_client_tools` in the run request's `custom_metadata`, which the
 OpenAI API sets itself. The proxy removes that key from every run request it forwards
 (`/run` and `/run_sse`, either spelling of `custom_metadata`), and sets it only from
-`client_tools`, after the checks above. The other ways a function response could reach
+`client_tools`, after the checks above. It removes `mate_run_options` too, which only the
+OpenAI API sets. The other ways a function response could reach
 a paused run are closed: an A2A message with a data part the runtime reads as a function
 response answers 400, and a session can't be made with `events` by anyone but an
 administrator (403). On LangGraph the builder also leaves out client tools for an agent

@@ -22,6 +22,7 @@ from shared.utils.langgraph.agent_builder import (
 )
 from shared.utils.langgraph.event_translator import translate_stream
 from shared.utils.langgraph.session_store import get_session_store
+from shared.utils import run_options
 
 logger = logging.getLogger(__name__)
 
@@ -72,9 +73,12 @@ def _new_message_to_human_message(new_message: Dict[str, Any],
                     blocks.append({"type": "text", "text": base64.b64decode(data).decode("utf-8", errors="replace")})
                 except Exception:
                     logger.warning(f"Could not decode inline text attachment ({mime})")
+            elif mime == "application/pdf":
+                # As it is only for a model that reads PDFs; the auth server sends its text
+                # to the others
+                blocks.append({"type": "file", "file": {
+                    "filename": "document.pdf", "file_data": f"data:{mime};base64,{data}"}})
             else:
-                # Non-image binary attachments (e.g. PDF) are extracted to text by the
-                # proxy for non-Gemini models; anything that reaches here is unsupported.
                 logger.warning(f"Skipping unsupported inline attachment ({mime}) in langgraph runtime")
     blocks = [b for b in blocks if b.get("type") != "text" or b.get("text")]
     if len(blocks) == 1 and blocks[0].get("type") == "text":
@@ -414,7 +418,8 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
         return
 
     try:
-        built = await builder.get(app_name, client_tools=client_tools)
+        built = await builder.get(app_name, client_tools=client_tools,
+                                  options=run_options.of_metadata(custom_metadata))
     except AgentNotFoundError:
         yield _notice_event(app_name, invocation_id,
                             f"Agent '{app_name}' is not available in the langgraph runtime. "

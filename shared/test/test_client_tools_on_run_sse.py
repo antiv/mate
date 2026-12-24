@@ -93,6 +93,12 @@ class TestClientToolsOnRunSse(_DesktopClient):
             self.assertNotIn("mate_client_tools", metadata)
             self.assertEqual(metadata["other"], 1)
 
+    def test_the_openai_api_s_options_are_not_the_caller_s_to_set(self):
+        self._run(custom_metadata={"mate_run_options": {"max_output_tokens": 10 ** 9}, "other": 1})
+        metadata = self._runs()[-1]["custom_metadata"]
+        self.assertNotIn("mate_run_options", metadata)
+        self.assertEqual(metadata["other"], 1)
+
     def test_declared_tools_replace_the_callers(self):
         resp = self._run(client_tools=[READ], custom_metadata={"mate_client_tools": [{"name": "rm"}]})
         self.assertEqual(resp.status_code, 200, resp.text)
@@ -318,7 +324,7 @@ class TestTheLangGraphAgentTakesThem(unittest.TestCase):
         seen = {}
 
         async def react(root_config, children_of, checkpointer=None, client_tools=None, group_model=None,
-                        client_tool_names=None):
+                        client_tool_names=None, options=None):
             seen["client_tools"] = client_tools
             return object()
 

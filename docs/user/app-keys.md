@@ -72,6 +72,17 @@ the messages the app sends with it are its whole history. Memory is not kept. An
 that hands conversations to a person, asks for approvals or uses the app's own tools
 needs the user named, so that the next request finds the same conversation.
 
+### Get data back, and send files
+
+- **JSON.** Send OpenAI's `response_format` with a JSON schema, and the answer is JSON that
+  fits it. If the agent's answer doesn't fit, the app gets an error with the code
+  `response_format_mismatch`, never a wrong answer.
+- **PDFs.** Send up to 5 PDF files of 10 MB each with a message, as `file` parts.
+- **Length.** `max_tokens` can shorten answers, but not go over the agent's own limit.
+
+Your developer finds the details in
+[OpenAI compatibility](../dev/openai-compatibility.md#json-answers-response_format).
+
 ## Limit the app
 
 On **Control Room → Rate Limits**, add a configuration with the scope **App** and
@@ -127,7 +138,9 @@ key they start new ones.
 
 | Answer | Why |
 |---|---|
+| `400` | The request asks for something the agent can't do, or carries a file that can't be used. The answer says what. |
 | `401` | The key is wrong or revoked, or the workspace is closed or suspended. |
 | `403` | The agent doesn't have the role `client_app` in **Allowed roles**. |
 | `404` | The app wasn't given the agent, or the agent is disabled or no longer exposed as a model. |
 | `429` | A limit was reached: the app's, or the agent's, the project's or the workspace's. |
+| `502` | The agent failed, or with the code `response_format_mismatch`, its answer isn't the JSON the app asked for. |

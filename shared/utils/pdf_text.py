@@ -36,12 +36,16 @@ class PdfError(Exception):
     """Why a PDF has no text, in words for whoever sent it."""
 
 
+class PdfBusy(PdfError):
+    """MAX_CONCURRENT are being read: the same file may be read a moment later."""
+
+
 def pdf_text(data: bytes, max_bytes: int = MAX_BYTES) -> str:
     """The text of a PDF's pages, at most MAX_CHARS of it; PdfError when it can't be read."""
     if len(data) > max_bytes:
         raise PdfError(f"the file is larger than {max_bytes // (1024 * 1024)} MB")
     if not _slots.acquire(blocking=False):
-        raise PdfError("too many PDF files are being read at the moment; try again")
+        raise PdfBusy("too many PDF files are being read at the moment; try again")
     try:
         if getattr(sys, "frozen", False):
             # A packaged standalone agent: sys.executable is the app, not Python

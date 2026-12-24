@@ -130,7 +130,8 @@ an image stays, a text file becomes text, and a PDF becomes text unless the mode
 has `gemini` in it. Another kind of file gets 400, as does a message with more than 5 PDFs.
 
 A PDF comes from anyone who can open a page with the widget, so it is read apart from the
-server (`shared/utils/pdf_text.py`, which Google Drive's tools use too):
+server (`shared/utils/pdf_text.py`, which Google Drive's tools and the OpenAI-compatible API
+use too):
 
 - in a process of its own, with none of the server's environment, killed after 15
   seconds; on Linux it is limited to 1 GB of memory;
