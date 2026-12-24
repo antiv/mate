@@ -41,6 +41,7 @@ USER_ROUTES = {
     ("GET", "/dashboard/api/palette"),
     ("GET", "/dashboard/api/tokens"),
     ("GET", "/dashboard/api/usage/logs"),
+    ("GET", "/dashboard/api/usage/logs/export"),
     ("POST", "/dashboard/api/tokens"),
     ("DELETE", "/dashboard/api/tokens/{token_id}"),
     ("PATCH", "/dashboard/api/tokens/{token_id}"),

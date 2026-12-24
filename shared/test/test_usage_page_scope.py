@@ -5,11 +5,17 @@ own traffic. It rendered everyone's: totals, top agents, cost, ratings and, with
 ?view=logs, every user's token log rows with their user IDs.
 """
 
+import csv
+import io
+import json
 import os
+import shutil
+import subprocess
 import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Dict, List
 from unittest.mock import MagicMock, patch
 
 from fastapi import FastAPI
@@ -150,6 +156,149 @@ class TestUsagePage(_TwoUsers):
         self.assertIn("Cost per helpful answer", page)
         self.assertIn("$0.0100", page)
         self.assertIn("no helpful answers", page)
+
+
+class TestUsageExport(_TwoUsers):
+    """GET /dashboard/api/usage/logs/export: the table's rows as CSV (#645)."""
+
+    COLUMNS = ["timestamp", "request_id", "user_id", "origin", "agent_name", "model_name", "model_group",
+               "prompt_tokens", "response_tokens", "cost_usd", "status"]
+
+    def add(self, request_id: str, **fields) -> None:
+        session = self.Session()
+        session.add(TokenUsageLog(**{
+            "request_id": request_id, "session_id": "s", "user_id": "alice", "agent_name": "alice_agent",
+            "model_name": "m", "prompt_tokens": 1, "response_tokens": 1, "status": "SUCCESS",
+            "timestamp": _utcnow() - timedelta(minutes=10), **fields}))
+        session.commit()
+        session.close()
+
+    def export(self, user: str = "admin", is_admin: bool = True, query: str = "") -> List[Dict[str, str]]:
+        as_caller(self.app, user, is_admin)
+        resp = TestClient(self.app).get(f"/dashboard/api/usage/logs/export{query}")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertTrue(resp.headers["content-type"].startswith("text/csv"))
+        self.assertIn("usage_logs.csv", resp.headers["content-disposition"])
+        self.assertTrue(resp.content.startswith(b"\xef\xbb\xbf"))  # Excel then reads it as UTF-8
+        reader = csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig"), newline=""))
+        rows = list(reader)
+        self.assertEqual(reader.fieldnames, self.COLUMNS)
+        return rows
+
+    def test_a_member_gets_only_their_own_rows(self):
+        self.assertEqual([row["request_id"] for row in self.export("alice", is_admin=False)], ["r-alice"])
+
+    def test_the_rows_are_the_table_s_newest_first(self):
+        self.add("r-new", origin="widget", model_group="fast", prompt_tokens=7, response_tokens=3, cost_usd=0.5)
+        for user, is_admin in (("alice", False), ("admin", True)):
+            with self.subTest(user=user):
+                rows = self.export(user, is_admin)
+                table = TestClient(self.app).get("/dashboard/api/usage/logs").json()["logs"]
+                self.assertEqual([row["request_id"] for row in rows], [log["request_id"] for log in table])
+        self.assertEqual(len(rows), 3)
+        self.assertEqual({k: v for k, v in rows[0].items() if k != "timestamp"}, {
+            "request_id": "r-new", "user_id": "alice", "origin": "widget", "agent_name": "alice_agent",
+            "model_name": "m", "model_group": "fast", "prompt_tokens": "7", "response_tokens": "3",
+            "cost_usd": "0.5", "status": "SUCCESS"})
+
+    def test_a_call_without_a_price_has_an_empty_cost(self):
+        self.add("r-unpriced", cost_usd=None)
+        self.add("r-free", cost_usd=0.0)
+        costs = {row["request_id"]: row["cost_usd"] for row in self.export()}
+        self.assertEqual(costs["r-unpriced"], "")
+        self.assertEqual(float(costs["r-free"]), 0)
+
+    def test_a_text_a_spreadsheet_would_run_is_quoted(self):
+        for i, text in enumerate(('=HYPERLINK("http://x","y")', "+1", "-1", "@SUM(1)", "\t=1", "\r=1")):
+            self.add(f"=r{i}", user_id=text, agent_name=text, model_name=text, origin=text,
+                     model_group=text, status=text)
+            with self.subTest(text=text):
+                row, = [row for row in self.export() if row["request_id"] == f"'=r{i}"]
+                for column in ("user_id", "agent_name", "model_name", "origin", "model_group", "status"):
+                    self.assertEqual(row[column], f"'{text}", column)
+
+    def test_other_text_is_kept_as_it_is(self):
+        self.add("r-text", user_id="Živa Đorđević, \"株式会社\"", agent_name="a=b", model_name="two\nlines")
+        row, = [row for row in self.export() if row["request_id"] == "r-text"]
+        self.assertEqual((row["user_id"], row["agent_name"], row["model_name"]),
+                         ("Živa Đorđević, \"株式会社\"", "a=b", "two\nlines"))
+
+    def test_only_the_chosen_period_is_exported(self):
+        self.add("r-old", timestamp=_utcnow() - timedelta(days=5))
+        self.assertNotIn("r-old", [row["request_id"] for row in self.export()])
+        self.assertIn("r-old", [row["request_id"] for row in self.export(query="?hours=168")])
+        as_caller(self.app, "admin", True)
+        self.assertEqual(TestClient(self.app).get("/dashboard/api/usage/logs/export?hours=0").status_code, 422)
+
+    def test_a_period_without_calls_has_only_the_header(self):
+        self.assertEqual(self.export("carol", is_admin=False), [])
+
+    def test_the_newest_rows_are_kept_at_the_limit(self):
+        self.add("r-new")
+        with patch.object(DashboardServer, "USAGE_EXPORT_MAX_ROWS", 1):
+            self.assertEqual([row["request_id"] for row in self.export()], ["r-new"])
+
+    def test_a_failure_is_not_a_file(self):
+        as_caller(self.app, "admin", True)
+        with patch.object(self.server, "_get_token_usage_logs", return_value={"error": "no such table: x"}):
+            resp = TestClient(self.app).get("/dashboard/api/usage/logs/export")
+        self.assertEqual(resp.status_code, 500)
+        self.assertNotIn("no such table", resp.text)
+
+    def test_raw_data_has_the_button_with_its_limit(self):
+        as_caller(self.app, "alice", False)
+        page = TestClient(self.app).get("/dashboard/usage?view=logs").text
+        self.assertIn('id="exportCsvLink"', page)
+        self.assertIn(f'data-max-rows="{DashboardServer.USAGE_EXPORT_MAX_ROWS}"', page)
+        self.assertIn("at most 10,000", page)
+        self.assertNotIn("exportCsvLink", TestClient(self.app).get("/dashboard/usage").text)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TestExportButton(unittest.TestCase):
+    """The link of static/js/usage-page.js follows the period, and a note says when the
+    period has more calls than the export holds."""
+
+    def test_the_link_follows_the_period_and_the_limit_is_shown(self):
+        js = Path(__file__).resolve().parents[2] / "static" / "js"
+        script = f"""
+const fs = require('fs'), vm = require('vm');
+const Real = require({json.dumps(str(js / "data-table.js"))});
+const els = {{}};
+const el = (id) => (els[id] = els[id] || {{ value: '', textContent: '', dataset: {{}}, querySelector: () => null }});
+el('usageData').textContent = '{{"view": "logs"}}';
+el('timeRangeSelect').value = '1d';
+el('logPageSize').value = '100';
+el('exportCsvLink').dataset.maxRows = '10000';
+let options = null, total = 10000;
+globalThis.window = globalThis;
+globalThis.MateTable = function (e, o) {{ options = o; this.reload = () => {{}}; }};
+MateTable.esc = Real.esc;
+globalThis.mateActions = {{ allow() {{}} }};
+globalThis.mateScope = {{ url: (p) => `${{p}}&all_workspaces=true` }};
+globalThis.localStorage = {{ getItem: () => null, setItem() {{}} }};
+globalThis.fetch = async () => ({{ ok: true, json: async () => ({{ logs: [], total_records: total }}) }});
+globalThis.document = {{ getElementById: el, addEventListener: (e, f) => f() }};
+vm.runInThisContext(fs.readFileSync({json.dumps(str(js / "usage-page.js"))}, 'utf8'));
+(async () => {{
+    const seen = [];
+    for (const [period, count] of [['1d', 10000], ['3h', 10001], ['30d', 5]]) {{
+        el('timeRangeSelect').value = period;
+        total = count;
+        UsagePage.updateTimeRange();
+        await options.fetch({{ page: 1, limit: 100 }});
+        seen.push([el('exportCsvLink').href, el('exportLimit').textContent]);
+    }}
+    process.stdout.write(JSON.stringify(seen));
+}})();
+"""
+        seen = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True,
+                                         timeout=30).stdout)
+        url = "/dashboard/api/usage/logs/export?hours={}&all_workspaces=true"
+        self.assertEqual(seen, [
+            [url.format(24), ""],
+            [url.format(3), "The export has the newest 10,000 of 10,001 logs"],
+            [url.format(720), ""]])
 
 
 if __name__ == "__main__":

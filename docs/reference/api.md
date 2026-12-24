@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **396** routes. 51 have no docstring and so no summary here.
+Every HTTP route declared in the code: **397** routes. 51 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 369 routes.
+Port 8000. Everything a browser or an external client talks to. 370 routes.
 
 ### Authentication
 
@@ -485,6 +485,7 @@ Token usage and analytics API endpoints.
 |---|---|---|---|
 | `GET` | `/dashboard/api/stats` | Get usage statistics | shared/utils/dashboard/dashboard_server.py · get_stats |
 | `GET` | `/dashboard/api/usage/logs` | Get paginated token usage logs: a member's own in the current workspace (My Usage), the workspace's for its admins | shared/utils/dashboard/dashboard_server.py · get_usage_logs_api |
+| `GET` | `/dashboard/api/usage/logs/export` | Export the period's token usage logs as CSV, newest first, at most 10,000 rows: those GET /dashboard/api/usage/logs lists for the caller; every workspace's, each row with its wo | shared/utils/dashboard/dashboard_server.py · export_usage_logs |
 
 ### Dashboard - Users
 

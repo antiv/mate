@@ -243,7 +243,7 @@
     <h3 class="m-section-title">Agent Performance Details</h3>
     <div id="agentTable"></div>
     {% else %}
-    <!-- The page size goes into the table's toolbar -->
+    <!-- The page size and the export go into the table's toolbar -->
     <div id="logFilters">
         <select id="logPageSize" data-change="UsagePage.updatePageSize" class="m-input m-input-sm" aria-label="Logs per page">
             <option value="50">50 per page</option>
@@ -251,6 +251,11 @@
             <option value="200">200 per page</option>
             <option value="500">500 per page</option>
         </select>
+        <a id="exportCsvLink" href="#" data-max-rows="{{ export_max_rows }}" class="m-btn m-btn-secondary m-btn-sm"
+           title="The calls of the chosen period, newest first, at most {{ "{:,}".format(export_max_rows) }}">
+            <i class="fas fa-file-csv" aria-hidden="true"></i>Export CSV
+        </a>
+        <span id="exportLimit" class="m-hint" role="status"></span>
     </div>
     <div id="logsTable"></div>
     {% endif %}
@@ -273,5 +278,5 @@
 </div>
 
 <script type="application/json" id="usageData" nonce="{{ request.state.csp_nonce }}">{{ {"view": view, "stats": stats if view == "analytics" else None} | tojson }}</script>
-<script src="/static/js/usage-page.js?v=3"></script>
+<script src="/static/js/usage-page.js?v=4"></script>
 {% endblock %}

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Knowledge sources read PowerPoint and Excel files** (#646): the text of a `.pptx`'s slides in order, and each sheet of an `.xlsx` with its rows. An upload, a Drive folder and an S3 bucket take them.
 - **Session Tracking deletes several conversations at once:** those you tick, or those of one agent or all with no message in the last N days. It says how many before it deletes. The list can be narrowed to one agent.
+- **Export CSV on the Usage page's Raw Data** (#645): the model calls of the chosen period with their tokens and cost, newest first, at most 10,000. A member's file has their own calls only, as the table does.
 
 ### Changed
 

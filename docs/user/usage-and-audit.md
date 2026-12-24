@@ -38,7 +38,7 @@ missing value is shown as `—`.
 page title. Ticking it shows every workspace's entries, each named with its workspace;
 the choice stays in the page's address, so a reload or a shared link keeps it. Owners
 and admins of a workspace don't have the box, and the API refuses them the view (403).
-The audit export then has two more columns, `workspace_id` and `workspace`.
+The audit and usage exports then have two more columns, `workspace_id` and `workspace`.
 
 ## Overview
 
@@ -193,10 +193,18 @@ page as the page-size menu says; the browser remembers both. Click a request id 
 details. This is where to look when one person
 reports a problem, or when a cost spike needs explaining.
 
+**Export CSV**, beside the page-size menu, downloads the calls of the chosen period as a
+spreadsheet file, newest first, for a report or an invoice. It holds at most the newest
+10,000 calls; when the period has more, a note beside the button says so. The columns are
+`timestamp` (in UTC), `request_id`, `user_id`, `origin`, `agent_name`, `model_name`,
+`model_group`, `prompt_tokens`, `response_tokens`, `cost_usd` and `status`. A call without a
+price has an empty cost, not 0. A text that starts with `=`, `+`, `-` or `@` gets a `'` in
+front, so that a spreadsheet doesn't run it as a formula.
+
 People without the admin role see **My Usage** in the Work Room: the same figures for
 their own requests only, in the workspace they are working in. Satisfaction counts the
 ratings given in their own conversations, and cost covers their own calls. Their **Raw
-Data** view lists their own model calls; the period, page size and paging there load
+Data** view lists their own model calls; the period, page size, paging and export there load
 more of their own, and never anyone else's.
 
 ## Audit Logs

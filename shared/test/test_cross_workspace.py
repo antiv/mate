@@ -563,7 +563,7 @@ class TestLogsAndOperations(_TwoWorkspaces):
         return response
 
     def test_each_workspace_sees_its_own_rows(self):
-        for path in ("/dashboard/api/usage/logs", "/dashboard/api/guardrail-logs",
+        for path in ("/dashboard/api/usage/logs", "/dashboard/api/usage/logs/export", "/dashboard/api/guardrail-logs",
                      "/dashboard/api/audit-logs", "/dashboard/api/sessions", "/dashboard/api/approvals",
                      "/dashboard/api/rate-limits", "/dashboard/api/alert-rules",
                      "/dashboard/api/triggers", "/dashboard/api/widget-keys",
@@ -3975,8 +3975,8 @@ class TestAllWorkspaces(_TwoWorkspaces):
     workspaces" view of the log pages, refused to anyone else; members' own usage; and
     each workspace's usage on Platform -> Workspaces."""
 
-    VIEWS = ("/dashboard/api/stats", "/dashboard/api/usage/logs", "/dashboard/api/audit-logs",
-             "/dashboard/api/audit-logs/export", "/dashboard/api/guardrail-logs",
+    VIEWS = ("/dashboard/api/stats", "/dashboard/api/usage/logs", "/dashboard/api/usage/logs/export",
+             "/dashboard/api/audit-logs", "/dashboard/api/audit-logs/export", "/dashboard/api/guardrail-logs",
              "/dashboard/api/traces", "/dashboard/api/sessions", "/dashboard/api/approvals",
              "/dashboard/usage")
     ALL = {"all_workspaces": "true"}
@@ -4019,6 +4019,12 @@ class TestAllWorkspaces(_TwoWorkspaces):
         csv = self.client.get("/dashboard/api/audit-logs/export", params={"format": "csv"},
                               headers=_platform_admin(B)).text
         self.assertTrue(csv.splitlines()[0].endswith("details,ip_address"))
+        export = "/dashboard/api/usage/logs/export"
+        lines = self.client.get(export, params=self.ALL, headers=_platform_admin(A)).text.splitlines()
+        self.assertTrue(lines[0].endswith("status,workspace_id,workspace"))
+        self.assertTrue(any(B_ROOT in line and line.endswith(f",{B},{B_MARKER} workspace") for line in lines))
+        lines = self.client.get(export, headers=_platform_admin(B)).text.splitlines()
+        self.assertTrue(lines[0].endswith("cost_usd,status"))
 
     def test_only_a_platform_administrator_sees_every_workspace(self):
         bob = TestClient(auth_server.app, cookies=_signed_in(BOB))  # B's owner
@@ -4049,6 +4055,10 @@ class TestAllWorkspaces(_TwoWorkspaces):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual([log["request_id"] for log in response.json()["logs"]], [f"{carol}-{B}"])
         self.assertEqual(member.get("/dashboard/api/usage/logs", params=self.ALL).status_code, 403)
+        response = member.get("/dashboard/api/usage/logs/export")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual([line.split(",")[1] for line in response.text.splitlines()[1:]], [f"{carol}-{B}"])
+        self.assertEqual(member.get("/dashboard/api/usage/logs/export", params=self.ALL).status_code, 403)
         # The other log views stay the workspace admins'
         self.assertEqual(member.get("/dashboard/api/audit-logs").status_code, 403)
 

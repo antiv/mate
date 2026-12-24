@@ -184,8 +184,8 @@ listing and switching one's workspaces, leaving one, accepting an invitation,
 listing and searching one's own conversations (`GET /dashboard/api/workroom/sessions` and
 `/dashboard/api/workroom/sessions/search`, with an agent the caller may use), the command palette's agents and conversations (`GET
 /dashboard/api/palette`, the agents the caller may chat with and their own sessions), and
-reading one's own usage logs (`GET /dashboard/api/usage/logs`, which keeps a non-admin
-to their own `user_id`), what the inbox decided on one's own cards (`GET
+reading one's own usage logs (`GET /dashboard/api/usage/logs` and its `/export`, which keep a
+non-admin to their own `user_id`), what the inbox decided on one's own cards (`GET
 /dashboard/api/approvals/chat`, the rows of `ctx.user_id` with an agent of the caller's
 workspace), and the approval requests an agent role of theirs decides (`GET
 /dashboard/api/approvals` and `POST /dashboard/api/approvals/{id}/decide`, filtered by
@@ -193,7 +193,7 @@ workspace), and the approval requests an agent role of theirs decides (`GET
 hand-overs of the agents they operate (`/dashboard/api/handoffs`, its `take`, `answer`
 and `hand-back`, filtered by `handoff.operator_filters`; see [Operator handoff](handoff.md#the-inbox)).
 
-The log views (`/stats`, `/usage/logs`, `/audit-logs` and its export, `/guardrail-logs`,
+The log views (`/stats`, `/usage/logs` and `/audit-logs` and their exports, `/guardrail-logs`,
 `/traces`, `/sessions` and `/sessions/detail`, and the Usage page) take
 `all_workspaces=true`, which `_view_workspace` turns into `workspace_id=None`: every
 workspace's rows. It is a platform administrator's only; anyone else gets 403, a
