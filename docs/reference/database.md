@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**58** tables defined in `shared/utils/models.py`; migrations are at **V080**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**58** tables defined in `shared/utils/models.py`; migrations are at **V081**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -98,6 +98,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V078 | channel links per workspace | ✓ | ✓ | ✓ |
 | V079 | knowledge source owner | ✓ | ✓ | ✓ |
 | V080 | client apps | ✓ | ✓ | ✓ |
+| V081 | trace span session | ✓ | ✓ | ✓ |
 
 ## `users`
 

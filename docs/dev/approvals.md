@@ -540,6 +540,10 @@ run it is the root of:
 - the `approval.cancelled` entries are written once that transaction commits, so a rolled-back deletion leaves none;
 - nothing is resumed.
 
+Deleting a conversation cancels its pending requests the same way (`cancel_in_session`),
+and then clears `tool_args`, `hint`, `note` and `resume_result` of all its rows
+(`shared/utils/conversation_delete.py`). The audit entries keep the digest of the arguments.
+
 ## The history route
 
 `GET /dashboard/api/approvals` lists the rows, newest first.

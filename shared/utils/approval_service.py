@@ -699,13 +699,25 @@ def cancel_in_transaction(session: Any, agent_names: Iterable[str],
     resumed: the run has nowhere to go. The approval.cancelled entries are written
     once the caller commits, so a rolled-back deletion leaves none. Returns the ids.
     """
-    from sqlalchemy import event, or_
     names = sorted({n for n in agent_names if n})
     if not names:
         return []
     ids = [i for (i,) in session.query(ApprovalRequest.id).filter(
         ApprovalRequest.status == PENDING,
         or_(ApprovalRequest.agent_name.in_(names), ApprovalRequest.app_name.in_(names))).all()]
+    return _cancel(session, ids, actor, "agent deleted")
+
+
+def cancel_in_session(session: Any, rows: List[Any]) -> List[int]:
+    """Cancel the pending requests among a deleted conversation's rows (filters on
+    ApprovalRequest), as cancel_in_transaction does an agent's."""
+    ids = [i for (i,) in session.query(ApprovalRequest.id).filter(
+        ApprovalRequest.status == PENDING, *rows).all()]
+    return _cancel(session, ids, None, "conversation deleted")
+
+
+def _cancel(session: Any, ids: List[int], actor: Optional[str], reason: str) -> List[int]:
+    from sqlalchemy import event
     if not ids:
         return []
     session.query(ApprovalRequest).filter(
@@ -720,7 +732,7 @@ def cancel_in_transaction(session: Any, agent_names: Iterable[str],
             return
         try:
             for row in audit_session.query(ApprovalRequest).filter(ApprovalRequest.id.in_(ids)):
-                _audit(row, CANCELLED, "system", reason="agent deleted")
+                _audit(row, CANCELLED, "system", reason=reason)
         except Exception as e:
             logger.warning("approval.cancelled entries not written: %s", e)
         finally:

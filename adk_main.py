@@ -45,6 +45,19 @@ class CompactionFixDatabaseSessionService(DatabaseSessionService):
             fix_session_events_compaction(session)
         return session
 
+    async def delete_session(self, app_name: str, user_id: str, session_id: str) -> None:
+        """Deletes the conversation whole: its artifacts, traces and the texts beside it
+        go first (shared/utils/conversation_delete.py), so a failure leaves the session."""
+        from sqlalchemy import text
+        from shared.utils.conversation_delete import delete_beside_session
+        async with self.db_engine.connect() as connection:
+            holders = [tuple(row) for row in await connection.execute(
+                text("SELECT app_name, user_id FROM sessions WHERE id = :sid"), {"sid": session_id})]
+        if (app_name, user_id) in holders:
+            await delete_beside_session(artifact_service, app_name, user_id, session_id,
+                                        shared_id=len(holders) > 1)
+        await super().delete_session(app_name=app_name, user_id=user_id, session_id=session_id)
+
     async def append_event(self, session, event):
         """Override to handle stale session timestamps.
         

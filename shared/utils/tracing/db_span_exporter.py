@@ -89,6 +89,9 @@ class DatabaseSpanExporter(SpanExporter):
                     attrs = _serialize_attributes(span)
                     attributes_json = json.dumps(attrs) if attrs else "{}"
 
+                    # The conversation, by which its traces are deleted with it
+                    conversation = attrs.get("gen_ai.conversation.id") or attrs.get("gcp.vertex.agent.session_id")
+
                     trace_id = format(span.context.trace_id, "032x")
                     span_id = format(span.context.span_id, "016x")
                     name = (span.name[:255] if span.name else "span")
@@ -102,8 +105,8 @@ class DatabaseSpanExporter(SpanExporter):
                     )
                     session.execute(
                         text("""
-                            INSERT INTO trace_spans (trace_id, span_id, parent_span_id, name, kind, start_time, end_time, duration_ms, attributes, status, error_message)
-                            VALUES (:trace_id, :span_id, :parent_span_id, :name, :kind, :start_time, :end_time, :duration_ms, :attributes, :status, :error_message)
+                            INSERT INTO trace_spans (trace_id, span_id, parent_span_id, name, kind, start_time, end_time, duration_ms, attributes, status, error_message, session_id)
+                            VALUES (:trace_id, :span_id, :parent_span_id, :name, :kind, :start_time, :end_time, :duration_ms, :attributes, :status, :error_message, :session_id)
                         """),
                         {
                             "trace_id": trace_id,
@@ -117,6 +120,7 @@ class DatabaseSpanExporter(SpanExporter):
                             "attributes": attributes_json,
                             "status": status,
                             "error_message": error_message,
+                            "session_id": str(conversation)[:255] if conversation else None,
                         },
                     )
                 except Exception as e:

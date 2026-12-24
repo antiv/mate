@@ -141,6 +141,9 @@ def create_app(allow_origins: Optional[List[str]] = None) -> FastAPI:
         # The checkpoint first: the graph resumes a thread from it, so a session
         # created later with this id would otherwise carry on the old conversation
         await _delete_checkpoint(session_id)
+        from shared.utils.conversation_delete import delete_beside_session
+        from shared.utils.langgraph.artifact_adapter import get_artifact_adapter
+        await delete_beside_session(get_artifact_adapter()._service, app_name, user_id, session_id)
         if not store.delete_session(app_name, user_id, session_id):
             raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
         return {}

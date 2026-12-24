@@ -1870,7 +1870,9 @@ class TestReviewOfPhase2(_TwoWorkspaces):
         engine.dispose()
         dashboard = auth_server.dashboard_server
         params = {"session_id": "dup", "app_name": A_ROOT, "user_id": ALICE, "runtime": "adk"}
-        with patch.object(dashboard, "session_service_uri", f"sqlite:///{path}"):
+        # The agent server's runtime doesn't have it: the dashboard deletes it itself
+        with patch.object(dashboard, "session_service_uri", f"sqlite:///{path}"), \
+                patch("shared.utils.conversation_delete.ask_agent_server", return_value=False):
             detail = self.client.get("/dashboard/api/sessions/detail", params=params,
                                      headers=_platform_admin(A)).json()
             self.assertEqual(detail["events"], [{"author": A_ROOT}])

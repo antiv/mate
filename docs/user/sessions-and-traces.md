@@ -9,6 +9,7 @@ covers:
   - templates/dashboard/traces.html
   - static/js/traces.js
   - shared/utils/tracing/**
+  - shared/utils/conversation_delete.py
   - shared/utils/dashboard/dashboard_server.py::*session*
   - shared/utils/dashboard/dashboard_server.py::*trace*
 ---
@@ -43,6 +44,17 @@ model received, its reasoning where the model exposes it, the tools it called wi
 their arguments and results, and the final answer. Its **Session State** and **Raw
 JSON** tabs show the rest. **Take over** stops the agent and lets you answer the person
 yourself ([Handing a conversation to a person](handoff.md#take-over-a-conversation-yourself)).
+
+**Deleting a conversation** removes it whole, and can't be undone: its messages and tool
+calls, the files kept under it and its traces. What refers to it stays, without its
+text: a hand-over without the note and summary, an approval without the arguments and
+notes, a guardrail entry without what it matched, a rating without its comment. Usage
+and cost don't change. A waiting approval is cancelled, and an open hand-over ends. The
+person's own files, what an agent
+[remembers](long-term-memory.md) about them and test cases made from the conversation
+are not part of it. If the agent server isn't running, nothing is deleted and the page
+says so. Copies outside MATE, such as in Slack, at the model's provider, in LangSmith or in
+a backup, are not touched.
 
 What to look for:
 
