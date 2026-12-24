@@ -86,9 +86,24 @@ class TestArtifacts(unittest.TestCase):
     def test_a_name_that_would_leave_its_folder_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             service = LocalFolderArtifactService(base_path=folder)
-            for names in (("bot", "u1", ".."), ("bot", "..", "s1"), ("bot", "u1", "a/b"), ("bot", "u1", ""), ("..", "u", "s")):
+            for names in (("bot", "..", "s1"), ("bot", "a/b", "s1"), ("bot", "u1", ""), ("..", "u", "s")):
                 with self.assertRaises(ValueError):
                     delete_session_artifacts(service, *names)
+
+    def test_a_session_id_with_a_slash_can_be_deleted(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            service = LocalFolderArtifactService(base_path=folder)
+            for session_id in ("a/b", "a/c", "s1"):
+                asyncio.run(service.save_artifact(app_name="bot", user_id="u1", session_id=session_id,
+                                                  filename="f.txt", artifact=PART))
+            asyncio.run(service.save_artifact(app_name="bot", user_id="u1", session_id="s1",
+                                              filename="user:cv.txt", artifact=PART))
+            delete_session_artifacts(service, "bot", "u1", "a/b")
+            # No folder of their own: nothing is deleted, and nothing raised
+            for session_id in ("..", ".", "a/../s1", "../u2", "a//c", "/", "user/cv.txt"):
+                delete_session_artifacts(service, "bot", "u1", session_id)
+            left = sorted(str(p.relative_to(folder)) for p in Path(folder).rglob("*") if p.is_file())
+            self.assertEqual(left, ["bot/u1/a/c/f.txt/0", "bot/u1/s1/f.txt/0", "bot/u1/user/cv.txt/0"])
 
 
 class _Database(unittest.TestCase):

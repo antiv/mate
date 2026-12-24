@@ -14,6 +14,7 @@ import json
 import os
 import sys
 import threading
+import time
 import unittest
 import zipfile
 from datetime import datetime, timedelta
@@ -191,6 +192,13 @@ class TestOfficeText(unittest.TestCase):
         rows = '<row><c t="s"><v>0</v></c></row>' * 1000
         with patch("shared.utils.knowledge_text.MAX_CHARS", 5000):
             self.assertLessEqual(len(xlsx_text(xlsx({"S": rows}, f"<si><t>{'x' * 1000}</t></si>"))), 5010)
+
+    def test_a_string_repeated_in_one_row_stops_at_the_texts_limit(self):
+        started = time.monotonic()
+        for string in ("ab " * 300_000, " " * 1_000_000):
+            data = xlsx({"S": '<row>' + '<c t="s"><v>0</v></c>' * 20_000 + '</row>'}, f"<si><t>{string}</t></si>")
+            self.assertLessEqual(len(xlsx_text(data)), 1_000_010)
+        self.assertLess(time.monotonic() - started, 20)
 
     def test_mime_types(self):
         office = "application/vnd.openxmlformats-officedocument."

@@ -176,6 +176,10 @@ class _Lines:
     def full(self) -> bool:
         return self._left <= 0
 
+    @property
+    def left(self) -> int:
+        return self._left
+
     def add(self, line: str) -> None:
         self.lines.append(line[:max(self._left, 0)])
         self._left -= len(line) + 1
@@ -292,7 +296,7 @@ def xlsx_text(data: bytes) -> str:
 
 
 def _shared_strings(xml: str) -> List[str]:
-    """The strings the cells refer to by index. The phonetic reading of one is left out."""
+    """The strings the cells refer to by index, each on one line. The phonetic reading of one is left out."""
     strings, pieces, phonetic = [], [], False
     for kind, name, _, text in _tags(xml):
         if name == "rPh":
@@ -300,13 +304,14 @@ def _shared_strings(xml: str) -> List[str]:
         elif name == "t" and kind == "open" and not phonetic:
             pieces.append(html.unescape(text))
         elif name == "si" and kind != "open":
-            strings.append("".join(pieces))
+            strings.append(_one_line("".join(pieces)))
             pieces = []
     return strings
 
 
 def _add_rows(xml: str, shared: List[str], result: _Lines) -> None:
     cells: List[str] = []
+    length = 0  # of the row's cells: one row can repeat a shared string without end too
     cell_type, column, value, phonetic = "", 0, "", False
     for kind, name, source, text in _tags(xml):
         if name == "c" and kind != "close":
@@ -321,11 +326,15 @@ def _add_rows(xml: str, shared: List[str], result: _Lines) -> None:
             if cell:  # an empty cell without a style isn't in the file: keep its place in the row
                 cells.extend([""] * (column - len(cells)))
             cells.append(cell)
+            length += len(cell)
+            if length > result.left:
+                result.add("\t".join(cells))
+                return
         elif name == "row" and kind == "close":
             line = "\t".join(cells).rstrip()
             if line:
                 result.add(line)
-            cells = []
+            cells, length = [], 0
             if result.full:
                 return
 
@@ -342,7 +351,11 @@ def _column(reference: str) -> int:
 def _cell_text(cell_type: str, value: str, shared: List[str]) -> str:
     if cell_type == "s":
         index = int(value) if value.strip().isdecimal() and len(value) < 10 else len(shared)
-        value = shared[index] if index < len(shared) else ""
+        return shared[index] if index < len(shared) else ""
     elif cell_type == "b":
         value = {"1": "TRUE", "0": "FALSE"}.get(value.strip(), value)
+    return _one_line(value)
+
+
+def _one_line(value: str) -> str:
     return " ".join(value.split())  # a line break in a cell would end its row

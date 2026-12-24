@@ -127,7 +127,8 @@ tools (`finish_reason: "tool_calls"`) is not an answer and is not checked.
 What a request may ask for (anything else is a `400` that says why):
 
 * The schema's `type` is `object`, at most 64 KB, 2000 parts and 20 levels deep.
-  `$ref` works within the schema, but not recursively. `patternProperties` is not taken.
+  `$ref` works within the schema, but not recursively, and all of them together may stand
+  for at most 256 KB. `patternProperties` is not taken.
 * `pattern`, `format`, `unevaluatedProperties` and `unevaluatedItems` reach the model but
   are not checked in the answer.
 * **An agent with an output schema of its own** answers with that one. A request may

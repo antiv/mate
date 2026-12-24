@@ -71,7 +71,8 @@ To save, a service lists the existing versions and writes `max + 1`, starting at
 filename can pick the same number, and the later write replaces the earlier one.
 `load_artifact` without a version loads the highest one. `delete_artifact` removes
 every version. Deleting a conversation removes the whole folder of its session, but not
-the user's own files (`shared/utils/artifacts/delete.py`). None of the three services stores the `custom_metadata` argument of
+the user's own files (`shared/utils/artifacts/delete.py`). A session whose id names no
+folder, such as `..`, is deleted without looking for files. None of the three services stores the `custom_metadata` argument of
 `save_artifact`.
 
 ## Local folder

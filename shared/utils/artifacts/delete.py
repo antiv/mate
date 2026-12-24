@@ -6,8 +6,12 @@ list_artifact_keys gives, which mix in the user's own files. Those, saved as "us
 are in the folder "user" and stay: they belong to the person, not to a conversation.
 """
 
+import logging
+import re
 import shutil
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 def _is_segment(part: Any) -> bool:
@@ -24,10 +28,17 @@ def delete_session_artifacts(service: Any, app_name: str, user_id: str, session_
     from .s3_artifact_service import S3ArtifactService
     from .supabase_artifact_service import SupabaseArtifactService
 
-    if session_id == "user":
+    # A client may name its session with a slash in it (A2A's contextId is the client's too)
+    folders = re.split(r"[/\\]", session_id)
+    if folders[0] == "user":
         # The folder of the user's own files, which a session of this id can't be told from
         return
-    for part in (app_name, user_id, session_id):
+    if session_id and not all(map(_is_segment, folders)):
+        # Its files, if any, aren't in a folder of its own. The conversation still goes:
+        # one that can't be deleted would be the oldest in every retention pass
+        logger.warning("Artifacts of a session of %s not deleted: its id names no folder", app_name)
+        return
+    for part in (app_name, user_id, *folders):
         if not _is_segment(part):
             raise ValueError(f"Not one folder of an artifact's path: {part!r}")
     folder = f"{app_name}/{user_id}/{session_id}/"

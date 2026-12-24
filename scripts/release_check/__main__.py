@@ -11,6 +11,7 @@ from typing import Dict, List
 
 from .checks import Clients, Result, check_pages
 from .mate import Mate, dashboard_pages, new_workdir, remove_workdir, server_env
+from .own_agents import ROOT_AGENT, OwnAgents
 from .postgres import Postgres
 
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -31,6 +32,11 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
                         help="an agent to call; repeat for several (default: every agent exposed as a model)")
     parser.add_argument("--widget-agent", default="", metavar="NAME",
                         help="the agent to chat with through the widget (default: the first with a widget key)")
+    parser.add_argument("--model", default="", metavar="NAME",
+                        help="the model of the check's own agents (default: that of the first agent exposed as a "
+                             "model that has no endpoint of its own)")
+    parser.add_argument("--image-model", default="", metavar="NAME",
+                        help="also edit an image, with this model, such as gemini/gemini-2.5-flash-image")
     parser.add_argument("--postgres-image", default="", help="default: postgres:<the dump's server version>")
     parser.add_argument("--restore-image", default="",
                         help="the image whose pg_restore reads the dump (default: postgres:<pg_dump's major version>)")
@@ -85,6 +91,18 @@ def main(argv: List[str]) -> int:
         print(f"  {', '.join(added) if added else 'no migration'} in {took:.1f}s")
         for label, count in db.disable():
             print(f"  turned off {count} {label}")
+        # Asked before the check's own agents are there: an agent of production's an app key must not reach
+        exposed = db.scalar("SELECT name FROM agents_config WHERE expose_as_model AND NOT disabled ORDER BY id LIMIT 1")
+        own = None
+        if keys:
+            model = args.model or db.scalar(
+                "SELECT model_name FROM agents_config WHERE expose_as_model AND NOT disabled AND model_name <> '' "
+                "AND model_base_url IS NULL AND model_api_key IS NULL ORDER BY id LIMIT 1")
+            if not model:
+                raise RuntimeError("No agent exposed as a model to take a model from; name one with --model")
+            print(f"- adding the check's own agents, on {model}")
+            own = OwnAgents(db.scalar, model, args.image_model)
+            own.add()
         print(f"- starting MATE on {mate.url}")
         mate.start(env)
 
@@ -97,10 +115,22 @@ def main(argv: List[str]) -> int:
         # The widget is checked on an agent that has a key in production: another may refuse its visitors
         widget_agent = args.widget_agent or db.scalar("SELECT agent_name FROM widget_api_keys WHERE is_active ORDER BY id LIMIT 1")
         clients = Clients(mate.url, mate.username, mate.password, project_of).check(
-            args.agent, spend=bool(keys), widget_agent=widget_agent)
+            args.agent, spend=bool(keys), widget_agent=widget_agent, own_agent=ROOT_AGENT)
+        if own:
+            print("- the check's own agents")
+            clients += own.check(mate.url, mate.username, mate.password, "ADK", exposed)
+        if not keys:
+            clients.append(Result("tools, a hand-off, an app key and LangGraph", None, "no model key given (--model-key)"))
+        elif not args.image_model:
+            clients.append(Result("image editing", None, "no image model given (--image-model)"))
         agent = args.agent[0] if args.agent else db.scalar("SELECT name FROM agents_config ORDER BY id LIMIT 1")
         print("- every dashboard page, signed in")
         pages = check_pages(mate.url, mate.username, mate.password, dashboard_pages(mate.tree), agent)
+        if own:
+            print("- the check's own agents on LangGraph")
+            mate.restart_on_langgraph(env)
+            clients += own.check(mate.url, mate.username, mate.password, "LangGraph", exposed)
+            clients.append(own.revoke())
         print()
         passed = report(clients + pages)
         if not passed and args.keep:
