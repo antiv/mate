@@ -85,10 +85,15 @@ Each WhatsApp user is a person of their own for the agent's memory and rate limi
 
 WhatsApp lets a business answer only within 24 hours of the person's last message;
 after that, only a template Meta approved goes through, which MATE doesn't send. The
-agent answers at once, so this matters for an operator: an answer written more than a
-day after the person last wrote is kept in the conversation, but the **Handed over**
-page tells the operator the person didn't get it. When the person writes again, the
-window opens again.
+agent answers a message at once, so this matters for two things.
+
+An operator's answer written more than a day after the person last wrote is kept in the
+conversation, but the **Handed over** page tells the operator the person didn't get it.
+When the person writes again, the window opens again.
+
+The other is a request that waited for approval: the agent's answer is sent once it is
+decided, and when that is too late, the request says **not delivered** on the
+[Approvals](approvals.md#the-answer-in-a-channel) page.
 
 ## What MATE checks
 

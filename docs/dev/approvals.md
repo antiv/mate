@@ -25,6 +25,7 @@ covers:
   - shared/sql/migrations/*/V051__approval_approver.sql
   - shared/sql/migrations/*/V060__approval_a2a_task.sql
   - shared/sql/migrations/*/V061__approval_matched_rule.sql
+  - shared/sql/migrations/*/V084__approval_delivery_error.sql
   - shared/utils/tools/confirmation.py
   - templates/dashboard/approvals.html
   - static/js/approvals-page.js
@@ -264,6 +265,7 @@ the auth server's proxy, and the runtime sees them all.
 | `answered_at` | when an answer reached the run (V051). Rows decided before V051 take their `decided_at` |
 | `decided_by`, `decided_via`, `decided_at`, `note` | who decided and how: the run's user and `chat`; the admin, `inbox` and their note; or `system` for an expiry or a cancellation |
 | `resume_status`, `resume_result` | after an inbox decision or an expiry: `resuming`, then `ok` with the run's reply (cut at 4,000 characters) or `error` with the failure |
+| `delivery_error` | why the answer after the decision didn't reach the person's channel (V084); `NULL` when it was posted, and for a run of no channel |
 
 - **Arguments are capped.** They are stored as JSON, cut at 16,000 characters (`MAX_ARGS_CHARS`); a cut value ends in `…` and is no longer valid JSON.
 - **An A2A run** carries no marker in its ids: its user is `A2A_USER_<context id>`, or the caller when the auth server's proxy sends `x-mate-a2a-user`. The agent server's `/a2a/` middleware (`CallerAsA2AUser` in `shared/utils/a2a_routes.py`) sets a context variable for the request (`shared/utils/run_surface.py`), and the plugin reads it. The executor each agent's routes get is wrapped in `TaskRecordingExecutor`, which sets the A2A task's id the same way, for `a2a_task_id`. Only the ADK runtime serves A2A.
@@ -511,6 +513,7 @@ A2A caller sees it finish:
   - Storing the outcome and that check happen under one lock (`_FINISH_LOCK`). Of two resumes of one session finishing together, only the last routes the output.
   - Every resume runs in a thread of the auth server.
   - A run that asks again while resumed waits again.
+- **A run of a person on Slack, Telegram or WhatsApp:** its reply is posted to their conversation with `channels.post_answer` ([Channel adapters](channel-adapters.md#the-answer-after-an-approval)), after a decision and after an expiry alike. Unlike a trigger's, each request's reply is posted, since each is an answer in the chat. When it can't be posted, `note_undelivered` stores why in `delivery_error`; `resume_status` stays `ok`, as the run did go on. A failed run, or an empty reply, posts nothing.
 - **Any other run:** its reply stays in its session.
 - **A restart mid-resume:** an auth server restarted while a run is being resumed leaves the row `resuming`.
 - **A renamed agent:** its pending requests still name the old agent, so resuming them fails with `error`.
@@ -543,6 +546,8 @@ run it is the root of:
 Deleting a conversation cancels its pending requests the same way (`cancel_in_session`),
 and then clears `tool_args`, `hint`, `note` and `resume_result` of all its rows
 (`shared/utils/conversation_delete.py`). The audit entries keep the digest of the arguments.
+
+`delivery_error` stays: it holds the platform's reason, not the conversation's text.
 
 ## The history route
 
@@ -598,6 +603,11 @@ names.
 - expiry;
 - cancellation, committed and rolled back;
 - the A2A and MCP surface.
+
+`shared/test/test_approval_answer_in_channel.py` covers the answer posted on each
+platform after an approval, a rejection and an expiry, what each platform refused, a
+session id whose user is no channel's, another workspace's integration, and WhatsApp's
+failed status.
 
 `shared/test/test_delegation_approvals.py` covers a sub-agent's request on both
 runtimes: the parent waiting, the row under the sub-agent's call, approval running

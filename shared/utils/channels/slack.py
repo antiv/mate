@@ -35,13 +35,21 @@ class SlackAdapter(ChannelAdapter):
                                      routes._workspace_of_agent(integration["agent_name"]))
 
     async def send(self, integration: Dict[str, Any], place: Place, text: str,
-                   cards: bool = True) -> None:
+                   cards: bool = True) -> Optional[str]:
         routes = _routes()
         if not cards:
-            await routes._post_reply(integration["bot_token"], place.chat, text, place.thread)
-            return
+            return await routes._post_reply(integration["bot_token"], place.chat, text, place.thread)
         fallback, blocks = routes._build_reply(text)
-        await routes._post_reply(integration["bot_token"], place.chat, fallback, place.thread, blocks)
+        return await routes._post_reply(integration["bot_token"], place.chat, fallback, place.thread, blocks)
+
+    def place_of(self, found: Dict[str, Any]) -> Optional[Tuple[Optional[str], Place]]:
+        from shared.utils import handoff_slack
+        target = handoff_slack.target_of(found)
+        if target is None:
+            return None
+        team, channel, thread = target
+        # slack_routes names a conversation "t" when its integration has no team id
+        return None if team == "t" else team, Place(chat=channel, session_id=found["session_id"], thread=thread)
 
     def before_run(self, integration: Dict[str, Any], user_id: str, platform_user: str) -> None:
         routes = _routes()

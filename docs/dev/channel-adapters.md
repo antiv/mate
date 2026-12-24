@@ -27,7 +27,8 @@ are its adapters.
 |---|---|
 | `verify(integration, headers, raw_body)` | Whether the request was signed by the platform for this integration. The routes answer 401 otherwise. |
 | `user_id(integration, platform_user)` | The MATE user id of the platform's user. Every id an adapter makes starts with its `user_prefix`. |
-| `send(integration, place, text, cards=True)` | Posts the answer to the place. With `cards`, the agent's cards become the platform's own buttons and fields; a command's answer is sent without. |
+| `send(integration, place, text, cards=True)` | Posts the answer to the place. With `cards`, the agent's cards become the platform's own buttons and fields; a command's answer is sent without. Returns `None` once sent, else why the platform refused it. |
+| `place_of(found)` | The team id and the `Place` of a conversation, read from its `user_id` and `session_id`; `None` when it isn't the platform's. |
 | `before_run(integration, user_id, platform_user)` | Runs before the agent. Slack carries an old id's roles over here. Does nothing by default. |
 | `person_of(user_id)` | The end-user tag of the user's runs (`person_memory.person_of_user`), so memory and profile are the person's. |
 | `run(integration, user_id, session_id, text)` | Runs the integration's agent (`agent_invoke.run_agent_message`) and returns its answer. |
@@ -76,6 +77,20 @@ starts a new count. Deleting the integration, its agent or its project deletes i
 by a conversation's user id. The operator handoff uses the second: `handoff.channel_of`
 records the platform of a hand-over, and `channels.post_event` posts an operator's
 answer, from `handoff.tell` and the answer route.
+
+## The answer after an approval
+
+`channels.post_answer(request, text)` posts the agent's answer after an approval request
+was decided or expired (`approval_resume.resume`), with `send`, so its cards work as in
+any answer:
+
+- The adapter is the one of the request's `source`, and `place_of` gives the
+  conversation. It needs both a user id with the platform's prefix and a session id of its
+  form: a caller of the API chooses their session id, so that alone names no chat.
+- The integration is the active one of that team (`active_integration`), of the request's
+  workspace. With none, the answer isn't posted and the request says so.
+- `Place.ref` names the request (`approval_ref`), for a platform that takes a message and
+  refuses it later: see [WhatsApp](#whatsapp).
 
 ## Slack
 
@@ -162,6 +177,12 @@ nobody sees. `test_response_metrics` checks it for every platform in `KNOWN`.
 - **24-hour window:** Meta answers error `131047` outside it; `_error_of` reports it as
   `OUTSIDE_WINDOW`. `post_event` returns it, and the handoff answer route returns it as
   `not_delivered`, which the Handed over page shows the operator.
+  Meta may also take the message and report the error only in a `failed` status on the
+  webhook. An answer after an approval is sent with `Place.ref` as its
+  `biz_opaque_callback_data`, which Meta gives back in the status, and
+  `whatsapp_routes._not_delivered` stores the reason on the request, only for a session of
+  the number that signed the update. Other failed statuses are ignored, an operator's
+  answer's included.
 - **Not here:** approval buttons, which would mostly fall outside the window.
 
 ## What a webhook trusts

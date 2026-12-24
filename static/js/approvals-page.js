@@ -157,6 +157,7 @@ const ApprovalsPage = (function () {
             if (r.decided_by) details.push(['Decided by', _decidedBy(r)]);
             if (r.note) details.push(['Note', esc(r.note)]);
             if (r.resume_status) details.push(['Run', _resumeBadge(r)]);
+            if (r.delivery_error) details.push(['Answer not delivered', esc(r.delivery_error)]);
         }
         document.getElementById('approvalDetails').innerHTML =
             details.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('');
@@ -275,7 +276,8 @@ const ApprovalsPage = (function () {
 
     function _resumeBadge(r) {
         if (!r.resume_status) return '<span class="m-muted">—</span>';
-        const look = {
+        // The run went on, but its answer didn't reach the person's channel
+        const look = r.resume_status === 'ok' && r.delivery_error ? ['m-badge-warning', 'not delivered'] : {
             resuming: ['m-badge-accent', 'resuming'],
             ok: ['m-badge-success', 'continued'],
             error: ['m-badge-danger', 'failed'],

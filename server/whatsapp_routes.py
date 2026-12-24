@@ -9,8 +9,9 @@ active integration's config.verify_token, and the answer is hub.challenge.
 POST /integrations/whatsapp carries changes for one or more numbers. A change is handled
 only when the integration of its number verifies X-Hub-Signature-256 with its app secret;
 a request none of whose changes verifies gets 401. A message id is handled once (Meta
-retries for days). A text message or a tap on a card's button reaches the agent; message
-statuses are ignored, and any other kind of message is answered that only text is read.
+retries for days). A text message or a tap on a card's button reaches the agent; any
+other kind of message is answered that only text is read. Of the message statuses only a
+failed answer to an approval request is read, and noted on the request.
 """
 
 import hmac
@@ -93,6 +94,18 @@ def _text_of(message: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _not_delivered(status: Dict[str, Any], number: str) -> None:
+    """Note on its approval request that an answer didn't reach the person: Meta may take
+    a message and refuse it only in its status, with the ref it was sent with. Blocking."""
+    from shared.utils import approval_service
+    request_id = channels.approval_of_ref(status.get("biz_opaque_callback_data"))
+    if status.get("status") != "failed" or request_id is None:
+        return
+    why = whatsapp.why_failed(status)
+    logger.warning("Approval request %s: the answer didn't reach the person: %s", request_id, why)
+    approval_service.note_undelivered(request_id, why, session_prefix=whatsapp.session_of(number, ""))
+
+
 @router.post("")
 def whatsapp_update(request: Request, background_tasks: BackgroundTasks,
                     request_raw: bytes = Depends(raw_body)) -> Response:
@@ -113,6 +126,8 @@ def whatsapp_update(request: Request, background_tasks: BackgroundTasks,
                 continue
             verified = True
             snapshot = _snapshot(integration)
+            for status in value.get("statuses") or []:
+                _not_delivered(status, number)
             for message in value.get("messages") or []:
                 wa_id = str(message.get("from") or "")
                 if not wa_id.isdigit() or _already_handled(f"{number}:{message.get('id')}"):

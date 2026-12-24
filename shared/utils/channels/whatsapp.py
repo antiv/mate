@@ -77,6 +77,12 @@ def _error_of(answer: Dict[str, Any]) -> Optional[str]:
     return f"WhatsApp: {answer.get('description') or 'refused'}"
 
 
+def why_failed(status: Dict[str, Any]) -> str:
+    """Why a message whose status is failed didn't reach the person."""
+    error = (status.get("errors") or [None])[0]
+    return _error_of({"error": error if isinstance(error, dict) else {}}) or "WhatsApp: refused"
+
+
 async def call(token: str, path: str, body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """A Graph API call: POST with a body, else GET. Never raises."""
     import httpx
@@ -235,15 +241,26 @@ class WhatsAppAdapter(ChannelAdapter):
         return f"whatsapp_w{workspace_id}_{number}_{platform_user}"
 
     async def send(self, integration: Dict[str, Any], place: Place, text: str,
-                   cards: bool = True) -> None:
+                   cards: bool = True) -> Optional[str]:
         messages = build_messages(text) if cards else [
             {"type": "text", "text": {"body": piece}} for piece in chunks(text)]
         for message in messages:
             body = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": place.chat, **message}
+            if place.ref:
+                # Comes back in the message's status (whatsapp_routes._not_delivered)
+                body["biz_opaque_callback_data"] = place.ref
             why = _error_of(await call(integration["bot_token"], f"{integration['team_id']}/messages", body))
             if why:
                 logger.error("WhatsApp message to a person not sent: %s", why)
-                return
+                return why
+        return None
+
+    def place_of(self, found: Dict[str, Any]) -> Optional[Tuple[Optional[str], Place]]:
+        target = target_of(found)
+        if target is None:
+            return None
+        number, wa_id = target
+        return number, Place(chat=wa_id, session_id=found["session_id"], private=True)
 
     def post_event(self, found: Dict[str, Any], event: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         from .telegram import text_of

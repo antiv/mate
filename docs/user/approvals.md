@@ -102,7 +102,8 @@ Then:
 
 The run continues in the background, so the dialog closes at once. A trigger sends
 its answer to its destination once every request of its run is decided (see
-[Triggers](triggers.md)).
+[Triggers](triggers.md)). On Slack, Telegram and WhatsApp the agent's answer is posted to
+the conversation the request came from ([The answer in a channel](#the-answer-in-a-channel)).
 
 If someone else decided the request first, you are told so, and the lists show what
 they chose.
@@ -161,6 +162,22 @@ in the tool config.
   Telegram". The decision is in the audit log with the MATE user and the Telegram user
   id beside it.
 
+## The answer in a channel
+
+When a person on Slack, Telegram or WhatsApp asked for something that needed approval,
+the agent's answer is posted to the same conversation once the request is decided or
+expires: in the Slack thread, the Telegram chat or topic, or the WhatsApp chat. Where a
+conversation had several requests, the answer after each is posted.
+
+If the platform doesn't take it, **History** shows **not delivered** under **Run**, and
+**View** says why, such as a bot that was removed from the channel. The answer is kept in
+the conversation. If the run itself could not continue, nothing is posted.
+
+**On WhatsApp, decide within a day of the person's last message.** After 24 hours WhatsApp
+refuses the answer. A request expires after a day by default, so the answer to an expired
+one usually comes too late: give an agent on WhatsApp a shorter `expires_after_minutes`,
+such as 1200 (20 hours).
+
 ## History
 
 The **History** tab lists every request of the workspace, newest first, including
@@ -170,7 +187,7 @@ those a person answered in a chat:
 |---|---|
 | **Decision** | `waiting`, `waiting in the chat`, `approved`, `rejected`, `expired` (nobody decided in time) or `cancelled` (the agent or the conversation was deleted) |
 | **Decided by** | Who decided, and where: `inbox`, `slack`, `telegram`, `chat`, or `system` for an expiry |
-| **Run** | After a decision in the inbox or an expiry: `resuming`, `continued`, or `failed` if the run could not be continued |
+| **Run** | After a decision in the inbox or an expiry: `resuming`, `continued`, `not delivered` if the person's channel didn't take the answer, or `failed` if the run could not be continued |
 
 Filter it by decision and by source, or search by agent, tool or user. It shows 25
 requests at a time.
