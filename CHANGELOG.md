@@ -7,14 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-24
+
+2.6 makes MATE a secure backend for client apps (#649): a mobile or desktop app calls an agent with a key that may be in the app, gets JSON it can read, and its conversations aren't kept longer than they need to be.
+
+**Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image: google-adk, google-genai, openai and most others moved, and orjson is gone. The first start adds V080 to V084: new tables and columns. V081 also fills in the conversation of each stored trace span, which can take a while on a large `trace_spans`.
+
+- **`temperature` and `max_tokens` on `/v1` take effect.** They were accepted and ignored. A client that always sends a temperature gets a `400` from an agent whose model takes only its own. `max_tokens` can lower the agent's limit, not raise it, and an answer cut off by it has `finish_reason: "length"`.
+- **Deleting a conversation deletes all of it,** its files and traces too, from Session Tracking and from a client's `DELETE`. The dashboard deletes through the agent server: when that isn't running, nothing is deleted and the page says so.
+- **An agent with a widget key loses the code executor when any agent of its tree has it,** not only the root. The server's log names it. `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` still turns the check off.
+- **A file sent over A2A by its address no longer reaches the model** (ADK 2.17): a text placeholder takes its place. Files sent inline work as before.
+- **Nothing is deleted by age** until you set a number of days, or delete by hand.
+
 ### Added
 
-- **Knowledge sources read PowerPoint and Excel files** (#646): the text of a `.pptx`'s slides in order, and each sheet of an `.xlsx` with its rows. An upload, a Drive folder and an S3 bucket take them.
-- **Session Tracking deletes several conversations at once:** those you tick, or those of one agent or all with no message in the last N days. It says how many before it deletes. The list can be narrowed to one agent.
+- **App keys** (#649, part 1; #650): **Studio → App keys** gives an app a key for the agents you choose, which is no person's and works on `/v1` only. An agent answers apps when its allowed roles have `client_app`, its sub-agents too, and none of its tree may run code. Each user the app names has their own conversations. An app has up to 50 keys at a time, so versions already installed keep working until their key is revoked, and a rate limit and token budget of its own (scope **App**). Migration V080. See `docs/user/app-keys.md`
+- **JSON answers on `/v1`** (#649, part 2; #652): `response_format` with `json_schema` or `json_object`, on both runtimes. MATE checks the answer, and one that doesn't match is a `502` with the code `response_format_mismatch`. An agent's own output schema wins over the request's. See `docs/dev/openai-compatibility.md`
+- **PDF files on `/v1`** (#649, part 2; #652): up to 5 of 10 MB, inline, as `file` parts. A model that reads PDFs gets the file, the others its text.
+- **How long conversations are kept** (#649, part 3; #657): a number of days since the last message, per agent on its page and for the workspace on Session Tracking. It asks first when conversations would be deleted. One that waits for an approval in the inbox or for an operator stays. Usage and cost stay. Migration V082. See `docs/user/conversation-retention.md`
+- **`store: false` on `/v1`** (#649, part 3; #659): the conversation is deleted once it is answered, and long-term memory and online evals don't read it. Migration V083.
+- **Session Tracking deletes several conversations at once** (#663): those you tick, or those of one agent or all with no message in the last N days. It says how many before it deletes. The list can be narrowed to one agent.
+- **Image editing** (#373, #641): with **Image Editing** ticked, an agent changes the image a person attached, one at a web address, or one it made earlier in the conversation. It needs a model that can edit; `dall-e-3`, the built-in default, can't. See `docs/user/tools-and-mcp.md`
+- **Knowledge sources read PowerPoint and Excel files** (#646, #654, by Amaann190): the text of a `.pptx`'s slides in order, and each sheet of an `.xlsx` with its rows. An upload, a Drive folder and an S3 bucket take them.
+- **`release_check` checks more on real models** (#649, part 6; #665): tools, a hand-off, an app key, JSON, a PDF, `store: false` and, when asked, image editing, on both runtimes. See `docs/dev/releases.md`
 
 ### Changed
 
-- **The Work Room's session list loads quickly for an agent with many sessions.** It asks for 20 sessions at a time, by title, where it loaded every session with all of its state. It stays in place when you open another session, where it was loaded again after the conversation.
+- **The Work Room's session list loads quickly for an agent with many sessions** (#662). It asks for 20 sessions at a time, by title, where it loaded every session with all of its state. It stays in place when you open another session, where it was loaded again after the conversation.
+- **google-adk 2.16.1 → 2.17.0, google-genai 2.34.0 → 3.11.1, openai 2.54.0 → 3.72.0, LangGraph 1.3.3 → 1.3.4, litellm 1.108.31 → 1.108.32** (#664) - the dependencies of 2.6: the newest releases at least a week old on 2026-12-24, litellm still below 1.109. google-genai 3 calls Google's `v1` API unless told otherwise; ADK and File Search stay on `v1beta`. On MySQL and MariaDB, ADK's new session tables compare ids exactly; existing ones keep their collation. orjson is removed: litellm uses `meteorjson` now, and orjson 3.13.0 has open vulnerabilities without a fixed release. **When upgrading:** reinstall the dependencies (`pip install -r requirements.lock`) or pull the image
+- **Every function in `server/` and `auth_server.py` has a return type** (#371, #640), and a test keeps it so.
+
+### Security
+
+- **Output guardrails check an answer given in an output schema** (#656), also on ADK when the agent has tools. A guardrail's notice for such an agent is delivered, where it failed the run.
+- **The code executor's widget check covers the agent's whole tree** (#651).
+
+### Fixed
+
+- **The agent's answer after an approval reaches the person on Slack, Telegram or WhatsApp** (#649, part 4; #660), after an approval, a rejection and an expiry. It stayed in the session before. When the platform refuses it, the request on the Approvals page says why. Migration V084. See `docs/user/approvals.md`
+- **A client's own tools on `/v1`** (#658): a tool call came back twice, and on ADK the agent didn't answer after a tool's result sent as OpenAI's libraries send it.
 
 ## [2.5.1] - 2026-12-23
 
