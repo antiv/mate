@@ -806,6 +806,25 @@ class TestDashboardInBrowser(unittest.TestCase):
         page.get_by_text(TITLE).first.wait_for(timeout=30000)
         self.assertEqual(self.problems, [])
 
+    def test_the_session_list_stays_when_another_is_opened(self) -> None:
+        agent, app = self.mate.agent, f"/apps/{self.mate.agent}/users/{USERNAME}/sessions"
+        for n in range(30):
+            self.mate.call("POST", app, {"session_id": f"listed-{n:02d}", "state": {"_title": f"Listed {n:02d}"}})
+        page = self._open("desktop", "light")
+        page.goto(self.mate.url + f"/dashboard/workroom?agent={agent}")
+        page.get_by_role("button", name="Show more").click()
+        page.get_by_role("link", name="Listed 00").wait_for()
+        # The list doesn't answer any more: what is shown is what the tab kept
+        page.route("**/dashboard/api/workroom/sessions?*", lambda route: route.abort())
+        page.get_by_role("link", name="Listed 00").click()
+        page.wait_for_url("**session=listed-00")
+        page.locator("a.sidebar-active", has_text="Listed 00").wait_for()
+        page.unroute("**/dashboard/api/workroom/sessions?*")
+        # Titles are searched as they are typed
+        page.fill("#workroomSessionSearch", "listed 07")
+        page.wait_for_function("document.querySelectorAll('#workroomSessionList a').length === 1")
+        self.assertEqual(page.locator("#workroomSessionList a").get_attribute("title"), "Listed 07")
+
 
 if __name__ == "__main__":
     unittest.main()

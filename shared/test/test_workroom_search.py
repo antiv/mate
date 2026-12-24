@@ -5,10 +5,14 @@ an agent, whose messages GET /dashboard/api/workroom/sessions/search searches.
 """
 
 import json
+import os
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.pool import StaticPool
 
 import auth_server
 from server import auth
@@ -84,6 +88,19 @@ class TestWorkRoomSearch(_TwoWorkspaces):
         self.assertEqual(self._search("").status_code, 422)
         self.assertEqual(self._search("x" * 201).status_code, 422)
 
+    def test_a_found_session_has_its_title(self):
+        self._add_session("named", auth.AUTH_USERNAME, ["Where are the keys?"])
+        self._title("named", "Lost keys")
+        with patch.dict(os.environ, {"AGENT_FRAMEWORK": "langgraph"}):
+            self.assertEqual([s["title"] for s in self._search("keys").json()["sessions"]], ["Lost keys"])
+
+    def _title(self, session_id: str, title: str):
+        session = self.Session()
+        session.query(LangGraphSession).filter_by(id=session_id).update(
+            {"state": json.dumps({"_title": title, "notes": "x" * 1000})})
+        session.commit()
+        session.close()
+
     def test_the_pages_have_their_search_boxes(self):
         welcome = self.client.get("/dashboard/workroom", headers=_platform_admin(A)).text
         self.assertIn('id="wrAgentSearch"', welcome)
@@ -96,6 +113,92 @@ class TestWorkRoomSearch(_TwoWorkspaces):
         for query, waits in (("", False), ("&session=s1", True)):
             page = self.client.get(f"/dashboard/workroom?agent={A_ROOT}{query}", headers=_platform_admin(A)).text
             self.assertEqual('class="wr-chat-root wr-restoring"' in page, waits)
+
+
+class TestWorkRoomSessions(_TwoWorkspaces):
+    """The sidebar's list: GET /dashboard/api/workroom/sessions, a page at a time."""
+
+    LIST = "/dashboard/api/workroom/sessions"
+
+    def setUp(self):
+        super().setUp()
+        self.engine = create_engine("sqlite://", poolclass=StaticPool,
+                                    connect_args={"check_same_thread": False})
+        self.addCleanup(self.engine.dispose)
+        patcher = patch.object(auth_server.dashboard_server, "_adk_session_engine", return_value=self.engine)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _adk_sessions(self, *rows):
+        with self.engine.begin() as conn:
+            conn.execute(text("CREATE TABLE IF NOT EXISTS sessions (app_name TEXT, user_id TEXT, id TEXT, "
+                              "state TEXT, create_time DATETIME, update_time DATETIME)"))
+            for app, user, session_id, title, minute in rows:
+                state = {"notes": "x" * 1000, **({"_title": title} if title else {})}
+                conn.execute(text("INSERT INTO sessions VALUES (:a, :u, :s, :st, NULL, :t)"),
+                             {"a": app, "u": user, "s": session_id, "st": json.dumps(state),
+                              "t": f"2026-12-05 10:{minute:02d}:00.000000"})
+
+    def _list(self, agent: str = A_ROOT, **params):
+        return self.client.get(self.LIST, headers=_platform_admin(A), params={"agent": agent, **params})
+
+    def test_a_page_of_the_caller_s_sessions_by_title(self):
+        me = auth.AUTH_USERNAME
+        self._adk_sessions(*[(A_ROOT, me, f"s{n:02d}", f"Talk {n}" if n else "", n) for n in range(25)],
+                           (A_ROOT, "someone-else", "theirs", "Theirs", 59), ("ws_a_sub", me, "other", "Other", 59))
+        response = self._list()
+        self.assertEqual(response.status_code, 200, response.text)
+        first = response.json()
+        self.assertEqual(first["total"], 25)
+        self.assertEqual([s["id"] for s in first["sessions"]], [f"s{n:02d}" for n in range(24, 4, -1)])
+        # Nothing of the state but the title
+        self.assertEqual(first["sessions"][0],
+                         {"id": "s24", "title": "Talk 24", "updated_at": "2026-12-05T10:24:00+00:00"})
+        rest = self._list(offset=20).json()["sessions"]
+        self.assertEqual([(s["id"], s["title"]) for s in rest][-2:], [("s01", "Talk 1"), ("s00", "")])
+        self.assertEqual(len(rest), 5)
+
+    def test_the_titles_that_hold_every_word(self):
+        me = auth.AUTH_USERNAME
+        self._adk_sessions((A_ROOT, me, "s1", "Čuvanje ključeva", 1), (A_ROOT, me, "s2", "Keys", 2),
+                           (A_ROOT, me, "s3", "Gde su ključevi, čuvanje", 3))
+        found = self._list(q="ČUVANJE ključev", limit=1).json()
+        self.assertEqual(([s["id"] for s in found["sessions"]], found["total"]), (["s3"], 2))
+        self.assertEqual([s["id"] for s in self._list(q="čuvanje", offset=1).json()["sessions"]], ["s1"])
+
+    def test_before_the_first_session(self):
+        # ADK makes its tables with it
+        self.assertEqual(self._list().json(), {"sessions": [], "total": 0})
+
+    def test_the_langgraph_runtime_s_own_sessions(self):
+        self._adk_sessions((A_ROOT, auth.AUTH_USERNAME, "adk", "Of ADK", 1))
+        session = self.Session()
+        session.add(LangGraphSession(id="lg", app_name=A_ROOT, user_id=auth.AUTH_USERNAME,
+                                     state=json.dumps({"_title": "Of LangGraph"})))
+        session.add(LangGraphSession(id="bare", app_name=A_ROOT, user_id=auth.AUTH_USERNAME))
+        session.commit()
+        session.close()
+        with patch.dict(os.environ, {"AGENT_FRAMEWORK": "langgraph"}):
+            listed = {s["id"]: s["title"] for s in self._list().json()["sessions"]}
+        self.assertEqual(listed, {"lg": "Of LangGraph", "bare": ""})
+        self.assertEqual([s["id"] for s in self._list().json()["sessions"]], ["adk"])
+
+    def test_who_may_list(self):
+        self._adk_sessions((A_ROOT, ALICE, "alices", "Hers", 1), (A_ROOT, auth.AUTH_USERNAME, "admins", "His", 2))
+        alice = TestClient(auth_server.app, cookies=_signed_in(ALICE))
+        self.assertEqual([s["id"] for s in alice.get(self.LIST, params={"agent": A_ROOT}).json()["sessions"]],
+                         ["alices"])
+        self.assertEqual(alice.get(self.LIST, params={"agent": B_ROOT}).status_code, 404)
+        self.assertEqual(self._list(B_ROOT).status_code, 404)
+        session = self.Session()
+        session.query(AgentConfig).filter_by(name=A_ROOT).update({"allowed_for_roles": '["auditor"]'})
+        session.commit()
+        session.close()
+        self.assertEqual(alice.get(self.LIST, params={"agent": A_ROOT}).status_code, 404)
+
+    def test_the_page_is_bounded(self):
+        self.assertEqual(self._list(limit=201).status_code, 422)
+        self.assertEqual(self._list(offset=-1).status_code, 422)
 
 
 if __name__ == "__main__":

@@ -1109,13 +1109,18 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
     }
 
     // ── Render session list in sidebar ──────────────────────────
-    // Every session of the user with the agent, newest first, 20 at a time. The
-    // search box above filters them by title as you type; Enter also asks the
-    // server for the sessions whose messages hold the words.
+    // The user's sessions with the agent, newest first, 20 at a time. What was shown
+    // is kept in the tab, so the list is there at once when another session is opened
+    // and is only brought up to date. The search box above filters the titles as you
+    // type; Enter also asks for the sessions whose messages hold the words.
     var SESSION_PAGE = 20;
-    var allSessions = [];
-    var shownCount = SESSION_PAGE;
-    var messageMatches = null;   // the server's answer for the query, or null
+    var SESSION_MAX = 200;       // the most the server gives at once
+    var LIST_KEY = PREFIX + "_list";
+    var LIST_USER = {{ username | tojson }};
+    var recent = null;           // {sessions, total} without a search, or null before the first answer
+    var titleMatches = null;     // the same for the words in the search box
+    var messageMatches = null;   // the sessions whose messages hold them
+    var searchTimer = null;
 
     function escText(text) {
         var div = document.createElement("div");
@@ -1123,25 +1128,10 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
         return div.innerHTML;
     }
 
-    function sessionLabel(s) {
-        // Prefer LLM-generated title stored in session state, fall back to first user message
-        var label = (s.state && s.state._title) || "";
-        if (!label) {
-            var events = s.events || [];
-            var firstUser = events.find(function (e) {
-                return e.author === "user" && e.content && e.content.parts;
-            });
-            if (firstUser) {
-                var part = (firstUser.content.parts || []).find(function (p) { return p.text; });
-                if (part && part.text) label = part.text;
-            }
-        }
-        return label || "Session";
-    }
-
-    function sessionLink(s, label, extra) {
+    function sessionLink(s, extra) {
+        var label = s.title || "Session";
         var short = label.length > 38 ? label.slice(0, 38) + "…" : label;
-        var ts   = s.lastUpdateTime ? relTime(s.lastUpdateTime) : "";
+        var ts   = s.updated_at ? relTime(Date.parse(s.updated_at) / 1000) : "";
         var href = "/dashboard/workroom?agent=" + encodeURIComponent(AGENT)
                  + "&session=" + encodeURIComponent(s.id);
         var cls = s.id === SESSION ? "wr-session sidebar-active" : "wr-session";
@@ -1158,49 +1148,73 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
         return '<div class="wr-session-note">' + escText(text) + '</div>';
     }
 
+    function searchQuery() {
+        var box = document.getElementById("workroomSessionSearch");
+        return box ? box.value.trim() : "";
+    }
+
     function paintSessions() {
         var listEl = document.getElementById("workroomSessionList");
         if (!listEl) return;
-        var box = document.getElementById("workroomSessionSearch");
-        var query = box ? box.value.trim().toLowerCase() : "";
-
-        if (!allSessions.length) {
-            listEl.innerHTML = note("No sessions yet");
+        var query = searchQuery();
+        var list = query ? titleMatches : recent;
+        if (!list) {
+            listEl.innerHTML = note("Loading…");
             return;
         }
-        if (!query) {
-            var page = allSessions.slice(0, shownCount);
-            listEl.innerHTML = page.map(function (s) { return sessionLink(s, sessionLabel(s)); }).join("")
-                + (allSessions.length > shownCount
-                    ? '<button type="button" id="workroomSessionsMore" class="wr-session-more">Show more ('
-                      + (allSessions.length - shownCount) + ')</button>'
-                    : "");
-            return;
+        var html = list.sessions.map(function (s) { return sessionLink(s); });
+        if (list.total > list.sessions.length) {
+            html.push('<button type="button" id="workroomSessionsMore" class="wr-session-more">Show more ('
+                      + (list.total - list.sessions.length) + ')</button>');
         }
-        var words = query.split(/\s+/);
-        var byTitle = allSessions.filter(function (s) {
-            var label = sessionLabel(s).toLowerCase();
-            return words.every(function (w) { return label.indexOf(w) >= 0; });
-        });
-        var html = byTitle.map(function (s) { return sessionLink(s, sessionLabel(s)); });
-        if (messageMatches) {
-            var byId = {};
-            allSessions.forEach(function (s) { byId[s.id] = s; });
+        if (query && messageMatches) {
             messageMatches.forEach(function (m) {
-                if (byTitle.some(function (s) { return s.id === m.id; })) return;
-                var s = byId[m.id] || { id: m.id };
-                html.push(sessionLink(s, byId[m.id] ? sessionLabel(s) : "Session", m.snippet));
+                if (list.sessions.some(function (s) { return s.id === m.id; })) return;
+                html.push(sessionLink(m, m.snippet));
             });
         }
         listEl.innerHTML = html.length ? html.join("")
-            : note(messageMatches ? "No session holds those words." : "No title matches. Press Enter to search the messages.");
+            : note(!query ? "No sessions yet"
+                : messageMatches ? "No session holds those words." : "No title matches. Press Enter to search the messages.");
     }
 
-    function renderSessions(sessions) {
-        allSessions = (sessions || []).slice().sort(function (a, b) {
-            return (b.lastUpdateTime || 0) - (a.lastUpdateTime || 0);
-        });
-        paintSessions();
+    function fetchSessions(query, offset, limit) {
+        return fetch("/dashboard/api/workroom/sessions?agent=" + encodeURIComponent(AGENT)
+                     + "&q=" + encodeURIComponent(query) + "&offset=" + offset + "&limit=" + limit,
+                     { credentials: "same-origin" })
+            .then(function (r) {
+                if (!r.ok) throw new Error(String(r.status));
+                return r.json();
+            });
+    }
+
+    // `sessions`, and after them those of `more` it doesn't have
+    function joined(sessions, more) {
+        var have = {};
+        sessions.forEach(function (s) { have[s.id] = true; });
+        return sessions.concat(more.filter(function (s) { return !have[s.id]; }));
+    }
+
+    function keepList() {
+        try {
+            sessionStorage.setItem(LIST_KEY, JSON.stringify({ user: LIST_USER, list: recent }));
+        } catch (_) {}
+    }
+
+    function searchTitles(query) {
+        fetchSessions(query, 0, SESSION_PAGE)
+            .then(function (data) {
+                // A newer query was typed meanwhile
+                if (searchQuery() !== query) return;
+                titleMatches = data;
+                paintSessions();
+            })
+            .catch(function () {
+                var listEl = document.getElementById("workroomSessionList");
+                if (listEl && searchQuery() === query) {
+                    listEl.innerHTML = note("The sessions could not be searched. Try again.");
+                }
+            });
     }
 
     function searchMessages(query) {
@@ -1213,19 +1227,32 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
                 return r.json();
             })
             .then(function (data) {
-                var box = document.getElementById("workroomSessionSearch");
                 // A newer query was typed meanwhile
-                if (!box || box.value.trim() !== query) return;
+                if (searchQuery() !== query) return;
                 messageMatches = data.sessions || [];
                 paintSessions();
             })
             .catch(function () {
                 // Not "no session holds those words": nothing was searched
-                var box = document.getElementById("workroomSessionSearch");
-                if (!box || box.value.trim() !== query) return;
+                if (searchQuery() !== query) return;
                 paintSessions();
                 if (listEl) listEl.insertAdjacentHTML("beforeend", note("The messages could not be searched. Try again."));
             });
+    }
+
+    function showMore(button) {
+        var query = searchQuery();
+        var list = query ? titleMatches : recent;
+        button.disabled = true;
+        fetchSessions(query, list.sessions.length, SESSION_PAGE)
+            .then(function (data) {
+                list.sessions = joined(list.sessions, data.sessions);
+                // Nothing further to give, whatever the count was
+                list.total = data.sessions.length ? data.total : list.sessions.length;
+                if (list === recent) keepList();
+                paintSessions();
+            })
+            .catch(function () { button.disabled = false; });
     }
 
     (function wireSessionSearch() {
@@ -1233,42 +1260,63 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
         var listEl = document.getElementById("workroomSessionList");
         if (listEl) {
             listEl.addEventListener("click", function (e) {
-                if (e.target && e.target.id === "workroomSessionsMore") {
-                    shownCount += SESSION_PAGE;
-                    paintSessions();
-                }
+                if (e.target && e.target.id === "workroomSessionsMore") showMore(e.target);
             });
         }
         if (!box) return;
-        box.addEventListener("input", function () { messageMatches = null; paintSessions(); });
+        function changed() {
+            clearTimeout(searchTimer);
+            titleMatches = messageMatches = null;
+            var query = searchQuery();
+            if (query && recent && recent.sessions.length >= recent.total) {
+                // Every session is here already
+                var words = query.toLowerCase().split(/\s+/);
+                var held = recent.sessions.filter(function (s) {
+                    return words.every(function (w) { return s.title.toLowerCase().indexOf(w) >= 0; });
+                });
+                titleMatches = { sessions: held, total: held.length };
+            } else if (query) {
+                searchTimer = setTimeout(function () { searchTitles(query); }, 250);
+            }
+            paintSessions();
+        }
+        box.addEventListener("input", changed);
         box.addEventListener("keydown", function (e) {
             if (e.key === "Enter") {
                 e.preventDefault();
-                var query = box.value.trim();
+                var query = searchQuery();
                 if (query) searchMessages(query);
             } else if (e.key === "Escape" && box.value) {
                 e.preventDefault();
                 box.value = "";
-                messageMatches = null;
-                paintSessions();
+                changed();
             }
         });
     })();
 
-    function loadSessions(userId) {
-        fetch("/apps/" + AGENT + "/users/" + userId + "/sessions", {
-            credentials: "same-origin"
-        })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-            // ADK may return array directly or wrapped
-            var sessions = Array.isArray(data) ? data : (data.sessions || []);
-            renderSessions(sessions);
-        })
-        .catch(function () {
-            var el = document.getElementById("workroomSessionList");
-            if (el) el.innerHTML = note("—");
-        });
+    function loadSessions() {
+        if (!recent) {
+            try {
+                var kept = JSON.parse(sessionStorage.getItem(LIST_KEY));
+                if (kept && kept.user === LIST_USER) {
+                    recent = kept.list;
+                    paintSessions();
+                }
+            } catch (_) {}
+        }
+        // As many as are shown, so none the user opened with "Show more" goes away
+        var shown = recent ? recent.sessions.length : 0;
+        fetchSessions("", 0, Math.min(Math.max(shown, SESSION_PAGE), SESSION_MAX))
+            .then(function (data) {
+                if (shown > SESSION_MAX) data.sessions = joined(data.sessions, recent.sessions.slice(SESSION_MAX));
+                recent = data;
+                keepList();
+                paintSessions();
+            })
+            .catch(function () {
+                var el = document.getElementById("workroomSessionList");
+                if (el && !recent) el.innerHTML = note("—");
+            });
     }
 
     // ── Auto-title: name the conversation once the agent has answered ──
@@ -1285,12 +1333,13 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
             body: JSON.stringify({ agent: AGENT, user_id: uid, session_id: sid })
         })
         .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) { if (data && data.title) loadSessions(uid); })
+        .then(function (data) { if (data && data.title) loadSessions(); })
         .catch(function () {});
     }
 
     // ── Main flow ────────────────────────────────────────────────
     var userId = localStorage.getItem(PREFIX + "_uid");
+    loadSessions();
 
     if (SESSION) {
         // ── Restore a specific previous session ─────────────────
@@ -1313,7 +1362,6 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
             .catch(function () {})
             .finally(function () {
                 loadChatJS();
-                loadSessions(userId);
             });
         } else {
             loadChatJS();
@@ -1324,7 +1372,6 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
         localStorage.removeItem(PREFIX + "_sid");
         sessionStorage.removeItem(PREFIX + "_msgs");
         loadChatJS();
-        if (userId) loadSessions(userId);
         // Another conversation in the same page gets a name of its own
         document.getElementById("widgetNewChat").addEventListener("click", function () { _titleAsked = false; });
     }

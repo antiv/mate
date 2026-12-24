@@ -1244,6 +1244,15 @@ class DashboardServer:
             if workspace_id != ctx.workspace_id:
                 raise HTTPException(status_code=404, detail=f"{what} not found")
 
+    def _require_usable_agent(self, ctx: RequestContext, agent_name: str) -> None:
+        """404 unless the agent is one of the caller's workspace that their roles allow,
+        as the Work Room offers them."""
+        self._require_in_workspace(ctx, agent_name=agent_name)
+        config = next((a for a in self._get_all_agent_configs(workspace_id=ctx.workspace_id)
+                       if a.get("name") == agent_name), None)
+        if config is not None and not roles_allow(self._caller_access(ctx), config.get("allowed_for_roles")):
+            raise HTTPException(status_code=404, detail="Agent not found")
+
     @staticmethod
     def _body_project_id(value: Any) -> int:
         """A project id from a request body: 400 when it isn't a whole number."""
@@ -4617,6 +4626,74 @@ class DashboardServer:
             uri = f"sqlite:///{(self.project_root / rel_path).resolve()}"
         return uri
 
+    @contextmanager
+    def _runtime_sessions(self) -> Iterator[Tuple[Any, str, str]]:
+        """A connection to the sessions of the runtime in use, their table and the
+        column of their last change."""
+        if os.getenv("AGENT_FRAMEWORK", "adk").lower() == "langgraph":
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=503, detail="Database unavailable")
+            try:
+                yield session.connection(), "lg_sessions", "updated_at"
+            finally:
+                session.close()
+        else:
+            with self._adk_session_engine().connect() as conn:
+                yield conn, "sessions", "update_time"
+
+    @staticmethod
+    def _session_titles(conn: Any, table: str, app_name: str, user_id: str,
+                        ids: Optional[List[str]] = None) -> Dict[str, str]:
+        """{id: title} of the user's sessions with the app (of `ids` only, when given),
+        "" without one. The database takes the title out of the state, which can be
+        large, so only the title is sent."""
+        from sqlalchemy import bindparam, text
+        if ids is not None and not ids:
+            return {}
+        title = {
+            "postgresql": "CAST(state AS JSON) ->> '_title'",
+            "sqlite": "CASE WHEN json_valid(state) THEN json_extract(state, '$._title') END",
+        }.get(conn.dialect.name, "JSON_UNQUOTE(JSON_EXTRACT(state, '$._title'))")
+        sql = f"SELECT id, {title} FROM {table} WHERE app_name = :app AND user_id = :uid"
+        params: Dict[str, Any] = {"app": app_name, "uid": user_id}
+        if ids is None:
+            statement = text(sql)
+        else:
+            statement = text(f"{sql} AND id IN :ids").bindparams(bindparam("ids", expanding=True))
+            params["ids"] = ids
+        return {row[0]: str(row[1] or "") for row in conn.execute(statement, params)}
+
+    def _workroom_sessions(self, app_name: str, user_id: str, query: str = "",
+                           offset: int = 0, limit: int = 20) -> Dict[str, Any]:
+        """A page of the user's sessions with the app, newest first, for the Work Room's
+        sidebar: {sessions: [{id, title, updated_at}], total}. With `query`, of those
+        whose title holds every word of it. Only of the runtime in use: the Work Room
+        can't open the other's."""
+        from sqlalchemy import inspect, text
+        words = query.lower().split()
+        key = {"app": app_name, "uid": user_id}
+        with self._runtime_sessions() as (conn, table, updated):
+            if table == "sessions" and not inspect(conn).has_table(table):
+                # ADK makes its tables with the first session
+                return {"sessions": [], "total": 0}
+            source = f"FROM {table} WHERE app_name = :app AND user_id = :uid"
+            newest = f"SELECT id, {updated} {source} ORDER BY {updated} DESC, id"
+            if words:
+                # Matched here: SQLite's lower() leaves letters such as Č as they are
+                titles = self._session_titles(conn, table, app_name, user_id)
+                rows = [r for r in conn.execute(text(newest), key)
+                        if all(w in titles.get(r[0], "").lower() for w in words)]
+                total, rows = len(rows), rows[offset:offset + limit]
+            else:
+                total = conn.execute(text(f"SELECT COUNT(*) {source}"), key).scalar() or 0
+                rows = conn.execute(text(f"{newest} LIMIT :n OFFSET :o"),
+                                    {**key, "n": limit, "o": offset}).fetchall()
+                titles = self._session_titles(conn, table, app_name, user_id, [r[0] for r in rows])
+        return {"sessions": [{"id": r[0], "title": titles.get(r[0], ""),
+                              "updated_at": self._iso(self._sort_ts(r[1]))} for r in rows],
+                "total": total}
+
     # The Work Room's session search reads at most this many of the user's latest
     # events with the agent
     SESSION_SEARCH_MAX_EVENTS = 5000
@@ -4624,7 +4701,7 @@ class DashboardServer:
     def _search_session_messages(self, app_name: str, user_id: str, query: str,
                                  limit: int = 50) -> List[Dict[str, Any]]:
         """The user's sessions with the app whose messages hold every word of
-        `query`, newest first: [{id, snippet, updated_at}]. The text is matched
+        `query`, newest first: [{id, title, snippet, updated_at}]. The text is matched
         after decoding, so words with letters a JSON column stores escaped (č, ж)
         are found too; it reads the user's latest SESSION_SEARCH_MAX_EVENTS events
         of each runtime."""
@@ -4691,7 +4768,14 @@ class DashboardServer:
             finally:
                 db.close()
 
-        return sorted(found.values(), key=lambda f: str(f["updated_at"] or ""), reverse=True)[:limit]
+        matches = sorted(found.values(), key=lambda f: str(f["updated_at"] or ""), reverse=True)[:limit]
+        titles: Dict[str, str] = {}
+        try:
+            with self._runtime_sessions() as (conn, table, _):
+                titles = self._session_titles(conn, table, app_name, user_id, [m["id"] for m in matches])
+        except Exception as e:
+            logger.debug("Titles of the found sessions left out: %s", e)
+        return [{**m, "title": titles.get(m["id"], "")} for m in matches]
 
     def _adk_session_engine(self):
         """One synchronous engine on the ADK session database, made on first use. An
@@ -10007,19 +10091,24 @@ class DashboardServer:
             """The agents and the caller's own recent sessions the command palette jumps to."""
             return await asyncio.to_thread(self._palette, ctx)
 
+        @self.app.get("/dashboard/api/workroom/sessions", tags=["Dashboard - WorkRoom"])
+        def list_workroom_sessions(request: Request, agent: str = Query(..., min_length=1),
+                                   q: str = Query("", max_length=200),
+                                   offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=200),
+                                   ctx: RequestContext = Depends(get_request_context)):
+            """A page of the caller's own sessions with an agent of their workspace, newest
+            first, by title: the Work Room's sidebar. q keeps the titles that hold every
+            word of it."""
+            self._require_usable_agent(ctx, agent)
+            return self._workroom_sessions(agent, ctx.user_id, q, offset, limit)
+
         @self.app.get("/dashboard/api/workroom/sessions/search", tags=["Dashboard - WorkRoom"])
         async def search_workroom_sessions(request: Request, agent: str = Query(..., min_length=1),
                                            q: str = Query(..., min_length=1, max_length=200),
                                            ctx: RequestContext = Depends(get_request_context)):
             """The caller's own sessions with an agent of their workspace whose messages
             hold every word of q: the Work Room's session search."""
-            await run_in_threadpool(self._require_in_workspace, ctx, agent_name=agent)
-            # As the Work Room offers it: an agent the caller may not use is not found
-            configs = await run_in_threadpool(self._get_all_agent_configs, workspace_id=ctx.workspace_id)
-            config = next((a for a in configs if a.get("name") == agent), None)
-            if config is not None and not roles_allow(await run_in_threadpool(self._caller_access, ctx),
-                                                      config.get("allowed_for_roles")):
-                raise HTTPException(status_code=404, detail="Agent not found")
+            await run_in_threadpool(self._require_usable_agent, ctx, agent)
             matches = await asyncio.to_thread(self._search_session_messages, agent, ctx.user_id, q)
             return {"sessions": matches}
 
