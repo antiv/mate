@@ -158,7 +158,7 @@ the Suites tab, has a judge score the conversations an agent actually has.
   started. Only conversations that finished in the last 24 hours are scored, so
   turning this on doesn't go through old history.
 - Each conversation is scored once. If it goes on later, the new turns are not scored.
-- Test runs are never scored.
+- Test runs are never scored, nor conversations an app sends with `"store": false`.
 - Which conversations are in the share is decided by the conversation, not by chance
   on each check. A conversation stays in or out.
 - The scoring runs in the background, every 5 minutes, and never slows a reply.

@@ -149,6 +149,11 @@ before you promise a time:
 Each automatic deletion is written to the audit log as `conversations.expire`, with the
 agent and the number of conversations.
 
+An app that uses the OpenAI-compatible API can ask that a conversation isn't kept at all,
+with `"store": false`: MATE deletes it once it is answered. The same usage records stay and
+the same copies elsewhere aren't touched, and the audit log has no entry for it. See
+[Conversations that are not kept](../dev/openai-compatibility.md#conversations-that-are-not-kept-store-false).
+
 ## Long-term memory of people
 
 An agent with [long-term memory](long-term-memory.md) on keeps short facts about the

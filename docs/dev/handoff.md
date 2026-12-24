@@ -229,7 +229,7 @@ for a Slack channel without a URL. The payload (`event: handoff.started`) names 
 agent, the team, the reason and the link, never the note, the summary or the
 conversation.
 
-Then, unless `summary` is false, the summary: `transcript_of` turns the session's
+Then, unless `summary` is false or the conversation is one with `store: false`, the summary: `transcript_of` turns the session's
 visible text into `Person:`, `Agent:`, `Operator:` and `Notice:` turns (no partial events,
 no thoughts, the last 12,000 characters) inside `<conversation>` markers a turn can't
 close. `model_of` takes `summary_model`, else the agent's model (a group's answering

@@ -249,6 +249,22 @@ class TestMigrationsOnDatabase(unittest.TestCase):
         self.assertEqual(count, 4)
         self.assertEqual(sorted(sid for *_, sid in deleted), ["adk-old", "adk-older", "lg-old", "lg-older"])
 
+    def test_conversations_that_are_not_stored(self) -> None:
+        """V083 on this database (#649, 3): written before the run, found by a tool's
+        results, and gone after the pass."""
+        from datetime import timedelta
+        from shared.utils import unstored_conversations as unstored
+        self._migrate()
+        client = SimpleNamespace(get_session=lambda: Session(self.engine))
+        with patch("shared.utils.database_client.get_database_client", return_value=client):
+            for session_id in ("openai_once_1", "openai_once_2", "openai_once_1"):
+                unstored.begin("bot", "u", session_id, "key")
+            self.assertEqual(unstored.waiting_for_tools("bot", "u", "key"), ["openai_once_2", "openai_once_1"])
+            unstored.end("bot", "u", "openai_once_1", unstored.CALLED_TOOLS)
+            after = unstored._now() + timedelta(hours=2)
+            self.assertEqual(unstored.run_pass(lambda *key: True, after), 1)
+            self.assertEqual(unstored.waiting_for_tools("bot", "u", "key"), ["openai_once_1"])
+
     def _fill(self) -> Dict[str, List[Dict[str, Any]]]:
         """Rows in the tables a migration is likely to change. Only the columns this
         database has are written: a later model has more."""

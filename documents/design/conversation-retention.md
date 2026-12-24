@@ -124,7 +124,9 @@ the longer of the two is in force.
 
 - The run gets **a session of its own**, never the stored conversation that the same
   words or `X-MATE-Conversation-Id` would find. The history the client sends is replayed as
-  text, as it is today for an app key that names no user.
+  text, as it is today for an app key that names no user. Every message gets a new one, so
+  that the deletion of one can't meet the next request, and two conversations that open
+  with the same words can't mix.
 - The conversation is deleted **once the answer is sent**, also when the run fails or the
   client disconnects.
 - **A row is written before the run** (`conversation_deletions`: the key, `due_at`,
@@ -132,13 +134,13 @@ the longer of the two is in force.
   the next pass. It is also how a deletion that failed is tried again.
 - **Client tools:** when the answer is a tool call, the client comes back with its result.
   Several coding assistants send `store: false` on every request, and without the session
-  the agent would lose its own tool calls halfway. So a request that declares `tools` keeps
-  its session, under a key apart from stored conversations, until an answer without a
-  tool call, or 24 hours.
+  the agent would lose its own tool calls halfway. So an answer that is a tool call keeps
+  its session for the request that brings the result, found by the ids of the calls, at
+  most 24 hours.
 - **An approval in the inbox or a hand-over** keeps it until that ends.
 - **Never read** by long-term memory or online evals, and no summary for the inbox.
-- **Traces** are written about a second after a span ends, so they are deleted by the next
-  pass, within a minute. Guardrail entries are written without the text.
+- **Traces** are written about a second after a span ends, so a pass deletes them, a
+  minute or two later. Guardrail entries are written without the text.
 - `store: true`, or no `store`, works as today. The agent's days apply.
 
 `store: false` is about MATE. The provider of the model has rules of its own.

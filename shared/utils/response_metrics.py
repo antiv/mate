@@ -40,7 +40,7 @@ _run_origin: ContextVar[Optional[str]] = ContextVar("mate_run_origin", default=N
 # markers, in one place so they can be tested and kept honest.
 #   trigger  shared/utils/trigger_runner.py:339   user_id="trigger_runner"
 #   eval     shared/utils/dashboard/dashboard_server.py:128  user_id="eval_runner"
-#   api      server/openai_routes.py:128          session_id="openai_sess_…"
+#   api      server/openai_routes.py:128          session_id="openai_sess_…", "openai_once_…"
 #   slack    server/slack_routes.py:272           session_id="slack_…"
 #   telegram, whatsapp  shared/utils/channels  session_id="telegram_…", "whatsapp_…"
 #   mcp      shared/utils/mcp/agent_mcp_server.py session_id="mcp_sess_…"
@@ -53,6 +53,7 @@ _USER_ID_ORIGINS = {
 }
 _SESSION_PREFIX_ORIGINS = (
     ('openai_sess_', 'api'),
+    ('openai_once_', 'api'),
     ('slack_', 'slack'),
     ('telegram_', 'telegram'),
     ('whatsapp_', 'whatsapp'),

@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**58** tables defined in `shared/utils/models.py`; migrations are at **V082**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**59** tables defined in `shared/utils/models.py`; migrations are at **V083**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -100,6 +100,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V080 | client apps | ✓ | ✓ | ✓ |
 | V081 | trace span session | ✓ | ✓ | ✓ |
 | V082 | conversation retention | ✓ | ✓ | ✓ |
+| V083 | conversation deletions | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -359,6 +360,20 @@ Model `AgentMove`. An agent moved to another workspace (Move to workspace, #495)
 | `to_project_id` | `Integer` | — | — | — |
 | `moved_by` | `String(255)` | — | — | — |
 | `moved_at` | `DateTime` | not null | `(computed)` | — |
+
+## `conversation_deletions`
+
+Model `ConversationDeletion`. A conversation the caller asked not to store (`store: false` on /v1), until it is deleted: written before its run (V083).
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `app_name` | `String(255)` | not null | — | — |
+| `user_id` | `String(255)` | not null | — | — |
+| `session_id` | `String(255)` | not null, unique | — | — |
+| `conversation_key` | `String(255)` | not null | — | — |
+| `due_at` | `DateTime` | not null | — | — |
+| `attempts` | `Integer` | not null | `0` | — |
 
 ## `skills`
 

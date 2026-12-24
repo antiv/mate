@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .database_client import get_database_client
 from .models import AgentConfig, AgentResponse, OnlineEvalScore
+from .unstored_conversations import PREFIX as NOT_STORED
 from .utils import ModelContext
 
 logger = logging.getLogger(__name__)
@@ -243,6 +244,7 @@ def due(session: Any, agent_name: str, settings: Settings, now: datetime) -> Lis
     last = func.max(AgentResponse.started_at)
     finished = (session.query(AgentResponse.session_id, last, func.max(AgentResponse.user_id))
                 .filter(AgentResponse.agent_name == agent_name, AgentResponse.session_id.isnot(None),
+                        AgentResponse.session_id.notlike(f"{NOT_STORED}%"),
                         AgentResponse.origin != "eval", AgentResponse.started_at >= now - LOOKBACK - IDLE)
                 .group_by(AgentResponse.session_id)
                 .having(last <= now - IDLE).having(last >= now - LOOKBACK)

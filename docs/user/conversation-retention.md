@@ -30,6 +30,11 @@ its own.
 **Control Room → Session Tracking**. It counts for every agent without a choice of its
 own. Empty, conversations are kept.
 
+**For one request of an app:** an app that calls the agent through the
+OpenAI-compatible API can send `"store": false`. That conversation is deleted once it is
+answered, whatever the time set here. See
+[Conversations that are not kept](../dev/openai-compatibility.md#conversations-that-are-not-kept-store-false).
+
 ## Before anything is deleted
 
 When a new time is shorter and some conversations are already older than it, MATE says how

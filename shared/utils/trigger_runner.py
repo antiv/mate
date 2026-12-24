@@ -411,6 +411,27 @@ class TriggerRunner:
         except Exception as exc:
             logger.warning("Could not register conversation retention: %s", exc)
 
+    def register_unstored_deletion(self, delete) -> None:
+        """Register the pass that deletes the conversations with `store: false` whose
+        request left one behind (shared/utils/unstored_conversations.py). delete as for
+        register_conversation_retention."""
+        try:
+            from apscheduler.triggers.interval import IntervalTrigger
+            from .unstored_conversations import PASS_SECONDS, run_pass
+            with self._scheduler_lock:
+                if not self._scheduler:
+                    return
+                self._scheduler.add_job(
+                    lambda: run_pass(delete),
+                    trigger=IntervalTrigger(seconds=PASS_SECONDS),
+                    id="unstored_conversations",
+                    replace_existing=True,
+                    max_instances=1,
+                )
+            logger.info("TriggerRunner: registered deletion of unstored conversations every %ss", PASS_SECONDS)
+        except Exception as exc:
+            logger.warning("Could not register deletion of unstored conversations: %s", exc)
+
     def _register_wizard_cleanup(self) -> None:
         """Register a daily job that removes expired Agent Builder Wizard trial agents."""
         if os.getenv("WIZARD_CLEANUP_ENABLED", "true").lower() not in ("1", "true", "yes"):

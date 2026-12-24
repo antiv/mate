@@ -228,6 +228,7 @@ def initialize_trigger_runner() -> None:
             get_trigger_runner().register_handoff_preparation(dashboard_server._get_user_session_events)
             get_trigger_runner().register_conversation_retention(dashboard_server._adk_session_engine,
                                                                  dashboard_server._delete_session)
+            get_trigger_runner().register_unstored_deletion(dashboard_server._delete_session)
         logger.info("TriggerRunner initialized successfully")
     except Exception as e:
         logger.warning("TriggerRunner initialization error: %s", e)

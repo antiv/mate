@@ -569,6 +569,22 @@ class AgentMove(Base):
     moved_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
+class ConversationDeletion(Base):
+    """A conversation the caller asked not to store (`store: false` on /v1), until it is
+    deleted: written before its run (V083). See shared/utils/unstored_conversations.py.
+    conversation_key is a digest that finds it again when a tool's results come back."""
+
+    __tablename__ = 'conversation_deletions'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    app_name = Column(String(255), nullable=False)
+    user_id = Column(String(255), nullable=False)
+    session_id = Column(String(255), nullable=False, unique=True)
+    conversation_key = Column(String(255), nullable=False, index=True)
+    due_at = Column(DateTime, nullable=False, index=True)
+    attempts = Column(Integer, nullable=False, default=0)
+
+
 class Skill(Base):
     """A skill of a workspace (#498, Agent Skills): a SKILL.md, and the reference files,
     assets and scripts of its folder, as text (shared/utils/skills.py)."""

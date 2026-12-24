@@ -39,6 +39,9 @@ class GuardrailLogService:
             return False
         try:
             from .log_projects import scope_of_agent
+            from .unstored_conversations import is_unstored
+            if is_unstored(session_id):
+                matched_content = details = None
             log = GuardrailLog(
                 request_id=request_id,
                 session_id=session_id,
