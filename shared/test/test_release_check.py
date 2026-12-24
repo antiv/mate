@@ -1,5 +1,6 @@
 """The parts of scripts/release_check that need neither Docker nor a dump."""
 
+import json
 import os
 import struct
 import tempfile
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from scripts.release_check.__main__ import model_keys
 from scripts.release_check.checks import landed_on_login, reply_text, run_error, sse_events
 from scripts.release_check.mate import ROOT, dashboard_pages, server_env
+from scripts.release_check.own_agents import HELPER_AGENT, OwnAgents, calls, pdf_with, red_square
 from scripts.release_check.postgres import dump_versions
 
 
@@ -98,6 +100,54 @@ class TestChecks(unittest.TestCase):
         self.assertEqual(reply_text(events), "Hello")
         self.assertEqual(run_error(events), "")
         self.assertEqual(run_error([{"error": "No key for openrouter"}]), "No key for openrouter")
+
+
+class TestOwnAgents(unittest.TestCase):
+    def setUp(self):
+        self.sql = []
+        self.agents = OwnAgents(lambda sql: self.sql.append(sql) or "7", "openai/it's", "openai/gpt-image-1")
+
+    def _with(self, *events):
+        self.agents._run = lambda *parts: list(events)
+        return self.agents
+
+    @staticmethod
+    def _event(author="release_check_root", **part):
+        return {"author": author, "content": {"parts": [part]}}
+
+    def test_the_agents_in_the_copy(self):
+        self.agents.add()
+        _, block, root, helper = self.sql
+        self.assertIn(self.agents.note, block)
+        self.assertIn("'openai/it''s'", root)
+        self.assertIn('"image_editing": {"model": "openai/gpt-image-1"}', root)
+        self.assertNotIn(self.agents.password, root)
+        self.assertIn(self.agents.password, helper)
+
+    def test_a_tool_counts_only_when_it_ran_and_its_result_was_told(self):
+        ran = self._event(functionResponse={"name": "get_shared_block", "response": {}})
+        told = self._event(text=self.agents.note)
+        self.assertEqual(self._with(ran, told)._tool(), "")
+        self.assertIn("wasn't called", self._with(told)._tool())
+        self.assertIn("hasn't the tool's result", self._with(ran, self._event(text="done"))._tool())
+
+    def test_a_hand_off_is_answered_by_the_sub_agent(self):
+        handed = self._event(functionCall={"name": "transfer_to_agent", "args": {"agent_name": HELPER_AGENT}})
+        self.assertEqual(self._with(handed, self._event(HELPER_AGENT, text=self.agents.password))._hand_off(), "")
+        self.assertIn("didn't answer", self._with(handed, self._event(text=self.agents.password))._hand_off())
+        self.assertIn("no hand-off", self._with(self._event(text="No"))._hand_off())
+
+    def test_an_edit_s_error_is_told_on_both_runtimes(self):
+        failed = {"success": False, "error": "no key"}
+        for response in (failed, {"result": json.dumps(failed)}):
+            events = [self._event(functionResponse={"name": "edit_image", "response": response})]
+            self.assertEqual(calls(events, "functionResponse"), [("edit_image", failed)])
+            self.assertEqual(self._with(*events)._edit_image(), "no key")
+
+    def test_the_files_it_sends(self):
+        from shared.utils import pdf_text
+        self.assertEqual(pdf_text.pdf_text(pdf_with("Number 12")), "Number 12")
+        self.assertTrue(red_square().startswith(b"\x89PNG"))
 
 
 if __name__ == "__main__":

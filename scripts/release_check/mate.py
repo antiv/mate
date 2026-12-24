@@ -57,13 +57,16 @@ class Mate:
         self.ref = ref
         self.workdir = workdir
         self.tree = os.path.join(workdir, "mate")
-        self.port = free_port()
-        self.adk_port = free_port()
-        self.url = f"http://127.0.0.1:{self.port}"
+        self.take_ports()
         self.username = "release-check"
         self.password = secrets.token_urlsafe(24)
         self.log = os.path.join(workdir, "server.log")
         self._process = None
+
+    def take_ports(self) -> None:
+        self.port = free_port()
+        self.adk_port = free_port()
+        self.url = f"http://127.0.0.1:{self.port}"
 
     def unpack(self) -> str:
         """The files of the ref, committed only. Returns the commit."""
@@ -89,7 +92,7 @@ class Mate:
         return took
 
     def start(self, env: Dict[str, str]) -> None:
-        with open(self.log, "w", encoding="utf-8") as log:
+        with open(self.log, "a", encoding="utf-8") as log:  # both runtimes' starts in one file
             # A session of its own: stop() ends the agent server it starts too
             self._process = subprocess.Popen([sys.executable, os.path.join(HERE, "launch.py"), str(self.port)],
                                              cwd=self.tree, env=env, stdout=log, stderr=subprocess.STDOUT,
@@ -112,6 +115,12 @@ class Mate:
                 return f.read()[-chars:]
         except OSError:
             return ""
+
+    def restart_on_langgraph(self, env: Dict[str, str]) -> None:
+        """The same copy on the other runtime, on new ports: the old ones may still be closing."""
+        self.stop()
+        self.take_ports()
+        self.start({**env, "AGENT_FRAMEWORK": "langgraph", "ADK_PORT": str(self.adk_port), "ALLOWED_ORIGINS": self.url})
 
     def stop(self) -> None:
         if self._process and self._process.poll() is None:
