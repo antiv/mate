@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, Iterator, List, Optional, Set, Tuple
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from fastapi import Body, FastAPI, Request, HTTPException, Depends, Form, File, UploadFile, Query
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -1522,11 +1522,36 @@ class DashboardServer:
             logger.error("Conversations due could not be counted: %s", e)
             raise HTTPException(status_code=503, detail="The conversations could not be counted; try again")
 
+    @contextmanager
+    def _conversation_store(self) -> Iterator[Any]:
+        """Both runtimes' conversations (conversation_retention.Store). 503 when a session
+        database doesn't answer: one that is missing must not read as empty."""
+        from datetime import timezone
+        from shared.utils.conversation_retention import Store
+        session = self.db_client.get_session() if self.db_client else None
+        if not session:
+            raise HTTPException(status_code=503, detail="Database unavailable")
+        try:
+            yield Store(session, self._adk_session_engine(), datetime.now(timezone.utc))
+        except SQLAlchemyError as e:
+            logger.error("Conversations could not be read: %s", type(e).__name__)
+            raise HTTPException(status_code=503, detail="The conversations could not be read; try again")
+        finally:
+            session.close()
+
     @staticmethod
-    def _ask_to_confirm(due: int) -> JSONResponse:
+    def _agents_with_conversations(ctx: RequestContext, store: Any, view: Optional[int]) -> List[str]:
+        """The agents with conversations in the workspace, or in every one for None."""
+        names = store.app_names()
+        outside = agents_outside(store.session, view, names,
+                                 is_platform_admin=ctx.is_platform_admin) if view is not None else []
+        return [name for name in names if name not in outside]
+
+    @staticmethod
+    def _ask_to_confirm(due: int, to: str = "save") -> JSONResponse:
         noun = "conversation is" if due == 1 else "conversations are"
         return JSONResponse(status_code=409, content={
-            "detail": f"{due} {noun} older than that and would be deleted for good. Confirm to save.",
+            "detail": f"{due} {noun} older than that and would be deleted for good. Confirm to {to}.",
             "conversations_to_delete": due})
 
     def _confirm_retention(self, ctx: RequestContext, config_id: Optional[int], config_data: Dict[str, Any],
@@ -5498,6 +5523,49 @@ class DashboardServer:
             if not deleted:
                 raise HTTPException(status_code=404, detail=f"Could not delete session {session_id}")
             return {"success": True, "message": f"Session {session_id} deleted successfully"}
+
+        @self.app.get("/dashboard/api/sessions/agents", tags=["Dashboard - Sessions"])
+        def get_session_agents(ctx: RequestContext = Depends(get_request_context), all_workspaces: bool = False):
+            """The names of the agents that have conversations, those in Session Tracking's list."""
+            view = self._view_workspace(ctx, all_workspaces)
+            with self._conversation_store() as store:
+                return {"agents": self._agents_with_conversations(ctx, store, view)}
+
+        @self.app.post("/dashboard/api/sessions/delete-older", tags=["Dashboard - Sessions"])
+        def delete_older_sessions(request: Request, body: Dict[str, Any] = Body(...), all_workspaces: bool = False,
+                                  ctx: RequestContext = Depends(get_request_context)):
+            """Delete whole the conversations whose last message is older than `days`: those of
+            `agent_name`, or of every agent. 409 with `conversations_to_delete` until `confirm`
+            is true. Then one call deletes for some seconds, oldest first, and answers with how
+            many it `deleted`, how many `failed` and how many are `remaining`: call it again for
+            those. One that waits for an approval or an operator is left out."""
+            from shared.utils import conversation_retention as retention
+            days, agent_name = body.get("days"), body.get("agent_name")
+            if not retention.valid_days(days):
+                raise HTTPException(status_code=400, detail=f"days must be between 1 and {retention.MAX_DAYS}")
+            if agent_name is not None and not isinstance(agent_name, str):
+                raise HTTPException(status_code=400, detail="agent_name must be an agent's name")
+            view = self._view_workspace(ctx, all_workspaces)
+            if agent_name and view is not None:
+                self._require_in_workspace(ctx, agent_name=agent_name)
+            with self._conversation_store() as store:
+                names = [agent_name] if agent_name else self._agents_with_conversations(ctx, store, view)
+                if body.get("confirm") is not True:
+                    due = sum(store.count(name, days) for name in names)
+                    return self._ask_to_confirm(due, "delete") if due else {"deleted": 0, "failed": 0, "remaining": 0}
+                workspaces = {name: agent_workspace_for(store.session, name, ctx.is_platform_admin) for name in names}
+                deleted, failed, answered = retention.delete_older(store, names, days, self._delete_session)
+                for name, count in deleted.items():
+                    audit_service.log(ctx.user_id, audit_service.ACTION_CONVERSATIONS_DELETE,
+                                      audit_service.RESOURCE_AGENT, resource_id=name,
+                                      details={"deleted": count, "older_than_days": days},
+                                      request=request, workspace_id=workspaces[name])
+                if not answered:
+                    raise HTTPException(status_code=503, detail="The agent server doesn't answer, so the rest was "
+                                                                "not deleted. Is it running? Try again.")
+                store.session.rollback()
+                return {"deleted": sum(deleted.values()), "failed": sum(failed.values()),
+                        "remaining": sum(store.count(name, days) for name in names)}
 
         @self.app.get("/dashboard/api/conversation-retention", tags=["Dashboard - Sessions"])
         def get_conversation_retention(ctx: RequestContext = Depends(get_request_context),

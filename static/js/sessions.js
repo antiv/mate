@@ -3,18 +3,19 @@
  *
  * The API pages the sessions of both runtimes, newest first (GET /dashboard/api/sessions):
  * the table sends its search (the session id, the agent or the user) and the runtime
- * chosen in its toolbar. A session opens in the inspector; ?session_id=&app_name=&user_id=
+ * and agent chosen in its toolbar. A session opens in the inspector; ?session_id=&app_name=&user_id=
  * (the Approvals page and the agent page link so) opens one at once.
  */
 
 // Handlers this file's markup calls through data-click and friends (csp-actions.js)
-mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionId',
-                  'sessionsApp.deleteSession', 'sessionsApp.inspectSession', 'sessionsApp.reload',
-                  'sessionsApp.takeOver');
+mateActions.allow('sessionsApp.closeDeleteOlder', 'sessionsApp.closeSessionInspector', 'sessionsApp.copySessionId',
+                  'sessionsApp.deleteSelected', 'sessionsApp.deleteSession', 'sessionsApp.inspectSession',
+                  'sessionsApp.openDeleteOlder', 'sessionsApp.reload', 'sessionsApp.takeOver');
 
 (function () {
     const esc = MateTable.esc;
     let table = null;
+    let deleting = false;   // several conversations, one request after another
 
     const RUNTIME_BADGES = {
         langgraph: '<span class="m-badge m-badge-success"><i class="fas fa-project-diagram" aria-hidden="true"></i>LangGraph</span>',
@@ -33,10 +34,12 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
             pageSize: 50,
             search: { placeholder: 'Search session ID, agent or user' },
             filters: document.getElementById('sessionFilters'),
-            filtered: () => document.getElementById('filterRuntime').value !== 'all',
+            filtered: () => document.getElementById('filterRuntime').value !== 'all'
+                || Boolean(document.getElementById('filterAgent').value),
             fetch: _fetch,
             // Newest first: the list merges two runtimes' tables
             columns: [
+                { label: '', render: _checkbox },
                 { key: 'id', label: 'Session ID', sortable: false, render: _sessionId },
                 { key: 'app_name', label: 'App / Agent', sortable: false, className: 'm-cell-strong' },
                 { key: 'user_id', label: 'User ID', sortable: false },
@@ -48,6 +51,17 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
                 { label: 'Actions', align: 'right', render: _actions },
             ],
         });
+        // The first column's header chooses every session of the page
+        table.headRow.firstElementChild.innerHTML = '<input type="checkbox" id="selectPage" aria-label="Select all sessions on this page">';
+        table.container.addEventListener('change', (event) => {
+            if (event.target.id === 'selectPage') {
+                _boxes().forEach((box) => { box.checked = event.target.checked; });
+            }
+            if (event.target.id === 'selectPage' || event.target.matches('.session-select')) _showSelection();
+        });
+        loadAgents();
+        document.getElementById('deleteOlderForm').addEventListener('submit', deleteOlder);
+        window.addEventListener('beforeunload', (event) => { if (deleting) event.preventDefault(); });
         document.getElementById('retentionForm').addEventListener('submit', saveRetention);
         loadRetention();
         // A link to one session (from the Approvals page) opens it in the inspector
@@ -64,10 +78,56 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
             limit: String(limit),
         });
         if (q) params.set('search', q);
+        const agent = document.getElementById('filterAgent').value;
+        if (agent) {
+            params.set('app_name', agent);
+            params.set('exact_app', 'true');
+        }
         const res = await fetch(`/dashboard/api/sessions?${mateScope.params(params).toString()}`);
         if (!res.ok) throw new Error(`Server returned status ${res.status}`);
         const data = await res.json();
+        // The new rows are drawn unchecked, after this returns
+        setTimeout(_showSelection);
         return { rows: data.sessions || [], total: data.total || 0 };
+    }
+
+    // ── Choosing sessions of the page ────────────────────────
+
+    function _checkbox(s) {
+        return `<input type="checkbox" class="session-select" aria-label="Select session ${esc(s.id)}"
+            data-session="${mateActions.attr([s.runtime, s.app_name, s.user_id, s.id])}"${deleting ? ' disabled' : ''}>`;
+    }
+
+    function _boxes() {
+        return Array.from(table.container.querySelectorAll('.session-select'));
+    }
+
+    function _selected() {
+        return _boxes().filter((box) => box.checked).map((box) => JSON.parse(box.dataset.session));
+    }
+
+    function _showSelection() {
+        const boxes = _boxes();
+        const count = _selected().length;
+        const all = document.getElementById('selectPage');
+        all.checked = count > 0 && count === boxes.length;
+        all.indeterminate = count > 0 && count < boxes.length;
+        all.disabled = deleting || !boxes.length;
+        const button = document.getElementById('deleteSelectedBtn');
+        button.hidden = !count || deleting;
+        button.innerHTML = `<i class="fas fa-trash-alt" aria-hidden="true"></i>Delete selected (${count})`;
+    }
+
+    async function loadAgents() {
+        const res = await fetch(mateScope.url('/dashboard/api/sessions/agents'), { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const { agents } = await res.json();
+        const select = document.getElementById('filterAgent');
+        const chosen = select.value;
+        select.innerHTML = '<option value="">All agents</option>'
+            + agents.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+        // One whose last conversation was deleted is not in the list any more
+        select.value = agents.includes(chosen) ? chosen : '';
     }
 
     function _sessionId(s) {
@@ -225,16 +285,135 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
         if (!await showConfirm(`Are you sure you want to delete session "${sessionId}"?\nThis action cannot be undone.`,
                                'Delete session', 'Delete', 'Cancel', 'danger')) return;
         try {
-            const params = new URLSearchParams({ session_id: sessionId, app_name: appName, user_id: userId, runtime });
-            const res = await fetch(`/dashboard/api/sessions?${mateScope.params(params).toString()}`, { method: 'DELETE' });
-            if (!res.ok) {
-                const errData = await res.json().catch(() => ({}));
-                throw new Error(errData.detail || `Status ${res.status}`);
-            }
+            const res = await _delete(runtime, appName, userId, sessionId);
+            if (!res.ok) throw new Error(await _why(res));
             table.reload();
         } catch (err) {
             showNotification(`Failed to delete session: ${err.message}`, 'error');
         }
+    }
+
+    function _delete(runtime, appName, userId, sessionId) {
+        const params = new URLSearchParams({ session_id: sessionId, app_name: appName, user_id: userId, runtime });
+        return fetch(`/dashboard/api/sessions?${mateScope.params(params).toString()}`, { method: 'DELETE' });
+    }
+
+    async function _why(res) {
+        return (await res.json().catch(() => ({}))).detail || `Status ${res.status}`;
+    }
+
+    // ── Deleting several ─────────────────────────────────────
+
+    function _conversations(count) {
+        return count === 1 ? '1 conversation' : `${count} conversations`;
+    }
+
+    /** Runs work(say), which deletes and returns {deleted, failed, error}, and tells how it went. */
+    async function _deleteSeveral(work) {
+        const progress = document.getElementById('deleteProgress');
+        const say = (text) => { progress.textContent = `${text} Keep this page open.`; };
+        const busy = (on) => {
+            deleting = on;
+            progress.hidden = !on;
+            document.getElementById('deleteOlderBtn').disabled = on;
+            _boxes().forEach((box) => { box.disabled = on; });
+            _showSelection();
+        };
+        busy(true);
+        const { deleted, failed, error } = await work(say);
+        busy(false);
+        const done = deleted ? `Deleted ${_conversations(deleted)}.` : '';
+        const left = failed ? `${_conversations(failed)} could not be deleted.` : '';
+        const text = [done, left, error].filter(Boolean).join(' ');
+        if (text) showNotification(text, failed || error ? 'error' : 'success');
+        await loadAgents();
+        table.reload();
+    }
+
+    async function deleteSelected() {
+        const chosen = _selected();
+        if (!chosen.length || deleting) return;
+        if (!await showConfirm(`Delete ${_conversations(chosen.length)} for good, with their files and traces? `
+            + 'A waiting approval is cancelled and an open hand-over ends. Usage and cost stay.',
+            'Delete selected conversations', 'Delete', 'Cancel', 'danger')) return;
+        await _deleteSeveral(async (say) => {
+            let deleted = 0;
+            let failed = 0;
+            let error = '';
+            for (const [i, session] of chosen.entries()) {
+                say(`Deleting ${i + 1} of ${chosen.length}…`);
+                try {
+                    const res = await _delete(...session);
+                    if (res.ok) deleted += 1;
+                    else if (res.status !== 404) {   // 404: someone else deleted it meanwhile
+                        failed += 1;
+                        error = await _why(res);
+                    }
+                } catch (err) {
+                    failed += 1;
+                    error = err.message;
+                }
+            }
+            return { deleted, failed, error };
+        });
+    }
+
+    function openDeleteOlder() {
+        const agents = document.getElementById('olderAgent');
+        agents.innerHTML = document.getElementById('filterAgent').innerHTML;
+        agents.value = document.getElementById('filterAgent').value;
+        mateDialog.open('deleteOlderModal');
+    }
+
+    function closeDeleteOlder() {
+        mateDialog.close('deleteOlderModal');
+    }
+
+    async function deleteOlder(event) {
+        event.preventDefault();
+        const days = parseInt(document.getElementById('olderDays').value, 10);
+        const agent = document.getElementById('olderAgent').value;
+        const send = (confirm) => fetch(mateScope.url('/dashboard/api/sessions/delete-older'), {
+            method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ days, agent_name: agent || null, confirm }),
+        });
+        let count = 0;
+        try {
+            const res = await send(false);
+            const data = await res.json().catch(() => ({}));
+            count = data.conversations_to_delete || 0;
+            if (!res.ok && !count) throw new Error(data.detail || `Status ${res.status}`);
+        } catch (err) {
+            showNotification(`Nothing deleted: ${err.message}`, 'error');
+            return;
+        }
+        if (!count) {
+            showNotification('No conversations are older than that', 'info');
+            return;
+        }
+        closeDeleteOlder();
+        const whose = agent ? ` of ${agent}` : (mateScope.all ? ' of every agent in all workspaces' : ' of every agent');
+        if (!await showConfirm(`Delete ${_conversations(count)}${whose}, with no message in the last `
+            + `${days === 1 ? 'day' : `${days} days`}, for good, with their files and traces? Usage and cost stay.`,
+            'Delete older conversations', 'Delete', 'Cancel', 'danger')) return;
+        await _deleteSeveral(async (say) => {
+            let deleted = 0;
+            say(`Deleting ${_conversations(count)}…`);
+            try {
+                // Each request deletes for some seconds
+                for (;;) {
+                    const res = await send(true);
+                    if (!res.ok) return { deleted, failed: 0, error: await _why(res) };
+                    const data = await res.json();
+                    deleted += data.deleted;
+                    // What is left after a request that deleted nothing can't be deleted now
+                    if (!data.remaining || !data.deleted) return { deleted, failed: data.remaining };
+                    say(`Deleted ${deleted}, ${data.remaining} to go…`);
+                }
+            } catch (err) {
+                return { deleted, failed: 0, error: err.message };
+            }
+        });
     }
 
     // The agent stops answering the conversation; the operator answers it from the
@@ -297,7 +476,8 @@ mateActions.allow('sessionsApp.closeSessionInspector', 'sessionsApp.copySessionI
         }
     }
 
-    window.sessionsApp = { reload, inspectSession, closeSessionInspector, deleteSession, copySessionId, takeOver };
+    window.sessionsApp = { reload, inspectSession, closeSessionInspector, deleteSession, copySessionId, takeOver,
+                           deleteSelected, openDeleteOlder, closeDeleteOlder };
 
     document.addEventListener('DOMContentLoaded', init);
 })();

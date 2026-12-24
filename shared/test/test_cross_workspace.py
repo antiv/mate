@@ -207,6 +207,8 @@ BODIES_NAMING_B: Dict[Route, dict] = {
     ("DELETE", "/dashboard/api/sessions"): {"params": {
         "session_id": "{lg_session_id}", "app_name": "{agent_name}", "user_id": "{bob}",
         "runtime": "langgraph"}},
+    ("POST", "/dashboard/api/sessions/delete-older"): {"json": {
+        "days": 1, "agent_name": "{agent_name}", "confirm": True}},
     ("POST", "/dashboard/api/rate-limits"): {"json": {
         "scope": "agent", "scope_id": "{agent_name}", "tokens_per_day": 1}},
     ("POST", "/dashboard/api/alert-rules"): {"json": {
@@ -3491,6 +3493,31 @@ class TestConversationRetention(_TwoWorkspaces):
         self.assertEqual(self.client.get(self.API, headers=a, params=named).status_code, 404)
         self.assertEqual(self.client.get(self.API, headers=b, params=named).json(),
                          {"workspace_days": None, "days_in_force": None, "waits_for_confirmation": False})
+
+
+    def test_older_conversations_are_deleted_in_the_current_workspace(self):
+        with self.Session() as session:
+            session.add(LangGraphSession(id="of-a", app_name=A_ROOT, user_id=ALICE))
+            session.flush()
+            session.query(LangGraphSession).update({"updated_at": datetime.now(timezone.utc) - timedelta(days=40)})
+            session.commit()
+        server, api = auth_server.dashboard_server, "/dashboard/api/sessions"
+        everywhere = {"all_workspaces": "true"}
+        with patch.object(server, "_adk_session_engine", return_value=create_engine("sqlite://", poolclass=StaticPool)), \
+                patch.object(server, "_delete_session", return_value=True) as delete:
+            admin = _platform_admin(A)
+            self.assertEqual(self.client.get(f"{api}/agents", headers=admin).json(), {"agents": [A_ROOT]})
+            self.assertEqual(self.client.get(f"{api}/agents", headers=admin, params=everywhere).json(),
+                             {"agents": [A_ROOT, B_ROOT]})
+            self.client.post(f"{api}/delete-older", headers=admin, json={"days": 30, "confirm": True})
+            self.assertEqual([call.args[1] for call in delete.call_args_list], [A_ROOT])
+            asked = self.client.post(f"{api}/delete-older", headers=admin, params=everywhere, json={"days": 30})
+            self.assertEqual(asked.json()["conversations_to_delete"], 2)
+            # B's owner reaches B's alone, and not the view of every workspace
+            bob = TestClient(auth_server.app, cookies=_signed_in(BOB))
+            self.assertEqual(bob.post(f"{api}/delete-older", json={"days": 30}).json()["conversations_to_delete"], 1)
+            self.assertEqual(bob.post(f"{api}/delete-older", params=everywhere, json={"days": 30}).status_code, 403)
+            self.assertEqual(bob.get(f"{api}/agents", params=everywhere).status_code, 403)
 
 
 class TestMembers(_TwoWorkspaces):

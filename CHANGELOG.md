@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Knowledge sources read PowerPoint and Excel files** (#646): the text of a `.pptx`'s slides in order, and each sheet of an `.xlsx` with its rows. An upload, a Drive folder and an S3 bucket take them.
+- **Session Tracking deletes several conversations at once:** those you tick, or those of one agent or all with no message in the last N days. It says how many before it deletes. The list can be narrowed to one agent.
 
 ### Changed
 

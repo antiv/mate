@@ -35,6 +35,10 @@ OpenAI-compatible API can send `"store": false`. That conversation is deleted on
 answered, whatever the time set here. See
 [Conversations that are not kept](../dev/openai-compatibility.md#conversations-that-are-not-kept-store-false).
 
+**Once, by hand:** **Delete Older…** on the same page deletes what is older than a number
+of days now, and sets no time. See
+[Sessions and traces](sessions-and-traces.md#session-tracking).
+
 ## Before anything is deleted
 
 When a new time is shorter and some conversations are already older than it, MATE says how

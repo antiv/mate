@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **394** routes. 51 have no docstring and so no summary here.
+Every HTTP route declared in the code: **396** routes. 51 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 367 routes.
+Port 8000. Everything a browser or an external client talks to. 369 routes.
 
 ### Authentication
 
@@ -408,6 +408,8 @@ ADK server control API endpoints (start, stop, restart).
 | `PUT` | `/dashboard/api/conversation-retention` | Set the workspace's default: `days`, or null to keep conversations | shared/utils/dashboard/dashboard_server.py · set_conversation_retention |
 | `DELETE` | `/dashboard/api/sessions` | Delete a conversation whole: its events, files, traces and the texts kept beside it | shared/utils/dashboard/dashboard_server.py · delete_session_api |
 | `GET` | `/dashboard/api/sessions` | Get paginated session list across ADK and LangGraph runtimes | shared/utils/dashboard/dashboard_server.py · get_sessions_api |
+| `GET` | `/dashboard/api/sessions/agents` | The names of the agents that have conversations, those in Session Tracking's list | shared/utils/dashboard/dashboard_server.py · get_session_agents |
+| `POST` | `/dashboard/api/sessions/delete-older` | Delete whole the conversations whose last message is older than `days`: those of `agent_name`, or of every agent | shared/utils/dashboard/dashboard_server.py · delete_older_sessions |
 | `GET` | `/dashboard/api/sessions/detail` | Get complete history of prompts, responses, thoughts, tool calls, and state for a session | shared/utils/dashboard/dashboard_server.py · get_session_detail_api |
 
 ### Dashboard - Settings

@@ -9,8 +9,13 @@ pages load scripts and fonts from CDNs, so it needs the internet. docs/dev/brows
 import json
 import os
 import re
+import sqlite3
 import unittest
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
+
+import httpx
 
 from shared.test.browser.server import MODEL, PASSWORD, ROOT, USERNAME, Mate
 from shared.test.browser.stand_in_model import ANSWER, TITLE
@@ -749,6 +754,48 @@ class TestDashboardInBrowser(unittest.TestCase):
             self.assertEqual(page.inner_text("#wrBrowserStatus"), "Disconnected")
             self.assertEqual(self.problems, [])
         self.assertEqual(sent, ["Tab", "Tab"])
+
+    def test_deleting_several_sessions(self) -> None:
+        agent, api = self.mate.agent, f"http://127.0.0.1:{self.mate.ports['agents']}"
+        for n in range(5):
+            httpx.post(f"{api}/apps/{agent}/users/bulk/sessions/bulk-{n}", json={}).raise_for_status()
+        old = (datetime.now(timezone.utc) - timedelta(days=40)).strftime("%Y-%m-%d %H:%M:%S.%f")
+        with closing(sqlite3.connect(os.path.join(self.mate.dir, "mate.db"))) as db, db:
+            db.execute("UPDATE sessions SET update_time = ? WHERE id IN ('bulk-0', 'bulk-1')", (old,))
+        page = self._open("phone", "dark")
+        page.goto(self.mate.url + "/dashboard/sessions")
+        page.select_option("#filterAgent", agent)
+        # The list is drawn again when the search is answered, with nothing chosen
+        with page.expect_response(lambda r: "search=bulk-" in r.url):
+            page.get_by_placeholder("Search session ID, agent or user").fill("bulk-")
+        page.wait_for_timeout(500)
+        page.get_by_text("5 sessions", exact=True).wait_for()
+        self.assertFalse(page.is_visible("#deleteSelectedBtn"))
+        page.get_by_label("Select all sessions on this page").check()
+        page.get_by_label("Select session bulk-4").uncheck()
+        page.get_by_label("Select session bulk-1").uncheck()
+        page.get_by_label("Select session bulk-0").uncheck()
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.get_by_role("button", name="Delete selected (2)").click()
+        page.get_by_role("alertdialog").get_by_role("button", name="Delete").click()
+        page.get_by_text("Deleted 2 conversations.").wait_for()
+        page.get_by_text("3 sessions", exact=True).wait_for()
+        self.assertFalse(page.is_visible("#deleteSelectedBtn"))
+        self.assertFalse(page.is_visible("#deleteProgress"))
+        # Older than 30 days, of the agent the list is filtered by. The count comes with a
+        # 409, which the browser writes to its console
+        page.get_by_role("button", name="Delete Older").click()
+        self.assertEqual(page.input_value("#olderAgent"), agent)
+        self.assertEqual(self.problems + page.evaluate(LOOK), [])
+        page.fill("#olderDays", "30")
+        page.get_by_role("button", name="Continue").click()
+        asked = page.get_by_role("alertdialog")
+        asked.get_by_text(f"Delete 2 conversations of {agent}").wait_for()
+        self.problems.clear()
+        asked.get_by_role("button", name="Delete").click()
+        page.get_by_text("1 session", exact=True).wait_for()
+        self.assertTrue(page.get_by_label("Select session bulk-4").is_visible())
+        self.assertEqual(self.problems, [])
 
     def test_conversation_is_answered_and_named(self) -> None:
         page = self._open("desktop", "light")

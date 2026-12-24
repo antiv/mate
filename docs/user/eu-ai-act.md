@@ -147,7 +147,8 @@ before you promise a time:
   backups are not touched.
 
 Each automatic deletion is written to the audit log as `conversations.expire`, with the
-agent and the number of conversations.
+agent and the number of conversations. Deleting older conversations by hand, on
+**Session Tracking**, is written as `conversations.delete`, with who did it.
 
 An app that uses the OpenAI-compatible API can ask that a conversation isn't kept at all,
 with `"store": false`: MATE deletes it once it is answered. The same usage records stay and

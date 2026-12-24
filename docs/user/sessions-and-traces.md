@@ -38,7 +38,8 @@ An agent's own conversations are also on its page, in the **Sessions** tab
 ([Agents](agents.md#the-agents-page)).
 
 The newest sessions come first, 50 to a page. The search box finds sessions whose id,
-agent or user holds what you type; the runtime menu keeps ADK's or LangGraph's.
+agent or user holds what you type; the runtime menu keeps ADK's or LangGraph's, and the
+agent menu one agent's.
 **Inspect** opens the **Session Inspector**: each turn in order, with the prompt the
 model received, its reasoning where the model exposes it, the tools it called with
 their arguments and results, and the final answer. Its **Session State** and **Raw
@@ -55,6 +56,21 @@ person's own files, what an agent
 are not part of it. If the agent server isn't running, nothing is deleted and the page
 says so. Copies outside MATE, such as in Slack, at the model's provider, in LangSmith or in
 a backup, are not touched.
+
+**Deleting several at once.** Both ways ask first, and say how many:
+
+- **The ones you choose:** tick them, or tick the box in the table's header for the whole
+  page, and click **Delete selected**. Each is deleted as above, one that waits for an
+  approval or an operator too.
+- **The ones older than a number of days:** **Delete Older…** asks for the days since the
+  last message, and for one agent or all of them. The agents are those of the workspace,
+  or of every workspace in the **All workspaces** view. It goes by these two alone, not by
+  the search or the runtime menu, and takes an agent set to keep its conversations too. A
+  conversation that waits for an approval in the inbox or for an operator stays. The audit
+  log gets `conversations.delete` entries with the agent and how many, never whose.
+
+The deleting goes on while the page is open, and the page shows how far it is. If you
+leave, what is deleted stays deleted and the rest stays.
 
 **Delete conversations after (days)** does this by itself for the whole workspace, that
 many days after a conversation's last message; empty, conversations are kept. An agent can

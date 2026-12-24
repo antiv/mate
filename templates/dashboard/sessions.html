@@ -12,9 +12,14 @@
                 Inspect and debug all agent prompts, reasoning, tool calls, and model responses across <strong>ADK</strong> and <strong>LangGraph</strong> runtimes.
             </p>
         </div>
-        <button type="button" data-click="sessionsApp.reload" class="m-btn m-btn-primary">
-            <i class="fas fa-sync-alt" aria-hidden="true"></i>Refresh Sessions
-        </button>
+        <div class="m-row">
+            <button type="button" id="deleteOlderBtn" data-click="sessionsApp.openDeleteOlder" class="m-btn m-btn-secondary">
+                <i class="fas fa-trash-alt" aria-hidden="true"></i>Delete Older…
+            </button>
+            <button type="button" data-click="sessionsApp.reload" class="m-btn m-btn-primary">
+                <i class="fas fa-sync-alt" aria-hidden="true"></i>Refresh Sessions
+            </button>
+        </div>
     </div>
 
     <!-- The workspace's default (shared/utils/conversation_retention.py) -->
@@ -34,8 +39,40 @@
             <option value="adk">ADK only</option>
             <option value="langgraph">LangGraph only</option>
         </select>
+        <select id="filterAgent" data-change="sessionsApp.reload" class="m-input m-input-sm" aria-label="Agent">
+            <option value="">All agents</option>
+        </select>
+        <button type="button" id="deleteSelectedBtn" data-click="sessionsApp.deleteSelected" class="m-btn m-btn-danger m-btn-sm" hidden></button>
     </div>
+    <div id="deleteProgress" class="m-notice" role="status" hidden></div>
     <div id="sessionTable"></div>
+</div>
+
+<!-- Delete older conversations, once (shared/utils/conversation_retention.py, delete_older) -->
+<div id="deleteOlderModal" class="m-dialog-backdrop" hidden>
+    <form id="deleteOlderForm" class="m-dialog" role="dialog" aria-modal="true" aria-labelledby="deleteOlderTitle">
+        <div class="m-dialog-head">
+            <h3 id="deleteOlderTitle" class="m-dialog-title">Delete older conversations</h3>
+            <button type="button" aria-label="Close" data-click="sessionsApp.closeDeleteOlder" class="m-btn m-btn-ghost m-btn-icon">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div class="m-dialog-body m-stack">
+            <div class="m-field">
+                <label for="olderDays">No message in the last (days)</label>
+                <input id="olderDays" type="number" min="1" max="3650" step="1" required class="m-input">
+            </div>
+            <div class="m-field">
+                <label for="olderAgent">Agent</label>
+                <select id="olderAgent" class="m-input"></select>
+            </div>
+            <p class="m-hint">Of both runtimes, whatever the list's search shows. Conversations that wait for an approval or an operator stay. You see how many there are before anything is deleted.</p>
+        </div>
+        <div class="m-dialog-foot">
+            <button type="button" data-click="sessionsApp.closeDeleteOlder" class="m-btn m-btn-secondary">Cancel</button>
+            <button type="submit" class="m-btn m-btn-primary">Continue</button>
+        </div>
+    </form>
 </div>
 
 <!-- Session Inspector -->
@@ -53,5 +90,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/sessions.js?v=12"></script>
+<script src="/static/js/sessions.js?v=13"></script>
 {% endblock %}
