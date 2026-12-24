@@ -131,6 +131,8 @@ ACTION_PERSON_MEMORY_DELETE = "person_memory.delete"
 # Conversations whose time was up, one entry per agent and pass (conversation_retention.py):
 # resource agent, how many, never whose
 ACTION_CONVERSATIONS_EXPIRE = "conversations.expire"
+# The same, for those an admin deleted by age on Session Tracking
+ACTION_CONVERSATIONS_DELETE = "conversations.delete"
 
 RESOURCE_MODEL_GROUP = "model_group"
 ACTION_MODEL_GROUP_CREATE = "model_group.create"

@@ -11,13 +11,16 @@ How long conversations are kept (#649, part 3): documents/design/conversation-re
   agent's setting as last confirmed, and the longer of the two is in force. One that came
   with an import, a template, an older version or another agent waits for that.
 - A conversation waits while something in it does: see held.
+
+An admin can also delete what is older than a number of days once, by hand (delete_older).
 """
 
 import json
 import logging
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional, Set, Union
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 
 from sqlalchemy import DateTime, String, and_, column, func, inspect, or_, select, table
 from sqlalchemy.engine import Engine
@@ -36,6 +39,8 @@ MAX_DAYS = 3650
 PASS_SECONDS = 3600
 # Conversations deleted by one pass, over every agent
 PER_PASS = 500
+# How long one call of delete_older goes on; the page calls again for the rest
+BY_HAND_SECONDS = 10
 
 ADK, LANGGRAPH = "adk", "langgraph"
 
@@ -163,6 +168,15 @@ class Store:
         self.held = held(session, now)
         self.has_adk = inspect(adk_engine).has_table("sessions")
 
+    def app_names(self) -> List[str]:
+        """The agents that have conversations."""
+        from .models import LangGraphSession as LG
+        names = {name for (name,) in self.session.query(LG.app_name).distinct()}
+        if self.has_adk:
+            with self.adk_engine.connect() as db:
+                names.update(db.execute(select(_ADK_SESSIONS.c.app_name).distinct()).scalars())
+        return sorted(names)
+
     def _lg(self, app_name: str, days: int) -> List[Any]:
         from .models import LangGraphSession as LG
         return [LG.app_name == app_name, LG.updated_at < self.now - timedelta(days=days),
@@ -236,8 +250,48 @@ def run_pass(adk_engine: Callable[[], Engine], delete: Delete, now: Optional[dat
         return 0
 
 
-def _run_pass(adk_engine: Engine, delete: Delete, now: datetime) -> int:
+def _delete_due(store: Store, due: List[Conversation], days: Dict[str, int], delete: Delete,
+                until: float = float("inf")) -> Tuple[Dict[str, int], Dict[str, int], bool]:
+    """Deletes these conversations, each when it is still due, until the time (of
+    time.monotonic). Returns how many of each agent were deleted, how many failed, and
+    False when it stopped because the agent server doesn't answer."""
     import httpx
+    deleted: Dict[str, int] = {}
+    failed: Dict[str, int] = {}
+    for conversation in due:
+        if time.monotonic() >= until:
+            break
+        app_name = conversation.app_name
+        # A new snapshot of the database for each: this may take minutes
+        store.session.rollback()
+        if not store.still_due(conversation, days[app_name]):
+            continue
+        store.session.rollback()
+        try:
+            if delete(conversation.runtime, app_name, conversation.user_id, conversation.session_id):
+                deleted[app_name] = deleted.get(app_name, 0) + 1
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            logger.warning("Conversation retention: the agent server doesn't answer (%s); "
+                           "the rest waits", type(e).__name__)
+            return deleted, failed, False
+        except Exception as e:
+            # The type alone: the message may name the person
+            logger.debug("Conversation retention: %s", type(e).__name__)
+            failed[app_name] = failed.get(app_name, 0) + 1
+    return deleted, failed, True
+
+
+def delete_older(store: Store, app_names: List[str], days: int, delete: Delete
+                 ) -> Tuple[Dict[str, int], Dict[str, int], bool]:
+    """Deletes the agents' conversations older than the days, oldest first, for
+    BY_HAND_SECONDS. Returns what _delete_due does."""
+    until = time.monotonic() + BY_HAND_SECONDS
+    due = [c for name in app_names for c in store.due(name, days, PER_PASS)]
+    due = sorted(due, key=lambda c: c.last_message)[:PER_PASS]
+    return _delete_due(store, due, dict.fromkeys(app_names, days), delete, until)
+
+
+def _run_pass(adk_engine: Engine, delete: Delete, now: datetime) -> int:
     from . import audit_service
     session = _session()
     try:
@@ -252,26 +306,7 @@ def _run_pass(adk_engine: Engine, delete: Delete, now: datetime) -> int:
         store = Store(session, adk_engine, now)
         due = [c for kept in timed.values() for c in store.due(kept.app_name, kept.days, PER_PASS)]
         due = sorted(due, key=lambda c: c.last_message)[:PER_PASS]
-        deleted: Dict[str, int] = {}
-        failed: Dict[str, int] = {}
-        for conversation in due:
-            app_name = conversation.app_name
-            # A new snapshot of the database for each: the pass may take minutes
-            session.rollback()
-            if not store.still_due(conversation, timed[app_name].days):
-                continue
-            session.rollback()
-            try:
-                if delete(conversation.runtime, app_name, conversation.user_id, conversation.session_id):
-                    deleted[app_name] = deleted.get(app_name, 0) + 1
-            except (httpx.ConnectError, httpx.ConnectTimeout) as e:
-                logger.warning("Conversation retention: the agent server doesn't answer (%s); "
-                               "the rest waits for the next pass", type(e).__name__)
-                break
-            except Exception as e:
-                # The type alone: the message may name the person
-                logger.debug("Conversation retention: %s", type(e).__name__)
-                failed[app_name] = failed.get(app_name, 0) + 1
+        deleted, failed, _ = _delete_due(store, due, {name: kept.days for name, kept in timed.items()}, delete)
     finally:
         session.close()
     for app_name, count in failed.items():

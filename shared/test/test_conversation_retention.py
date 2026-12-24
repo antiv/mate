@@ -379,5 +379,86 @@ class TestAsking(_TwoWorkspaces):
         self.assertEqual(self.client.put(self.API, json={"days": 30}).status_code, 503)
 
 
+class TestDeletingOlderByHand(_TwoWorkspaces):
+    """Session Tracking's "Delete older": asks first, then deletes a part per request."""
+
+    API = "/dashboard/api/sessions/delete-older"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.adk = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        self.addCleanup(self.adk.dispose)
+        self.deleted: List[str] = []
+        for name, value in (("_adk_session_engine", Mock(return_value=self.adk)), ("_delete_session", self.delete)):
+            patcher = patch.object(auth_server.dashboard_server, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.client.headers.update(_platform_admin())
+        with self.Session() as session:
+            now = datetime.now(timezone.utc)
+            for app, sid, age in ((A_ROOT, "s5", 5), (A_ROOT, "s40", 40), (A_ROOT, "s50", 50), (A_ROOT, "waits", 60),
+                                  ("in_code", "c45", 45)):
+                session.add(LangGraphSession(id=sid, app_name=app, user_id="u", updated_at=now - timedelta(days=age)))
+            session.add(Handoff(status="taken", workspace_id=1, agent_name=A_ROOT, app_name=A_ROOT, user_id="u",
+                                session_id="waits", reason="operator"))
+            session.commit()
+
+    def delete(self, runtime: str, app: str, user: str, sid: str) -> bool:
+        self.deleted.append(sid)
+        with self.Session() as session:
+            session.query(LangGraphSession).filter_by(id=sid).delete()
+            session.commit()
+        return True
+
+    def post(self, **body: Any) -> httpx.Response:
+        return self.client.post(self.API, json=body)
+
+    def test_it_asks_then_deletes_the_oldest_first(self) -> None:
+        response = self.post(days=30)
+        self.assertEqual((response.status_code, response.json()["conversations_to_delete"]), (409, 3))
+        self.assertEqual(self.deleted, [])
+        self.assertEqual(self.post(days=30, confirm=True).json(), {"deleted": 3, "failed": 0, "remaining": 0})
+        # One with an operator stays
+        self.assertEqual(self.deleted, ["s50", "c45", "s40"])
+        self.assertEqual(self.post(days=30).json(), {"deleted": 0, "failed": 0, "remaining": 0})
+        with self.Session() as session:
+            entries = session.query(AuditLog).filter_by(action="conversations.delete").all()
+            self.assertEqual(sorted((e.resource_id, e.workspace_id, e.get_details()["deleted"]) for e in entries),
+                             sorted([(A_ROOT, 1, 2), ("in_code", 1, 1)]))
+            self.assertEqual({e.actor for e in entries}, {"admin"})
+
+    def test_one_agent_s(self) -> None:
+        self.assertEqual(self.post(days=30, agent_name="in_code").json()["conversations_to_delete"], 1)
+        self.post(days=30, agent_name="in_code", confirm=True)
+        self.assertEqual(self.deleted, ["c45"])
+
+    def test_a_request_deletes_a_part_and_says_what_is_left(self) -> None:
+        with patch.object(retention, "PER_PASS", 2):
+            self.assertEqual(self.post(days=30, confirm=True).json(), {"deleted": 2, "failed": 0, "remaining": 1})
+        with patch.object(retention, "BY_HAND_SECONDS", 0):
+            self.assertEqual(self.post(days=30, confirm=True).json(), {"deleted": 0, "failed": 0, "remaining": 1})
+
+    def test_what_fails_and_an_agent_server_that_is_down(self) -> None:
+        server = auth_server.dashboard_server
+        with patch.object(server, "_delete_session", side_effect=RuntimeError("no such bucket")):
+            self.assertEqual(self.post(days=30, confirm=True).json(), {"deleted": 0, "failed": 3, "remaining": 3})
+        down = Mock(side_effect=[True, httpx.ConnectError("refused")])
+        with patch.object(server, "_delete_session", down), self.assertLogs(retention.logger, "WARNING"):
+            self.assertEqual(self.post(days=30, confirm=True).status_code, 503)
+        self.assertEqual(down.call_count, 2)
+        # What was deleted before that is in the audit log
+        with self.Session() as session:
+            self.assertEqual(session.query(AuditLog).filter_by(action="conversations.delete").count(), 1)
+
+    def test_what_it_refuses(self) -> None:
+        for days in (None, 0, 3651, "30", True):
+            self.assertEqual(self.post(days=days, confirm=True).status_code, 400, days)
+        self.assertEqual(self.post(days=30, agent_name=["x"]).status_code, 400)
+        with patch.object(auth_server.dashboard_server, "_adk_session_engine",
+                          return_value=create_engine("sqlite:////nowhere/none.db")):
+            self.assertEqual(self.post(days=30, confirm=True).status_code, 503)
+        self.assertEqual(self.deleted, [])
+
+
 if __name__ == "__main__":
     unittest.main()
