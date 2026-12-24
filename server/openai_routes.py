@@ -382,6 +382,11 @@ async def _stream_turn(client: httpx.AsyncClient, payload: Dict[str, Any],
                         name = function_call.get("name")
                         if name in client_tool_names and function_call.get("id") in paused_on:
                             tracker.reset_segment()
+                            # Once: a partial call has no arguments yet, and LangGraph repeats it
+                            sent = outcome.setdefault("sent_calls", set())
+                            if event.get("partial") or function_call.get("id") in sent:
+                                continue
+                            sent.add(function_call.get("id"))
                             outcome["called_client_tool"] = True
                             yield "tool_call", {
                                 "id": function_call.get("id") or f"call_{name}",

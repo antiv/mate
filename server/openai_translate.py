@@ -362,6 +362,10 @@ def build_runtime_turns(messages: List[Any], consumed: int,
     """
     pending = messages[consumed:] if consumed < len(messages) else []
 
+    # A result names its call by id alone, and ADK resumes only on the tool's own name
+    called = {_message_field(call, "id"): _message_field(_message_field(call, "function") or {}, "name")
+              for message in messages for call in _message_field(message, "tool_calls") or []}
+
     tool_parts: List[Dict[str, Any]] = []
     user_chunks: List[str] = []
     attachments: List[Dict[str, Any]] = []
@@ -376,7 +380,7 @@ def build_runtime_turns(messages: List[Any], consumed: int,
             tool_parts.append({
                 "function_response": {
                     "id": call_id,
-                    "name": _message_field(message, "name") or "client_tool",
+                    "name": called.get(call_id) or _message_field(message, "name") or "client_tool",
                     "response": {"result": extract_content_text(_message_field(message, "content"))},
                 }
             })
