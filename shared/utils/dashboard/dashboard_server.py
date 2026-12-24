@@ -1488,11 +1488,64 @@ class DashboardServer:
 
     @staticmethod
     def _refuse_bad_memory_settings(config: Dict[str, Any]) -> None:
-        """400 when the tool_config's memory settings don't validate (person_memory.py)."""
-        from shared.utils.person_memory import settings_errors
-        errors = settings_errors(config.get("tool_config"))
+        """400 when the tool_config's memory settings (person_memory.py) or conversation
+        settings (conversation_retention.py) don't validate."""
+        from shared.utils import conversation_retention, person_memory
+        errors = (person_memory.settings_errors(config.get("tool_config"))
+                  + conversation_retention.settings_errors(config.get("tool_config")))
         if errors:
             raise HTTPException(status_code=400, detail="; ".join(errors))
+
+    def _due_conversations(self, session: Session, kept: List[Any]) -> int:
+        """How many conversations the next retention passes delete with these times
+        (conversation_retention.Kept). 503 when a session database doesn't answer: a
+        count that is missing must not read as none."""
+        from datetime import timezone
+        from shared.utils.conversation_retention import Store
+        kept = [k for k in kept if k.days]
+        if not kept:
+            return 0
+        try:
+            store = Store(session, self._adk_session_engine(), datetime.now(timezone.utc))
+            return sum(store.count(k.app_name, k.days) for k in kept)
+        except Exception as e:
+            logger.error("Conversations due could not be counted: %s", e)
+            raise HTTPException(status_code=503, detail="The conversations could not be counted; try again")
+
+    @staticmethod
+    def _ask_to_confirm(due: int) -> JSONResponse:
+        noun = "conversation is" if due == 1 else "conversations are"
+        return JSONResponse(status_code=409, content={
+            "detail": f"{due} {noun} older than that and would be deleted for good. Confirm to save.",
+            "conversations_to_delete": due})
+
+    def _confirm_retention(self, ctx: RequestContext, config_id: Optional[int], config_data: Dict[str, Any],
+                           confirm: Optional[bool]) -> Optional[JSONResponse]:
+        """Before an agent is saved: a 409 that says how many conversations its time would
+        delete, unless confirm is true; else None, with the time marked as confirmed in
+        config_data. A save that neither changes the time nor asks (confirm is None)
+        leaves one that waits for a confirmation as it is."""
+        from shared.utils import conversation_retention as retention
+        setting = retention.setting_of(config_data.get("tool_config"))
+        session = self.db_client.get_session()
+        try:
+            default = retention.workspace_default(session, ctx.workspace_id)
+            agent = session.get(self.AgentConfig, config_id) if config_id is not None else None
+            now = retention.days_in_force(agent, default) if agent else default
+            wanted = retention.days_of(setting, default)
+            # A new agent may take the name of one whose conversations are still there
+            name = agent.name if agent else config_data["name"]
+            due = 0
+            if retention.is_shorter(wanted, now) and not confirm:
+                due = self._due_conversations(session, [retention.Kept(name, wanted, ctx.workspace_id)])
+            if due and agent and confirm is None and retention.setting_of(agent.tool_config) == setting:
+                return None
+        finally:
+            session.close()
+        if due:
+            return self._ask_to_confirm(due)
+        config_data["conversation_retention_confirmed"] = None if setting is None else str(setting)
+        return None
 
     def _refuse_unknown_skills(self, ctx: RequestContext, config: Dict[str, Any]) -> None:
         """400 when the tool_config's skills is not a list of names of the workspace's skills."""
@@ -2934,6 +2987,8 @@ class DashboardServer:
                         continue
                     # A masked key or value keeps the stored one
                     agent_data = dict(agent_data)
+                    # Confirmed by a person in the dashboard only (conversation_retention.py)
+                    agent_data.pop("conversation_retention_confirmed", None)
                     if carries_knowledge:
                         agent_data["tool_config"] = knowledge_carry.remap(agent_data.get("tool_config"),
                                                                           knowledge["id_map"])
@@ -5359,6 +5414,69 @@ class DashboardServer:
                 raise HTTPException(status_code=404, detail=f"Could not delete session {session_id}")
             return {"success": True, "message": f"Session {session_id} deleted successfully"}
 
+        @self.app.get("/dashboard/api/conversation-retention", tags=["Dashboard - Sessions"])
+        def get_conversation_retention(ctx: RequestContext = Depends(get_request_context),
+                                       agent_name: Optional[str] = Query(None)):
+            """The workspace's default for how many days conversations are kept, null for
+            no end. With agent_name: also what is in force for that agent, and whether its
+            saved time waits for a confirmation."""
+            from shared.utils import conversation_retention as retention
+            if agent_name:
+                self._require_in_workspace(ctx, agent_name=agent_name)
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=503, detail="Database unavailable")
+            try:
+                default = retention.workspace_default(session, ctx.workspace_id)
+                result: Dict[str, Any] = {"workspace_days": default}
+                agent = session.query(self.AgentConfig).filter(
+                    self.AgentConfig.name == agent_name).first() if agent_name else None
+                if agent:
+                    in_force = retention.days_in_force(agent, default)
+                    saved = retention.days_of(retention.setting_of(agent.tool_config), default)
+                    result.update(days_in_force=in_force, waits_for_confirmation=saved != in_force)
+                return result
+            finally:
+                session.close()
+
+        @self.app.put("/dashboard/api/conversation-retention", tags=["Dashboard - Sessions"])
+        def set_conversation_retention(request: Request, body: Dict[str, Any] = Body(...),
+                                       ctx: RequestContext = Depends(get_request_context)):
+            """Set the workspace's default: `days`, or null to keep conversations. It counts
+            for every agent without a time of its own. 409 with `conversations_to_delete`
+            when it would delete conversations, until `confirm` is true."""
+            from shared.utils import conversation_retention as retention
+            from shared.utils.models import WorkspaceSetting
+            days = body.get("days")
+            if days is not None and not retention.valid_days(days):
+                raise HTTPException(status_code=400, detail=f"days must be between 1 and {retention.MAX_DAYS}, or null")
+            session = self.db_client.get_session() if self.db_client else None
+            if not session:
+                raise HTTPException(status_code=503, detail="Database unavailable")
+            try:
+                before = retention.workspace_default(session, ctx.workspace_id)
+                if body.get("confirm") is not True:
+                    now = {k.app_name: k.days for k in retention.kept_in(session, ctx.workspace_id, before)}
+                    due = self._due_conversations(session, [
+                        k for k in retention.kept_in(session, ctx.workspace_id, days)
+                        if retention.is_shorter(k.days, now.get(k.app_name))])
+                    if due:
+                        return self._ask_to_confirm(due)
+                session.merge(WorkspaceSetting(workspace_id=ctx.workspace_id, setting_key=retention.WORKSPACE_KEY,
+                                               value=None if days is None else str(days), updated_by=ctx.user_id))
+                session.commit()
+            except IntegrityError:
+                session.rollback()
+                raise HTTPException(status_code=409, detail="The time could not be saved; try again")
+            finally:
+                session.close()
+            if before != days:
+                audit_service.log(ctx.user_id, audit_service.ACTION_WORKSPACE_SETTING_UPDATE,
+                                  audit_service.RESOURCE_WORKSPACE_SETTING, resource_id=retention.WORKSPACE_KEY,
+                                  details={"from": before, "to": days}, request=request,
+                                  workspace_id=ctx.workspace_id)
+            return {"success": True, "workspace_days": days}
+
         @self.app.get("/dashboard/wizard-leads", response_class=HTMLResponse, tags=["Dashboard - Pages"])
         def dashboard_wizard_leads(request: Request, ctx: RequestContext = Depends(get_request_context)):
             """Dashboard page listing leads captured by the public Agent Builder Wizard."""
@@ -7138,9 +7256,12 @@ class DashboardServer:
             disabled: bool = Form(False),
             hardcoded: bool = Form(False),
             expose_as_model: bool = Form(False),
-            debug_mode: bool = Form(False)
+            debug_mode: bool = Form(False),
+            confirm_retention: Optional[bool] = Form(None)
         ):
-            """Create a new agent configuration."""
+            """Create a new agent configuration. 409 with `conversations_to_delete` when the
+            name already has conversations older than the agent's `retention_days`, until
+            `confirm_retention` is true."""
             if not description or not description.strip():
                 raise HTTPException(status_code=400, detail="Description is required")
             if not instruction or not instruction.strip():
@@ -7192,6 +7313,9 @@ class DashboardServer:
             self._refuse_bad_memory_settings(config_data)
             self._refuse_unknown_skills(ctx, config_data)
             self._refuse_bad_group(config_data)
+            refusal = self._confirm_retention(ctx, None, config_data, confirm_retention)
+            if refusal:
+                return refusal
             success = self._create_agent_config(config_data, changed_by=ctx.user_id)
             if success:
                 audit_service.log(ctx.user_id, audit_service.ACTION_AGENT_CREATE, audit_service.RESOURCE_AGENT, resource_id=name, details={"project_id": config_data.get("project_id")}, request=request)
@@ -7265,9 +7389,11 @@ class DashboardServer:
             disabled: bool = Form(False),
             hardcoded: bool = Form(False),
             expose_as_model: bool = Form(False),
-            debug_mode: bool = Form(False)
+            debug_mode: bool = Form(False),
+            confirm_retention: Optional[bool] = Form(None)
         ):
-            """Update an agent configuration."""
+            """Update an agent configuration. 409 with `conversations_to_delete` when a new
+            `retention_days` would delete conversations, until `confirm_retention` is true."""
             await run_in_threadpool(self._require_in_workspace, ctx, config_id=config_id)
             if not description or not description.strip():
                 raise HTTPException(status_code=400, detail="Description is required")
@@ -7325,6 +7451,9 @@ class DashboardServer:
             await run_in_threadpool(self._refuse_unknown_skills, ctx, config_data)
             await run_in_threadpool(self._refuse_graph_nodes_outside, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_group, config_data, stored)
+            refusal = await run_in_threadpool(self._confirm_retention, ctx, config_id, config_data, confirm_retention)
+            if refusal:
+                return refusal
             # Read before writing: switching the Art. 50 notice off, or back on, is
             # a compliance decision and gets its own entry rather than hiding
             # inside a generic agent.update.

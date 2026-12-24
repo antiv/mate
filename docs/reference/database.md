@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**58** tables defined in `shared/utils/models.py`; migrations are at **V081**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**58** tables defined in `shared/utils/models.py`; migrations are at **V082**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -99,6 +99,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V079 | knowledge source owner | ✓ | ✓ | ✓ |
 | V080 | client apps | ✓ | ✓ | ✓ |
 | V081 | trace span session | ✓ | ✓ | ✓ |
+| V082 | conversation retention | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -325,6 +326,7 @@ Model `AgentConfig`. Model for agent configuration.
 | `hardcoded` | `Boolean` | not null | `False` | Flag to mark agent as hardcoded (skip folder creation) |
 | `expose_as_model` | `Boolean` | not null | `False` | Flag to expose agent as model to API |
 | `debug_mode` | `Boolean` | not null | `False` | Show detailed error messages in chat |
+| `conversation_retention_confirmed` | `String(10)` | — | — | The agent's conversation retention (tool_config.conversations) as last confirmed in the dashboard: days, "keep", or NULL for the workspace's default. Not part of to_dict, so it doesn't travel with versions, exports and templates (conversation_retention.py) |
 | `project_id` | `Integer` | FK → `projects.id`, not null | `1` | — |
 
 ## `agent_config_versions`

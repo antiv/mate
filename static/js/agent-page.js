@@ -236,7 +236,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
     function updateStates() {
         const tools = parsed('ToolConfig') || {};
         // Settings with sections of their own are not tools
-        const on = Object.keys(tools).filter((k) => tools[k] && !['require_confirmation', 'memory'].includes(k)).length;
+        const on = Object.keys(tools).filter((k) => tools[k] && !['require_confirmation', 'memory', 'conversations'].includes(k)).length;
         setState('tools', on ? `${on} on` : '');
         const people = tools.memory && typeof tools.memory === 'object' ? tools.memory : null;
         const peopleOn = !!people && people.enabled !== false;
@@ -245,6 +245,10 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         el('agentPeopleSubAgent').hidden = !subAgent;
         el('agentPeopleFields').hidden = subAgent;
         el('agentPeopleOff').hidden = peopleOn || !people;
+        const days = (tools.conversations || {}).retention_days;
+        setState('conversations', subAgent || !days ? '' : (days === 'keep' ? 'kept' : `${days} days`));
+        el('agentKeepSubAgent').hidden = !subAgent;
+        el('agentKeepFields').hidden = subAgent;
         const mcp = parsed('McpServersConfig') || {};
         const servers = Object.keys(mcp.mcpServers || mcp || {}).length;
         setState('mcp', servers ? String(servers) : '');
@@ -477,10 +481,19 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         button.disabled = true;
         try {
             const editing = mode === 'edit';
-            const response = await fetch(editing ? `/dashboard/api/agents/${config.id}` : '/dashboard/api/agents', {
-                method: editing ? 'PUT' : 'POST', credentials: 'same-origin', body: form });
-            let result = {};
-            try { result = await response.json(); } catch (e) { result = {}; }
+            const send = async (confirmed) => {
+                form.set('confirm_retention', confirmed);
+                const response = await fetch(editing ? `/dashboard/api/agents/${config.id}` : '/dashboard/api/agents', {
+                    method: editing ? 'PUT' : 'POST', credentials: 'same-origin', body: form });
+                let result = {};
+                try { result = await response.json(); } catch (e) { result = {}; }
+                return { response, result };
+            };
+            let { response, result } = await send(false);
+            if (response.status === 409 && result.conversations_to_delete) {
+                if (!await confirmDeletion(result.conversations_to_delete)) return;
+                ({ response, result } = await send(true));
+            }
             if (!response.ok || !result.success) {
                 notify(result.message || result.detail || `Not saved (${response.status})`, 'error');
                 return;
@@ -1097,6 +1110,58 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         fillPeople();
     }
 
+    // ── Conversations: tool_config.conversations (shared/utils/conversation_retention.py) ──
+
+    function confirmDeletion(count) {
+        const what = count === 1 ? '1 conversation is' : `${count} conversations are`;
+        return showConfirm(`${what} older than the time you set. Saving deletes them for good, with their files, `
+            + 'within a few hours. Usage and cost stay.', 'Delete older conversations', 'Save and delete', 'Cancel', 'danger');
+    }
+
+    function showKeepDays() {
+        el('agentKeepDaysField').hidden = el('agentKeepChoice').value !== 'days';
+    }
+
+    function fillKeep() {
+        const settings = (parsed('ToolConfig') || {}).conversations;
+        const days = settings && typeof settings === 'object' ? settings.retention_days : null;
+        el('agentKeepChoice').value = !days ? '' : (days === 'keep' ? 'keep' : 'days');
+        el('agentKeepDays').value = Number.isInteger(days) ? days : '';
+        showKeepDays();
+    }
+
+    function writeKeep(event) {
+        showKeepDays();
+        let tools = parsed('ToolConfig');
+        if (!tools || typeof tools !== 'object' || Array.isArray(tools)) tools = {};
+        const choice = el('agentKeepChoice').value;
+        if (event.target === el('agentKeepChoice') && !el('agentKeepDays').value) el('agentKeepDays').value = 30;
+        const days = choice === 'days' ? parseInt(el('agentKeepDays').value, 10) : choice;
+        if (days) tools.conversations = { retention_days: days };
+        else delete tools.conversations;
+        field('ToolConfig').value = Object.keys(tools).length ? asField(tools) : '';
+        syncJsonToToolConfig(P);
+        updateToolConfigSummary(P);
+    }
+
+    async function startKeep() {
+        el('agentKeepFields').addEventListener('input', writeKeep);
+        el('agentKeepFields').addEventListener('change', writeKeep);
+        field('ToolConfig').addEventListener('change', fillKeep);
+        document.querySelector('[data-section="conversations"]').addEventListener('toggle', fillKeep);
+        document.addEventListener('click', (event) => {
+            if (!el('agentKeepFields').contains(event.target)) setTimeout(fillKeep, 0);
+        });
+        fillKeep();
+        const query = mode === 'edit' ? `?agent_name=${encodeURIComponent(config.name)}` : '';
+        try {
+            const kept = await getJson(`/dashboard/api/conversation-retention${query}`);
+            const days = kept.workspace_days;
+            el('agentKeepDefault').textContent = `The workspace's default (${days ? `${days} days` : 'kept'})`;
+            el('agentKeepWaits').hidden = !kept.waits_for_confirmation;
+        } catch (e) { /* the option keeps its plain name */ }
+    }
+
     // ── Guardrails: presets and JSON in step ──────────────────────────────
 
     function writeGuardrailJson(config) {
@@ -1137,6 +1202,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         field('Type').addEventListener('change', showMaxIterations);
         watchGuardrails();
         watchPeople();
+        startKeep();
         // Enter in the role field adds the role rather than submitting the form
         el('agentRoleAdd').addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
         el('agentForm').addEventListener('input', changed);

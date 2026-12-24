@@ -191,6 +191,7 @@ stored with the next **Save**.
 | **File Search** | The agent's Gemini File Search stores: assign another of the project's stores, upload and delete their files. New stores are no longer made; new documents go into [Knowledge](knowledge.md). Once the agent is saved. |
 | **Memory blocks** | Named notes the agent can read and update, shared within the project. **Manage Blocks** shows once the Memory Blocks tool is on. |
 | **Long-term memory** | Remember short facts about each person the agent talks to, and for how many days; see [Long-term memory](long-term-memory.md). |
+| **Conversations** | How many days conversations are kept after their last message; see [How long conversations are kept](conversation-retention.md). |
 | **Guardrails** | Checks on what goes in and what comes out: personal data, prompt injection, content policy. |
 | **Planner** | Let the model plan before acting, and set its thinking mode. For Graph agents this is also where the workflow's edges are defined. |
 | **Generation** | Temperature, token limits and sampling. |

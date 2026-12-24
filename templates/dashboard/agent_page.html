@@ -264,6 +264,30 @@
                     </div>
                 {% endcall %}
 
+                {# How long conversations are kept (shared/utils/conversation_retention.py): tool_config.conversations #}
+                {% call section('conversations', 'Conversations', 'fa-comments') %}
+                    <p class="m-hint" id="agentKeepSubAgent" hidden>A sub-agent has no conversations of its own: its root agent's setting counts.</p>
+                    <div id="agentKeepFields" class="m-stack">
+                        <div class="m-field">
+                            <label for="agentKeepChoice">Keep conversations</label>
+                            <select id="agentKeepChoice" class="m-input">
+                                <option value="" id="agentKeepDefault">The workspace's default</option>
+                                <option value="days">For a number of days</option>
+                                <option value="keep">Until someone deletes them</option>
+                            </select>
+                        </div>
+                        <div class="m-field" id="agentKeepDaysField" hidden>
+                            <label for="agentKeepDays">Delete after (days)</label>
+                            <input type="number" id="agentKeepDays" class="m-input" min="1" max="3650" step="1" placeholder="30">
+                            <p class="m-hint">Counted from the conversation's last message. The whole conversation goes, with its files and traces. One that waits for an approval in the inbox or is with an operator stays until that ends.</p>
+                        </div>
+                        <div id="agentKeepWaits" class="m-stack" hidden>
+                            <p class="m-hint">The saved time came with an import, a template or an older version, and is shorter than the one in force. It deletes nothing until you confirm it.</p>
+                            <div><button type="button" class="m-btn m-btn-secondary m-btn-sm" data-click="mateAgentPage.save">Save and start it</button></div>
+                        </div>
+                    </div>
+                {% endcall %}
+
                 {% call section('guardrails', 'Guardrails', 'fa-shield-alt') %}
                     <div class="agent-section-fields" id="agentGuardrailFields">{{ guardrail_fields(p) }}</div>
                     {{ clear('mateAgentPage.clearGuardrails') }}
@@ -560,5 +584,5 @@
 <script src="/static/js/modals/widget-keys.js?v=25"></script>
 <script src="/static/js/usage-chart.js?v=1"></script>
 <script src="/static/js/model-choice.js?v=1"></script>
-<script src="/static/js/agent-page.js?v=12"></script>
+<script src="/static/js/agent-page.js?v=13"></script>
 {% endblock %}

@@ -128,6 +128,10 @@ ACTION_SKILL_DELETE = "skill.delete"
 # An agent's memories of people (server/memory_routes.py): resource agent, no content
 ACTION_PERSON_MEMORY_DELETE = "person_memory.delete"
 
+# Conversations whose time was up, one entry per agent and pass (conversation_retention.py):
+# resource agent, how many, never whose
+ACTION_CONVERSATIONS_EXPIRE = "conversations.expire"
+
 RESOURCE_MODEL_GROUP = "model_group"
 ACTION_MODEL_GROUP_CREATE = "model_group.create"
 ACTION_MODEL_GROUP_UPDATE = "model_group.update"

@@ -109,14 +109,16 @@ A request that only the chat may answer never expires. It doesn't hold the conve
 it is cancelled and the conversation is deleted.
 
 **Long-term memory and online evals** read a conversation 30 minutes after its last
-message, within 24 hours. The shortest setting is one day, so they have had their time. A
-conversation of an agent with memory on that is due but not read yet waits for the next
-pass, one day at most.
+message, within 24 hours. The shortest setting is one day, so they have had their time:
+what they haven't read by then, they no longer read. A conversation that memory is reading
+at that moment waits for the next pass.
 
 **Turning it on deletes old conversations.** Before saving a shorter time, the dashboard
 says how many conversations the next pass will delete and asks to confirm. An import or a
 template can't ask, so a time that comes with one starts at the first save in the
-dashboard.
+dashboard. `agents_config.conversation_retention_confirmed` holds the setting as last
+confirmed, outside `tool_config`, so it doesn't travel with versions, exports and templates;
+the longer of the two is in force.
 
 ### 3. `store: false` on `/v1`
 

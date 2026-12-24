@@ -17,6 +17,16 @@
         </button>
     </div>
 
+    <!-- The workspace's default (shared/utils/conversation_retention.py) -->
+    <form id="retentionForm" class="m-row m-row-end">
+        <div class="m-field">
+            <label for="retentionDays">Delete conversations after (days)</label>
+            <input id="retentionDays" type="number" min="1" max="3650" step="1" placeholder="Kept" class="m-input m-input-sm" aria-describedby="retentionHint">
+        </div>
+        <button type="submit" class="m-btn m-btn-secondary m-btn-sm"><i class="fas fa-save" aria-hidden="true"></i>Save</button>
+        <p id="retentionHint" class="m-hint">This workspace's default, from the last message. Empty keeps them. An agent's own setting wins.</p>
+    </form>
+
     <!-- The filter goes into the table's toolbar -->
     <div id="sessionFilters">
         <select id="filterRuntime" data-change="sessionsApp.reload" class="m-input m-input-sm" aria-label="Runtime">
@@ -43,5 +53,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/sessions.js?v=11"></script>
+<script src="/static/js/sessions.js?v=12"></script>
 {% endblock %}

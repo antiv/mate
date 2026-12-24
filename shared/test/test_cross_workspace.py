@@ -238,6 +238,7 @@ COVERED_BY_TEST: Dict[Route, str] = {
     ("POST", "/dashboard/api/invitations/accept"): "test_an_invitation_is_accepted_once",
     ("PUT", "/dashboard/api/workspace-models/keys"): "test_an_owner_sets_the_current_workspace_s_keys",
     ("PUT", "/dashboard/api/workspace-models/image-model"): "test_the_image_model_is_the_current_workspace_s",
+    ("PUT", "/dashboard/api/conversation-retention"): "test_the_conversations_time_is_the_current_workspace_s",
     ("POST", "/dashboard/api/approval-rules/try"): "test_trying_approval_rules_reads_no_workspace",
     ("POST", "/dashboard/api/skills"): "test_a_skill_is_saved_in_the_current_workspace",
     ("POST", "/dashboard/api/knowledge/sources"): "test_a_knowledge_source_is_made_and_searched_in_the_current_workspace",
@@ -3465,6 +3466,31 @@ class TestModelsAndKeys(_TwoWorkspaces):
         self.assertNotEqual(default_image_model(B)[1], "workspace")
         self.assertEqual([e.get_details() for e in self._audit("workspace_setting.update")],
                          [{"from": None, "to": "openai/gpt-image-1"}, {"from": "openai/gpt-image-1", "to": None}])
+
+
+class TestConversationRetention(_TwoWorkspaces):
+    """How long the workspace's conversations are kept (#649, 3)."""
+
+    API = "/dashboard/api/conversation-retention"
+
+    def test_the_conversations_time_is_the_current_workspace_s(self):
+        with self.Session() as session:
+            session.query(LangGraphSession).filter_by(app_name=B_ROOT).update(
+                {"updated_at": datetime.now(timezone.utc) - timedelta(days=40)})
+            session.commit()
+        a, b = _platform_admin(A), _platform_admin(B)
+        with patch.object(auth_server.dashboard_server, "_adk_session_engine",
+                          return_value=create_engine("sqlite://", poolclass=StaticPool)):
+            # B's old conversation is not among the ones A is asked about
+            self.assertEqual(self.client.put(self.API, headers=a, json={"days": 30}).status_code, 200)
+            response = self.client.put(self.API, headers=b, json={"days": 30})
+            self.assertEqual((response.status_code, response.json()["conversations_to_delete"]), (409, 1))
+        self.assertEqual(self.client.get(self.API, headers=a).json(), {"workspace_days": 30})
+        self.assertEqual(self.client.get(self.API, headers=b).json(), {"workspace_days": None})
+        named = {"agent_name": B_ROOT}
+        self.assertEqual(self.client.get(self.API, headers=a, params=named).status_code, 404)
+        self.assertEqual(self.client.get(self.API, headers=b, params=named).json(),
+                         {"workspace_days": None, "days_in_force": None, "waits_for_confirmation": False})
 
 
 class TestMembers(_TwoWorkspaces):

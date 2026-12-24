@@ -430,6 +430,10 @@ class AgentConfig(Base):
     hardcoded = Column(Boolean, nullable=False, default=False)  # Flag to mark agent as hardcoded (skip folder creation)
     expose_as_model = Column(Boolean, nullable=False, default=False)  # Flag to expose agent as model to API
     debug_mode = Column(Boolean, nullable=False, default=False)  # Show detailed error messages in chat
+    # The agent's conversation retention (tool_config.conversations) as last confirmed in the
+    # dashboard: days, "keep", or NULL for the workspace's default. Not part of to_dict, so it
+    # doesn't travel with versions, exports and templates (conversation_retention.py)
+    conversation_retention_confirmed = Column(String(10), nullable=True)
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, default=1)
     
     project = relationship("Project", back_populates="agents")
