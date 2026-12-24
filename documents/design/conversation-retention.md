@@ -1,7 +1,7 @@
 # Design: how long conversations are kept
 
-Status: step 3.1 of the 2.6 plan (#649), before code. The questions at the end are for
-the maintainer.
+Status: step 3.1 of the 2.6 plan (#649), before code. The two questions at the end were
+settled by the maintainer on 2026-12-24, each as proposed.
 
 ## Problem
 
@@ -92,7 +92,7 @@ last message.
   in.
 
 **The time counts from the conversation's last message**, and the conversation is deleted
-whole (question 2).
+whole.
 
 A pass on the auth server's scheduler, every hour, deletes at most 500 conversations,
 oldest first, and logs one line per agent: how many, never whose. It reads the time of the
@@ -163,13 +163,11 @@ dashboard.
    your server" guides. A test lists the columns that may hold a conversation's text, so a
    new one can't be forgotten.
 
-## Questions for the maintainer
+## Settled questions
 
 1. **Approvals:** settled by the maintainer on 2026-12-24: the arguments are cleared with
    the conversation. The row still says which tool, who decided and when, and the audit
    log has the arguments' digest.
-2. **Chats without an end:** a Telegram or WhatsApp chat is one conversation forever, so
-   for a person who writes every week the days never run out. Proposed for 2.6: count from
-   the last message, and say so in the guide. The alternative is to delete single messages
-   by age, which on both runtimes means cutting into the agent's own history and
-   checkpoints.
+2. **Chats without an end:** settled by the maintainer on 2026-12-24: the days count from
+   the last message. A Telegram or WhatsApp chat is one conversation forever, so for a
+   person who writes every week the days never run out. The guide says so.
