@@ -1,7 +1,7 @@
 # Design: tools that act as the user
 
 Status: step 5.1 of the 2.6 plan (#649), a design only. The code is planned for 2.7. The
-three questions at the end are for the maintainer.
+three questions at the end were settled by the maintainer on 2026-12-24, each as proposed.
 
 ## Problem
 
@@ -269,14 +269,14 @@ stamped for them.
 
 Drawing the card in MATE Workroom is work in its own repository.
 
-## Questions for the maintainer
+## Settled questions
 
-1. **One agreement per agent, or per workspace?** Proposed: per root agent (§4). Per
-   workspace means fewer sign-ins, but any new agent of the workspace could use an account
-   its owner never agreed to give it.
-2. **Do changes ask first by default?** Proposed: yes, and an administrator can turn it off per
-   tool (§7).
-3. **Slack, Telegram and WhatsApp in the first version?** Proposed: no. A workspace's
-   administrators hold the platform's secret, so they could send a message in anyone's name
-   and have the agent open that person's account. In a group, everyone would read the
-   answer.
+Settled by the maintainer on 2026-12-24, each as proposed:
+
+1. **One agreement per agent, or per workspace:** per root agent (§4). Per workspace would
+   mean fewer sign-ins, but any new agent of the workspace could use an account its owner
+   never agreed to give it.
+2. **Changes ask first by default:** yes, and an administrator can turn it off per tool (§7).
+3. **Slack, Telegram and WhatsApp:** not in the first version. A workspace's administrators
+   hold the platform's secret, so they could send a message in anyone's name and have the
+   agent open that person's account. In a group, everyone would read the answer.
