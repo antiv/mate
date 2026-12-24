@@ -148,6 +148,16 @@ class TestOfficeText(unittest.TestCase):
         self.assertEqual(document_text("book.xlsx", data),
                          "Stock & co\nItem\tPrice\nBlue <1>\t\t3\tTRUE\ta b\n\nEmpty\n\nLast\n7")
 
+    def test_xlsx_keeps_the_place_of_a_cell_left_out(self):
+        """Excel doesn't write an empty cell that has no style."""
+        def row(*references):
+            return "<row>" + "".join(f'<c r="{r}" t="inlineStr"><is><t>{r}</t></is></c>' for r in references) + "</row>"
+        for references, line in ((("A1", "C1"), "A1\t\tC1"), (("B2",), "\tB2"), (("Z3", "AB3"), "\t" * 25 + "Z3\t\tAB3"),
+                                 (("XFD4",), "\t" * 16383 + "XFD4"),
+                                 (("A5", "XFE5", "ZZZZ5", "5", "A5"), "A5\tXFE5\tZZZZ5\t5\tA5")):  # no valid place: next to the last
+            with self.subTest(references=references):
+                self.assertEqual(xlsx_text(xlsx({"S": row(*references)})), "S\n" + line)
+
     def test_xlsx_with_a_namespace_prefix(self):
         """As the Open XML SDK writes it."""
         data = archive_of({

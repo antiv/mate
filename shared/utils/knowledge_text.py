@@ -159,6 +159,8 @@ def docx_text(data: bytes) -> str:
 _TAG = re.compile(r"<([^<>]+)>([^<]*)")
 _ATTRIBUTE = re.compile(r"(?<![\w:.-])([\w:.-]{1,64})\s{0,8}=\s{0,8}(?:\"([^\"]*)\"|'([^']*)')")
 _SLIDE = re.compile(r"ppt/slides/slide(\d+)\.xml")
+_CELL_COLUMN = re.compile(r"([A-Z]{1,3})[0-9]")
+_MAX_COLUMNS = 16384  # Excel's own limit, column XFD
 _WORKSHEET = re.compile(r"xl/worksheets/[^/]+\.xml")
 
 
@@ -305,16 +307,20 @@ def _shared_strings(xml: str) -> List[str]:
 
 def _add_rows(xml: str, shared: List[str], result: _Lines) -> None:
     cells: List[str] = []
-    cell_type, value, phonetic = "", "", False
+    cell_type, column, value, phonetic = "", 0, "", False
     for kind, name, source, text in _tags(xml):
         if name == "c" and kind != "close":
-            cell_type, value = _attributes(source).get("t", ""), ""
+            attributes = _attributes(source)
+            cell_type, column, value = attributes.get("t", ""), _column(attributes.get("r", "")), ""
         if name == "rPh":
             phonetic = kind == "open"
         elif name in ("v", "t") and kind == "open" and not phonetic:
             value += html.unescape(text)
         elif name == "c" and kind != "open":
-            cells.append(_cell_text(cell_type, value, shared))
+            cell = _cell_text(cell_type, value, shared)
+            if cell:  # an empty cell without a style isn't in the file: keep its place in the row
+                cells.extend([""] * (column - len(cells)))
+            cells.append(cell)
         elif name == "row" and kind == "close":
             line = "\t".join(cells).rstrip()
             if line:
@@ -322,6 +328,15 @@ def _add_rows(xml: str, shared: List[str], result: _Lines) -> None:
             cells = []
             if result.full:
                 return
+
+
+def _column(reference: str) -> int:
+    """The index of a cell's column (0 for `A1`, 26 for `AA1`), 0 when it isn't a valid one."""
+    match = _CELL_COLUMN.match(reference)
+    column = 0
+    for letter in match.group(1) if match else "A":
+        column = column * 26 + ord(letter) - ord("A") + 1
+    return column - 1 if column <= _MAX_COLUMNS else 0
 
 
 def _cell_text(cell_type: str, value: str, shared: List[str]) -> str:
