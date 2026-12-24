@@ -34,8 +34,12 @@ source's name, so choose one a reader understands.
 | **Google Drive** | The files of a folder and of the folders under it: Google Docs, Sheets and Slides, and the file types below. | The folder's id (the last part of its URL) and the key file (JSON) of a service account the folder is shared with. |
 | **S3** | The files of a bucket under a prefix. Works with S3-compatible stores too. | The bucket, and if you like a prefix, a region and an endpoint; an access key id and secret. |
 
-Files are read when they are `.txt`, `.md`, `.csv`, `.json`, `.html`, `.pdf` or
-`.docx`, up to 25 MB each. A file of any other type is left out.
+Files are read when they are `.txt`, `.md`, `.csv`, `.json`, `.html`, `.pdf`,
+`.docx`, `.pptx` or `.xlsx`, up to 25 MB each. A file of any other type is left out.
+
+A PowerPoint file gives the text of its slides, without the speaker notes. An Excel file
+gives each sheet's name and its rows, with the stored value of a formula. Excel stores a
+date as a number, so a date shows as that number (`46014`), not as the cell shows it.
 
 **Keys are the source's own.** A Drive key or an S3 key is stored encrypted with that
 source and never shown again. To change a source, open **Edit**: leave the key fields

@@ -217,7 +217,9 @@ and answers `SourceError` with what is wrong.
   - `.txt`, `.md`, `.csv`, `.json` are decoded;
   - HTML is stripped to its visible text;
   - a PDF is read by `pdf_text`, in a process of its own;
-  - a DOCX is read from `word/document.xml` with a pattern, not an XML parser.
+  - a DOCX is read from `word/document.xml` with a pattern, not an XML parser;
+  - a PPTX and an XLSX are read the same way, a tag at a time. The parts read may be
+    50 MB unpacked, all together, which is checked before any is read.
 
   Another type is skipped. A file over 25 MB is skipped with a note.
 - **A Google Doc, Sheet or Slides file** is exported as text or CSV.

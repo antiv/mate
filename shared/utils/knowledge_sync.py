@@ -527,7 +527,8 @@ def add_upload(session: Session, source: KnowledgeSource, filename: str, data: b
     if not name:
         raise SourceError("the file has no name")
     if not supported(name):
-        raise SourceError(f"{name}: only .txt, .md, .csv, .json, .html, .pdf and .docx files are read")
+        raise SourceError(f"{name}: only .txt, .md, .csv, .json, .html, .pdf, .docx, .pptx "
+                          "and .xlsx files are read")
     content = document_text(name, data)
     if not content:
         raise SourceError(f"{name} has no text")
