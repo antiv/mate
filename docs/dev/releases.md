@@ -54,7 +54,8 @@ start from an empty database, and an installation that has run for months has ro
 don't: old agents, encrypted keys, a few thousand sessions.
 
 ```bash
-python -m scripts.release_check ~/prod.dump --model-key OPENROUTER_API_KEY
+python -m scripts.release_check ~/prod.dump --model-key OPENROUTER_API_KEY \
+  --image-model openrouter/google/gemini-2.5-flash-image
 ```
 
 The dump is a custom-format dump (`pg_dump -Fc`) of the PostgreSQL database. It stays
@@ -86,12 +87,23 @@ virtualenv with the release's `requirements.lock`. It:
    may refuse the widget's visitors), or with `--widget-agent`. Without a model key, it
    sends nothing to a model and says what it skipped. A provider's error, such as a 503
    from an overloaded model, fails the check it happened in.
-7. **Signs in through the form** and opens every dashboard page. A page fails when it
+7. **Checks an agent of its own**, with a model key. Before the start it writes two agents
+   into the copy, `release_check_root` with a tool and its sub-agent
+   `release_check_helper`, on the model of the first agent exposed as a model that has no
+   endpoint of its own, or on `--model`. The agent must call its tool, hand over to the
+   sub-agent and, with `--image-model`, edit an image. Then the script makes an
+   [app key](../user/app-keys.md) for it, checks that the key reaches nothing else, and uses
+   it for a streamed answer, `response_format`, a PDF, a tool of the app's own and
+   `store: false`. The words the answers must have are random, so a model can't guess them.
+8. **Signs in through the form** and opens every dashboard page. A page fails when it
    lands on `/login`, logs a console or script error, or MATE answers one of its requests
    with 400 or more. The form matters: Playwright's `http_credentials` sends Basic auth
    only after a 401, and the dashboard redirects to `/login` instead, so a check that uses
    them looks at the sign-in page thirty times.
-8. **Removes the container** and the temporary folder, also when a step fails. `--keep`
+9. **Starts MATE again on the LangGraph runtime**, on the same copy, and repeats step 7 with
+   the same app key, which it then revokes. Production's agents are not called there: some
+   types, such as `graph`, run on ADK only.
+10. **Removes the container** and the temporary folder, also when a step fails. `--keep`
    keeps the folder, with the server's log, but never the database.
 
 It exits with 1 if a check failed.

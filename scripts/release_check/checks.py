@@ -92,7 +92,7 @@ class Clients:
         self.project_of = project_of
         self.http = httpx.Client(base_url=url, timeout=180, headers={"Origin": url})
 
-    def check(self, agents: List[str], spend: bool, widget_agent: str = "") -> List[Result]:
+    def check(self, agents: List[str], spend: bool, widget_agent: str = "", own_agent: str = "") -> List[Result]:
         results: List[Result] = []
         token = self.http.post("/dashboard/api/tokens", auth=self.basic, json={"name": "release check"})
         if token.status_code != 200:
@@ -100,7 +100,7 @@ class Clients:
         pat = {"Authorization": f"Bearer {token.json()['token']}"}
 
         models = self.http.get("/v1/models", headers=pat)
-        listed = [m["id"] for m in models.json().get("data", [])] if models.status_code == 200 else []
+        listed = [m["id"] for m in models.json().get("data", []) if m["id"] != own_agent] if models.status_code == 200 else []
         results.append(Result("OpenAI API: /v1/models with a token", models.status_code == 200,
                               f"{len(listed)} agents" if models.status_code == 200 else f"HTTP {models.status_code}"))
         agents = agents or listed
