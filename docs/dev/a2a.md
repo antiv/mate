@@ -130,7 +130,7 @@ its session, but the caller's task doesn't change.
 ## Requirements
 
 - Python 3.10 or above
-- `a2a-sdk` (pinned to `1.3.0` in `requirements.lock`) and `google-adk`
+- `a2a-sdk` (pinned to `1.4.1` in `requirements.lock`) and `google-adk`
 
 ## Calling an Agent
 
@@ -163,7 +163,9 @@ curl -u admin:mate -X POST http://localhost:8000/a2a/chess_mate_root \
 - **`params.message.role`**: `"user"` or `"agent"`; any other value is refused as an
   invalid request
 - **`params.message.parts`**: the message parts, each with a `kind` (`"text"`,
-  `"file"` or `"data"`)
+  `"file"` or `"data"`). A file goes in as inline bytes. One given by its address
+  (`uri`) doesn't reach the model: ADK puts a text placeholder in its place, since the
+  caller chooses the address (`FileUriPolicy`, from ADK 2.17)
 
 The 0.3 methods are `message/send`, `message/stream`, `tasks/get`, `tasks/cancel`,
 `tasks/resubscribe`, `tasks/pushNotificationConfig/{get,set,list,delete}` and

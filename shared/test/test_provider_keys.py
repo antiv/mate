@@ -475,6 +475,16 @@ class TestNativeGemini(_Workspaces):
         keyed = model._for(provider_keys.google_credentials(model._context, model.model))
         self.assertEqual(keyed._live_api_version, "v1beta")
 
+    def test_file_search_stays_on_v1beta(self):
+        # google.genai 3 defaults to v1
+        from google import genai
+        with patch.dict(os.environ, {"GOOGLE_API_KEY": "env-key"}):
+            for key in ("", "own-key"):
+                if key:
+                    self.set_key(DEFAULT, "google", key)
+                client = genai.Client(**provider_keys.google_client_kwargs(self.context(DEFAULT)))
+                self.assertEqual(client._api_client._http_options.api_version, "v1beta")
+
     def test_a_call_reads_the_key_once(self):
         # ADK's Gemini reads _api_backend several times a call; the call goes to an
         # inner Gemini, so none of those reads looks the key up again

@@ -376,6 +376,9 @@ def with_provider_keys(model: Any, attribute: str, context: ModelContext, model_
 # this root when the workspace's key names no endpoint. Given explicitly, so that
 # GOOGLE_GEMINI_BASE_URL doesn't redirect it.
 GOOGLE_API_ROOT = "https://generativelanguage.googleapis.com/"
+# google.genai's own default is v1 from its version 3, which lacks some of what v1beta
+# has, such as the -latest models. ADK keeps its Gemini on v1beta too.
+GOOGLE_API_VERSION = "v1beta"
 
 
 def google_credentials(context: ModelContext, model_name: str) -> Optional[Credentials]:
@@ -394,16 +397,16 @@ def google_client_kwargs(context: ModelContext, model_name: str = "gemini-2.5-fl
     """The arguments of a google.genai Client for this context: the workspace's key, or
     GOOGLE_API_KEY where the environment is allowed. Raises NoProviderKey, or
     RuntimeError when the environment has no key either."""
+    from google.genai import types
     credentials = google_credentials(context, model_name)
     if credentials is None:
         api_key = os.getenv("GOOGLE_API_KEY")
         if not api_key:
             raise RuntimeError("GOOGLE_API_KEY not configured")
-        return {"api_key": api_key}
-    from google.genai import types
+        return {"api_key": api_key, "http_options": types.HttpOptions(api_version=GOOGLE_API_VERSION)}
     base_url, api_version = google_endpoint(credentials)
     return {"api_key": credentials.api_key, "vertexai": False,
-            "http_options": types.HttpOptions(base_url=base_url, api_version=api_version)}
+            "http_options": types.HttpOptions(base_url=base_url, api_version=api_version or GOOGLE_API_VERSION)}
 
 
 # A version at the end of the path, as ADK reads one off a Google URL (v1, v1beta, v1beta1, v2)
