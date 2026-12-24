@@ -54,8 +54,9 @@ backups, and the conversations inside a standalone build.
 ### 1. One function deletes a conversation
 
 `delete_conversation(app_name, user_id, session_id)`, always by the whole key. Retention,
-`store: false` and the dashboard's delete all use it, so a deletion by hand becomes
-complete too.
+`store: false`, the dashboard's delete, and a client's `DELETE
+/apps/{app}/users/{user}/sessions/{session}` through the auth server all use it, so a
+deletion by hand becomes complete too.
 
 It has two halves, because only the agent server holds the artifact service (the
 in-memory one lives nowhere else) and the open checkpointer:
