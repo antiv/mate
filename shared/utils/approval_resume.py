@@ -21,6 +21,9 @@ Resuming runs in a thread, so a slow agent doesn't hold up the click; the row sa
   (TriggerRunner.deliver_after_approval). Storing the outcome and that check happen
   under one lock, so of two resumes of one session finishing together, only the
   last routes the output;
+- the reply to a person on a chat platform is posted to their conversation
+  (channels.post_answer), and what the platform refused is noted on the request
+  (delivery_error). Each request's reply is posted, as each is an answer in the chat;
 - any other run's reply stays in its session.
 """
 
@@ -134,6 +137,11 @@ def resume(request: Dict[str, Any], confirmed: bool) -> Dict[str, Any]:
                    and not approval_service.waiting_in_session(request["session_id"]))
     if deliver:
         get_trigger_runner().deliver_after_approval(request["trigger_id"], reply)
+    elif reply:
+        from . import channels
+        posted, why = channels.post_answer(request, reply)
+        if not posted and why:
+            approval_service.note_undelivered(request["id"], why)
     return {"status": approval_service.RESUME_OK, "reply": reply}
 
 

@@ -74,6 +74,9 @@ Telegram to stop sending them.
   operator's answer is posted to the chat as "Support team (a person from the team):
   ..." at once. A notice that the assistant is back comes the same way.
 
+- **Approval:** when a request the agent made here is decided or expires, its answer is
+  posted to the chat ([The answer in a channel](approvals.md#the-answer-in-a-channel)).
+
 Each Telegram user is a person of their own for the agent's memory and rate limits.
 
 ## Approvals and linking your account

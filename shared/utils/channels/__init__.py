@@ -46,6 +46,7 @@ class Place:
     session_id: str               # the MATE session of the conversation
     thread: Optional[str] = None  # the thread to answer in, if any
     private: bool = False         # a direct message to the bot, not a group
+    ref: Optional[str] = None     # given back by a platform that refuses the message only later
 
 
 class ChannelAdapter:
@@ -68,10 +69,15 @@ class ChannelAdapter:
         raise NotImplementedError
 
     async def send(self, integration: Dict[str, Any], place: Place, text: str,
-                   cards: bool = True) -> None:
+                   cards: bool = True) -> Optional[str]:
         """Post `text` to the place; with cards, the agent's cards as the platform's
-        own buttons and fields."""
+        own buttons and fields. None once sent, else why the platform refused it."""
         raise NotImplementedError
+
+    def place_of(self, found: Dict[str, Any]) -> Optional[Tuple[Optional[str], Place]]:
+        """The team id (ChannelIntegration.team_id) and the place of a conversation of this
+        platform, read from its user_id and session_id; None when it is none."""
+        return None
 
     def before_run(self, integration: Dict[str, Any], user_id: str, platform_user: str) -> None:
         """Anything to do before the person's first run, such as carrying roles over."""
@@ -191,6 +197,47 @@ def post_event(found: Dict[str, Any], event: Dict[str, Any]) -> Tuple[bool, Opti
     except Exception as e:
         logger.warning("Hand-over %s: not posted to %s: %s", found.get("id"), adapter.platform, e)
         return False, type(e).__name__
+
+
+def post_answer(request: Dict[str, Any], text: str) -> Tuple[bool, Optional[str]]:
+    """Post the agent's answer after an approval request was decided to the conversation
+    the request came from (approval_service.snapshot). (True, None) when posted; (False,
+    None) when the run is no channel's; (False, why) when it could not be. Never raises.
+    Blocking, and not for a thread with a running event loop."""
+    adapter = adapter_for(request.get("source"))
+    found = adapter.place_of(request) if adapter else None
+    if found is None:
+        return False, None
+    team_id, place = found
+    try:
+        integration = active_integration(adapter.platform, team_id)
+        # The conversation's own bot, unless it has gone to another workspace since
+        if (not integration or not integration.bot_token
+                or workspace_of_agent(integration.agent_name) != request.get("workspace_id")):
+            return False, f"the workspace has no active {adapter.platform} integration for this conversation"
+        place.ref = approval_ref(request["id"])
+        why = asyncio.run(adapter.send(
+            {"id": integration.id, "agent_name": integration.agent_name, "bot_token": integration.bot_token,
+             "team_id": integration.team_id, "project_id": integration.project_id}, place, text))
+        return why is None, why
+    except Exception as e:
+        logger.warning("Approval request %s: the answer was not posted to %s: %s",
+                       request.get("id"), adapter.platform, e)
+        return False, type(e).__name__
+
+
+_APPROVAL_REF = "mate_approval:"
+
+
+def approval_ref(request_id: int) -> str:
+    """Place.ref of the answer to an approval request."""
+    return f"{_APPROVAL_REF}{request_id}"
+
+
+def approval_of_ref(ref: Any) -> Optional[int]:
+    """The approval request a Place.ref names, else None."""
+    number = ref[len(_APPROVAL_REF):] if isinstance(ref, str) and ref.startswith(_APPROVAL_REF) else ""
+    return int(number) if number.isascii() and number.isdigit() else None
 
 
 async def over_limit(adapter: ChannelAdapter, integration: Dict[str, Any], user_id: str) -> bool:

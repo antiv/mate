@@ -209,7 +209,7 @@ class TelegramAdapter(ChannelAdapter):
         return f"telegram_w{workspace_id}_{bot}_{platform_user}"
 
     async def send(self, integration: Dict[str, Any], place: Place, text: str,
-                   cards: bool = True) -> None:
+                   cards: bool = True) -> Optional[str]:
         markup = None
         if cards:
             text, markup = build_reply(text)
@@ -223,7 +223,15 @@ class TelegramAdapter(ChannelAdapter):
             answer = await call(integration["bot_token"], "sendMessage", body)
             if not answer.get("ok"):
                 logger.error("Telegram sendMessage failed: %s", answer.get("description"))
-                return
+                return f"Telegram: {answer.get('description', 'refused')}"
+        return None
+
+    def place_of(self, found: Dict[str, Any]) -> Optional[Tuple[Optional[str], Place]]:
+        target = target_of(found)
+        if target is None:
+            return None
+        bot, chat, topic = target
+        return bot, Place(chat=chat, session_id=found["session_id"], thread=topic)
 
     async def decide(self, integration: Dict[str, Any], payload: Dict[str, Any]) -> None:
         """payload is the click's callback_query (telegram_approvals.decide)."""

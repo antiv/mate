@@ -276,7 +276,8 @@ def _build_reply(text: str) -> Tuple[str, Optional[List[Dict[str, Any]]]]:
 
 
 async def _post_reply(bot_token: str, channel: str, text: str,
-                      thread_ts: Optional[str], blocks: Optional[list] = None) -> None:
+                      thread_ts: Optional[str], blocks: Optional[list] = None) -> Optional[str]:
+    """Post a message. None once sent, else why Slack refused it."""
     payload = {"channel": channel, "text": text}
     if blocks:
         payload["blocks"] = blocks
@@ -288,6 +289,8 @@ async def _post_reply(bot_token: str, channel: str, text: str,
         data = resp.json()
         if not data.get("ok"):
             logger.error("Slack chat.postMessage failed: %s", data.get("error"))
+            return f"Slack: {data.get('error', 'refused')}"
+    return None
 
 
 def _conversation_ids(team_id: str, channel: str, thread_ts: Optional[str], is_dm: bool) -> Tuple[str, Optional[str]]:

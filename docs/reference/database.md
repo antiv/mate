@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**59** tables defined in `shared/utils/models.py`; migrations are at **V083**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**59** tables defined in `shared/utils/models.py`; migrations are at **V084**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -101,6 +101,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V081 | trace span session | ✓ | ✓ | ✓ |
 | V082 | conversation retention | ✓ | ✓ | ✓ |
 | V083 | conversation deletions | ✓ | ✓ | ✓ |
+| V084 | approval delivery error | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -565,6 +566,7 @@ Model `ApprovalRequest`. A tool call an agent paused on for approval (require_co
 | `answered_at` | `DateTime` | — | — | — |
 | `a2a_task_id` | `String(255)` | — | — | The A2A task the run serves, for an A2A run: the decision resumes that task (V060) |
 | `matched_rule` | `String(600)` | — | — | The condition of the rule that made the call ask (require_confirmation.rules, V061) |
+| `delivery_error` | `String(500)` | — | — | Why the answer after the decision didn't reach the person's channel (V084) |
 
 ## `system_settings`
 

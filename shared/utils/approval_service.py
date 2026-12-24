@@ -62,6 +62,7 @@ RESUMING = "resuming"
 RESUME_OK = "ok"
 RESUME_ERROR = "error"
 MAX_RESULT_CHARS = 4_000
+MAX_DELIVERY_ERROR = 500
 
 DEFAULT_EXPIRE_MINUTES = 24 * 60
 
@@ -585,7 +586,7 @@ def snapshot(row: ApprovalRequest) -> Dict[str, Any]:
     return {"id": row.id, "app_name": row.app_name, "user_id": row.user_id,
             "session_id": row.session_id, "confirmation_call_id": row.confirmation_call_id,
             "source": row.source, "trigger_id": row.trigger_id, "status": row.status,
-            "a2a_task_id": row.a2a_task_id}
+            "a2a_task_id": row.a2a_task_id, "workspace_id": row.workspace_id}
 
 
 DECISIONS = {"approve": True, "reject": False}
@@ -784,6 +785,28 @@ def finish_resume(request_id: int, status: str, result: Optional[str]) -> None:
         session.commit()
     except Exception as e:
         logger.warning("Resume outcome not stored for request %s: %s", request_id, e)
+        try:
+            session.rollback()
+        except Exception:
+            pass
+    finally:
+        session.close()
+
+
+def note_undelivered(request_id: int, why: str, session_prefix: str = "") -> None:
+    """Store why the answer after the decision didn't reach the person's channel.
+    session_prefix: only for a request of a session that starts with it."""
+    session = _session()
+    if not session:
+        return
+    try:
+        session.execute(update(ApprovalRequest).where(
+            ApprovalRequest.id == request_id,
+            ApprovalRequest.session_id.startswith(session_prefix, autoescape=True),
+        ).values(delivery_error=why[:MAX_DELIVERY_ERROR]))
+        session.commit()
+    except Exception as e:
+        logger.warning("Undelivered answer not stored for request %s: %s", request_id, e)
         try:
             session.rollback()
         except Exception:

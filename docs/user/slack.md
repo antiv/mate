@@ -141,6 +141,10 @@ The same setting carries **Approve** and **Reject** on a request waiting for app
 when an agent sends its requests to a Slack channel. That needs the `users:read` and
 `users:read.email` scopes too: see [Deciding in Slack](approvals.md#deciding-in-slack).
 
+When a request made in a Slack conversation is decided or expires, the agent's answer is
+posted to that thread or direct message: see
+[The answer in a channel](approvals.md#the-answer-in-a-channel).
+
 ## What the agent keeps about you
 
 A person can see and delete what the agent keeps about them with `/memories` and

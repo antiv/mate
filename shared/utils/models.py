@@ -962,6 +962,8 @@ class ApprovalRequest(Base):
     a2a_task_id = Column(String(255), nullable=True)
     # The condition of the rule that made the call ask (require_confirmation.rules, V061)
     matched_rule = Column(String(600), nullable=True)
+    # Why the answer after the decision didn't reach the person's channel (V084)
+    delivery_error = Column(String(500), nullable=True)
 
     def get_tool_args(self) -> Any:
         if not self.tool_args:
@@ -995,6 +997,7 @@ class ApprovalRequest(Base):
             'note': self.note,
             'resume_status': self.resume_status,
             'resume_result': self.resume_result,
+            'delivery_error': self.delivery_error,
             'approver': self.approver or 'chat',
         }
 
