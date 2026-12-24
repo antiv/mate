@@ -4,6 +4,8 @@ Basic dashboard endpoints without complex service dependencies
 """
 
 import asyncio
+import csv
+import io
 import json
 import logging
 import math
@@ -19,7 +21,7 @@ from typing import Dict, Any, Iterator, List, Optional, Set, Tuple
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from fastapi import Body, FastAPI, Request, HTTPException, Depends, Form, File, UploadFile, Query
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -1764,6 +1766,31 @@ class DashboardServer:
         finally:
             session.close()
     
+    # The most rows GET /dashboard/api/usage/logs/export answers, the newest of the period
+    USAGE_EXPORT_MAX_ROWS = 10000
+    USAGE_EXPORT_COLUMNS = ("timestamp", "request_id", "user_id", "origin", "agent_name", "model_name",
+                            "model_group", "prompt_tokens", "response_tokens", "cost_usd", "status")
+
+    def _visible_usage_logs(self, ctx: RequestContext, view: Optional[int], hours: int, limit: int,
+                            page: int = 1, agent_name: Optional[str] = None) -> Dict[str, Any]:
+        """The token usage logs the caller may see, as the Raw Data table and its export
+        show them alike: a member's own, everyone's for an admin, of the `view`'s
+        workspace (_view_workspace)."""
+        result = self._get_token_usage_logs(hours, limit, page,
+                                            user_id=None if ctx.is_admin else ctx.user_id,
+                                            workspace_id=view, agent_name=agent_name)
+        if "logs" in result:
+            self._with_workspaces(result["logs"], [log["workspace_id"] for log in result["logs"]], view)
+        return result
+
+    @staticmethod
+    def _csv_cell(value: Any) -> Any:
+        """A CSV cell a spreadsheet shows as it is: a text that it would run as a formula
+        gets a ' in front. Numbers stay numbers, and None is an empty cell."""
+        if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return f"'{value}"
+        return value
+
     # The longest period whose usage is also given by the hour
     USAGE_BY_HOUR_MAX_HOURS = 24 * 31
 
@@ -5376,6 +5403,7 @@ class DashboardServer:
                 "is_admin": is_admin,
                 "current_user_id": current_user_id,
                 "min_rated_for_cost": self.MIN_RATED_FOR_COST,
+                "export_max_rows": self.USAGE_EXPORT_MAX_ROWS,
             })
 
         @self.app.get("/dashboard/rate-limits", response_class=HTMLResponse, tags=["Dashboard - Pages"])
@@ -6010,12 +6038,32 @@ class DashboardServer:
             view = self._view_workspace(ctx, all_workspaces)
             if agent_name:
                 self._require_in_workspace(ctx, agent_name=agent_name)
-            result = self._get_token_usage_logs(hours, limit, page,
-                                                user_id=None if ctx.is_admin else ctx.user_id,
-                                                workspace_id=view, agent_name=agent_name or None)
-            if "logs" in result:
-                self._with_workspaces(result["logs"], [log["workspace_id"] for log in result["logs"]], view)
-            return result
+            return self._visible_usage_logs(ctx, view, hours, limit, page, agent_name or None)
+
+        @self.app.get("/dashboard/api/usage/logs/export", tags=["Dashboard - Usage Analytics"])
+        def export_usage_logs(
+            request: Request,
+            ctx: RequestContext = Depends(get_request_context),
+            hours: int = Query(24, ge=1, le=24 * 366),
+            all_workspaces: bool = False,
+        ):
+            """Export the period's token usage logs as CSV, newest first, at most 10,000
+            rows: those GET /dashboard/api/usage/logs lists for the caller; every
+            workspace's, each row with its workspace, with all_workspaces."""
+            view = self._view_workspace(ctx, all_workspaces)
+            result = self._visible_usage_logs(ctx, view, hours, self.USAGE_EXPORT_MAX_ROWS)
+            if "logs" not in result:
+                raise HTTPException(status_code=500, detail="Usage logs could not be read")
+            columns = list(self.USAGE_EXPORT_COLUMNS)
+            if view is None:
+                columns += ["workspace_id", "workspace"]
+            out = io.StringIO()
+            writer = csv.writer(out)
+            writer.writerow(columns)
+            writer.writerows([self._csv_cell(log[column]) for column in columns] for log in result["logs"])
+            # The byte order mark tells Excel the file is UTF-8
+            return Response(content=out.getvalue().encode("utf-8-sig"), media_type="text/csv",
+                            headers={"Content-Disposition": "attachment; filename=usage_logs.csv"})
 
         @self.app.get("/dashboard/api/rate-limits", tags=["Dashboard - Rate Limits"])
         def get_rate_limits_api(request: Request, ctx: RequestContext = Depends(get_request_context), scope: Optional[str] = None):

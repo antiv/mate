@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Export CSV on the Usage page's Raw Data** (#645): the model calls of the chosen period with their tokens and cost, newest first, at most 10,000. A member's file has their own calls only, as the table does.
+
 ## [2.6.0] - 2026-12-24
 
 2.6 makes MATE a secure backend for client apps (#649): a mobile or desktop app calls an agent with a key that may be in the app, gets JSON it can read, and its conversations aren't kept longer than they need to be.

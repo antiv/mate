@@ -1,7 +1,8 @@
 /**
  * Usage page — MATE Dashboard. Analytics: the figures come with the page (#usageData),
  * drawn as charts in the theme's colours and a table of the agents. Raw Data: the API
- * pages the token usage logs of the period (GET /dashboard/api/usage/logs), newest first.
+ * pages the token usage logs of the period (GET /dashboard/api/usage/logs), newest first,
+ * and Export CSV downloads them (GET /dashboard/api/usage/logs/export).
  * The period and the page size are remembered in the browser.
  */
 
@@ -177,11 +178,20 @@ const UsagePage = (function () {
         });
     }
 
+    /** Says when the period has more calls than the export holds. */
+    function _showExportLimit(total) {
+        const max = Number(el('exportCsvLink').dataset.maxRows);
+        el('exportLimit').textContent = total > max
+            ? `The export has the newest ${max.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} logs` : '';
+    }
+
     async function _fetchLogs({ page, limit }) {
+        el('exportCsvLink').href = mateScope.url(`/dashboard/api/usage/logs/export?hours=${_hours()}`);
         const resp = await fetch(mateScope.url(`/dashboard/api/usage/logs?hours=${_hours()}&limit=${limit}&page=${page}`));
         if (!resp.ok) throw new Error(`Server returned ${resp.status}`);
         const result = await resp.json();
         if (result.error) throw new Error(result.error);
+        _showExportLimit(result.total_records || 0);
         logs.clear();
         (result.logs || []).forEach((l) => logs.set(String(l.id), l));
         return { rows: result.logs || [], total: result.total_records || 0 };
