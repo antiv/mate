@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- **Export CSV on the Usage page's Raw Data** (#645): the model calls of the chosen period with their tokens and cost, newest first, at most 10,000. A member's file has their own calls only, as the table does.
-
 ## [2.6.0] - 2026-12-24
 
 2.6 makes MATE a secure backend for client apps (#649): a mobile or desktop app calls an agent with a key that may be in the app, gets JSON it can read, and its conversations aren't kept longer than they need to be.
@@ -33,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Session Tracking deletes several conversations at once** (#663): those you tick, or those of one agent or all with no message in the last N days. It says how many before it deletes. The list can be narrowed to one agent.
 - **Image editing** (#373, #641): with **Image Editing** ticked, an agent changes the image a person attached, one at a web address, or one it made earlier in the conversation. It needs a model that can edit; `dall-e-3`, the built-in default, can't. See `docs/user/tools-and-mcp.md`
 - **Knowledge sources read PowerPoint and Excel files** (#646, #654, by Amaann190): the text of a `.pptx`'s slides in order, and each sheet of an `.xlsx` with its rows. An upload, a Drive folder and an S3 bucket take them.
+- **Export CSV on the Usage page's Raw Data** (#645, #669, by Amaann190): the model calls of the chosen period with their tokens and cost, newest first, at most 10,000. A member's file has their own calls only, as the table does.
 - **`release_check` checks more on real models** (#649, part 6; #665): tools, a hand-off, an app key, JSON, a PDF, `store: false` and, when asked, image editing, on both runtimes. See `docs/dev/releases.md`
 
 ### Changed
