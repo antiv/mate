@@ -55,7 +55,7 @@ don't: old agents, encrypted keys, a few thousand sessions.
 
 ```bash
 python -m scripts.release_check ~/prod.dump --model-key OPENROUTER_API_KEY \
-  --image-model openrouter/google/gemini-2.5-flash-image
+  --image-model openrouter/google/gemini-3.1-flash-lite-image
 ```
 
 The dump is a custom-format dump (`pg_dump -Fc`) of the PostgreSQL database. It stays

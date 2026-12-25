@@ -151,7 +151,7 @@ class TestImageEditing(unittest.TestCase):
 
     def test_openrouter_goes_through_the_edit_call(self):
         self._edit(_Context([_message("user", PNG)]), setting={"model": "nano-banana"})
-        self.assertEqual(self.call.call_args.kwargs["model"], "openrouter/google/gemini-2.5-flash-image")
+        self.assertEqual(self.call.call_args.kwargs["model"], "openrouter/google/gemini-3.1-flash-lite-image")
 
     def test_a_model_that_cannot_edit(self):
         # LiteLLM's own refusal, before any request; and dall-e-3, the default model

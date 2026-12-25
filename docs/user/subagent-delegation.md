@@ -138,7 +138,7 @@ Enable the tool on any agent in `tool_config`:
   "subagent_delegation": {
     "max_subagents": 4,
     "timeout_seconds": 60.0,
-    "default_model": "gemini-2.5-flash"
+    "default_model": "gemini-3.5-flash-lite"
   }
 }
 ```
@@ -147,7 +147,7 @@ Enable the tool on any agent in `tool_config`:
 |---|---|---|---|
 | `max_subagents` | integer | `5` | Maximum number of subtasks that can be executed concurrently in a single call. Extra tasks are capped. |
 | `timeout_seconds` | float | `60.0` | Maximum execution time in seconds for each subagent, at most 90. If a subagent times out, other tasks continue uninterrupted. |
-| `default_model` | string | `null` | Default model for subagents if not specified by the task. Without it, the parent agent's model, then `GEMINI_MODEL`, then `gemini-2.5-flash`. |
+| `default_model` | string | `null` | Default model for subagents if not specified by the task. Without it, the parent agent's model, then `GEMINI_MODEL`, then `gemini-3.5-flash-lite`. |
 
 ---
 
@@ -164,7 +164,7 @@ Each item in `tasks` accepts:
 | `instruction` | string | **Yes** | Detailed instructions and goal for this subagent. |
 | `role` | string | No | Persona or specialty (e.g. `Market Analyst`, `Python Engineer`). |
 | `tools` | list[string] | No | Names of tools needed by the subagent (e.g. `["google_search", "browser", "code_executor"]`). |
-| `model` | string | No | Model override (e.g. `gemini-2.5-flash`, `openrouter/deepseek/deepseek-chat`, `ollama_chat/llama3.2`). |
+| `model` | string | No | Model override (e.g. `gemini-3.5-flash-lite`, `openrouter/deepseek/deepseek-chat`, `ollama_chat/llama3.2`). |
 
 A subagent on the parent agent's own model also uses the parent's **Model Base URL**
 and **Model API Key**, read the same way as for the parent: a `${VAR}` key is read

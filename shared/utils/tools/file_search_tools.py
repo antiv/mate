@@ -155,7 +155,7 @@ def upload_file_to_store(
 def query_file_search(
     question: str,
     store_names: List[str] = None,
-    model: str = "gemini-2.5-flash",
+    model: str = "gemini-3.5-flash-lite",
     tool_context: ToolContext = None,
     context: Optional[ModelContext] = None,
 ) -> str:
@@ -169,7 +169,7 @@ def query_file_search(
         question: The question to ask about the files in the stores
         store_names: List of File Search store names (e.g., ["fileSearchStores/abc123"])
                     If not provided, will try to get from agent's tool_config
-        model: Gemini model to use (default: "gemini-2.5-flash")
+        model: Gemini model to use (default: "gemini-3.5-flash-lite")
         tool_context: Optional tool context
         context: The agent the query is for: it runs on its workspace's key
     
@@ -302,7 +302,7 @@ def create_file_search_tools_from_config(config: Dict[str, Any]) -> List[Any]:
             return []
         
         # Get model from config or use default
-        model = file_search_config.get('model', 'gemini-2.5-flash')
+        model = file_search_config.get('model', 'gemini-3.5-flash-lite')
         context = model_context_of(config)
         
         # Create a tool function with store_names bound

@@ -469,9 +469,9 @@ calls before the conversation, and how the server keeps its context. An agent of
 workspace, a sub-agent, or one the person's roles don't allow, answers 404.
 
 ```json
-{"agent": "bot", "model": "gemini/gemini-2.5-flash", "context_window": 1048576,
+{"agent": "bot", "model": "gemini/gemini-3.5-flash-lite", "context_window": 1048576,
  "compaction": {"enabled": true, "mode": "invocations", "interval": 3, "overlap_size": 1,
-                "token_threshold": null, "summarizer_model": "gemini/gemini-2.5-flash"},
+                "token_threshold": null, "summarizer_model": "gemini/gemini-3.5-flash-lite"},
  "cache": {"enabled": true, "min_tokens": 2048, "ttl_seconds": 600, "cache_intervals": 5},
  "setup_breakdown": {"system_prompt_tokens": 620, "server_tool_catalog_tokens": 5500,
                      "server_mcp_tokens": 1200, "skills_tokens": 2800, "memories_tokens": 450}}
@@ -594,7 +594,7 @@ answers the person's own model calls in the workspace, newest first (a workspace
 owner or admin gets everyone's):
 
 ```json
-{"logs": [{"id": 1, "agent_name": "bot", "model_name": "gemini/gemini-2.5-flash",
+{"logs": [{"id": 1, "agent_name": "bot", "model_name": "gemini/gemini-3.5-flash-lite",
            "prompt_tokens": 120, "response_tokens": 30, "thoughts_tokens": 0,
            "cost_usd": 0.001, "status": "SUCCESS", "timestamp": "2026-12-05T10:00:00", ...}],
  "total_records": 1, "current_page": 1, "total_pages": 1, "page_size": 200}

@@ -231,7 +231,7 @@ Each change is written to the workspace's audit log, as `provider_key.set` or
 ### Image model
 
 An owner or admin of the workspace sets the model its agents' image tool uses when
-it names none, for example `openrouter/google/gemini-2.5-flash-image`. Empty uses the
+it names none, for example `openrouter/google/gemini-3.1-flash-lite-image`. Empty uses the
 installation's, from the [Settings](settings.md) page. **In use** shows the model
 agents get and where it comes from. A change is written to the audit log as
 `workspace_setting.update`.

@@ -62,7 +62,7 @@ def create_fallback_agent(agent_context_name: str = "MATE", error_message: str =
     return _FallbackAgent(
         name="mate_fallback_agent",
         model=create_model(
-            model_name="openrouter/google/gemini-2.5-flash-lite",
+            model_name="openrouter/google/gemini-3.5-flash-lite",
             context=ModelContext(),
         ),
         description="Fallback agent that informs users about missing database configuration.",

@@ -70,7 +70,7 @@ Every environment variable the code reads: **154** in total. Descriptions come f
 | `EVAL_REGRESSION_WEBHOOK_URL` | — | POST target for eval regression reports | `shared/utils/dashboard/dashboard_server.py` |
 | `EVENT_LOOP_LAG_WARN_MS` | `250` | Event loop lag: a warning in the log, with the requests in flight, when the auth server's event loop is held longer than this. While it is held, every request waits, a client's included. 0 turns the warning off; the Prometheus histogram mate_event_loop_lag_seconds stays. | `server/loop_monitor.py` |
 | `GEMINI_API_KEY` | — | Google Gemini key (falls back to GOOGLE_API_KEY) | `shared/utils/embedding_service.py`, `shared/utils/langgraph/model_factory.py`, `shared/utils/model_groups.py` +1 more |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Default Gemini model | `server/workspace_model_routes.py`, `shared/utils/agent_generator.py`, `shared/utils/langgraph/model_factory.py` +2 more |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Default Gemini model | `server/workspace_model_routes.py`, `shared/utils/agent_generator.py`, `shared/utils/langgraph/model_factory.py` +2 more |
 | `GITHUB_CLIENT_ID` | — | GitHub (OAuth 2.0) — create at https://github.com/settings/developers Authorization callback URL: https://<your-domain>/auth/callback/github | `server/oauth_routes.py` |
 | `GITHUB_CLIENT_SECRET` | — | — | `server/oauth_routes.py` |
 | `GOOGLE_API_KEY` | — | — | `shared/utils/embedding_service.py`, `shared/utils/langgraph/model_factory.py`, `shared/utils/model_groups.py` +2 more |
@@ -82,7 +82,7 @@ Every environment variable the code reads: **154** in total. Descriptions come f
 | `GOOGLE_SERVICE_ACCOUNT_FILE` | `service-account-key.json` | Service-account key for Google tools | `shared/utils/tools/google_calendar_tools.py`, `shared/utils/tools/google_drive_tools.py` |
 | `GOOGLE_SERVICE_ACCOUNT_INFO` | — | — | `shared/utils/mcp/google_drive_mcp_server.py`, `shared/utils/tools/google_calendar_tools.py`, `shared/utils/tools/google_drive_tools.py` |
 | `IMAGE_ALLOW_PRIVATE_NETWORK` | `false` | let the image tool download from private/loopback addresses (a local image model) | `shared/utils/tools/image_tools.py` |
-| `IMAGE_MODEL` | — | Default model for the image tool when an agent names none: any LiteLLM image model, e.g. gpt-image-1, gemini/gemini-2.5-flash-image or black_forest_labs/flux-pro-1.1 (needs BFL_API_KEY). The dashboard's Settings page overrides it. Unset: dall-e-3. | `shared/utils/dashboard/dashboard_server.py`, `shared/utils/tools/image_tools.py` |
+| `IMAGE_MODEL` | — | Default model for the image tool when an agent names none: any LiteLLM image model, e.g. gpt-image-1, gemini/gemini-3.1-flash-lite-image or black_forest_labs/flux-pro-1.1 (needs BFL_API_KEY). The dashboard's Settings page overrides it. Unset: dall-e-3. | `shared/utils/dashboard/dashboard_server.py`, `shared/utils/tools/image_tools.py` |
 | `KNOWLEDGE_EMBEDDING_MODEL` | `off` | Embedding model for the knowledge store's sources (litellm format), apart from memory blocks' EMBEDDING_MODEL. off (the default): a source is searched by keyword until a model is named here or on the source; naming one later embeds its chunks. | `shared/utils/knowledge_store.py` |
 | `KNOWLEDGE_SCAN_MAX_CHUNKS` | `20000` | Embedded chunks a project may hold where the database has no vector extension (MySQL, or PostgreSQL without pgvector), whose vectors are scanned. | `shared/utils/knowledge_store.py` |
 | `LLAMACPP_BASE_URL` | `http://localhost:8080/v1` | — | `shared/utils/langgraph/model_factory.py`, `shared/utils/utils.py` |

@@ -48,7 +48,7 @@ created by a database migration, so every installation has it. Open it on the
 **Agents** page like any other agent.
 
 - **Choose the model**, or a [model group](model-groups.md), under **Model** on the agent's page. It starts with none set, which
-  means the server's default model (`GEMINI_MODEL`, or `gemini-2.5-flash`). A fallback
+  means the server's default model (`GEMINI_MODEL`, or `gemini-3.5-flash-lite`). A fallback
   model and a custom endpoint and key can be set the same way as for any agent; see
   [Agents](agents.md).
 - **Change who may use it** under **Allowed roles**.

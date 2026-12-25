@@ -25,7 +25,7 @@
       "mcp_servers_config": "",
       "parent_agents": [],
       "allowed_for_roles": "[  \"admin\",  \"user\"]",
-      "tool_config": "{\r\n  \"image_tools\": {\r\n    \"model\": \"openrouter/google/gemini-2.5-flash-image\"\r\n  }\r\n}",
+      "tool_config": "{\r\n  \"image_tools\": {\r\n    \"model\": \"openrouter/google/gemini-3.1-flash-lite-image\"\r\n  }\r\n}",
       "guardrail_config": null,
       "disabled": false,
       "hardcoded": false

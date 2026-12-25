@@ -206,7 +206,7 @@ prompts: which model answers best for the money, or whether new instructions hel
 2. Set up each variant. A variant starts from the agent's **current config** or a
    stored **version**, and can change:
    - the **model** (any model name the agent could use, such as
-     `openrouter/google/gemini-2.5-flash-lite`);
+     `openrouter/google/gemini-3.5-flash-lite`);
    - the **instructions**. **Edit the current instructions** copies them in to start
      from. Empty fields keep what the start has.
 3. **Run**. The variants answer one after the other.
