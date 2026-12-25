@@ -1,7 +1,7 @@
 # Design: a sandbox for code
 
-Status: step 2.1 of the 2.7 plan (#672), before code. The maintainer answered questions 2 and
-3 at the end on 2026-12-25; the first is still open.
+Status: step 2.1 of the 2.7 plan (#672), before code. The three questions at
+the end were settled by the maintainer on 2026-12-25.
 
 ## Problem
 
@@ -201,13 +201,15 @@ Not tried: macOS, the runner over stdin, and files in and out.
 4. A security review against the table above, `docs/dev/code-executor.md`, a user guide, the
    gVisor steps, and a check in `release_check`.
 
-## Questions
+## Settled questions
 
-1. **Network:** none in the first version? The plan allows addresses an administrator chooses.
-   It needs a proxy of our own, which is the largest single piece and a way out for data.
-   Proposal: none now, and the proxy when somebody asks for it. An agent that needs data
-   from the web already has tools for that, whose result it can pass on.
-2. **An upgrade without a sandbox.** Settled: agents that have `code_executor` go on running
-   on the server, and the choice is on the agent's page. The proposal was that they lose the
-   tool until somebody decides.
-3. **Our own runner** instead of OpenSandbox. Settled: our own.
+Settled by the maintainer on 2026-12-25:
+
+1. **Network:** none in the first version. The addresses an administrator allows, which the plan
+   mentions, need a proxy of our own: the largest single piece, and a way out for data. It
+   comes when somebody has a need for it. An agent that needs data from the web has tools for
+   that, whose result it can pass on.
+2. **An upgrade without a sandbox:** agents that have `code_executor` go on running on the
+   server, and the choice is on the agent's page. The proposal was that they lose the tool
+   until somebody decides.
+3. **Our own runner** instead of OpenSandbox, as proposed.
