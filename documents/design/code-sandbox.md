@@ -1,7 +1,7 @@
 # Design: a sandbox for code
 
-Status: step 2.1 of the 2.7 plan (#672), before code. Three questions for the maintainer are
-at the end.
+Status: step 2.1 of the 2.7 plan (#672), before code. The maintainer answered questions 2 and
+3 at the end on 2026-12-25; the first is still open.
 
 ## Problem
 
@@ -113,11 +113,23 @@ uses the developer's own Docker, as the developer does in a terminal.
 |---|---|
 | unset | the socket folder, when it is there; otherwise no sandbox |
 | `docker` | `docker run` for each run. Refused when MATE itself runs in a container: that would need the socket |
-| `host` | no sandbox: code runs on the server as in 2.6. Logged at every start, and shown on the agent's page |
 
-**Without a sandbox and without `host`, an agent doesn't get the tool.** The log and the agent's
-page say why. This is a breaking change for whoever uses `code_executor` today, and the
-upgrade notes start with it.
+## Where an agent's code runs
+
+A setting of the agent, `code_executor.run_in`, chosen on its page:
+
+| `run_in` | |
+|---|---|
+| `sandbox` | in the sandbox. Without one on the installation the agent doesn't get the tool, and the log and its page say why |
+| `server` | on the server, as in 2.6 |
+
+- **An agent that has `code_executor` at the upgrade gets `server`,** by a migration, so nothing
+  changes for it until somebody chooses the sandbox. Its page and the log say what `server`
+  means: the code can read the server's keys, and with them people's connected accounts.
+- **An agent that gets the tool later** starts with `sandbox`.
+- Only a platform administrator changes it, as with the rest of the tool.
+- An imported agent, a template or an older version without the field counts as `sandbox`: it
+  may come from somebody else. Restoring a version from before the upgrade asks for the choice.
 
 ## The tools
 
@@ -144,7 +156,7 @@ later backend use the same one.
 
 One rule can become narrower: a tree with `code_executor` can't have a tool that acts as the
 user (`tools-as-the-user.md`). In the sandbox the code can't read the key or send anything out,
-so the rule is needed only with `host`.
+so the rule is needed only with `server`.
 
 ## What it stops, and what it doesn't
 
@@ -183,8 +195,8 @@ Not tried: macOS, the runner over stdin, and files in and out.
 
 1. The image and the runner, the service in both compose files, the build in CI, and
    `sandbox.run` with its tests.
-2. `code_executor` and the skills' scripts through it, `MATE_SANDBOX`, and what the agent's page
-   says.
+2. `code_executor` and the skills' scripts through it, `MATE_SANDBOX`, `run_in` with its
+   migration, and the choice on the agent's page.
 3. Files in and out.
 4. A security review against the table above, `docs/dev/code-executor.md`, a user guide, the
    gVisor steps, and a check in `release_check`.
@@ -195,7 +207,7 @@ Not tried: macOS, the runner over stdin, and files in and out.
    It needs a proxy of our own, which is the largest single piece and a way out for data.
    Proposal: none now, and the proxy when somebody asks for it. An agent that needs data
    from the web already has tools for that, whose result it can pass on.
-2. **An upgrade without a sandbox:** the agent loses the tool until the administrator adds the
-   service or sets `MATE_SANDBOX=host`? Proposal: yes. The other way, code goes on running
-   on the server without anyone deciding it.
-3. **Our own runner** instead of OpenSandbox? Proposal: yes, for the reasons above.
+2. **An upgrade without a sandbox.** Settled: agents that have `code_executor` go on running
+   on the server, and the choice is on the agent's page. The proposal was that they lose the
+   tool until somebody decides.
+3. **Our own runner** instead of OpenSandbox. Settled: our own.
