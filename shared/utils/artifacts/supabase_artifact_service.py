@@ -15,6 +15,8 @@ from google.genai import types
 from .. import settings
 from typing_extensions import override
 
+from shared.utils.path_safety import refuse_path_steps
+
 logger = logging.getLogger(__name__)
 
 
@@ -89,6 +91,7 @@ class SupabaseArtifactService(BaseArtifactService):
     ) -> str:
         """Construct the storage key/path for an artifact."""
         # Prepend 'public' to match RLS policy requirement for anon access
+        refuse_path_steps(app_name, user_id, session_id or "", filename.removeprefix("user:"))
         if self._file_has_user_namespace(filename):
             return f"public/{app_name}/{user_id}/user/{filename}/{version}"
         
@@ -253,6 +256,7 @@ class SupabaseArtifactService(BaseArtifactService):
     ) -> list[int]:
         """List all versions of an artifact."""
         # Prepend 'public' to match RLS policy requirement
+        refuse_path_steps(app_name, user_id, session_id or "", filename.removeprefix("user:"))
         if self._file_has_user_namespace(filename):
             prefix = f"public/{app_name}/{user_id}/user/{filename}/"
         else:
