@@ -34,7 +34,7 @@ MATE exposes:
   - Sizes: 1024x1024, 1024x1792, 1792x1024
   - Quality: standard, hd
   - Single image only
-- `generate_image_nano_banana` - Generate images using Nano Banana (Gemini 2.5 Flash Image via OpenRouter) model
+- `generate_image_nano_banana` - Generate images using Nano Banana (Gemini 3.1 Flash Lite Image via OpenRouter) model
   - `asset_name` is accepted and ignored; `model_config` is no longer taken from callers
   - All three go through the agents' image tool path; see [Image generation](image-generation.md). The image is in the answer, as image content; a generation that failed has `isError: true`
 

@@ -393,7 +393,7 @@ def google_credentials(context: ModelContext, model_name: str) -> Optional[Crede
     return credentials
 
 
-def google_client_kwargs(context: ModelContext, model_name: str = "gemini-2.5-flash") -> Dict[str, Any]:
+def google_client_kwargs(context: ModelContext, model_name: str = "gemini-3.5-flash-lite") -> Dict[str, Any]:
     """The arguments of a google.genai Client for this context: the workspace's key, or
     GOOGLE_API_KEY where the environment is allowed. Raises NoProviderKey, or
     RuntimeError when the environment has no key either."""

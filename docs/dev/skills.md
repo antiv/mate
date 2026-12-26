@@ -296,7 +296,7 @@ workspace's answers 404 before the model is called. The answer:
 
 ```json
 {"name": "flutter_reviewer", "type": "llm", "description": "...", "instruction": "...",
- "model_name": "gemini-2.5-flash", "skills": ["dart-style"],
+ "model_name": "gemini-3.5-flash-lite", "skills": ["dart-style"],
  "tool_config": {"skills": ["dart-style"]},
  "generator_model": "openai/gpt-4o", "notes": ["Written by openai/gpt-4o ..."]}
 ```

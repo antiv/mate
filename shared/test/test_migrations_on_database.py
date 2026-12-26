@@ -91,6 +91,10 @@ class TestMigrationsOnDatabase(unittest.TestCase):
         self._migrate()
         self._assert_holds_the_models()
         after = self._rows(before)
+        for agent in before["agents_config"]:  # V086 gives the creative agent another image model
+            if agent["name"] == "creative_agent":
+                agent["tool_config"] = agent["tool_config"].replace("gemini-2.5-flash-image",
+                                                                    "gemini-3.1-flash-lite-image")
         self.assertEqual(after, before)
 
     def test_agents_from_before_2_5_keep_the_profile_tools(self) -> None:
@@ -145,6 +149,34 @@ class TestMigrationsOnDatabase(unittest.TestCase):
         with self.engine.connect() as db:
             self.assertEqual(db.execute(text("SELECT model_name FROM agents_config "
                                              "WHERE name = 'creative_agent'")).scalar(), "openai/gpt-4o")
+
+    def test_the_creative_agents_image_model(self) -> None:
+        """V086: the image model V003 gave the creative agent is replaced, in whatever form
+        its settings were saved, and one an administrator chose isn't."""
+        old, new = "openrouter/google/gemini-2.5-flash-image", "openrouter/google/gemini-3.1-flash-lite-image"
+
+        def settings() -> Dict[str, Any]:
+            with self.engine.connect() as db:
+                return json.loads(db.execute(text("SELECT tool_config FROM agents_config "
+                                                  "WHERE name = 'creative_agent'")).scalar())
+
+        self._migrate(up_to=85)
+        self.assertEqual(settings()["image_tools"], {"model": old})
+        with self.engine.begin() as db:
+            db.execute(text("UPDATE agents_config SET tool_config = :value WHERE name = 'creative_agent'"),
+                       {"value": json.dumps({"image_tools": {"model": old}, "memory_blocks": True}, indent=2)})
+        self._migrate()
+        self.assertEqual(settings(), {"image_tools": {"model": new}, "memory_blocks": True})
+
+    def test_a_creative_agent_with_another_image_model_keeps_it(self) -> None:
+        self._migrate(up_to=85)
+        with self.engine.begin() as db:
+            db.execute(text("UPDATE agents_config SET tool_config = :value WHERE name = 'creative_agent'"),
+                       {"value": '{"image_tools": {"model": "gpt-image-1"}}'})
+        self._migrate()
+        with self.engine.connect() as db:
+            self.assertEqual(db.execute(text("SELECT tool_config FROM agents_config WHERE name = 'creative_agent'"))
+                             .scalar(), '{"image_tools": {"model": "gpt-image-1"}}')
 
     def test_the_hand_over_table(self) -> None:
         """V074 on this database (#587, 5): one open hand-over per conversation, any number

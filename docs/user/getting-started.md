@@ -63,7 +63,7 @@ their own memory blocks and triggers.
    - **Name**: a short identifier, for example `helper`.
    - **Type**: **LLM**.
    - **Model**: leave empty to use the installation's default model, or enter
-     one such as `gemini-2.5-flash` or `openai/gpt-4o`.
+     one such as `gemini-3.5-flash-lite` or `openai/gpt-4o`.
    - **Description**: one sentence about what the agent is for.
    - **Instruction**, in the centre: what the agent should do and how it should behave.
 3. Under **Allowed roles**, type `user` and press Enter. An agent answers only people

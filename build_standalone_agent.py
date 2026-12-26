@@ -382,7 +382,7 @@ DB_PATH=standalone_agent.db
 # --- API Keys (REQUIRED — fill in before running) ---
 # Uncomment and set the keys needed by your agent's model:
 
-# For Gemini models (gemini-2.5-flash, etc.)
+# For Gemini models (gemini-3.5-flash-lite, etc.)
 # GOOGLE_API_KEY=your-gemini-api-key-here
 
 # For OpenRouter models (openrouter/deepseek/..., etc.)

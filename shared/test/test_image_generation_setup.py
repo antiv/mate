@@ -68,7 +68,7 @@ class TestResolveImageModel(unittest.TestCase):
     @patch.dict(os.environ, {}, clear=True)
     def test_nano_banana_means_gemini_flash_image_on_openrouter(self):
         self.assertEqual(it.resolve_image_model("nano-banana")[0],
-                         "openrouter/google/gemini-2.5-flash-image")
+                         "openrouter/google/gemini-3.1-flash-lite-image")
 
     @patch.dict(os.environ, {"GOOGLE_API_KEY": "g"}, clear=True)
     def test_gemini_takes_the_google_key(self):
@@ -95,8 +95,8 @@ class TestToolNames(unittest.TestCase):
         self.assertEqual(it.image_tool_name("gpt-image-1"), "generate_image_gpt_image_1")
         self.assertEqual(it.image_tool_name("dall-e-3"), "generate_image_dall_e_3")
         self.assertEqual(it.image_tool_name("nano-banana"), "generate_image_nano_banana")
-        self.assertEqual(it.image_tool_name("openrouter/google/gemini-2.5-flash-image"),
-                         "generate_image_nano_banana")
+        for model in ("openrouter/google/gemini-2.5-flash-image", "openrouter/google/gemini-3.1-flash-lite-image"):
+            self.assertEqual(it.image_tool_name(model), "generate_image_nano_banana")
 
     def test_any_model_gets_a_valid_name(self):
         self.assertEqual(it.image_tool_name("black_forest_labs/flux-pro-1.1"),

@@ -143,7 +143,7 @@ def list_groups(ctx: RequestContext = Depends(get_api_request_context)) -> Dict[
     session = open_session()
     try:
         return {"groups": groups_for(session, ctx.workspace_id), 
-                "default_model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash")}
+                "default_model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")}
     finally:
         session.close()
 
@@ -285,7 +285,7 @@ def set_image_model(request: Request, body: Dict[str, Any] = Body(...),
             litellm.get_llm_provider(image_model_name(model))
         except Exception:
             raise HTTPException(status_code=400, detail=f"Unknown model '{model}': write it as "
-                                                        "provider/model, e.g. gemini/gemini-2.5-flash-image")
+                                                        "provider/model, e.g. gemini/gemini-3.1-flash-lite-image")
     session = open_session()
     try:
         # Twice at most, as for a key: two first saves at once

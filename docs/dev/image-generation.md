@@ -60,11 +60,11 @@ suggests common ones. This is stored in `tool_config`:
 - A bare name (`dall-e-3`, `gpt-image-1`) is an OpenAI model, with `size: 1024x1024`
   and `n: 1` as defaults (plus `quality: standard` for DALL-E 3), as before.
 - `nano-banana`, the value older agent forms saved, means
-  `openrouter/google/gemini-2.5-flash-image`.
+  `openrouter/google/gemini-3.1-flash-lite-image`.
 
 The agent sees one tool. It is `generate_image` for the default model, and
 otherwise `generate_image_<model>`, with every run of other characters replaced by
-`_` (for example `generate_image_gpt_image_1`). Gemini 2.5 Flash Image through
+`_` (for example `generate_image_gpt_image_1`). Gemini 3.1 Flash Lite Image through
 OpenRouter keeps its old name, `generate_image_nano_banana`, so instructions that
 name it still work. The tool takes only the prompt.
 

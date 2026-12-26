@@ -26,8 +26,8 @@ the new value.
 The image model for agents that have **Image Tools** on but no model of their own.
 
 1. Type a model, or pick one from the suggestions. Any image model LiteLLM supports
-   works, written as `provider/model`: `gemini/gemini-2.5-flash-image`,
-   `openrouter/google/gemini-2.5-flash-image`, `black_forest_labs/flux-pro-1.1`,
+   works, written as `provider/model`: `gemini/gemini-3.1-flash-lite-image`,
+   `openrouter/google/gemini-3.1-flash-lite-image`, `black_forest_labs/flux-pro-1.1`,
    `gpt-image-1`, and so on.
 2. **Save**. A name LiteLLM cannot place is refused with a message.
 

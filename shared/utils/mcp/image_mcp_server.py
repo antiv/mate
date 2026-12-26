@@ -32,7 +32,7 @@ TOOLS = [
         }, "required": ["prompt"]}),
     types.Tool(
         name="generate_image_nano_banana",
-        description="Generate images using Nano Banana (Gemini 2.5 Flash Image) model",
+        description="Generate images using Nano Banana (Gemini 3.1 Flash Lite Image) model",
         input_schema={"type": "object", "properties": {
             "prompt": {"type": "string", "description": "The text prompt to generate the image from"},
             "asset_name": {"type": "string", "description": "Name for the asset to track versions", "default": "generated_image"},

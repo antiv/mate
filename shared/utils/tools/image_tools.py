@@ -83,13 +83,15 @@ def _construct_public_url(app_name: str, user_id: str, session_id: str, filename
 
 
 # Image models are named as for agents, in LiteLLM's provider/model form
-# (gemini/gemini-2.5-flash-image, black_forest_labs/flux-pro-1.1, ...). A bare
+# (gemini/gemini-3.1-flash-lite-image, black_forest_labs/flux-pro-1.1, ...). A bare
 # name (dall-e-3, gpt-image-1) is an OpenAI model, as agent configs from before
 # LiteLLM wrote them. "nano-banana" is the name the agent form used to save.
 DEFAULT_IMAGE_MODEL = "dall-e-3"
-_MODEL_ALIASES = {"nano-banana": "openrouter/google/gemini-2.5-flash-image"}
+_MODEL_ALIASES = {"nano-banana": "openrouter/google/gemini-3.1-flash-lite-image"}
 # The tool name agents saw for these before, kept so instructions naming it still work
-_LEGACY_TOOL_NAMES = {"openrouter/google/gemini-2.5-flash-image": "generate_image_nano_banana"}
+_LEGACY_TOOL_NAMES = dict.fromkeys(
+    ("openrouter/google/gemini-3.1-flash-lite-image", "openrouter/google/gemini-2.5-flash-image"),
+    "generate_image_nano_banana")
 
 # Request parameters come from tool_config, which an agent with update_agent can
 # write when a chat steers it. LiteLLM takes hundreds of keyword arguments that
@@ -517,7 +519,7 @@ async def _generate_image_internal(prompt: str, tool_context: ToolContext = None
             error_type = "editing_not_supported"
             error_msg = (f"Image editing failed: the model {model} can't edit images. An administrator can choose "
                          "one that can in the agent's Image Editing tool, such as gpt-image-1 or "
-                         "gemini/gemini-2.5-flash-image.")
+                         "gemini/gemini-3.1-flash-lite-image.")
         elif "api key" in error_str or "api_key" in error_str or "authentication" in error_str \
                 or "unauthorized" in error_str:
             error_type = "authentication_error"
@@ -760,7 +762,7 @@ async def generate_image_dall_e_3(prompt: str, tool_context: ToolContext = None,
 
 async def generate_image_nano_banana(prompt: str, tool_context: ToolContext = None, asset_name: str = "generated_image", model_config: Optional[Dict[str, Any]] = None) -> dict:
     """
-    Generate image using Nano Banana (Gemini 2.5 Flash Image), through OpenRouter
+    Generate image using Nano Banana (Gemini 3.1 Flash Lite Image), through OpenRouter
     unless model_config names another model.
 
     Args:

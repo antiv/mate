@@ -125,7 +125,7 @@ def generate(prompt: str, workspace_id: int, skills: List[Dict[str, Any]]) -> Di
             "type": "llm",
             "description": parsed["description"].strip(),
             "instruction": STATE_PLACEHOLDER.sub(r"<\1>", parsed["instruction"].strip()),
-            "model_name": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            "model_name": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             "skills": chosen,
             "tool_config": {"skills": chosen} if chosen else {},
             "generator_model": model,
