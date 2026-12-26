@@ -313,6 +313,44 @@ class TestService(unittest.TestCase):
             self.assertRegex(status, rf"{name}:\s+0+\n")
         self.assertRegex(status, r"NoNewPrivs:\s+1\n")
 
+    def test_the_kernel_s_other_doors(self) -> None:
+        """What has been a way out of containers, or past a missing network: Docker's seccomp
+        profile refuses it, unless the service is started without one."""
+        result = self.python("""
+            import ctypes, os, socket
+            libc = ctypes.CDLL(None, use_errno=True)
+            def call(name, *args):
+                if getattr(libc, name)(*args) < 0:
+                    raise OSError(ctypes.get_errno(), name)
+            attempts = {
+                "vsock, to the host of a virtual machine": lambda: socket.socket(40, socket.SOCK_STREAM),
+                "the kernel's crypto": lambda: socket.socket(38, socket.SOCK_SEQPACKET),
+                "raw packets": lambda: socket.socket(17, socket.SOCK_RAW),
+                "a user namespace, to be root in": lambda: call("unshare", 0x10000000),
+                "mount": lambda: call("mount", b"x", b"/work", b"tmpfs", 0, None),
+                "ptrace of the runner": lambda: call("ptrace", 16, 1, 0, 0),
+                "io_uring": lambda: call("syscall", 425, 8, ctypes.create_string_buffer(256)),
+                "core_pattern": lambda: open("/proc/sys/kernel/core_pattern", "w"),
+            }
+            for name, attempt in attempts.items():
+                try:
+                    attempt()
+                    print("ALLOWED", name)
+                except OSError:
+                    pass
+            print("tried", len(attempts))
+        """)
+        self.assertEqual(result["stdout"], "tried 8\n", result)
+
+    def test_more_small_files_than_memory(self) -> None:
+        """Their names take memory that is no process's: the container ends, and the next run finds one."""
+        self.python("""
+            import itertools
+            for i in itertools.count():
+                open(f"out/{i}", "w").close()
+        """, 20)
+        self.assertEqual(self.python("print(1)").get("stdout"), "1\n")
+
     def test_the_environment_is_its_own(self) -> None:
         names = self.python("import os; print(*sorted(os.environ))")["stdout"].split()
         self.assertEqual(set(names) - {"LC_CTYPE"},

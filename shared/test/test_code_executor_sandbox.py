@@ -3,7 +3,9 @@ skills' scripts go to the sandbox unless the agent's settings say the server."""
 
 import asyncio
 import json
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 from unittest.mock import patch
@@ -73,6 +75,23 @@ class TestTools(unittest.TestCase):
         self.assertEqual(self.run_.call_count, 2)
         for tool in tools.values():
             self.assertIn("no network", tool.__doc__)
+
+    def test_a_run_leaves_the_loop_s_threads_free(self) -> None:
+        ended = threading.Event()
+        self.addCleanup(ended.set)
+        self.run_.side_effect = lambda *_: ended.wait(20) and dict(ANSWER)
+
+        async def talk() -> str:
+            asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(1))
+            run = asyncio.create_task(self._tools({})["execute_python_code"]("1"))
+            while not self.run_.called:
+                await asyncio.sleep(0.01)
+            answer = await asyncio.wait_for(asyncio.to_thread(lambda: "another conversation"), 5)
+            ended.set()
+            self.assertEqual(await run, ANSWER)
+            return answer
+
+        self.assertEqual(asyncio.run(talk()), "another conversation")
 
     def test_on_the_server(self) -> None:
         tools = self._tools({"run_in": "server"})

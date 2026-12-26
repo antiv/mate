@@ -79,6 +79,13 @@ class Mate:
         os.remove(archive)
         return commit
 
+    def build_sandbox(self) -> None:
+        """The release's sandbox, under the name MATE_SANDBOX=docker starts."""
+        built = subprocess.run(["docker", "build", "-q", "-t", "mate-sandbox", os.path.join(self.tree, "sandbox")],
+                               capture_output=True, text=True)
+        if built.returncode != 0:
+            raise RuntimeError("The sandbox's image wasn't built:\n" + built.stderr[-3000:])
+
     def migrate(self, env: Dict[str, str]) -> float:
         """Applies the release's migrations to the copy. Returns how long they took, in seconds."""
         started = time.monotonic()

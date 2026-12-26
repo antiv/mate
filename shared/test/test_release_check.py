@@ -1,16 +1,18 @@
 """The parts of scripts/release_check that need neither Docker nor a dump."""
 
+import base64
+import hashlib
 import json
 import os
 import struct
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from scripts.release_check.__main__ import model_keys
 from scripts.release_check.checks import landed_on_login, reply_text, run_error, sse_events
 from scripts.release_check.mate import ROOT, dashboard_pages, server_env
-from scripts.release_check.own_agents import HELPER_AGENT, OwnAgents, calls, pdf_with, red_square
+from scripts.release_check.own_agents import CODER_AGENT, HELPER_AGENT, OwnAgents, calls, pdf_with, red_square
 from scripts.release_check.postgres import dump_versions
 
 
@@ -108,7 +110,7 @@ class TestOwnAgents(unittest.TestCase):
         self.agents = OwnAgents(lambda sql: self.sql.append(sql) or "7", "openai/it's", "openai/gpt-image-1")
 
     def _with(self, *events):
-        self.agents._run = lambda *parts: list(events)
+        self.agents._run = lambda *parts, **_: list(events)
         return self.agents
 
     @staticmethod
@@ -117,12 +119,17 @@ class TestOwnAgents(unittest.TestCase):
 
     def test_the_agents_in_the_copy(self):
         self.agents.add()
-        _, block, root, helper = self.sql
+        _, block, root, helper, coder = self.sql
         self.assertIn(self.agents.note, block)
         self.assertIn("'openai/it''s'", root)
         self.assertIn('"image_editing": {"model": "openai/gpt-image-1"}', root)
         self.assertNotIn(self.agents.password, root)
         self.assertIn(self.agents.password, helper)
+        # The app key's agent runs no code, and the one that does isn't offered as a model
+        self.assertNotIn("code_executor", root)
+        self.assertIn(CODER_AGENT, coder)
+        self.assertIn('{"code_executor": true}', coder)
+        self.assertIn("'llm', false, false, false", coder)
 
     def test_a_tool_counts_only_when_it_ran_and_its_result_was_told(self):
         ran = self._event(functionResponse={"name": "get_shared_block", "response": {}})
@@ -136,6 +143,19 @@ class TestOwnAgents(unittest.TestCase):
         self.assertEqual(self._with(handed, self._event(HELPER_AGENT, text=self.agents.password))._hand_off(), "")
         self.assertIn("didn't answer", self._with(handed, self._event(text=self.agents.password))._hand_off())
         self.assertIn("no hand-off", self._with(self._event(text="No"))._hand_off())
+
+    def test_code_counts_by_the_file_it_leaves(self):
+        ran = self._event(functionResponse={"name": "execute_python_code", "response": {"files": ["digest.txt"]}})
+        self.agents.session, self.agents.http = "s1", MagicMock()
+        data = base64.urlsafe_b64encode(hashlib.sha256(b"word").hexdigest().encode()).decode()
+        self.agents.http.get.return_value = MagicMock(status_code=200, json=lambda: {"inlineData": {"data": data}})
+        with patch("scripts.release_check.own_agents.secrets.token_hex", return_value="word"):
+            self.assertEqual(self._with(ran)._code(), "")
+        self.assertIn("not the digest", self._with(ran)._code())
+        self.assertIn("no code was run", self._with(self._event(text="Done"))._code())
+        failed = {"status": "error", "error_message": "The sandbox isn't running."}
+        self.assertIn("isn't running", self._with(self._event(functionResponse={
+            "name": "execute_python_code", "response": failed}))._code())
 
     def test_an_edit_s_error_is_told_on_both_runtimes(self):
         failed = {"success": False, "error": "no key"}

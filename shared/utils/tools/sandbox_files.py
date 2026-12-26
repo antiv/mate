@@ -8,6 +8,7 @@ import mimetypes
 import posixpath
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Mapping, Optional
 
 from google.genai import types
@@ -15,6 +16,10 @@ from google.genai import types
 from .. import sandbox
 
 logger = logging.getLogger(__name__)
+
+# Threads of their own: a run holds one for up to two minutes, and the event loop's few threads
+# serve every other conversation
+_RUNS = ThreadPoolExecutor(32, thread_name_prefix="sandbox")
 
 
 def artifact_name(name: str, taken: Mapping[str, Any]) -> str:
@@ -52,7 +57,8 @@ async def run(files: Mapping[str, bytes], argv: List[str], timeout: int, tool_co
         given = await _read([names] if isinstance(names, str) else names or [], tool_context)
     except Exception as error:
         return {"status": "error", "error_message": str(error), "exit_code": -1, "timed_out": False}
-    result = await asyncio.to_thread(sandbox.run, {**given, **files}, argv, timeout)
+    result = await asyncio.get_running_loop().run_in_executor(
+        _RUNS, sandbox.run, {**given, **files}, argv, timeout)
     made, left_out = result.pop("files", {}), result.pop("left_out", [])
     saved: Dict[str, bytes] = {}
     for name, content in made.items():
