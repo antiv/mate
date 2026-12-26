@@ -46,6 +46,11 @@
             Continue takes you to the service, which asks you to sign in and shows what you are allowing. You can end
             it at any time under Connected accounts in your user menu.
         </p>
+        {% if again %}
+        <p class="login-subtitle" data-testid="connect-again">
+            <strong>You already connected this account.</strong> Continue ends that connection and makes a new one.
+        </p>
+        {% endif %}
         <form method="post" action="/auth/mcp/connect" class="login-form">
             <input type="hidden" name="nonce" value="{{ nonce }}">
             <input type="hidden" name="agent" value="{{ agent_id }}">

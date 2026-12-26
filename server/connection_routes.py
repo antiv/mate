@@ -141,6 +141,7 @@ def connect_page(request: Request, agent: str = "", server: str = "") -> Respons
         return _error(request, str(e))
     nonce = request.session.setdefault(NONCE_KEY, secrets.token_urlsafe(24))
     return _page(request, user_id=user_id, nonce=nonce, agent_id=agent_id, server=found,
+                 again=connected_accounts.is_connected(user_id, agent_id, found.url),
                  whose=_whose(agent_id, found.url))
 
 
@@ -171,6 +172,7 @@ async def connect_continue(request: Request, request_raw: bytes = Depends(raw_bo
                                "Try again later, or ask an administrator to use Check in the agent's settings.", 502)
     if not https_or_loopback(started.url):
         return _error(request, f"The sign-in of {found.host} isn't at an https address.", 502)
+    await run_in_threadpool(connected_accounts.end_replaced, user_id, agent_id, found.url)
     return RedirectResponse(started.url, status_code=303, headers=PAGE_HEADERS)
 
 

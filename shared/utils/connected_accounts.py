@@ -66,6 +66,7 @@ AGENT_DELETED = "agent_deleted"
 AGENT_MOVED = "agent_moved"
 SERVER_REMOVED = "server_removed"
 PERSON_LEFT = "person_left"
+REPLACED = "replaced"
 
 _LOOPBACK = ("localhost", "127.0.0.1", "::1")
 _AUTH_FIELDS = {"type", "scopes", "issuer", "client_id", "client_secret"}
@@ -474,6 +475,26 @@ def disconnect(user_id: str, connection_id: int) -> Optional[bool]:
         end(session, [row], DISCONNECTED, actor=user_id)
         session.commit()
     return revoke_ended([connection_id]).get(connection_id, False)
+
+
+def is_connected(user_id: str, agent_config_id: int, url: str) -> bool:
+    """Whether the person has a connection there, also one whose sign-in has expired."""
+    with _session() as session:
+        row = _tokens_row(session, user_id, agent_config_id, url)
+        return row is not None and _has_tokens(row)
+
+
+def end_replaced(user_id: str, agent_config_id: int, url: str) -> None:
+    """Ends the connection that the person is about to make anew. Before the service is asked
+    and not after: some, Google among them, end everything the person allowed MATE when one
+    token is revoked, the new one too. Waits for the service."""
+    with _session() as session:
+        row = _tokens_row(session, user_id, agent_config_id, url)
+        if row is None:
+            return
+        ended = end(session, [row], REPLACED, actor=user_id)
+        session.commit()
+    revoke_ended(ended)
 
 
 def disconnect_all(agent_config_id: int, actor: str) -> int:

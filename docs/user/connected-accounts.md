@@ -29,6 +29,9 @@ step of the 2.7 plan.
 3. Sign in there and allow access. The service shows what you are allowing.
 4. MATE says **Connected**.
 
+To connect again, for example with another account, open the link once more. **Continue** then ends
+the connection you have, also at the service, before you sign in. If you stop there, you have none.
+
 Finish in the browser where you started, signed in as the same person. Otherwise nothing is
 connected: a link somebody sent you can't connect your account to theirs.
 
@@ -46,9 +49,7 @@ you connected and when the agent last used it.
 doesn't confirm that, MATE says so: remove MATE in your account settings there.
 
 Some services, Google among them, end everything you allowed MATE when one connection ends. If
-another agent uses the same service, connect it again when it asks. For the same reason,
-connecting an account a second time replaces MATE's access without asking the service to end the
-earlier one.
+another agent uses the same service, connect it again when it asks.
 
 A connection also ends by itself when
 

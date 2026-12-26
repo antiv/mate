@@ -333,6 +333,29 @@ class TestConnectedAccounts(_Accounts):
             "reason": "disconnected", "revoked": True}])
         self.assertEqual(bob.delete(path).status_code, 404)
 
+    def test_connecting_again_ends_the_first_connection_beforehand(self) -> None:
+        self.connect()
+        browser = self.browser(BOB)
+        self.assertIn("connect-again", browser.get("/auth/mcp/connect", params=self.link()).text)
+        asked = self.start(browser)
+        self.assertEqual((len(self.service.revoked), self.rows()), (1, []))
+        self.assertIn("connect-done", browser.get(self.back(asked)).text)
+        self.assertEqual((len(self.service.revoked), len(self.rows())), (1, 1))
+        self.assertEqual([entry["reason"] for entry in self.audit("account.disconnect")], ["replaced"])
+        self.assertNotIn("connect-again", self.browser(ALICE).get("/auth/mcp/connect", params=self.link()).text)
+
+    def test_a_sign_in_that_cannot_start_keeps_the_connection(self) -> None:
+        self.connect()
+        browser = self.browser(BOB)
+        page = browser.get("/auth/mcp/connect", params=self.link())
+        nonce = re.search(r'name="nonce" value="([^"]+)"', page.text).group(1)
+
+        async def down(_: httpx2.Request) -> httpx2.Response:
+            raise httpx2.ConnectError("down")
+        with patch.object(self, "service", down):
+            answer = browser.post("/auth/mcp/connect", data={**self.link(), "nonce": nonce})
+        self.assertEqual((answer.status_code, len(self.rows())), (502, 1))
+
     def test_a_service_that_does_not_answer(self) -> None:
         self.connect()
 

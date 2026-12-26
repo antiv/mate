@@ -80,6 +80,7 @@ kept beside the connection, encrypted, in a row of the kind `client`.
 | What happens | Where |
 |---|---|
 | the person disconnects | `disconnect` |
+| the person connects again | `end_replaced`, before the browser goes to the service: revoking the old token afterwards would end the new connection too at services that revoke a whole grant, such as Google |
 | an administrator disconnects everyone | `disconnect_all` |
 | the agent is deleted | `end_of_agents`, from `agent_cleanup.delete_agent_rows` and the project's deletion |
 | the server is removed, the agent moves, the person leaves | `after_change`, which compares every connection with what is there now |
