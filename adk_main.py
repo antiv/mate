@@ -11,8 +11,8 @@ from google.adk.evaluation.local_eval_set_results_manager import LocalEvalSetRes
 from google.adk.evaluation.local_eval_sets_manager import LocalEvalSetsManager
 from google.adk.memory.in_memory_memory_service import InMemoryMemoryService
 from shared.utils.db_memory_service import DBMemoryService
-from google.adk.sessions.database_session_service import DatabaseSessionService
 from google.adk.sessions.in_memory_session_service import InMemorySessionService
+from shared.utils.session_service import OwnLoopSessionService
 from shared.utils.utils import adk_dev_ui_enabled, fix_session_events_compaction
 from shared.utils import settings
 import uvicorn
@@ -35,7 +35,7 @@ SESSION_DB_URL = args.session_db_url
 HOST = args.host
 ENABLE_A2A = args.a2a
 
-class CompactionFixDatabaseSessionService(DatabaseSessionService):
+class CompactionFixDatabaseSessionService(OwnLoopSessionService):
     """Wrapper that fixes ADK bug #3633: EventCompaction dict deserialization
     and stale session timestamps caused by save_artifact race conditions."""
 
@@ -50,9 +50,13 @@ class CompactionFixDatabaseSessionService(DatabaseSessionService):
         go first (shared/utils/conversation_delete.py), so a failure leaves the session."""
         from sqlalchemy import text
         from shared.utils.conversation_delete import delete_beside_session
-        async with self.db_engine.connect() as connection:
-            holders = [tuple(row) for row in await connection.execute(
-                text("SELECT app_name, user_id FROM sessions WHERE id = :sid"), {"sid": session_id})]
+
+        async def holders_of_id() -> list:
+            async with self.db_engine.connect() as connection:
+                return [tuple(row) for row in await connection.execute(
+                    text("SELECT app_name, user_id FROM sessions WHERE id = :sid"), {"sid": session_id})]
+
+        holders = await self._run(holders_of_id())
         if (app_name, user_id) in holders:
             await delete_beside_session(artifact_service, app_name, user_id, session_id,
                                         shared_id=len(holders) > 1)
