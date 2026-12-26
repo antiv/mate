@@ -4,6 +4,7 @@ Unit tests for PDF and text attachment preprocessing and model capability valida
 """
 
 import asyncio
+import json
 import unittest
 import sys
 import os
@@ -201,10 +202,83 @@ class TestPrepareAttachments(unittest.TestCase):
         extract.assert_not_called()
 
 
+    def test_a_file_code_can_open_is_named(self):
+        def file(name, data=b"PK", mime=""):
+            return {"filename": name, "inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}}
+        note = "[Attached file 'My sales.xlsx', for a tool that runs code: files=['My_sales.xlsx']]\n"
+        self.assertEqual(prepare_attachments([{"text": "Sum it"}, file("My sales.xlsx")], "m", {1: "My_sales.xlsx"}),
+                         [{"text": "Sum it"}, {"text": note}])
+        long = file("a.csv", b"1234567890" * 3000, "text/csv")
+        (text, name) = prepare_attachments([long], "m", {0: "a.csv"})
+        self.assertIn("Only the first 20000 of 30000 characters", text["text"])
+        self.assertIn("files=['a.csv']", name["text"])
+        self.assertIn("1234567890" * 3000, prepare_attachments([long], "m")[0]["text"])
+
+        from fastapi import HTTPException
+        for part, kept in ((file("a.xlsx"), {}), (file("a.zip"), {0: "a.zip"})):
+            with self.assertRaises(HTTPException) as caught:
+                prepare_attachments([part], "m", kept)
+            self.assertEqual(caught.exception.status_code, 400)
+
+
+class TestKeepAttached(unittest.TestCase):
+    """The files go to the runtime's own artifact service, here LangGraph's."""
+
+    def setUp(self):
+        from fastapi import FastAPI
+        from google.adk.artifacts.in_memory_artifact_service import InMemoryArtifactService
+        from shared.utils.langgraph import api, artifact_adapter
+        self.artifacts = artifact_adapter.ArtifactAdapter(InMemoryArtifactService())
+        patcher = patch.object(artifact_adapter, "get_artifact_adapter", return_value=self.artifacts)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.app = api.create_app()
+
+    def _keep(self, parts, opens=True):
+        import httpx
+        from server import attached_files
+        agent_server = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app))
+        with patch.object(attached_files, "code_opens_files", return_value=opens), \
+                patch.object(attached_files.httpx, "AsyncClient", return_value=agent_server):
+            return asyncio.run(attached_files.keep_attached(parts, "http://agents", "a", "ana@x.com", "s1"))
+
+    def test_saved_under_names_of_their_own(self):
+        part = {"inline_data": {"mime_type": "text/csv", "data": base64.b64encode(b"1,2").decode()}}
+        parts = [{"text": "x"}, {**part, "filename": "čaj 1.csv"}, {**part, "filename": "caj 1.csv"}, part]
+        self.assertEqual(self._keep(parts), {1: "caj_1.csv", 2: "caj_1_2.csv"})
+        saved = asyncio.run(self.artifacts.load("a", "ana@x.com", "s1", "caj_1.csv"))
+        self.assertEqual((saved.inline_data.data, saved.inline_data.mime_type), (b"1,2", "text/csv"))
+        self.assertEqual(self._keep(parts, opens=False), {})
+
+    def test_an_agent_whose_tree_runs_code_in_the_sandbox(self):
+        import uuid
+        from server.attached_files import code_opens_files
+        from shared.utils import sandbox
+        from shared.utils.database_client import get_database_client
+        from shared.utils.models import AgentConfig
+        from shared.utils.tools.tool_factory import ToolFactory
+        root, child = (f"{n}_{uuid.uuid4().hex[:6]}" for n in ("root", "coder"))
+        session = get_database_client().get_session()
+        self.addCleanup(session.close)
+        coder = AgentConfig(name=child, type="llm", parent_agents=json.dumps([root]), tool_config='{"code_executor": true}')
+        session.add_all([AgentConfig(name=root, type="llm"), coder])
+        session.commit()
+        self.addCleanup(lambda: (session.query(AgentConfig).filter(AgentConfig.name.in_([root, child])).delete(),
+                                 session.commit()))
+        with patch.object(sandbox, "installed", return_value=True):
+            self.assertTrue(code_opens_files(root))
+            with patch.object(ToolFactory, "code_executor_allowed", return_value=False):
+                self.assertFalse(code_opens_files(root))
+            coder.tool_config = '{"code_executor": {"run_in": "server"}}'
+            session.commit()
+            self.assertFalse(code_opens_files(root))
+        self.assertFalse(code_opens_files("nobody"))
+
+
 class TestOffTheEventLoop(unittest.TestCase):
     """Reading attachments must not hold up the server's other requests."""
 
-    def _prepare(self, parts, model_name):
+    def _prepare(self, parts, model_name, kept=None):
         from fastapi import HTTPException
         try:
             asyncio.get_running_loop()

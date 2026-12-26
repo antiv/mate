@@ -83,8 +83,8 @@ With **Code Executor** ticked, choose under **Code runs**:
   matplotlib, numpy, openpyxl, pandas, Pillow and pypdf, and can't install more. The
   agent gets back what the code prints, and **files it makes**, such as a chart or a
   spreadsheet, appear in the conversation: up to 10 from one run, 20 MB together. The agent can
-  use a file it made in a later run of the same conversation. It can't yet use a file you
-  attached in its code: it gets such a file in the message.
+  use a file it made in a later run of the same conversation, and open one you attach to a
+  message, an Excel file (`.xlsx`) too.
 - **On the server:** with the server's permissions. The code can read its keys, and with them
   everyone's [connected accounts](connected-accounts.md). An agent that had the code executor
   before 2.7 stays here until you choose the sandbox. Try it first: code that reads a file on

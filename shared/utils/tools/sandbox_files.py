@@ -17,7 +17,7 @@ from .. import sandbox
 logger = logging.getLogger(__name__)
 
 
-def _artifact_name(name: str, taken: Mapping[str, Any]) -> str:
+def artifact_name(name: str, taken: Mapping[str, Any]) -> str:
     """A name every artifact store and link takes, for a file the code named."""
     ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     stem, extension = posixpath.splitext(re.sub(r"[^A-Za-z0-9._-]+", "_", ascii_name).lstrip("."))
@@ -56,7 +56,7 @@ async def run(files: Mapping[str, bytes], argv: List[str], timeout: int, tool_co
     made, left_out = result.pop("files", {}), result.pop("left_out", [])
     saved: Dict[str, bytes] = {}
     for name, content in made.items():
-        artifact = _artifact_name(name, saved)
+        artifact = artifact_name(name, saved)
         mime_type = mimetypes.guess_type(artifact)[0] or "application/octet-stream"
         try:
             await tool_context.save_artifact(artifact, types.Part.from_bytes(data=content, mime_type=mime_type))
@@ -68,5 +68,5 @@ async def run(files: Mapping[str, bytes], argv: List[str], timeout: int, tool_co
         result["files"] = list(saved)
         result["files_note"] = "Saved in the conversation, where the person can open them. Don't make up links to them."
     if left_out:
-        result["files_not_saved"] = [_artifact_name(name, {}) for name in left_out]
+        result["files_not_saved"] = [artifact_name(name, {}) for name in left_out]
     return result

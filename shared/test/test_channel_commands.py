@@ -193,7 +193,7 @@ class TestWidget(_Kept):
             200, content=b"data: {}\n\n", headers={"content-type": "text/event-stream"})
         with patch.object(widget_routes, "_agent_model_and_debug", return_value=("openai/m", 1, False)), \
                 patch.object(widget_routes, "answering_model", side_effect=lambda m, c: m), \
-                patch.object(widget_routes, "prepare_attachments", side_effect=lambda p, m: p):
+                patch.object(widget_routes, "prepare_attachments", side_effect=lambda p, m, k: p):
             self._chat("/memories", parts=[{"text": "/memories"}, {"inline_data": {"mime_type": "image/png"}}])
         self.agent_server.assert_called_once()
 

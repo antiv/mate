@@ -507,7 +507,10 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
                     from shared.utils.utils import ModelContext
                     model_name = await asyncio.to_thread(answering_model, model_name,
                                                          ModelContext(app_name, project_id))
-                    processed_parts = await asyncio.to_thread(prepare_attachments, message_parts, model_name)
+                    from server.attached_files import keep_attached
+                    kept = await keep_attached(message_parts, f"http://{ADK_HOST}:{ADK_PORT}", app_name,
+                                               run_field(payload, "user_id"), run_field(payload, "session_id"))
+                    processed_parts = await asyncio.to_thread(prepare_attachments, message_parts, model_name, kept)
 
                     payload["new_message"]["parts"] = processed_parts
                     body = json.dumps(payload).encode("utf-8")

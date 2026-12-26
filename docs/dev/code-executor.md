@@ -4,6 +4,7 @@ summary: What the code executor tool runs, where, and how to contain it.
 audience: dev
 order: 220
 covers:
+  - server/attached_files.py
   - shared/utils/tools/code_executor_tools.py
   - shared/utils/tools/tool_factory.py
   - templates/dashboard/modals/config_modals.html
@@ -55,7 +56,13 @@ answer then has their names in `files`, and in `files_not_saved` those that were
 any artifact, in the event's `artifactDelta`: an image is shown, another file is a button that
 downloads it. An image drawn by code isn't marked as made by AI, as a model's image is.
 
-A file a person attaches to a message isn't an artifact, so `files` can't name it.
+**A file a person attaches** in the Work Room, the standalone chat or the widget is saved as an
+artifact too, before the run, when the agent or one below it runs code in the sandbox
+(`server/attached_files.py`). The message then tells the model its name. The model still gets the
+file as without code (an image, a PDF, or the text), but of a text over 20,000 characters only the
+start, since code can read all of it. An `.xlsx` file reaches the model by its name alone; without
+such an agent it is refused with a `400`. Attachments on `/v1`, over A2A and in the channels aren't
+saved.
 
 Empty code returns only `status` and `error_message`:
 ```json
