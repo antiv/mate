@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The default model is `gemini-3.5-flash-lite`** (#672, 3.1), where it was `gemini-2.5-flash`: Google limits the 2.5 models to those who used them before, so a new installation with a new Google key could fail on its first question. It answers for an agent without a model, for File Search and for subtasks. `GEMINI_MODEL` still wins, except for File Search, whose model is in the tool's own settings.
 - **Nano Banana is `gemini-3.1-flash-lite-image`** (#672, 3.1), where it was `gemini-2.5-flash-image`, which Google ends on 2027-03-15 at the earliest. This covers the choices in the dashboard, two templates, the image MCP server, agents saved with `nano-banana`, and the creative agent if it still has its first image model (V086). An agent you gave `gemini-2.5-flash-image` keeps it: give it another model before that date.
 
+### Security
+
+- **A file's name can no longer lead to another person's files.** Someone signed in could save a file in a conversation of their own under a name with `..` in it, and so write over a file of somebody else's, if they knew its conversation's id. This was so with files kept in the local folder (the default) or in Supabase. Such names are now refused by all three stores.
+
 ## [2.6.0] - 2026-12-24
 
 2.6 makes MATE a secure backend for client apps (#649): a mobile or desktop app calls an agent with a key that may be in the app, gets JSON it can read, and its conversations aren't kept longer than they need to be.

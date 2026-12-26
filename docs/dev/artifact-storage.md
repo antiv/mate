@@ -75,6 +75,10 @@ the user's own files (`shared/utils/artifacts/delete.py`). A session whose id na
 folder, such as `..`, is deleted without looking for files. None of the three services stores the `custom_metadata` argument of
 `save_artifact`.
 
+All three services refuse, with a `403`, an app name, user id, session id or filename that has a
+`..` between slashes or starts with a slash (`path_safety.refuse_path_steps`): the local folder and
+Supabase would resolve it to a folder of somebody else's.
+
 ## Local folder
 
 `ARTIFACT_SERVICE=local_folder` stores files under `artifacts/` next to
