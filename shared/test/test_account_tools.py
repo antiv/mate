@@ -21,12 +21,15 @@ import httpx2
 from google.adk.models.llm_request import LlmRequest
 
 from server import person_stamp as stamping
+# Here and not in a test: what it imports would keep the test's database client
+from shared.callbacks.person_plugin import PersonPlugin
 from shared.test.test_account_connections import ISSUER, SERVER
 from shared.test.test_connected_accounts import BASE, CONFIG, _Accounts
 from shared.test.test_cross_workspace import ALICE, B_ROOT, BOB
 from shared.utils import account_tools, connected_accounts, person_stamp
-from shared.utils.models import AccountConnection, AgentConfig
+from shared.utils.langgraph.agent_builder import AgentBuilder
 from shared.utils.person_stamp import Person
+from shared.utils.tools import subagent_delegation_tool as delegation
 from shared.utils.tools.account_toolset import AccountToolset
 
 SESSION = "s1"
@@ -328,7 +331,6 @@ class TestAdk(_Tools):
         from google.adk.runners import Runner
         from google.adk.sessions import InMemorySessionService
         from google.genai import types
-        from shared.callbacks.person_plugin import PersonPlugin
         self.connect()
         seen: List[List[str]] = []
 
@@ -362,7 +364,6 @@ class TestAdk(_Tools):
         from google.adk.models.base_llm import BaseLlm
         from google.adk.models.llm_response import LlmResponse
         from google.genai import types
-        from shared.utils.tools import subagent_delegation_tool as delegation
         self.connect()
         seen: List[List[str]] = []
 
@@ -392,7 +393,6 @@ class TestAdk(_Tools):
 class TestLangGraph(_Tools):
 
     def test_a_graph_for_each_person(self) -> None:
-        from shared.utils.langgraph.agent_builder import AgentBuilder
         builder, built = AgentBuilder(), []
         config = {"name": B_ROOT, "type": "llm", "model_name": "gemini-3.5-flash", "instruction": "Help.",
                   "mcp_servers_config": json.dumps(CONFIG)}
