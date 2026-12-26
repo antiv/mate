@@ -39,7 +39,7 @@ STORED_SECRET_SENTINEL = "__stored__"
 ENV_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 # Where the hidden values beside them go
-_DESTINATION = ("url", "command", "args", "host", "endpoint", "base_url")
+_DESTINATION = ("url", "command", "args", "host", "endpoint", "base_url", "issuer")
 # Headers that carry no secret
 _OPEN_HEADERS = ("accept", "content-type", "user-agent", "mcp-protocol-version")
 

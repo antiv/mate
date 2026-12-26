@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **397** routes. 51 have no docstring and so no summary here.
+Every HTTP route declared in the code: **403** routes. 51 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 370 routes.
+Port 8000. Everything a browser or an external client talks to. 376 routes.
 
 ### Authentication
 
@@ -32,6 +32,12 @@ Bearer token generation and management endpoints.
 | `POST` | `/auth/revoke` | Revoke a Bearer token | server/auth_routes.py · revoke_auth_token |
 | `DELETE` | `/auth/token` | Revoke the current Bearer token | server/auth_routes.py · revoke_auth_token_delete |
 | `POST` | `/auth/token` | Generate a Bearer token for authenticated users | server/auth_routes.py · generate_auth_token |
+
+### Authentication - Accounts
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `GET` | `/auth/mcp/{issuer}/callback` | Where the service sends the person back | server/connection_routes.py · connect_callback |
 
 ### Authentication - Apps
 
@@ -65,6 +71,16 @@ Bearer token generation and management endpoints.
 | `GET` | `/api/client/notifications` | The approvals waiting on the caller, the decisions on their own runs and their sessions that changed after since (ISO 8601), in the request's workspace | server/client_routes.py · client_notifications |
 | `GET` | `/api/client/notifications/stream` | The notifications as server-sent events: the answer at once, then each time there is something new, until the stream ends after a few minutes with its next_since | server/client_routes.py · client_notifications_stream |
 | `GET` | `/api/client/skills` | The skills of one of the root agents the caller may chat with, in the order its tool_config.skills names them, each with its name and description | server/client_routes.py · client_skills |
+
+### Dashboard - Accounts
+
+| Method | Path | Summary | Implemented in |
+|---|---|---|---|
+| `GET` | `/dashboard/api/connections` | The caller's connected accounts, in every workspace: agent, service, rights, when connected and last used | server/connection_routes.py · list_connected_accounts |
+| `DELETE` | `/dashboard/api/connections/agents/{config_id}` | Disconnects every account connected to the agent | server/connection_routes.py · disconnect_agent |
+| `GET` | `/dashboard/api/connections/agents/{config_id}` | How many people have connected their account to the agent, by server address | server/connection_routes.py · agent_connections |
+| `POST` | `/dashboard/api/connections/check` | What signing in to an MCP server would look like, from its settings: body `{"server": {"url": ..., "auth": ...}}` | server/connection_routes.py · check_server |
+| `DELETE` | `/dashboard/api/connections/{connection_id}` | Ends one of the caller's connections; 404 for an id that is not theirs | server/connection_routes.py · disconnect_account |
 
 ### Dashboard - Agent Versions
 

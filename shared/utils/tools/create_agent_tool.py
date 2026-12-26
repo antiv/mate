@@ -489,6 +489,8 @@ def delete_agent(
             session.delete(agent_config)
             session.commit()
             purge_langgraph_checkpoints(removed["langgraph_threads"])
+            from shared.utils import connected_accounts
+            connected_accounts.after_change()
             
             logger.info(f"Deleted agent '{agent_name}' by agent '{current_agent_name or 'unknown'}'")
             
@@ -708,6 +710,11 @@ def update_agent(
             except config_secrets.HiddenValue as e:
                 return {"status": "error", "error_message": str(e)}
 
+            from shared.utils import connected_accounts
+            errors = connected_accounts.settings_errors(config_data.get("mcp_servers_config"))
+            if errors:
+                return {"status": "error", "error_message": "; ".join(errors)}
+
             if not _for_the_platform(session, current_agent_name):
                 before = {column: getattr(agent_config, column) for column in (
                     "tool_config", "mcp_servers_config", "model_api_key", "model_base_url", "hardcoded")}
@@ -734,6 +741,7 @@ def update_agent(
                         setattr(agent_config, key, value)
             
             session.commit()
+            connected_accounts.after_change()
             
             logger.info(f"Updated agent '{agent_name}' by agent '{current_agent_name or 'unknown'}'. Updated fields: {', '.join(updated_fields)}")
             

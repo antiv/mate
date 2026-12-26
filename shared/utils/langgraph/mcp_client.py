@@ -33,7 +33,7 @@ from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 
 from shared.utils.mcp_limits import raise_event_limit
-from shared.utils.tools.mcp_tools import _parse_json_field, _resolve_env, resolve_mcp_command
+from shared.utils.tools.mcp_tools import _parse_json_field, _resolve_env, has_auth, resolve_mcp_command
 
 logger = logging.getLogger(__name__)
 
@@ -231,6 +231,10 @@ def _connections(mcp_servers_config: Any, agent_name: str,
         return {}
     connections: Dict[str, Dict[str, Any]] = {}
     for server_name, server_config in mcp_servers.items():
+        if has_auth(server_config):
+            logger.info(f"MCP server '{server_name}' of agent '{agent_name}' left out: "
+                        f"its tools act in people's own accounts, which isn't supported yet")
+            continue
         if server_config.get("url"):
             connection = _http_connection(server_name, server_config, agent_name, project_id)
         else:

@@ -121,7 +121,7 @@ doesn't send anything there.
 | `image_editing` | The image model's provider, as for `image_tools`; and the site of an image given by its URL | The prompt and the image to edit |
 | `image_data_extraction` | Ollama at `OLLAMA_HOST`, or OpenRouter or OpenAI | The image |
 | `browser` | Any page the agent opens | What a browser sends: the address, what the agent types |
-| `mcp` | Wherever the MCP server is | The tool's arguments. A server started with `npx` or `uvx` downloads its package from npm or PyPI the first time |
+| `mcp` | Wherever the MCP server is | The tool's arguments. A server started with `npx` or `uvx` downloads its package from npm or PyPI the first time. Connecting or ending an [account](connected-accounts.md) also reaches the service people sign in at |
 | `supabase_storage` | Your Supabase project | The files it stores |
 | `code_executor` | Runs on the server | Nothing, unless the code itself connects somewhere. See [Code executor](../dev/code-executor.md) |
 

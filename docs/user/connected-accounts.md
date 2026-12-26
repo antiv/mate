@@ -1,0 +1,127 @@
+---
+title: Connected accounts
+summary: Let an agent use your own account at another service, such as your calendar, see which agents can, and end it. How an administrator sets such a server up.
+audience: user
+order: 118
+covers:
+  - server/connection_routes.py
+  - shared/utils/connected_accounts.py
+  - templates/connect_account.html
+  - templates/base.html
+---
+
+# Connected accounts
+
+An [MCP server](tools-and-mcp.md#connect-an-mcp-server) usually has one key, and every
+conversation with the agent uses it. A server can instead ask each person to sign in, so
+that the agent sees your calendar when you talk to it, and a colleague's when they do.
+
+**Agents don't use connected accounts yet.** You can set a server up, connect an account
+and disconnect it. The server's tools are left out of every conversation until the next
+step of the 2.7 plan.
+
+## Connecting your account
+
+1. Open the link that leads to MATE's **Connect your account?** page. If you are not signed
+   in to MATE, the login page opens first.
+2. The page names the agent, its workspace, the service and your MATE account. **Continue**
+   takes you to the service.
+3. Sign in there and allow access. The service shows what you are allowing.
+4. MATE says **Connected**.
+
+Finish in the browser where you started, signed in as the same person. Otherwise nothing is
+connected: a link somebody sent you can't connect your account to theirs.
+
+Each agent has its own connection, also for the same service. Only you can use yours. What
+the agent reads in your account becomes part of the conversation, which the workspace's
+administrators can open and the agent's model receives.
+
+## Seeing and ending connections
+
+Open the user menu (your initials, top right) and choose **Connected accounts**. The list
+shows your connections in every workspace: the service, the agent, the rights you gave, when
+you connected and when the agent last used it.
+
+**Disconnect** deletes MATE's access and asks the service to end it too. When the service
+doesn't confirm that, MATE says so: remove MATE in your account settings there.
+
+A connection also ends by itself when
+
+- the server is removed from the agent, or its address changes,
+- the agent is deleted or moved to another workspace,
+- you leave the workspace, or your MATE user is deleted.
+
+While the agent is disabled, or its roles don't let you use it, the connection is kept but
+can't be used.
+
+## Setting up such a server
+
+For administrators. On the agent's page, under **MCP servers**, give the server `auth` in
+place of an `Authorization` header:
+
+```json
+{
+  "mcpServers": {
+    "calendar": {
+      "url": "https://calendar.example.com/mcp",
+      "auth": { "type": "oauth" }
+    }
+  }
+}
+```
+
+**Check** beside the server's name asks the service how people sign in there, without saving
+anything. It answers with where that is, the rights MATE would ask for, and what is missing.
+
+The server needs:
+
+- **`MATE_SECRET_KEY`.** Without it no account can be connected, since accounts are only
+  stored encrypted.
+- **`MATE_PUBLIC_URL`,** MATE's `https` address: the service sends people back there. On your
+  own computer, at `http://localhost`, it can stay empty.
+- **An agent without the code executor,** its sub-agents too: code on the server could read
+  the key.
+
+| Field of `auth` | |
+|---|---|
+| `type` | `oauth` |
+| `scopes` | a list of the rights to ask for. Without it, MATE asks for those the server suggests, which may be all it has |
+| `issuer`, `client_id`, `client_secret` | for a service where MATE has to be registered by hand |
+
+Beside each server is how many people have connected their account. You can't see who, or
+use their accounts. **Disconnect everyone** ends them all. A sub-agent's server counts on the
+page of its root agent.
+
+### Registering MATE by hand
+
+Many services know MATE from its description, or let it register itself. Others, Google and
+GitHub among them, want an app registered first. **Check** then shows the callback address.
+At the service, create an OAuth app for the web with that address, and put what it gives you
+in `auth`:
+
+```json
+{
+  "url": "https://calendarmcp.googleapis.com/mcp/v1",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://accounts.google.com",
+    "client_id": "1234.apps.googleusercontent.com",
+    "client_secret": "${GOOGLE_CALENDAR_CLIENT_SECRET}",
+    "scopes": ["https://www.googleapis.com/auth/calendar.events.readonly"]
+  }
+}
+```
+
+A `${NAME}` is read from the server's environment; only a platform administrator can save
+one. A secret typed in is hidden once saved, as [other keys](tools-and-mcp.md#keys-in-an-mcp-servers-settings) are.
+
+- **Google:** follow [Google's guide](https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server)
+  for a client of the type **Web application**. Google suggests every right the server has, so
+  name the ones you need in `scopes`.
+- **GitHub:** the `issuer` is `https://github.com/login/oauth`, and the server
+  `https://api.githubcopilot.com/mcp/`.
+
+## In the audit log
+
+`account.connect` and `account.disconnect` say who, which agent and which service, and for the
+second why, and whether the service confirmed it. See [Usage and audit](usage-and-audit.md).

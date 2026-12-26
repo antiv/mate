@@ -352,6 +352,8 @@ EU AI Act requires the notice unless it is already obvious to the person.
     agent there leaves them alone. The target gets a copy of each integration,
     switched off and without its token and secret, waiting for them
     ([Integrations](integrations.md#carried-without-their-tokens)).
+  - The accounts people [connected](connected-accounts.md) to the agent's MCP servers are
+    disconnected: whoever connected one agreed to this workspace's administrators.
   - Usage, guardrail and audit logs stay in this workspace. File-search stores
     belong to the project and stay; the agents lose their links to them. Memory
     blocks stay too, and are copied to the target project if you tick the box. The
@@ -411,7 +413,8 @@ agent:
   history;
 - what people left with it: their conversations with it, the memory built from
   them, what it remembers of them ([Long-term memory](long-term-memory.md)), and the
-  accounts they connected for it (Google Drive, Calendar).
+  accounts they connected for it (Google Drive, Calendar, and
+  [those at its MCP servers](connected-accounts.md), which are asked to end the access).
 
 Usage, guardrail, feedback and audit logs stay, so the cost and history of what it
 did remain on the Usage and Audit Log pages. So does the record of its approval

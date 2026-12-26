@@ -184,8 +184,8 @@ class TestDashboardAuthz(unittest.TestCase):
 
     def test_allowlist_stays_small(self):
         # Every entry here is a route a non-admin may write to; keep it deliberate.
-        self.assertEqual(len(USER_WRITABLE_PATHS), 12)
-        self.assertEqual(len(USER_READABLE_PATHS), 12)
+        self.assertEqual(len(USER_WRITABLE_PATHS), 13)
+        self.assertEqual(len(USER_READABLE_PATHS), 13)
 
 
 if __name__ == "__main__":

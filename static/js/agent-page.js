@@ -20,7 +20,8 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
                   'mateAgentPage.manageWidgetKeys', 'mateAgentPage.memoryKind',
                   'mateAgentPage.memoryEveryone', 'mateAgentPage.openPerson', 'mateAgentPage.closePerson',
                   'mateAgentPage.deleteMemory', 'mateAgentPage.deletePersonMemories',
-                  'mateAgentPage.deleteAllMemories');
+                  'mateAgentPage.deleteAllMemories',
+                  'mateAgentPage.checkSignIn', 'mateAgentPage.disconnectAll');
 
 (function () {
     'use strict';
@@ -233,6 +234,78 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         state.classList.toggle('is-set', !!text);
     }
 
+    // ── Servers people sign in to ─────────────────────────────────────────
+
+    let connected = {};      // server address: how many people
+    const checked = {};      // a server's settings as JSON: what Check said
+
+    async function loadConnected() {
+        if (mode !== 'edit') return;
+        try {
+            const res = await apiCall(`/dashboard/api/connections/agents/${config.id}`);
+            connected = (res && res.people) || {};
+        } catch (e) { connected = {}; }
+        updateStates();
+    }
+
+    const IDENTIFIES = {
+        client: 'MATE signs in as the app you registered there.',
+        metadata_document: 'MATE needs no registration there: the service reads its description.',
+        dynamic: 'MATE registers itself there with the first person.',
+    };
+
+    function checkedText(answer) {
+        if (!answer) return '';
+        const lines = [];
+        if (answer.issuer) lines.push(`People sign in at ${answer.issuer}. ${IDENTIFIES[answer.identifies] || ''}`);
+        if (answer.scopes && answer.scopes.length) lines.push(`Rights asked for: ${answer.scopes.join(', ')}.`);
+        if (answer.redirect_uri) lines.push(`Callback address to register: ${answer.redirect_uri}`);
+        const esc = MateTable.esc;
+        return (answer.problem ? `<p class="m-hint m-tone-danger">${esc(answer.problem)}</p>` : '')
+            + lines.map((l) => `<p class="m-hint">${esc(l)}</p>`).join('');
+    }
+
+    function showSignIns(servers) {
+        const esc = MateTable.esc;
+        const box = el('agentSignIns');
+        const names = Object.keys(servers).filter((n) => servers[n] && servers[n].auth);
+        const people = Object.values(connected).reduce((a, b) => a + b, 0);
+        box.hidden = !names.length && !people;
+        box.innerHTML = names.map((name) => `
+            <div>
+                <div class="m-row"><strong>${esc(name)}</strong>
+                    <span class="m-hint">${connected[servers[name].url] || 0} connected</span><span class="m-spacer"></span>
+                    <button type="button" class="m-btn m-btn-secondary m-btn-sm" data-click="mateAgentPage.checkSignIn" data-args="${mateActions.attr([name])}">Check</button>
+                </div>
+                ${checkedText(checked[JSON.stringify(servers[name])])}
+            </div>`).join('') + (people ? `
+            <div class="m-row"><span class="m-spacer"></span>
+                <button type="button" class="m-btn m-btn-ghost m-btn-danger m-btn-sm" data-click="mateAgentPage.disconnectAll">Disconnect everyone</button>
+            </div>` : '');
+    }
+
+    async function checkSignIn(name) {
+        const server = ((parsed('McpServersConfig') || {}).mcpServers || {})[name];
+        if (!server) return;
+        const key = JSON.stringify(server);
+        try {
+            const res = await apiCall('/dashboard/api/connections/check', 'POST', { server });
+            checked[key] = res && !res.detail ? res : { problem: (res && res.detail) || 'The check failed.' };
+        } catch (e) {
+            checked[key] = { problem: 'The check failed.' };
+        }
+        updateStates();
+    }
+
+    async function disconnectAll() {
+        const sure = await showConfirm('Disconnect everyone\'s accounts from this agent?\nEach person has to connect again.',
+                                       'Disconnect everyone', 'Disconnect', 'Cancel', 'danger');
+        if (!sure) return;
+        const res = await apiCall(`/dashboard/api/connections/agents/${config.id}`, 'DELETE');
+        notify(res && res.success ? 'Accounts disconnected.' : (res && res.detail) || 'Failed to disconnect', res && res.success ? 'success' : 'error');
+        await loadConnected();
+    }
+
     function updateStates() {
         const tools = parsed('ToolConfig') || {};
         // Settings with sections of their own are not tools
@@ -252,6 +325,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         const mcp = parsed('McpServersConfig') || {};
         const servers = Object.keys(mcp.mcpServers || mcp || {}).length;
         setState('mcp', servers ? String(servers) : '');
+        showSignIns(mcp.mcpServers || {});
         const memory = tools.memory_blocks && tools.memory_blocks.enabled !== false;
         setState('memory', memory ? 'on' : '');
         if (el('agentMemoryHint')) el('agentMemoryHint').hidden = !!memory;
@@ -1213,6 +1287,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         startModelGroups();
         startTabs();
         if (mode === 'edit' && typeof loadFileSearchData === 'function') loadFileSearchData(P);
+        loadConnected();
         markClean();
 
         window.addEventListener('beforeunload', (event) => {
@@ -1239,6 +1314,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         reloadSessions, reloadUsage, reloadTraces, manageWidgetKeys,
         memoryKind, memoryEveryone, openPerson: openPersonMemories, closePerson,
         deleteMemory, deletePersonMemories, deleteAllMemories,
+        checkSignIn, disconnectAll,
         isDirty,
     };
 

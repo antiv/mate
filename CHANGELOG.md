@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Connected accounts** (#672, 1.2): an MCP server with `"auth": {"type": "oauth"}` is one each person signs in to with their own account. The agent page has **Check** for it, a page of MATE's asks the person before the service does, and **Connected accounts** in the user menu lists and ends their connections. A connection also ends with the agent, the server or the person's membership, and its token is revoked at the service. It needs `MATE_SECRET_KEY` and `MATE_PUBLIC_URL`. **Agents don't use these accounts yet:** such a server is left out of every run until the next step. See `docs/user/connected-accounts.md`
+
 ### Changed
 
 - **The default model is `gemini-3.5-flash-lite`** (#672, 3.1), where it was `gemini-2.5-flash`: Google limits the 2.5 models to those who used them before, so a new installation with a new Google key could fail on its first question. It answers for an agent without a model, for File Search and for subtasks. `GEMINI_MODEL` still wins, except for File Search, whose model is in the tool's own settings.

@@ -48,6 +48,8 @@ USER_WRITABLE_PATHS = [
     re.compile(r"^/dashboard/api/tokens/\d+/?$"),
     # Connected apps: signing out one of the caller's own apps (server/app_auth_routes.py)
     re.compile(r"^/dashboard/api/apps/\d+/?$"),
+    # Connected accounts: ending one of the caller's own (server/connection_routes.py)
+    re.compile(r"^/dashboard/api/connections/\d+/?$"),
     # A member whose agent role decides an agent's approval requests decides them; the
     # handler keeps them to those (approval_service.decider_filters)
     re.compile(r"^/dashboard/api/approvals/\d+/decide/?$"),
@@ -79,6 +81,8 @@ USER_READABLE_PATHS = [
     re.compile(r"^/dashboard/api/usage/logs(/export)?/?$"),
     # Connected apps: the caller's own signed-in apps
     re.compile(r"^/dashboard/api/apps/?$"),
+    # Connected accounts: the caller's own
+    re.compile(r"^/dashboard/api/connections/?$"),
     # The caller's own linked chat accounts
     re.compile(r"^/dashboard/api/channel-links/?$"),
 ]

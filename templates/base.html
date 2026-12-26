@@ -617,6 +617,9 @@
                     <a href="#" data-click="showAppsModal" data-args='["$event"]' class="mate-menu-item">
                         <i class="fas fa-laptop" aria-hidden="true"></i>Connected apps
                     </a>
+                    <a href="#" data-click="showAccountsModal" data-args='["$event"]' class="mate-menu-item">
+                        <i class="fas fa-plug" aria-hidden="true"></i>Connected accounts
+                    </a>
                     <a href="#" data-click="showLinksModal" data-args='["$event"]' class="mate-menu-item">
                         <i class="fas fa-link" aria-hidden="true"></i>Linked chat accounts
                     </a>
@@ -985,6 +988,44 @@
         </div>
     </div>
 
+    <!-- Connected accounts: this person's accounts elsewhere that agents use (docs/user/connected-accounts.md) -->
+    <div id="accountsModal" class="m-dialog-backdrop" hidden>
+        <div class="m-dialog m-dialog-lg pat-dialog" role="dialog" aria-modal="true" aria-labelledby="accountsModalTitle">
+            <div class="m-dialog-head">
+                <h3 id="accountsModalTitle" class="m-dialog-title">
+                    <i class="fas fa-plug m-tone-accent" aria-hidden="true"></i> Connected accounts
+                </h3>
+                <button aria-label="Close" type="button" data-click="closeAccountsModal" class="m-btn m-btn-ghost m-btn-icon">
+                    <i class="fas fa-times" aria-hidden="true"></i>
+                </button>
+            </div>
+            <div class="m-dialog-body m-stack">
+                <div class="m-notice">
+                    <i class="fas fa-info-circle" aria-hidden="true"></i>
+                    <p>Your accounts at other services that you let an agent use when you talk to it. Each agent has its own connection, and nobody else can use yours.</p>
+                </div>
+                <div class="m-card m-table-wrap">
+                    <table class="m-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Service</th>
+                                <th scope="col">Agent</th>
+                                <th scope="col">Rights</th>
+                                <th scope="col">Connected</th>
+                                <th scope="col">Last used</th>
+                                <th scope="col" class="is-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="accountsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="m-dialog-foot">
+                <button type="button" data-click="closeAccountsModal" class="m-btn m-btn-secondary">Close</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Linked chat accounts: a Telegram account whose Approve buttons are this person's (docs/user/telegram.md) -->
     <div id="linksModal" class="m-dialog-backdrop" hidden>
         <div class="m-dialog m-dialog-lg pat-dialog" role="dialog" aria-modal="true" aria-labelledby="linksModalTitle">
@@ -1031,6 +1072,7 @@
     <script nonce="{{ request.state.csp_nonce }}">
         mateActions.allow('controlAdkServer', 'toggleTheme', 'toggleUserMenu', 'showTokensModal',
                           'showAppsModal', 'closeAppsModal', 'signOutApp',
+                          'showAccountsModal', 'closeAccountsModal', 'disconnectAccount',
                           'showLinksModal', 'closeLinksModal', 'newLinkCode', 'unlinkAccount',
                           'confirmLogout', 'closeMobileSidebar', 'toggleSidebar', 'closeTokensModal',
                           'generateToken', 'copyGeneratedToken', 'revokeToken', 'extendToken',
@@ -1687,6 +1729,70 @@
                 showNotification('Error signing the app out', 'error');
             }
             await loadConnectedApps();
+        }
+
+        // ---------- Connected accounts ----------
+
+        async function showAccountsModal(event) {
+            if (event) event.preventDefault();
+            const dropdown = document.getElementById('userMenuDropdown');
+            if (dropdown) dropdown.hidden = true;
+            mateDialog.open('accountsModal');
+            await loadConnectedAccounts();
+        }
+
+        function closeAccountsModal() {
+            mateDialog.close('accountsModal');
+        }
+
+        async function loadConnectedAccounts() {
+            const tbody = document.getElementById('accountsTableBody');
+            const note = (text, tone) => `<tr class="m-table-empty"><td colspan="6"${tone ? ` class="${tone}"` : ''}>${text}</td></tr>`;
+            tbody.innerHTML = note('<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading accounts...');
+            try {
+                const data = await apiCall('/dashboard/api/connections');
+                if (!data || !Array.isArray(data.connections)) {
+                    tbody.innerHTML = note('Failed to load accounts.', 'm-tone-danger');
+                    return;
+                }
+                if (data.connections.length === 0) {
+                    tbody.innerHTML = note('No agent uses an account of yours.');
+                    return;
+                }
+                tbody.innerHTML = data.connections.map(c => `
+                    <tr>
+                        <td class="m-cell-strong pat-name" title="${esc(c.url)}">${esc(c.host)}${c.status === 'expired' ? '<div class="m-hint">Sign-in expired. Connect it again from the chat.</div>' : ''}</td>
+                        <td>${esc(c.agent || '')}<div class="m-hint">${esc(c.workspace || '')}</div></td>
+                        <td>${esc(c.scopes.join(', ') || 'as the service set')}</td>
+                        <td>${formatTokenDate(c.created_at)}</td>
+                        <td>${formatTokenDate(c.last_used_at)}</td>
+                        <td class="is-right">
+                            <button type="button" data-click="disconnectAccount" data-args="${mateActions.attr([c.id, c.host, c.agent || ''])}" class="m-btn m-btn-ghost m-btn-danger m-btn-sm">
+                                <i class="fas fa-unlink" aria-hidden="true"></i> Disconnect
+                            </button>
+                        </td>
+                    </tr>`).join('');
+            } catch (err) {
+                tbody.innerHTML = note('Error fetching accounts.', 'm-tone-danger');
+            }
+        }
+
+        async function disconnectAccount(connectionId, host, agentName) {
+            const confirmed = await showConfirm(`Disconnect ${host} from "${agentName}"?\nThe agent can no longer use your account there.`, 'Disconnect account', 'Disconnect', 'Cancel', 'danger');
+            if (!confirmed) return;
+            try {
+                const res = await apiCall(`/dashboard/api/connections/${connectionId}`, 'DELETE');
+                if (res && res.success && res.revoked) {
+                    showNotification(`${host} is disconnected.`);
+                } else if (res && res.success) {
+                    showNotification(`${host} is disconnected and MATE deleted its access. The service didn't confirm that it ended it too: you can remove MATE in your account settings there.`, 'warning');
+                } else {
+                    showNotification((res && res.detail) || 'Failed to disconnect the account', 'error');
+                }
+            } catch (err) {
+                showNotification('Error disconnecting the account', 'error');
+            }
+            await loadConnectedAccounts();
         }
 
         function copyGeneratedToken() {

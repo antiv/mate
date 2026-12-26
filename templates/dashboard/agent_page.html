@@ -216,6 +216,8 @@
 
                 {% call section('mcp', 'MCP servers', 'fa-terminal') %}
                     <div class="agent-section-fields">{{ mcp_servers_fields(p) }}</div>
+                    {# Servers with "auth", which each person signs in to (server/connection_routes.py) #}
+                    <div id="agentSignIns" class="m-stack" data-testid="agent-sign-ins" hidden></div>
                     {{ clear('clearJsonField', 'McpServersConfig') }}
                 {% endcall %}
 
@@ -584,5 +586,5 @@
 <script src="/static/js/modals/widget-keys.js?v=25"></script>
 <script src="/static/js/usage-chart.js?v=1"></script>
 <script src="/static/js/model-choice.js?v=1"></script>
-<script src="/static/js/agent-page.js?v=13"></script>
+<script src="/static/js/agent-page.js?v=14"></script>
 {% endblock %}

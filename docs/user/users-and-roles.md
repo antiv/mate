@@ -256,4 +256,6 @@ Drive, Calendar). Their conversations stay, and so does what agents remember of 
 the same person.
 
 Deleting a user on the **Users** page deletes what agents remember of them, in every
-workspace, and of the people their apps' tokens named.
+workspace, and of the people their apps' tokens named. It also ends the accounts they
+[connected](connected-accounts.md) to agents, as removing a member from a workspace does for
+that workspace.

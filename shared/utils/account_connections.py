@@ -45,6 +45,14 @@ def account_of(agent_config_id: int) -> str:
     return f"agent-{agent_config_id}"
 
 
+def agent_of(account: Optional[str]) -> int:
+    """The agent of an account label."""
+    match = _ACCOUNT.fullmatch(account or "")
+    if match is None:
+        raise ValueError("A connection needs its agent: pass account=account_of(agent_config_id)")
+    return int(match.group(1))
+
+
 def _session() -> Session:
     from .database_client import get_database_client
     session = get_database_client().get_session()
@@ -62,10 +70,7 @@ def _owner(session: Session, key: StoreKey) -> Dict[str, Any]:
     if key.context is None:
         return {}
     from .workspaces import config_workspace
-    match = _ACCOUNT.fullmatch(key.context.account or "")
-    if match is None:
-        raise ValueError("A connection needs its agent: pass account=account_of(agent_config_id)")
-    agent_config_id = int(match.group(1))
+    agent_config_id = agent_of(key.context.account)
     workspace_id = config_workspace(session, agent_config_id)
     if workspace_id is None:
         raise ConnectionsUnavailable("The agent of this connection no longer exists")

@@ -156,6 +156,11 @@ RESOURCE_APP = "app"
 ACTION_APP_SIGN_IN = "app.sign_in"
 ACTION_APP_REVOKE = "app.revoke"
 
+# Accounts people connect to an agent's MCP servers (connected_accounts.py); the resource
+# is the agent
+ACTION_ACCOUNT_CONNECT = "account.connect"
+ACTION_ACCOUNT_DISCONNECT = "account.disconnect"
+
 
 def _client_ip(request: Any) -> Optional[str]:
     """Extract client IP from a FastAPI Request.
