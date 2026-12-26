@@ -225,6 +225,12 @@ def _parse_json_field(value: Any, field: str, server_name: str, agent_name: str)
         return None
 
 
+def has_auth(server_config: Dict[str, Any]) -> bool:
+    """Whether each person signs in to the server (connected_accounts.py). It is never called
+    without a person's token."""
+    return server_config.get('auth') is not None
+
+
 def create_mcp_tools_from_config(config: Dict[str, Any]) -> List[Any]:
     """
     Create MCP tools from agent configuration using both new multi-server format and legacy format.
@@ -252,6 +258,10 @@ def create_mcp_tools_from_config(config: Dict[str, Any]) -> List[Any]:
             
             for server_name, server_config in mcp_servers.items():
                 try:
+                    if has_auth(server_config):
+                        logger.info(f"MCP server '{server_name}' of agent '{agent_name}' left out: "
+                                    f"its tools act in people's own accounts, which isn't supported yet")
+                        continue
                     timeout = server_config.get('timeout', 60)
                     url = server_config.get('url')
 

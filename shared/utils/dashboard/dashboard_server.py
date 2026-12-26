@@ -26,7 +26,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from shared.utils import audit_service, config_secrets
+from shared.utils import audit_service, config_secrets, connected_accounts
 from shared.utils.config_secrets import agent_without_secrets, without_secrets
 from ..ai_disclosure import resolve_disclosure, validate_waiver
 from shared.utils.agent_folder import copy_template_agent
@@ -1091,6 +1091,8 @@ class DashboardServer:
             # Captured before the agents go: alert rules reference them by name
             agent_names = [a.name for a in project_agents]
             if agent_ids:
+                # The accounts people connected to them, before their rows go
+                connected_accounts.end_of_agents(session, agent_ids)
                 session.query(self.AgentConfigVersion).filter(
                     self.AgentConfigVersion.agent_config_id.in_(agent_ids)
                 ).delete(synchronize_session=False)
@@ -1175,6 +1177,7 @@ class DashboardServer:
             session.delete(project)
             session.commit()
             purge_langgraph_checkpoints(removed["langgraph_threads"])
+            connected_accounts.after_change()
             return {"success": True}
         except HTTPException:
             session.rollback()
@@ -1495,6 +1498,13 @@ class DashboardServer:
         """400 when the tool_config's require_confirmation doesn't validate (approval_config.py)."""
         from shared.utils.approval_config import validate
         errors = validate(config.get("tool_config"))
+        if errors:
+            raise HTTPException(status_code=400, detail="; ".join(errors))
+
+    @staticmethod
+    def _refuse_bad_mcp_auth(config: Dict[str, Any]) -> None:
+        """400 when an MCP server people sign in to (connected_accounts.py) doesn't validate."""
+        errors = connected_accounts.settings_errors(config.get("mcp_servers_config"))
         if errors:
             raise HTTPException(status_code=400, detail="; ".join(errors))
 
@@ -2297,6 +2307,7 @@ class DashboardServer:
                 delete_of_user(session, user_id)
                 session.delete(user)
                 session.commit()
+                connected_accounts.after_change()
                 return True
             return False
         except Exception as e:
@@ -2569,6 +2580,7 @@ class DashboardServer:
                 rename_agent_rows(session, original_name, config.name)
                 session.commit()
                 self._snapshot_agent_config(session, config, change_type='update', changed_by=changed_by)
+                connected_accounts.after_change()
                 return True
             return False
         except Exception as e:
@@ -2597,6 +2609,7 @@ class DashboardServer:
                 session.delete(config)
                 session.commit()
                 purge_langgraph_checkpoints(removed["langgraph_threads"])
+                connected_accounts.after_change()
                 return True
             return False
         except Exception as e:
@@ -2684,6 +2697,7 @@ class DashboardServer:
             rename_agent_rows(session, original_name, config.name)
             session.commit()
             self._snapshot_agent_config(session, config, change_type='rollback', changed_by=changed_by)
+            connected_accounts.after_change()
             return mask_config_secrets(config.to_dict())
         except Exception as e:
             logger.error(f"Error rolling back agent config: {e}")
@@ -3705,6 +3719,7 @@ class DashboardServer:
             return {"error": f"Nothing was moved: {refusal} to keep the agents' files in the "
                              f"source workspace. Try again when it runs.", "status_code": 503}
         session.commit()
+        connected_accounts.after_change()
         result["reloaded"] = self._reload_all_agents()
         return None
 
@@ -7512,6 +7527,7 @@ class DashboardServer:
             self._refuse_platform_only(ctx, config_data)
             self._refuse_bad_approval_config(config_data)
             self._refuse_bad_memory_settings(config_data)
+            self._refuse_bad_mcp_auth(config_data)
             self._refuse_unknown_skills(ctx, config_data)
             self._refuse_bad_group(config_data)
             refusal = self._confirm_retention(ctx, None, config_data, confirm_retention)
@@ -7649,6 +7665,7 @@ class DashboardServer:
             await run_in_threadpool(self._refuse_platform_only, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_approval_config, config_data)
             await run_in_threadpool(self._refuse_bad_memory_settings, config_data)
+            self._refuse_bad_mcp_auth(config_data)
             await run_in_threadpool(self._refuse_unknown_skills, ctx, config_data)
             await run_in_threadpool(self._refuse_graph_nodes_outside, ctx, config_data, stored)
             await run_in_threadpool(self._refuse_bad_group, config_data, stored)

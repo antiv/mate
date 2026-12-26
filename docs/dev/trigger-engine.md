@@ -113,6 +113,7 @@ job store, then calls `sync_cron_jobs()`.
 | `alert_rule_evaluation` | every `ALERTS_INTERVAL_SECONDS` (default 60, minimum 10) | `ALERTS_ENABLED` |
 | `wizard_trial_cleanup` | daily 03:00 UTC | `WIZARD_CLEANUP_ENABLED` (default on) |
 | `user_cleanup` | daily 03:30 UTC | `CLEANUP_USER_ENABLED` (default on) |
+| `connected_accounts` | 2 minutes after the start, then every hour, one at a time | always: ends the accounts people connected to an agent, server or workspace that is gone for them ([Connected accounts](connected-accounts.md#ending)) |
 | `approval_expiry` | every 60 s | always: expires the inbox's approval requests past `expires_at` and resumes their runs with a rejection |
 | `handoff_expiry` | every 60 s, one at a time | always: gives back to their agents the hand-overs no operator took before `expires_at` ([Operator handoff](handoff.md#expiry)) |
 | `handoff_preparation` | every 20 s, one at a time | with the dashboard: tells the team of each new hand-over and writes its summary ([Operator handoff](handoff.md#telling-the-team-and-the-summary)) |

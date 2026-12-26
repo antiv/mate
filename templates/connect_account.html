@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect an account - MATE</title>
+    <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+    <link rel="stylesheet" href="/static/css/redesign.css?v=4">
+    <script nonce="{{ request.state.csp_nonce }}">
+        (function() {
+            let theme = null;
+            try { theme = localStorage.getItem('theme'); } catch (e) { /* storage blocked */ }
+            if ((theme || 'dark') === 'dark') document.documentElement.classList.add('dark');
+        })();
+    </script>
+    <link rel="stylesheet" href="/static/css/login.css?v=1">
+</head>
+<body>
+    <div class="login-card">
+        <div class="login-head">
+            <img src="/static/logo.png" alt="MATE Logo" class="login-logo">
+            <h1 class="login-title">
+                {%- if error %}No account was connected{% elif done %}Connected{% else %}Connect your account?{% endif -%}
+            </h1>
+        </div>
+
+        {% if error %}
+        <div class="login-error" role="alert" data-testid="connect-error">{{ error }}</div>
+        {% elif done %}
+        <p class="login-subtitle" data-testid="connect-done">
+            <strong>{{ whose.agent }}</strong> can now use your account at <strong>{{ whose.host }}</strong> when you
+            talk to it. You can close this page and go back to the chat.
+        </p>
+        <p class="login-subtitle">To end it, open Connected accounts in your user menu.</p>
+        {% else %}
+        <p class="login-subtitle">
+            The agent <strong>{{ whose.agent }}</strong> in the workspace <strong>{{ whose.workspace }}</strong> wants to
+            use your account at <strong>{{ whose.host }}</strong> ({{ server.name }}). It will be connected to your MATE
+            account <strong>{{ user_id }}</strong>.
+        </p>
+        <p class="login-subtitle">
+            When you talk to this agent, it will act there as you. What it reads there becomes part of the
+            conversation, which the workspace's administrators can open and the agent's model receives.
+        </p>
+        <p class="login-subtitle">
+            Continue takes you to the service, which asks you to sign in and shows what you are allowing. You can end
+            it at any time under Connected accounts in your user menu.
+        </p>
+        {% if again %}
+        <p class="login-subtitle" data-testid="connect-again">
+            <strong>You already connected this account.</strong> Continue ends that connection and makes a new one.
+        </p>
+        {% endif %}
+        <form method="post" action="/auth/mcp/connect" class="login-form">
+            <input type="hidden" name="nonce" value="{{ nonce }}">
+            <input type="hidden" name="agent" value="{{ agent_id }}">
+            <input type="hidden" name="server" value="{{ server.id }}">
+            <div class="login-submit">
+                <button type="submit" class="login-btn">Continue</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+</body>
+</html>

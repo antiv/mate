@@ -228,6 +228,7 @@ skipped with an error in the log while the agent keeps its other tools:
 | `transport` | string | `streamable_http` | `streamable_http` or `sse` for older servers. `type` is accepted as a synonym |
 | `timeout` | number | 60 | How long a tool call may take, in seconds. Raise it for slow tools |
 | `connect_timeout` | number | 5 | How long to wait for the connection itself |
+| `auth` | object | none | Each person signs in with their own account. Such a server isn't called yet: see [Connected accounts](connected-accounts.md) |
 
 This replaces the older workaround of wrapping a remote server in `npx mcp-remote`
 over stdio, which needed Node on the host and a subprocess per server.

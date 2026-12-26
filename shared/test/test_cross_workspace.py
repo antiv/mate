@@ -57,11 +57,11 @@ from server.request_context import SESSION_WORKSPACE_KEY, WORKSPACE_HEADER, reso
 from server.pat_auth import verify_pat_hash
 from shared.utils import (
     alert_service, database_client, feedback_service, guardrail_log_service, rate_limit_service,
-    token_usage_service, user_service,
+    token_usage_service, user_service, connected_accounts,
 )
 from shared.utils.mcp.mcp_auth import agent_allowed
 from shared.utils.models import (
-    AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, AppToken, ApprovalRequest, AuditLog, Base,
+    AccountConnection, AgentConfig, AgentConfigVersion, AgentMove, AgentResponse, AgentTrigger, AlertRule, AppToken, ApprovalRequest, AuditLog, Base,
     ChannelIntegration, ChannelLink, ClientApp, ClientAppKey, EvalResult, FileSearchStore, GuardrailLog, KnowledgeChunk, KnowledgeDocument, KnowledgeSource,
     Handoff, LangGraphSession, MemoryBlock, MemoryBlockVersion, PersonMemory,
     PersonalAccessToken, Project, RateLimitConfig, ResponseFeedback, Skill, TestCase, TokenUsageLog, User,
@@ -169,6 +169,7 @@ PUT /dashboard/api/workspace-models/groups/{name}
 ABOUT_THE_CALLER: Set[Route] = _routes("""
 GET /dashboard/api/workspaces
 GET /dashboard/api/apps
+GET /dashboard/api/connections
 GET /dashboard/api/channel-links
 """)
 
@@ -233,6 +234,7 @@ COVERED_BY_TEST: Dict[Route, str] = {
     ("POST", "/dashboard/api/agents/import"): "test_an_import_keeps_to_the_current_workspace",
     ("POST", "/dashboard/api/templates/import"): "test_a_template_is_imported_into_the_current_workspace",
     ("POST", "/dashboard/api/tokens"): "test_a_token_acts_in_the_current_workspace",
+    ("POST", "/dashboard/api/connections/check"): "test_a_check_reaches_what_the_current_workspace_may",
     ("POST", "/dashboard/api/channel-links/code"): "test_a_link_code_is_the_caller_s_in_every_workspace",
     ("PUT", "/dashboard/api/workspaces/current"): "test_the_session_works_in_the_workspace_it_switched_to",
     ("POST", "/dashboard/api/members/leave"): "test_a_member_leaves_the_current_workspace",
@@ -421,6 +423,11 @@ class _TwoWorkspaces(unittest.TestCase):
                                access_hash="a" * 64, refresh_hash="r" * 64,
                                access_expires_at=datetime.now(timezone.utc).replace(tzinfo=None),
                                refresh_expires_at=datetime.now(timezone.utc).replace(tzinfo=None)),
+            # bob's account connected to B's agent (server/connection_routes.py): his alone
+            "connection_id": AccountConnection(
+                store_key="tokens/b", kind="tokens", value=B_MARKER, revision="r", user_id=BOB, workspace_id=B,
+                agent_config_id=b_root.id, server_url=f"https://{B_MARKER}.example/mcp",
+                created_at=datetime.now(timezone.utc).replace(tzinfo=None)),
             # bob's Telegram account linked through B's bot (shared/utils/channel_links.py):
             # his, and nobody else's to unlink
             "link_id": ChannelLink(user_id=BOB, platform="telegram", external_id="9999", workspace_id=B,
@@ -474,6 +481,8 @@ class _TwoWorkspaces(unittest.TestCase):
             patch.object(guardrail_log_service, "_guardrail_log_service", None),
             patch.object(feedback_service, "_feedback_service", None),
             patch.object(user_service, "_user_service", None),
+            # Its thread would share the one connection of an in-memory database
+            patch.object(connected_accounts, "_revoke_later", lambda: None),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -814,6 +823,19 @@ class TestLogsAndOperations(_TwoWorkspaces):
         listed = lambda w: [t["name"] for t in self._get("/dashboard/api/tokens", w).json()["tokens"]]  # noqa: E731
         self.assertEqual(listed(B), ["in b"])
         self.assertEqual(listed(A), [])
+
+    def test_a_check_reaches_what_the_current_workspace_may(self):
+        """Only the Default workspace may reach the server's own network."""
+        asked = []
+
+        async def check(server, workspace_id, base):
+            asked.append(workspace_id)
+            return {}
+        with patch.object(connected_accounts, "check", check):
+            for workspace_id in (A, B):
+                self.client.post("/dashboard/api/connections/check", headers=_platform_admin(workspace_id),
+                                 json={"server": {"url": "https://x.example/mcp", "auth": {"type": "oauth"}}})
+        self.assertEqual(asked, [A, B])
 
     def test_a_link_code_is_the_caller_s_in_every_workspace(self):
         """A code links a chat account to the caller's user, in the workspace of the bot

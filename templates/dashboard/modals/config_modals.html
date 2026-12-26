@@ -150,6 +150,9 @@
                         subprocess. Write secrets as <code class="m-code">${AUTH_TOKEN}</code> to read them from the server
                         environment instead of storing them here; if the variable is unset, the server is
                         skipped rather than called without it.</p>
+                    <p class="m-hint">With <code class="m-code">"auth": {"type": "oauth"}</code> in place of headers, each person
+                        connects their own account. Agents don't use those accounts yet: their tools come in the
+                        next step. <a href="/dashboard/docs/user/connected-accounts">Connected accounts</a></p>
                 </div>
 {% endmacro %}
 

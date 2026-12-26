@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/static/css/agent-config.css?v=1">
 <link rel="stylesheet" href="/static/css/memory-blocks.css?v=1">
 <link rel="stylesheet" href="/static/css/file-search.css?v=1">
-<link rel="stylesheet" href="/static/css/agent-page.css?v=13">
+<link rel="stylesheet" href="/static/css/agent-page.css?v=14">
 <link rel="stylesheet" href="/static/css/agent-dialogs.css?v=3">
 <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs/loader.js" integrity="sha384-xgEbYcV8275+SHiNp4AAv+asZ3e4k7NaDCajMhLZ0SwIeDHKG1huHcccDfFQW5KQ" crossorigin="anonymous"></script>
 {% endblock %}
@@ -216,6 +216,8 @@
 
                 {% call section('mcp', 'MCP servers', 'fa-terminal') %}
                     <div class="agent-section-fields">{{ mcp_servers_fields(p) }}</div>
+                    {# Servers with "auth", which each person signs in to (server/connection_routes.py) #}
+                    <div id="agentSignIns" class="m-stack" data-testid="agent-sign-ins" hidden></div>
                     {{ clear('clearJsonField', 'McpServersConfig') }}
                 {% endcall %}
 
@@ -584,5 +586,5 @@
 <script src="/static/js/modals/widget-keys.js?v=25"></script>
 <script src="/static/js/usage-chart.js?v=1"></script>
 <script src="/static/js/model-choice.js?v=1"></script>
-<script src="/static/js/agent-page.js?v=13"></script>
+<script src="/static/js/agent-page.js?v=14"></script>
 {% endblock %}

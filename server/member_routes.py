@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from server.request_context import (
     SESSION_WORKSPACE_KEY, RequestContext, get_api_request_context,
 )
-from shared.utils import audit_service
+from shared.utils import audit_service, connected_accounts
 from shared.utils.models import User, WorkspaceMember, parse_roles
 from shared.utils.workspaces import MEMBER_ROLES, PLATFORM_ROLES, ROLE_OWNER
 
@@ -148,6 +148,7 @@ def leave_workspace(request: Request, ctx: RequestContext = Depends(get_api_requ
         session.commit()
     finally:
         session.close()
+    connected_accounts.after_change()
     request.session.pop(SESSION_WORKSPACE_KEY, None)
     _audit(ctx, audit_service.ACTION_MEMBER_LEAVE, ctx.user_id, {"role": role}, request)
     return {"success": True}
@@ -203,5 +204,6 @@ def remove_member(user_id: str, request: Request,
         session.commit()
     finally:
         session.close()
+    connected_accounts.after_change()
     _audit(ctx, audit_service.ACTION_MEMBER_REMOVE, user_id, details, request)
     return {"success": True}

@@ -60,7 +60,7 @@ def delete_agent_rows(session: Session, agent_names: Iterable[str]) -> Dict[str,
     the LangGraph session ids whose checkpoints purge_langgraph_checkpoints()
     should remove once the transaction has committed. Does not commit.
     """
-    from .models import (AgentFileSearchStore, AgentTrigger, AlertRule, ChannelIntegration,
+    from .models import (AgentConfig, AgentFileSearchStore, AgentTrigger, AlertRule, ChannelIntegration,
                          ClientAppAgent, Credential, EvalResult, LangGraphEvent, LangGraphSession, MemoryEvent,
                          MemorySession, RateLimitConfig, TestCase, WidgetApiKey)
 
@@ -80,6 +80,11 @@ def delete_agent_rows(session: Session, agent_names: Iterable[str]) -> Dict[str,
            session.query(AgentFileSearchStore).filter(AgentFileSearchStore.agent_name.in_(names)))
     delete("widget_api_keys", session.query(WidgetApiKey).filter(WidgetApiKey.agent_name.in_(names)))
     delete("client_app_agents", session.query(ClientAppAgent).filter(ClientAppAgent.agent_name.in_(names)))
+    # The accounts people connected to it; their tokens are revoked after the commit
+    from .connected_accounts import end_of_agents
+    ended = end_of_agents(session, [i for (i,) in session.query(AgentConfig.id).filter(AgentConfig.name.in_(names))])
+    if ended:
+        removed["account_connections"] = ended
     # An integration's limit first: a later integration may get the same id
     integration_ids = [str(i) for (i,) in session.query(ChannelIntegration.id).filter(
         ChannelIntegration.agent_name.in_(names))]

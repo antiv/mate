@@ -14,7 +14,7 @@ import os
 import re
 import secrets
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Tuple
 
 import httpx
@@ -233,6 +233,7 @@ class TriggerRunner:
         self.sync_cron_jobs()
         self._register_wizard_cleanup()
         self._register_user_cleanup()
+        self._register_connected_accounts()
         self._register_alert_evaluation()
         self._register_approval_expiry()
         self._register_handoff_expiry()
@@ -431,6 +432,28 @@ class TriggerRunner:
             logger.info("TriggerRunner: registered deletion of unstored conversations every %ss", PASS_SECONDS)
         except Exception as exc:
             logger.warning("Could not register deletion of unstored conversations: %s", exc)
+
+    def _register_connected_accounts(self) -> None:
+        """Register the pass that ends the accounts people connected to an agent, once the
+        agent, its server or the person is gone (shared/utils/connected_accounts.py)."""
+        try:
+            from apscheduler.triggers.interval import IntervalTrigger
+            from .connected_accounts import PASS_SECONDS, run_pass
+            with self._scheduler_lock:
+                if not self._scheduler:
+                    return
+                self._scheduler.add_job(
+                    run_pass,
+                    trigger=IntervalTrigger(seconds=PASS_SECONDS),
+                    id="connected_accounts",
+                    # Soon after a start too: a server restarted every hour would never run it
+                    next_run_time=datetime.now(timezone.utc) + timedelta(minutes=2),
+                    replace_existing=True,
+                    max_instances=1,
+                )
+            logger.info("TriggerRunner: registered connected accounts every %ss", PASS_SECONDS)
+        except Exception as exc:
+            logger.warning("Could not register connected accounts: %s", exc)
 
     def _register_wizard_cleanup(self) -> None:
         """Register a daily job that removes expired Agent Builder Wizard trial agents."""
