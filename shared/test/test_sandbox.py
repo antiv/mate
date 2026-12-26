@@ -240,8 +240,8 @@ class TestService(unittest.TestCase):
         self.assertIn("-9", result.get("stdout", "") + str(result["exit_code"]), result)
 
     def test_nothing_is_left_for_the_next_runs(self) -> None:
-        """More runs than containers, each leaving files wherever it can. gVisor makes /tmp
-        writable; Docker alone doesn't."""
+        """Two runs per container, each leaving files wherever it can: about 21 seconds of the
+        30 a run waits. gVisor makes /tmp writable; Docker alone doesn't."""
         code = """
             import os, subprocess
             print(sorted(os.listdir("/work")), os.listdir("/dev/shm"), os.listdir("/tmp"),
@@ -252,7 +252,7 @@ class TestService(unittest.TestCase):
         """
         with ThreadPoolExecutor(4) as pool:
             outputs = {result.get("stdout") or str(result)
-                       for result in pool.map(lambda _: self.python(code), range(12))}
+                       for result in pool.map(lambda _: self.python(code), range(8))}
         self.assertEqual(outputs, {"['.home', '.tmp', 'script.py'] [] [] 2\n"})
 
 
