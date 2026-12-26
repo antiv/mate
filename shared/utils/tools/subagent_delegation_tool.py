@@ -28,6 +28,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from google.adk.agents import Agent
+from google.adk.artifacts.in_memory_artifact_service import InMemoryArtifactService
 from google.adk.runners import Runner
 from google.adk.sessions.in_memory_session_service import InMemorySessionService
 from google.adk.tools.tool_context import ToolContext
@@ -284,6 +285,23 @@ def _resolve_subagent_model(
     return model, model_name
 
 
+class _ParentFiles(InMemoryArtifactService):
+    """A subtask's files: those of the conversation it works for, through the parent's context."""
+
+    def __init__(self, tool_context: Any) -> None:
+        super().__init__()
+        self._parent = tool_context
+
+    async def save_artifact(self, *, filename: str, artifact: types.Part, **_: Any) -> int:
+        return await self._parent.save_artifact(filename, artifact)
+
+    async def load_artifact(self, *, filename: str, version: Optional[int] = None, **_: Any) -> Optional[types.Part]:
+        return await self._parent.load_artifact(filename, version)
+
+    async def list_artifact_keys(self, **_: Any) -> List[str]:
+        return await self._parent.list_artifacts()
+
+
 async def _run_single_subagent(
     task: SubtaskSpec,
     parent_app_name: str,
@@ -391,8 +409,6 @@ async def _run_single_subagent(
         on_model_error_callback=group_fallback_callback if group_of(effective_model_name) is not None else None,
     )
 
-    from google.adk.artifacts.in_memory_artifact_service import InMemoryArtifactService
-
     session_service = InMemorySessionService()
     await session_service.create_session(
         app_name=subagent.name,
@@ -404,7 +420,7 @@ async def _run_single_subagent(
         app_name=subagent.name,
         agent=subagent,
         session_service=session_service,
-        artifact_service=InMemoryArtifactService(),
+        artifact_service=_ParentFiles(tool_context) if tool_context else InMemoryArtifactService(),
     )
 
     new_message = types.Content(

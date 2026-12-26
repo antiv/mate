@@ -89,6 +89,9 @@ with none grants none.
 
 ### Tools that ask first
 
+A subagent works with the conversation's files: its tools can read them, and what they make,
+such as an image or a chart, appears in the conversation.
+
 A subagent keeps the parent's [approval settings](tools-and-mcp.md#ask-before-a-tool-runs):
 a tool the parent may run only after a person approves needs it in the subagent too.
 A subagent has nobody to ask, so it stops there and the tool doesn't run. The

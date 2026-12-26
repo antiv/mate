@@ -6,6 +6,7 @@ order: 50
 covers:
   - templates/dashboard/workroom.html
   - static/js/widget/chat.js
+  - static/js/standalone/chat-files.js
   - shared/utils/dashboard/dashboard_server.py::*workroom*
 ---
 
@@ -83,5 +84,9 @@ The browser belongs to your account; other people do not see or share it.
 
 ## Images and files from an agent
 
-Images an agent generates appear in the conversation. Files it produces are offered
-as links.
+Images an agent makes appear in the conversation. Another file, such as a spreadsheet, is a
+button with the file's name: click it to download the file. Both are there again when you
+come back to the conversation. A button that turns red couldn't get its file.
+
+An agent makes files with the **Code Executor**, when its code runs
+[in the sandbox](tools-and-mcp.md#where-an-agents-code-runs).

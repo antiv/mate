@@ -72,6 +72,15 @@ class TestClient(unittest.TestCase):
             "status": "error", "stdout": "", "stderr": "Execution timed out after 1 seconds.",
             "exit_code": -1, "timed_out": True})
 
+    def test_the_files_it_left(self) -> None:
+        answer = {"stdout": "", "stderr": "", "exit_code": 0, "timed_out": False}
+        self.container({**answer, "out": {"files": {"a.png": "aGk="}, "left_out": ["big"]}})
+        result = sandbox.run({}, ["true"], 1)
+        self.assertEqual((result["files"], result["left_out"]), ({"a.png": b"hi"}, ["big"]))
+        self.container({**answer, "out": {"problem": "FileNotFoundError: out"}}, "b")
+        with self.assertLogs("shared.utils.sandbox", "ERROR"):
+            self.assertEqual(sandbox.run({}, ["true"], 1)["status"], "success")
+
     def test_no_free_container(self) -> None:
         self.assertIn("busy", sandbox.run({}, ["true"], 1)["error_message"])
 
@@ -200,7 +209,7 @@ class TestService(unittest.TestCase):
         patcher.start()
         cls.addClassCleanup(patcher.stop)
         cls.addClassCleanup(cls.compose, "down", "-v", "-t", "1")
-        cls.compose("up", "-d", "sandbox")
+        cls.compose("up", "-d", "--build", "sandbox")
         for _ in range(100):
             if sandbox.available():
                 break
@@ -244,6 +253,26 @@ class TestService(unittest.TestCase):
         result = sandbox.run({"a/b.txt": b"one", "run.sh": b"cat a/b.txt; pwd; echo x >> a/b.txt"},
                              ["bash", "run.sh"], 10)
         self.assertEqual((result["stdout"], result["stderr"]), ("one/work\n", ""))
+
+    def test_the_files_it_leaves(self) -> None:
+        result = self.python("""
+            import os
+            open("out/ž 1.txt", "w").write("one")
+            open("not-out.txt", "w").write("two")
+            os.mkdir("out/folder"); os.symlink("/etc/passwd", "out/link"); os.mkfifo("out/pipe")
+            open("out/secret", "w").close(); os.chmod("out/secret", 0)
+        """)
+        self.assertEqual(result["files"], {"ž 1.txt": b"one"}, result)
+        self.assertEqual(result["left_out"], ["folder", "link", "pipe", "secret"])
+        big = self.python("""
+            open("out/a", "wb").write(bytes(20 << 20))
+            open("out/b", "wb").write(b"x")
+        """)
+        self.assertEqual((list(big["files"]), len(big["files"]["a"]), big["left_out"]), (["a"], 20 << 20, ["b"]))
+        many = self.python("for i in range(12): open(f'out/{i:02}', 'w').close()")
+        self.assertEqual((len(many["files"]), many["left_out"]), (10, ["10", "11"]))
+        self.assertEqual(self.python("open('out/a', 'w').close(); 1/0")["files"], {"a": b""})
+        self.assertEqual(self.python("import os; os.rmdir('out')")["status"], "success")
 
     def test_a_file_outside_work(self) -> None:
         self.assertIn("couldn't be written",
@@ -341,7 +370,7 @@ class TestService(unittest.TestCase):
         with ThreadPoolExecutor(4) as pool:
             outputs = {result.get("stdout") or str(result)
                        for result in pool.map(lambda _: self.python(code), range(8))}
-        self.assertEqual(outputs, {"['.home', '.tmp', 'script.py'] [] [] 2\n"})
+        self.assertEqual(outputs, {"['.home', '.tmp', 'out', 'script.py'] [] [] 2\n"})
 
 
 if __name__ == "__main__":

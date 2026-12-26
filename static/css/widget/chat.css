@@ -480,6 +480,27 @@ html, body {
   transform: scale(1.01);
 }
 
+/* A file of the conversation, to download */
+.widget-msg-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(128,128,128,0.35);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.widget-msg-file:hover { background: rgba(128,128,128,0.12); }
+.widget-msg-file:disabled { opacity: 0.6; cursor: default; }
+.widget-msg-file.failed { border-color: #dc2626; color: #dc2626; }
+.widget-msg-file svg { flex: none; }
+.widget-msg-file span { overflow-wrap: anywhere; text-align: left; }
+
 /* File Attachment Preview and Message Styles */
 .widget-preview-file-badge {
   width: 100%;

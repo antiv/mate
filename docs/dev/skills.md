@@ -176,10 +176,11 @@ same method, so the two can't drift apart. Giving an agent the code executor is 
 platform-only change (`platform_only.features_added`). A skill with no scripts
 offers no `run_skill_script`.
 
-`run_script(skill, file_path, argv, timeout, agent_name, where)` finds the script in
-`skill.resources.scripts`, with or without `scripts/`. When the agent's code runs in
-[the sandbox](sandbox.md) (`sandbox.run_in`), it sends the skill's files there and runs the
-script beside them with `python` or `bash`. On the server it:
+A script is found in `skill.resources.scripts`, with or without `scripts/`. When the agent's
+code runs in [the sandbox](sandbox.md) (`sandbox.run_in`), `run_script_in_sandbox` sends the
+skill's files there and runs the script beside them with `python` or `bash`. The tool then has
+one more parameter, `files`, and returns files, as [the code executor](code-executor.md) does;
+on ADK it is added to the declaration of ADK's own tool. On the server `run_script`:
 
 - picks the interpreter by extension: `.py` is `sys.executable`, `.sh` and `.bash`
   are `bash`; anything else is an error;

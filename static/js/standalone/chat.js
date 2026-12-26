@@ -80,6 +80,11 @@
         if (fcId) _sendConfirmation(fcId, cbtn.getAttribute("data-confirmed") === "1", card);
         return;
       }
+      var fileBtn = e.target.closest ? e.target.closest(".widget-msg-file") : null;
+      if (fileBtn) {
+        mateChatFiles.download(fileBtn);
+        return;
+      }
       var btn = e.target.closest ? e.target.closest(".wz-card-act") : null;
       if (!btn) return;
       var kind = btn.getAttribute("data-kind");
@@ -578,7 +583,7 @@
         var actions = evt.actions || {};
         if (actions.transfer_to_agent || actions.escalate) return;
 
-        // --- Handle artifact delta (image artifacts) ---
+        // --- Handle artifact delta: images are shown, other files offered as downloads ---
         var artifactDelta = actions.artifactDelta || actions.artifact_delta;
         if (artifactDelta && typeof artifactDelta === "object") {
           var filenames = Object.keys(artifactDelta);
@@ -590,18 +595,16 @@
             var isImage = IMAGE_EXTENSIONS.some(function (ext) {
               return lowerName.endsWith(ext);
             });
-            if (isImage) {
-              _showTyping(false);
-              _ensureBubble();
-              
-              var publicUrl = BASE + "/api/widget/artifacts/" + AGENT_NAME + "/" + userId + "/" + sessionId + "/" + artFilename + "/" + artVersion;
-              var alreadyAdded = activeAgentImages.some(function(img) { return img.url === publicUrl; });
-              if (!alreadyAdded) {
-                var imgHtml = _artifactImg(publicUrl, artFilename);
-                activeAgentImages.push({ url: publicUrl, html: imgHtml });
-              }
-              _updateMessage(activeAgentEl, activeAgentText);
+            _showTyping(false);
+            _ensureBubble();
+
+            var publicUrl = BASE + "/api/widget/artifacts/" + AGENT_NAME + "/" + userId + "/" + sessionId + "/" + artFilename + "/" + artVersion;
+            var alreadyAdded = activeAgentImages.some(function(img) { return img.url === publicUrl; });
+            if (!alreadyAdded) {
+              var artHtml = isImage ? _artifactImg(publicUrl, artFilename) : mateChatFiles.link(publicUrl, artFilename);
+              activeAgentImages.push({ url: publicUrl, html: artHtml, name: artFilename, file: !isImage });
             }
+            _updateMessage(activeAgentEl, activeAgentText);
           }
           // If this event has no content (action-only artifact event), skip rest
           if (!evt.content || !evt.content.parts || !evt.content.parts.length) return;
@@ -962,6 +965,7 @@
           }
         }
       });
+      el._files = activeAgentImages.slice();
     }
     el.innerHTML = html;
     _scrollToBottom();
@@ -1168,7 +1172,7 @@
       var textContent = "";
       if (role === "agent") {
         // Never innerHTML: history is rendered again on reload, as markdown
-        textContent = el._rawMarkdown || el.innerText;
+        textContent = (el._rawMarkdown || (el._files ? "" : el.innerText)) + mateChatFiles.markdown(el._files);
       } else {
         textContent = el.textContent;
       }
@@ -1233,11 +1237,12 @@
       return hold(_artifactImg(url, alt));
     });
 
-    // 2. Markdown links pointing to image artifacts
+    // 2. Markdown links pointing to artifacts: an image, or a file to download
     text = text.replace(/\[([^\]]*)\]\((.*?\/api\/widget\/artifacts\/[^\s)]+)\)/gi, function(match, label, url) {
       var lowerUrl = url.toLowerCase();
       var isImage = lowerUrl.indexOf('.png') !== -1 || lowerUrl.indexOf('.jpg') !== -1 || lowerUrl.indexOf('.jpeg') !== -1 || lowerUrl.indexOf('.webp') !== -1;
-      return isImage ? hold(_artifactImg(url, label)) : match;
+      var html = isImage ? _artifactImg(url, label) : mateChatFiles.link(url, label);
+      return html ? hold(html) : match;
     });
 
     // 3. Raw URLs in text pointing to image artifacts (e.g. printed as text by the agent)

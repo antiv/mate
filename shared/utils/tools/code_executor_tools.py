@@ -19,14 +19,9 @@ from typing import Dict, Any, List, Optional
 from google.adk.tools.tool_context import ToolContext
 
 from .. import sandbox
+from . import sandbox_files
 
 logger = logging.getLogger(__name__)
-
-# Added to what the model reads of a tool that runs in the sandbox
-SANDBOX_NOTE = """It runs in a sandbox: there is no network, packages can't be installed, and
-        nothing is kept for the next call, no files either. Print what you need. Python has
-        matplotlib, numpy, openpyxl, pandas, Pillow and pypdf.
-"""
 
 MAX_OUTPUT_CHARS = 50_000
 DEFAULT_TIMEOUT_SECONDS = 30
@@ -67,6 +62,69 @@ def run_capped(argv: List[str], timeout: int, cwd: Optional[str] = None,
             "timed_out": False}
 
 
+def _sandbox_tools(timeout: int) -> List[Any]:
+    """The same two tools in the sandbox, which also take and return files."""
+
+    async def execute_python_code(
+        code: str,
+        files: Optional[List[str]] = None,
+        timeout_seconds: Optional[int] = None,
+        tool_context: ToolContext = None,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        """Execute a Python script in a sandbox and return its stdout, stderr, exit code and files.
+
+        There is no network and no package can be installed. Python has matplotlib, numpy,
+        openpyxl, pandas, Pillow and pypdf. Nothing is kept for the next call. To give the
+        person a file, such as a chart or a spreadsheet, save it in the folder "out", not in a
+        folder inside it: at most 10 files, 20 MB together.
+
+        Args:
+            code: Python source code to execute.
+            files: Names of files of this conversation the script needs, such as one an earlier
+                call made. They are in the script's working folder.
+            timeout_seconds: Max execution time in seconds (default 30, max 120).
+
+        Returns:
+            Dict with keys: status, stdout, stderr, exit_code, timed_out, and files, the names
+            of the files saved in the conversation.
+        """
+        if not code or not code.strip():
+            return {"status": "error", "error_message": "No code provided."}
+        return await sandbox_files.run({"script.py": textwrap.dedent(code).encode()}, ["python", "script.py"],
+                                       min(timeout_seconds or timeout, MAX_TIMEOUT_SECONDS), tool_context, files)
+
+    async def execute_shell_command(
+        command: str,
+        files: Optional[List[str]] = None,
+        timeout_seconds: Optional[int] = None,
+        tool_context: ToolContext = None,
+        **kwargs,
+    ) -> Dict[str, Any]:
+        """Execute a bash command in a sandbox and return its stdout, stderr, exit code and files.
+
+        There is no network and nothing can be installed. Nothing is kept for the next call. To
+        give the person a file, save it in the folder "out", not in a folder inside it: at most
+        10 files, 20 MB together.
+
+        Args:
+            command: Shell command to execute.
+            files: Names of files of this conversation the command needs, such as one an earlier
+                call made. They are in the command's working folder.
+            timeout_seconds: Max execution time in seconds (default 30, max 120).
+
+        Returns:
+            Dict with keys: status, stdout, stderr, exit_code, timed_out, and files, the names
+            of the files saved in the conversation.
+        """
+        if not command or not command.strip():
+            return {"status": "error", "error_message": "No command provided."}
+        return await sandbox_files.run({}, ["bash", "-c", command],
+                                       min(timeout_seconds or timeout, MAX_TIMEOUT_SECONDS), tool_context, files)
+
+    return [execute_python_code, execute_shell_command]
+
+
 def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
     """
     Create code executor tools from agent config.
@@ -74,7 +132,8 @@ def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
     or with options:     {"code_executor": {"timeout": 60, "run_in": "server"}}
     """
     timeout = configured_timeout(config.get("tool_config"))
-    in_sandbox = sandbox.run_in(config.get("tool_config")) != sandbox.SERVER
+    if sandbox.run_in(config.get("tool_config")) != sandbox.SERVER:
+        return _sandbox_tools(timeout)
 
     def execute_python_code(
         code: str,
@@ -97,8 +156,6 @@ def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
             return {"status": "error", "error_message": "No code provided."}
 
         code = textwrap.dedent(code)
-        if in_sandbox:
-            return sandbox.run({"script.py": code.encode()}, ["python", "script.py"], effective_timeout)
 
         tmp_dir = tempfile.mkdtemp(prefix="mate_exec_")
         script_path = os.path.join(tmp_dir, "script.py")
@@ -172,8 +229,6 @@ def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
 
         if not command or not command.strip():
             return {"status": "error", "error_message": "No command provided."}
-        if in_sandbox:
-            return sandbox.run({}, ["bash", "-c", command], effective_timeout)
 
         try:
             result = subprocess.run(
@@ -212,8 +267,4 @@ def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
                 "timed_out": False,
             }
 
-    tools = [execute_python_code, execute_shell_command]
-    if in_sandbox:
-        for tool in tools:
-            tool.__doc__ = tool.__doc__.replace("\n\n        Args:", f"\n\n        {SANDBOX_NOTE}\n        Args:")
-    return tools
+    return [execute_python_code, execute_shell_command]
