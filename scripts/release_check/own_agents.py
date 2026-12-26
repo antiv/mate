@@ -2,6 +2,7 @@
 production's agents may not use is still tried on a real model, on both runtimes."""
 
 import base64
+import hashlib
 import json
 import secrets
 import struct
@@ -15,6 +16,7 @@ from .checks import END_USER, Result, reply_text, run_error, sse_events
 
 ROOT_AGENT = "release_check_root"
 HELPER_AGENT = "release_check_helper"
+CODER_AGENT = "release_check_coder"  # apart from the root: an agent an app calls never runs code
 BLOCK = "release_check_note"
 
 
@@ -98,12 +100,14 @@ class OwnAgents:
              f"answer with its value exactly. When asked for the password, transfer to {HELPER_AGENT}: you don't "
              "know it. When asked to edit an image, call edit_image. Answer anything else yourself, briefly.", tools),
             (HELPER_AGENT, [ROOT_AGENT], "Knows the password", f"The password is {self.password}. Answer with it.", None),
+            (CODER_AGENT, None, "Runs code", "Do what you are asked with execute_python_code, in one call.",
+             {"code_executor": True}),
         ):
             values = (name, self.model, description, instruction, json.dumps(parents) if parents else None, roles,
                       json.dumps(tool_config) if tool_config else None)
             self.scalar("INSERT INTO agents_config (type, disabled, hardcoded, expose_as_model, debug_mode, project_id, "
                         "name, model_name, description, instruction, parent_agents, allowed_for_roles, tool_config) VALUES "
-                        f"('llm', false, false, {'false' if parents else 'true'}, false, {int(project)}, "
+                        f"('llm', false, false, {'true' if name == ROOT_AGENT else 'false'}, false, {int(project)}, "
                         f"{', '.join(_literal(v) for v in values)})")
 
     def check(self, url: str, username: str, password: str, runtime: str, other_agent: str = "") -> List[Result]:
@@ -113,7 +117,8 @@ class OwnAgents:
         self.app = httpx.Client(base_url=url, timeout=180)
         self.sessions_table = "lg_sessions" if runtime == "LangGraph" else "sessions"
         steps: List[Tuple[str, Callable[[], str]]] = [
-            ("a tool", self._tool), ("a hand-off to a sub-agent", self._hand_off)]
+            ("a tool", self._tool), ("a hand-off to a sub-agent", self._hand_off),
+            ("code in the sandbox", self._code)]
         if self.image_model:
             steps.append(("image editing", self._edit_image))
         steps += [("an app key reaches its agent only", lambda: self._app_key_scope(other_agent)),
@@ -141,11 +146,12 @@ class OwnAgents:
 
     # Each step returns what is wrong, or ""
 
-    def _run(self, *parts: dict) -> List[dict]:
-        session = self.http.post(f"/apps/{ROOT_AGENT}/users/{END_USER}/sessions", json={})
+    def _run(self, *parts: dict, agent: str = ROOT_AGENT) -> List[dict]:
+        session = self.http.post(f"/apps/{agent}/users/{END_USER}/sessions", json={})
         session.raise_for_status()
+        self.session = session.json()["id"]
         resp = self.http.post("/run_sse", json={
-            "app_name": ROOT_AGENT, "user_id": END_USER, "session_id": session.json()["id"], "streaming": True,
+            "app_name": agent, "user_id": END_USER, "session_id": self.session, "streaming": True,
             "new_message": {"role": "user", "parts": list(parts)}})
         if resp.status_code != 200:
             raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:300]}")
@@ -166,6 +172,23 @@ class OwnAgents:
             return f"no hand-off: {reply_text(events)[:200]}"
         said = reply_text([e for e in events if e.get("author") == HELPER_AGENT])
         return "" if self.password in said else f"the sub-agent didn't answer: {reply_text(events)[:200]}"
+
+    def _code(self) -> str:
+        word = secrets.token_hex(8)
+        events = self._run({"text": f"With Python, write the SHA-256 hex digest of the text {word} to the file "
+                                    "out/digest.txt, and nothing else in it."}, agent=CODER_AGENT)
+        ran = [result for name, result in calls(events, "functionResponse") if name == "execute_python_code"]
+        if not ran:
+            return f"no code was run: {reply_text(events)[:200]}"
+        if "digest.txt" not in (ran[-1].get("files") or []):
+            return f"no file came back: {str(ran[-1])[:300]}"
+        file = self.http.get(f"/apps/{CODER_AGENT}/users/{END_USER}/sessions/{self.session}"
+                             "/artifacts/digest.txt/versions/0")
+        if file.status_code != 200:
+            return f"the file: HTTP {file.status_code}: {file.text[:300]}"
+        part = file.json()
+        data = base64.urlsafe_b64decode((part.get("inlineData") or part["inline_data"])["data"]).decode()
+        return "" if data.strip() == hashlib.sha256(word.encode()).hexdigest() else f"not the digest: {data[:200]}"
 
     def _edit_image(self) -> str:
         events = self._run({"inlineData": {"mimeType": "image/png", "data": base64.b64encode(red_square()).decode()}},

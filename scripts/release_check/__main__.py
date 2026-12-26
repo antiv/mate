@@ -103,6 +103,9 @@ def main(argv: List[str]) -> int:
             print(f"- adding the check's own agents, on {model}")
             own = OwnAgents(db.scalar, model, args.image_model)
             own.add()
+            print("- building the sandbox")
+            mate.build_sandbox()
+            env["MATE_SANDBOX"] = "docker"  # this MATE runs outside Docker
         print(f"- starting MATE on {mate.url}")
         mate.start(env)
 
@@ -120,7 +123,7 @@ def main(argv: List[str]) -> int:
             print("- the check's own agents")
             clients += own.check(mate.url, mate.username, mate.password, "ADK", exposed)
         if not keys:
-            clients.append(Result("tools, a hand-off, an app key and LangGraph", None, "no model key given (--model-key)"))
+            clients.append(Result("tools, a hand-off, code in the sandbox, an app key and LangGraph", None, "no model key given (--model-key)"))
         elif not args.image_model:
             clients.append(Result("image editing", None, "no image model given (--image-model)"))
         agent = args.agent[0] if args.agent else db.scalar("SELECT name FROM agents_config ORDER BY id LIMIT 1")

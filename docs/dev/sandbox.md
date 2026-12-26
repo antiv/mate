@@ -65,6 +65,9 @@ The tools don't call it themselves: `sandbox_files.run`
 With no free container, `run` waits up to 30 seconds and then answers that the sandbox is
 busy. Docker delays the restart of a container that ran for less than ten seconds, so a
 container stays until then: four of them take about 24 short runs a minute.
+All agents share the containers, with no limit per person: somebody whose runs take the full two
+minutes can keep every one of them busy. Runs wait on 32 threads of their own, so a busy
+sandbox doesn't hold up conversations that don't use it.
 
 `SANDBOX_REPLICAS` in Compose's environment (its `.env`, or the environment page of a platform such as
 Dokploy) sets how many containers there are, 4 by default. One is enough for an installation where
@@ -78,7 +81,7 @@ take 1 GB of memory and one CPU while it runs. With 0 there is no sandbox.
 | Time | what `run` was given, at most 120 seconds |
 | Memory | 512 MB of address space for a process, 1 GB for the container, files in `/work` included |
 | Processes | 64 for the code, 128 for the container |
-| Disk | 100 MB in `/work`; the rest of the file system is read-only |
+| Disk | 100 MB in `/work` and 64 MB in `/dev/shm`, both in memory and emptied with the container; the rest is read-only |
 | Output | 50,000 characters each of stdout and stderr |
 | Files sent along | 25 MB together |
 | Files returned | 10 files, 20 MB together, directly in `/work/out` |
@@ -101,6 +104,26 @@ service from; the others are constants in
 
 All containers share the host's kernel, so a hole in it is a way out. gVisor puts a kernel of
 its own in between.
+
+### Reviewed for 2.7
+
+Every line of [the design's table](https://github.com/antiv/mate/blob/main/documents/design/code-sandbox.md#what-it-stops-and-what-it-doesnt)
+was tried from inside, on Docker 29 with `runc` and with gVisor:
+
+| Tried | Result |
+|---|---|
+| The runner's environment, memory, open files and sockets; becoming root; stopping it | refused |
+| Sockets to the network, to a virtual machine's host (`vsock`), raw packets | refused |
+| A user namespace, `mount`, `ptrace`, `io_uring`, `bpf`, the kernel's keys, `/proc/sys` | refused, by Docker's seccomp profile and the missing rights |
+| Leaving a file, a process, shared memory or a semaphore for the next run | gone |
+| A link, a pipe or a device in place of `out`, and odd file names | the runner reads only what the code could, and the names are made safe before they are saved |
+| A fork bomb, too much memory, millions of empty files | the run ends, sometimes with its container; the next run works |
+
+The third line needs Docker's default seccomp profile: don't start the service with
+`seccomp=unconfined` or `privileged`. `TestService` repeats most of this in CI, on `runc`.
+
+What stays open is in the design: a hole in the host's kernel without gVisor, and a file or an
+output that tells the agent to do something.
 
 ## With gVisor
 
