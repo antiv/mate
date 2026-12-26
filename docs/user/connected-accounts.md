@@ -45,6 +45,11 @@ you connected and when the agent last used it.
 **Disconnect** deletes MATE's access and asks the service to end it too. When the service
 doesn't confirm that, MATE says so: remove MATE in your account settings there.
 
+Some services, Google among them, end everything you allowed MATE when one connection ends. If
+another agent uses the same service, connect it again when it asks. For the same reason,
+connecting an account a second time replaces MATE's access without asking the service to end the
+earlier one.
+
 A connection also ends by itself when
 
 - the server is removed from the agent, or its address changes,

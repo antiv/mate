@@ -400,6 +400,7 @@
         .pat-new { padding: 16px; border-radius: 16px; background: var(--bg-surface-2); }
         .pat-generated { gap: 8px; padding: 14px; border-radius: 14px; background: var(--success-soft); }
         .pat-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+        .pat-dialog .m-table td.pat-wrap { min-width: 84px; white-space: normal; overflow-wrap: anywhere; }
         .pat-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
         #tokensTableBody .m-table-empty td.m-tone-danger { color: var(--danger); }
 
@@ -1452,7 +1453,7 @@
         function formatTokenDate(isoStr) {
             if (!isoStr) return 'Never';
             try {
-                const d = new Date(isoStr);
+                const d = parseServerTime(isoStr);
                 return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
             } catch (e) {
                 return isoStr;
@@ -1761,11 +1762,11 @@
                 }
                 tbody.innerHTML = data.connections.map(c => `
                     <tr>
-                        <td class="m-cell-strong pat-name" title="${esc(c.url)}">${esc(c.host)}${c.status === 'expired' ? '<div class="m-hint">Sign-in expired. Connect it again from the chat.</div>' : ''}</td>
-                        <td>${esc(c.agent || '')}<div class="m-hint">${esc(c.workspace || '')}</div></td>
-                        <td>${esc(c.scopes.join(', ') || 'as the service set')}</td>
-                        <td>${formatTokenDate(c.created_at)}</td>
-                        <td>${formatTokenDate(c.last_used_at)}</td>
+                        <td class="m-cell-strong pat-wrap" title="${esc(c.url)}">${esc(c.host)}${c.status === 'expired' ? '<div class="m-hint">Sign-in expired. Connect it again from the chat.</div>' : ''}</td>
+                        <td class="pat-wrap">${esc(c.agent || '')}<div class="m-hint">${esc(c.workspace || '')}</div></td>
+                        <td class="pat-wrap" title="${esc(c.scopes.join(' '))}">${esc(c.scopes.map(s => s.replace(/^https?:.*\//, '')).join(', ') || 'as the service set')}</td>
+                        <td class="pat-wrap">${formatTokenDate(c.created_at)}</td>
+                        <td class="pat-wrap">${formatTokenDate(c.last_used_at)}</td>
                         <td class="is-right">
                             <button type="button" data-click="disconnectAccount" data-args="${mateActions.attr([c.id, c.host, c.agent || ''])}" class="m-btn m-btn-ghost m-btn-danger m-btn-sm">
                                 <i class="fas fa-unlink" aria-hidden="true"></i> Disconnect

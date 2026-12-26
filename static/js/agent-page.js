@@ -21,7 +21,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
                   'mateAgentPage.memoryEveryone', 'mateAgentPage.openPerson', 'mateAgentPage.closePerson',
                   'mateAgentPage.deleteMemory', 'mateAgentPage.deletePersonMemories',
                   'mateAgentPage.deleteAllMemories',
-                  'mateAgentPage.checkSignIn', 'mateAgentPage.disconnectAll');
+                  'mateAgentPage.checkSignIn', 'mateAgentPage.copyCallback', 'mateAgentPage.disconnectAll');
 
 (function () {
     'use strict';
@@ -259,10 +259,13 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         const lines = [];
         if (answer.issuer) lines.push(`People sign in at ${answer.issuer}. ${IDENTIFIES[answer.identifies] || ''}`);
         if (answer.scopes && answer.scopes.length) lines.push(`Rights asked for: ${answer.scopes.join(', ')}.`);
-        if (answer.redirect_uri) lines.push(`Callback address to register: ${answer.redirect_uri}`);
         const esc = MateTable.esc;
         return (answer.problem ? `<p class="m-hint m-tone-danger">${esc(answer.problem)}</p>` : '')
-            + lines.map((l) => `<p class="m-hint">${esc(l)}</p>`).join('');
+            + lines.map((l) => `<p class="m-hint">${esc(l)}</p>`).join('')
+            + (answer.redirect_uri ? `<p class="m-hint">Callback address to register:</p>
+                <div class="m-row agent-callback"><code class="m-code">${esc(answer.redirect_uri)}</code>
+                    <button type="button" class="m-btn m-btn-ghost m-btn-sm" data-click="mateAgentPage.copyCallback" data-args="${mateActions.attr([answer.redirect_uri])}">Copy</button>
+                </div>` : '');
     }
 
     function showSignIns(servers) {
@@ -295,6 +298,11 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
             checked[key] = { problem: 'The check failed.' };
         }
         updateStates();
+    }
+
+    function copyCallback(address) {
+        navigator.clipboard.writeText(address).then(() => notify('Callback address copied.'),
+                                                    () => notify('Copying failed. Select the address and copy it.', 'warning'));
     }
 
     async function disconnectAll() {
@@ -1314,7 +1322,7 @@ mateActions.allow('mateAgentPage.save', 'mateAgentPage.discard',
         reloadSessions, reloadUsage, reloadTraces, manageWidgetKeys,
         memoryKind, memoryEveryone, openPerson: openPersonMemories, closePerson,
         deleteMemory, deletePersonMemories, deleteAllMemories,
-        checkSignIn, disconnectAll,
+        checkSignIn, copyCallback, disconnectAll,
         isDirty,
     };
 
