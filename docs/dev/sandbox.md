@@ -64,8 +64,8 @@ The container's limits are in `docker-compose.yml`; the others are constants in
 
 - **No network:** `network_mode: none` leaves only `lo`.
 - **No rights:** the code runs as a user with no capabilities, picked at random for each
-  start of the container, and `no-new-privileges` keeps it from getting any. The runner is root with two capabilities: to
-  become that user and to kill it.
+  start of the container, and `no-new-privileges` keeps it from getting any. The runner is
+  root with three capabilities: `SETUID` and `SETGID` to become that user, `KILL` to end it.
 - **No way to the sockets:** the folder above them is root's alone, so the code can't pose as
   the sandbox to MATE.
 - **Files as the code's user:** the runner writes the request's files as that user.

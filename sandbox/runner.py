@@ -4,7 +4,7 @@ The sandbox of documents/design/code-sandbox.md. The container has no network: t
 comes over a unix socket in a folder that only MATE and the sandbox share. Docker starts the
 container again after each run, so nothing of a run is left for the next one.
 
-The runner is root, with two capabilities: to become the code's user, and to kill it. What
+The runner is root, with three capabilities: to become the code's user, and to kill it. What
 touches the code's files is done as the code's user, so a link it leaves opens nothing more
 for the runner than it does for the code.
 
