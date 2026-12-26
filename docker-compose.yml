@@ -35,7 +35,7 @@ services:
     command: ["python", "auth_server.py"]
 
   # Runs agents' code, apart from MATE: documents/design/code-sandbox.md.
-  # Each container takes one run and starts again; "replicas" is how many run at once.
+  # Each container takes one run and starts again; SANDBOX_REPLICAS is how many run at once.
   sandbox:
     build: ./sandbox
     network_mode: none
@@ -52,7 +52,7 @@ services:
     volumes:
       - sandbox:/run/sandbox/sockets
     deploy:
-      replicas: 4
+      replicas: ${SANDBOX_REPLICAS:-4}
 
 volumes:
   sandbox:

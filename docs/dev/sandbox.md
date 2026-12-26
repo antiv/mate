@@ -48,6 +48,11 @@ With no free container, `run` waits up to 30 seconds and then answers that the s
 busy. Docker delays the restart of a container that ran for less than ten seconds, so a
 container stays until then: four of them take about 24 short runs a minute.
 
+`SANDBOX_REPLICAS` in Compose's environment (its `.env`, or the environment page of a platform such as
+Dokploy) sets how many containers there are, 4 by default. One is enough for an installation where
+agents rarely run code: runs then wait for each other, about six short ones a minute. Each may
+take 1 GB of memory and one CPU while it runs. With 0 there is no sandbox.
+
 ## Limits
 
 | | |
