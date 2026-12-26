@@ -21,12 +21,11 @@ import httpx2
 from google.adk.models.llm_request import LlmRequest
 
 from server import person_stamp as stamping
-# Here and not in a test: what it imports would keep the test's database client
 from shared.callbacks.person_plugin import PersonPlugin
 from shared.test.test_account_connections import ISSUER, SERVER
 from shared.test.test_connected_accounts import BASE, CONFIG, _Accounts
 from shared.test.test_cross_workspace import ALICE, B_ROOT, BOB
-from shared.utils import account_tools, connected_accounts, person_stamp
+from shared.utils import account_tools, agent_manager, person_stamp
 from shared.utils.langgraph.agent_builder import AgentBuilder
 from shared.utils.person_stamp import Person
 from shared.utils.tools import subagent_delegation_tool as delegation
@@ -93,9 +92,11 @@ class _Tools(_Accounts):
             self.reached.append(allow_internal)
             return httpx2.AsyncClient(transport=httpx2.MockTransport(self.mcp), timeout=timeout)
 
-        patcher = patch.object(account_tools, "_http_client", client)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (patch.object(account_tools, "_http_client", client),
+                        # The guardrails make the global one, which would keep this test's database
+                        patch.object(agent_manager, "_agent_manager", None)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         account_tools._lists.clear()
         self.addCleanup(person_stamp.set_current, None)
         self.server = account_tools.servers_in(CONFIG, B_ROOT)[0]
