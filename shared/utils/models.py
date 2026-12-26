@@ -1775,6 +1775,36 @@ class ChannelLink(Base):
     linked_at = Column(DateTime, nullable=True)
 
 
+class AccountConnection(Base):
+    """What the MCP SDK's OAuth keeps for people who connect an account of their own to an
+    agent's MCP server (V087, #672 1.1): a person's tokens for one root agent and server
+    (kind "tokens"), and for a short while a sign-in in progress or a client registration.
+    value is encrypted. revision is new with every write, so a write names the value it
+    replaces. See shared/utils/account_connections.py."""
+
+    __tablename__ = 'account_connections'
+    __table_args__ = (
+        UniqueConstraint('store_key', name='uq_account_connections_key'),
+        Index('idx_account_connections_user', 'user_id'),
+        Index('idx_account_connections_agent', 'agent_config_id'),
+        Index('idx_account_connections_expires', 'expires_at'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    store_key = Column(String(128), nullable=False)
+    kind = Column(String(32), nullable=False)
+    # Whose it is; all NULL for a sign-in in progress, which the SDK keeps by its state
+    user_id = Column(String(255), nullable=True)
+    workspace_id = Column(Integer, nullable=True)
+    agent_config_id = Column(Integer, nullable=True)
+    server_url = Column(Text, nullable=True)
+    value = Column(EncryptedText, nullable=False)
+    revision = Column(String(32), nullable=False)
+    expires_at = Column(DateTime, nullable=True)  # NULL: doesn't expire
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
+
+
 class Handoff(Base):
     """A conversation handed to a person, an operator of the workspace (V074, #587 1.1).
 
