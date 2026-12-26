@@ -23,7 +23,9 @@ done by hand.
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add an
    empty `## [Unreleased]` above it. Set `VERSION` in `shared/version.py` to `X.Y.Z`: the
    server reports it on `/api/client/info`, and a test fails until it matches the
-   changelog. In `shared/test/test_migrations_on_database.py`, set `RELEASED` to the last
+   changelog. Recompile `sandbox/requirements.lock` with the command in
+   `sandbox/requirements.txt`: the monthly upgrade covers only `requirements.lock`. In
+   `shared/test/test_migrations_on_database.py`, set `RELEASED` to the last
    migration, if there are new ones. Merge that.
 2. Tag the merged commit and push the tag:
 
@@ -41,6 +43,9 @@ The tag starts two workflows:
 - **`docker.yml`** builds the image, starts it and checks `/health` and the
   [contract test's seed](contract-test-image.md), then pushes
   `ghcr.io/antiv/mate` for `linux/amd64` and `linux/arm64`, tagged `X.Y.Z` and `X.Y`.
+  Then it does the same for the [sandbox](sandbox.md), `ghcr.io/antiv/mate-sandbox`, whose
+  tests ran in CI. A package GitHub has just created is private: after the first push,
+  make it public in its settings.
 
 Both mark the release as the newest one (the GitHub release as *Latest*, the image as
 `latest`) only if its tag is the highest final `vX.Y.Z` tag in the repository, by version

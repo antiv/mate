@@ -1,0 +1,260 @@
+"""The sandbox: MATE's side of it against a stand-in, and the service itself in Docker.
+
+The second part needs Docker and runs with MATE_SANDBOX_TESTS=1, as CI does.
+"""
+
+import json
+import os
+import socket
+import struct
+import subprocess
+import tempfile
+import textwrap
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from unittest import mock
+
+from shared.utils import sandbox
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class TestClient(unittest.TestCase):
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        for name, value in (("SOCKETS", self.folder), ("WAIT_SECONDS", 0.3)):
+            patcher = mock.patch.object(sandbox, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.requests: List[Dict[str, Any]] = []
+
+    def container(self, answer: Optional[Dict[str, Any]], name: str = "a") -> None:
+        """A stand-in that takes one request; with no answer it hangs up."""
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(os.path.join(self.folder, f"{name}.sock"))
+        listener.listen(1)
+
+        def serve() -> None:
+            connection, _ = listener.accept()
+            with connection, connection.makefile("rb") as stream:
+                size, = struct.unpack("!I", stream.read(4))
+                self.requests.append(json.loads(stream.read(size)))
+                if answer is not None:
+                    data = json.dumps(answer).encode()
+                    connection.sendall(struct.pack("!I", len(data)) + data)
+            listener.close()
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+
+    def test_a_run_and_its_answer(self) -> None:
+        self.container({"stdout": "4\n", "stderr": "", "exit_code": 0, "timed_out": False})
+        self.assertEqual(
+            sandbox.run({"script.py": b"print(4)"}, ["python", "script.py"], 7),
+            {"status": "success", "stdout": "4\n", "stderr": "", "exit_code": 0, "timed_out": False})
+        self.assertEqual(self.requests, [{"files": {"script.py": "cHJpbnQoNCk="},
+                                          "argv": ["python", "script.py"], "timeout": 7}])
+        self.assertEqual(os.listdir(self.folder), [])
+
+    def test_a_timeout_reads_as_on_the_server(self) -> None:
+        self.container({"stdout": "x", "stderr": "", "exit_code": -9, "timed_out": True})
+        self.assertEqual(sandbox.run({}, ["sleep", "9"], 1), {
+            "status": "error", "stdout": "", "stderr": "Execution timed out after 1 seconds.",
+            "exit_code": -1, "timed_out": True})
+
+    def test_no_free_container(self) -> None:
+        self.assertIn("busy", sandbox.run({}, ["true"], 1)["error_message"])
+
+    def test_a_socket_nobody_listens_on_is_passed_over(self) -> None:
+        dead = socket.socket(socket.AF_UNIX)
+        dead.bind(os.path.join(self.folder, "dead.sock"))
+        dead.close()
+        self.assertIn("busy", sandbox.run({}, ["true"], 1)["error_message"])
+        self.assertEqual(os.listdir(self.folder), [])
+
+    def test_a_container_that_dies_during_the_run(self) -> None:
+        self.container(None)
+        self.assertIn("stopped", sandbox.run({}, ["true"], 1)["error_message"])
+
+    def test_the_runner_s_own_error(self) -> None:
+        self.container({"error": "The command didn't start: nope"})
+        result = sandbox.run({}, ["nope"], 1)
+        self.assertEqual((result["status"], result["error_message"]),
+                         ("error", "The command didn't start: nope"))
+
+    def test_files_over_the_limit_take_no_container(self) -> None:
+        with mock.patch.object(sandbox, "MAX_FILES_BYTES", 3):
+            self.assertIn("over", sandbox.run({"a": b"1234"}, ["true"], 1)["error_message"])
+
+    def test_available_is_the_shared_folder(self) -> None:
+        self.assertTrue(sandbox.available())
+        with mock.patch.object(sandbox, "SOCKETS", os.path.join(self.folder, "none")):
+            self.assertFalse(sandbox.available())
+
+
+@unittest.skipUnless(os.environ.get("MATE_SANDBOX_TESTS"), "needs Docker: MATE_SANDBOX_TESTS=1")
+class TestService(unittest.TestCase):
+    """The service as docker-compose.yml starts it. Only its volume is another folder, so that
+    this process can reach the sockets."""
+
+    @classmethod
+    def compose(cls, *args: str) -> str:
+        return subprocess.run(
+            ["docker", "compose", "-p", "mate-sandbox-test", "-f", str(ROOT / "docker-compose.yml"),
+             "-f", os.path.join(cls.folder, "test.yml"), *args],
+            env={**os.environ, "AUTH_PASSWORD": "x"}, check=True, stdout=subprocess.PIPE,
+            text=True).stdout
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.folder = folder.name
+        sockets = os.path.join(cls.folder, "sockets")
+        os.mkdir(sockets)
+        os.chmod(sockets, 0o777)
+        Path(cls.folder, "test.yml").write_text(textwrap.dedent(f"""
+            volumes:
+              sandbox:
+                driver_opts: {{type: none, o: bind, device: "{sockets}"}}
+        """))
+        patcher = mock.patch.object(sandbox, "SOCKETS", sockets)
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
+        cls.addClassCleanup(cls.compose, "down", "-v", "-t", "1")
+        cls.compose("up", "-d", "sandbox")
+
+    def python(self, code: str, timeout: int = 20) -> Dict[str, Any]:
+        return sandbox.run({"script.py": textwrap.dedent(code).encode()},
+                           ["python", "script.py"], timeout)
+
+    def refused(self, *expressions: str) -> None:
+        """Each expression must raise in the sandbox."""
+        result = self.python(f"""
+            import ctypes, os, socket, subprocess
+            for expression in {expressions!r}:
+                try:
+                    print("ALLOWED", expression, repr(eval(expression))[:200])
+                except OSError:
+                    print("refused")
+        """)
+        self.assertEqual(result["stdout"], "refused\n" * len(expressions), result)
+
+    def test_the_answer(self) -> None:
+        result = self.python("""
+            import sys
+            print("ć")
+            print("wrong", file=sys.stderr)
+            sys.exit(3)
+        """)
+        self.assertEqual(result, {"status": "success", "stdout": "ć\n", "stderr": "wrong\n",
+                                  "exit_code": 3, "timed_out": False})
+
+    def test_files_and_shell(self) -> None:
+        result = sandbox.run({"a/b.txt": b"one", "run.sh": b"cat a/b.txt; pwd; echo x >> a/b.txt"},
+                             ["bash", "run.sh"], 10)
+        self.assertEqual((result["stdout"], result["stderr"]), ("one/work\n", ""))
+
+    def test_a_file_outside_work(self) -> None:
+        self.assertIn("couldn't be written",
+                      sandbox.run({"/etc/x": b""}, ["true"], 5)["error_message"])
+
+    def test_a_command_that_isn_t_there(self) -> None:
+        self.assertIn("didn't start", sandbox.run({}, ["nope"], 5)["error_message"])
+
+    def test_the_packages(self) -> None:
+        result = self.python("""
+            import matplotlib.pyplot as plt, numpy, openpyxl, pandas, PIL, pypdf
+            pandas.DataFrame({"a": [1, 2]}).to_excel("a.xlsx")
+            plt.plot(numpy.arange(3)); plt.savefig("a.png")
+            print(pandas.read_excel("a.xlsx")["a"].sum(), PIL.Image.open("a.png").format)
+        """, 60)
+        self.assertEqual(result["stdout"], "3 PNG\n", result)
+
+    def test_no_network(self) -> None:
+        self.assertEqual(
+            self.python("import socket; print([n for _, n in socket.if_nameindex()])")["stdout"],
+            "['lo']\n")
+        self.refused("socket.create_connection(('1.1.1.1', 53), 2)",
+                     "socket.getaddrinfo('example.com', 80)")
+
+    def test_what_the_code_may_not_do(self) -> None:
+        self.refused("os.listdir('/run/sandbox')", "os.listdir('/run/sandbox/sockets')",
+                     "open('/proc/1/environ').read()", "open('/proc/1/mem', 'rb').read(1)",
+                     "os.listdir('/proc/1/fd')", "os.kill(1, 9)", "os.setuid(0)",
+                     "open('/x', 'w')", "open('/runner.py', 'a')", "open('/tmp/x', 'w')")
+        status = self.python("print(open('/proc/self/status').read())")["stdout"]
+        for name in ("CapInh", "CapPrm", "CapEff", "CapAmb"):
+            self.assertRegex(status, rf"{name}:\s+0+\n")
+        self.assertRegex(status, r"NoNewPrivs:\s+1\n")
+
+    def test_the_environment_is_its_own(self) -> None:
+        names = self.python("import os; print(*sorted(os.environ))")["stdout"].split()
+        self.assertEqual(set(names) - {"LC_CTYPE"},
+                         {"HOME", "LANG", "MPLBACKEND", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                          "PATH", "PYTHONDONTWRITEBYTECODE", "TMPDIR", "USER"})
+
+    def test_the_time_limit_and_what_stays_in_the_background(self) -> None:
+        self.assertTrue(self.python("while True: pass", 2)["timed_out"])
+        started = time.monotonic()
+        result = self.python("""
+            import subprocess
+            subprocess.Popen(["sleep", "60"], start_new_session=True)
+            print("done")
+        """, 50)
+        self.assertEqual(result["stdout"], "done\n")
+        self.assertLess(time.monotonic() - started, 45)
+
+    def test_the_limits(self) -> None:
+        self.assertIn("MemoryError", self.python("bytearray(900 << 20)")["stderr"])
+        self.assertIn("No space left",
+                      self.python("open('big', 'wb').write(bytes(150 << 20))")["stderr"])
+        bomb = self.python("""
+            import os, time
+            while True:
+                try: os.fork()
+                except OSError: time.sleep(0.01)
+        """, 3)
+        self.assertTrue(bomb["timed_out"], bomb)
+        self.assertEqual(len(self.python("print('x' * 5_000_000)")["stdout"]), 50_000)
+
+    def test_memory_of_all_processes_together(self) -> None:
+        """The kernel ends the code, and the runner still answers."""
+        result = self.python("""
+            import os, time
+            for _ in range(5):
+                if os.fork() == 0:
+                    block = bytearray(b"x") * (400 << 20)
+                    time.sleep(5)
+                    os._exit(0)
+            print([os.waitstatus_to_exitcode(os.wait()[1]) for _ in range(5)])
+        """, 30)
+        self.assertIn("-9", result.get("stdout", "") + str(result["exit_code"]), result)
+
+    def test_nothing_is_left_for_the_next_runs(self) -> None:
+        """More runs than containers, each leaving files wherever it can. gVisor makes /tmp
+        writable; Docker alone doesn't."""
+        code = """
+            import os, subprocess
+            print(sorted(os.listdir("/work")), os.listdir("/dev/shm"), os.listdir("/tmp"),
+                  len([p for p in os.listdir("/proc") if p.isdigit()]))
+            open("/work/left", "w"); open("/dev/shm/left", "w")
+            if os.access("/tmp", os.W_OK): open("/tmp/left", "w")
+            subprocess.Popen(["sleep", "100"], start_new_session=True)
+        """
+        with ThreadPoolExecutor(4) as pool:
+            outputs = {result.get("stdout") or str(result)
+                       for result in pool.map(lambda _: self.python(code), range(12))}
+        self.assertEqual(outputs, {"['.home', '.tmp', 'script.py'] [] [] 2\n"})
+
+
+if __name__ == "__main__":
+    unittest.main()
