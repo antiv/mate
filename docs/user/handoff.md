@@ -29,8 +29,8 @@ When a reply says the conversation was passed on, the widget asks every few seco
 until the conversation is back with the agent. An operator's answer has a green edge,
 the team's name (or the operator's) and "a person from the team", so the visitor can
 tell a person's answer from the AI's. The notices that the assistant is back, or that
-no one came, are in the widget's language (English and Serbian; other languages get
-English).
+no one came, are in the widget's language (every language the widget supports; other
+languages get English).
 
 ## Turn it on
 

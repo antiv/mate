@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import re
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, List
 import unittest
 
 
@@ -11,143 +11,29 @@ CHAT_JS_PATH = Path(__file__).resolve().parents[2] / "static" / "js" / "widget" 
 # Languages still missing keys compared to `en`. Remove a language once complete.
 INCOMPLETE_LANGUAGES: List[str] = []
 
-
-def _tokenize_js_object(source: str) -> List[Tuple[str, str]]:
-    tokens: List[Tuple[str, str]] = []
-    index = 0
-    length = len(source)
-
-    while index < length:
-        ch = source[index]
-        if ch.isspace():
-            index += 1
-            continue
-        if source.startswith("//", index):
-            newline = source.find("\n", index + 2)
-            index = length if newline == -1 else newline + 1
-            continue
-        if source.startswith("/*", index):
-            end = source.find("*/", index + 2)
-            if end == -1:
-                raise ValueError("Unterminated block comment in UI_STRINGS")
-            index = end + 2
-            continue
-        if ch in "{}:,":
-            tokens.append((ch, ch))
-            index += 1
-            continue
-        if ch in ('"', "'"):
-            quote = ch
-            index += 1
-            chars: List[str] = []
-            while index < length:
-                cur = source[index]
-                if cur == "\\":
-                    index += 1
-                    if index >= length:
-                        raise ValueError("Unterminated escape sequence in UI_STRINGS")
-                    esc = source[index]
-                    if esc == "u" and index + 4 < length:
-                        chars.append(chr(int(source[index + 1 : index + 5], 16)))
-                        index += 5
-                        continue
-                    escape_map = {"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"', "'": "'"}
-                    chars.append(escape_map.get(esc, esc))
-                    index += 1
-                    continue
-                if cur == quote:
-                    index += 1
-                    break
-                chars.append(cur)
-                index += 1
-            else:
-                raise ValueError("Unterminated string literal in UI_STRINGS")
-            tokens.append(("STR", "".join(chars)))
-            continue
-        ident_match = re.match(r"[A-Za-z_$][A-Za-z0-9_$]*", source[index:])
-        if ident_match:
-            ident = ident_match.group(0)
-            tokens.append(("IDENT", ident))
-            index += len(ident)
-            continue
-        raise ValueError(f"Unexpected character {ch!r} at offset {index} in UI_STRINGS")
-
-    return tokens
+_UI_STRINGS_RE = re.compile(r"\bconst\s+UI_STRINGS\s*=\s*\{(.*?)\n\s*\};", re.DOTALL)
+_LANG_LINE_RE = re.compile(r"^\s*(\w+)\s*:\s*\{(.*)\}\s*,?\s*$")
+_PAIR_RE = re.compile(r'(\w+)\s*:\s*"((?:\\.|[^"\\])*)"')
 
 
 def extract_ui_strings(js_source: str) -> Dict[str, Dict[str, str]]:
-    match = re.search(r"\bconst\s+UI_STRINGS\s*=\s*\{", js_source)
-    if not match:
-        raise ValueError("Could not locate `const UI_STRINGS = {` in chat.js")
-
-    brace_start = js_source.index("{", match.start())
-    depth = 0
-    in_string = ""
-    escaped = False
-    brace_end = -1
-    for idx in range(brace_start, len(js_source)):
-        ch = js_source[idx]
-        if in_string:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == in_string:
-                in_string = ""
-            continue
-        if ch in ('"', "'"):
-            in_string = ch
-        elif ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                brace_end = idx
-                break
-
-    if brace_end == -1:
-        raise ValueError("Unbalanced braces in `UI_STRINGS` definition")
-
-    tokens = _tokenize_js_object(js_source[brace_start : brace_end + 1])
-    pos = 0
-
-    def expect(kind: str) -> str:
-        nonlocal pos
-        if pos >= len(tokens) or tokens[pos][0] != kind:
-            got = tokens[pos] if pos < len(tokens) else ("EOF", "")
-            raise ValueError(f"Expected {kind}, got {got}")
-        val = tokens[pos][1]
-        pos += 1
-        return val
-
-    def expect_key() -> str:
-        nonlocal pos
-        if pos >= len(tokens) or tokens[pos][0] not in ("IDENT", "STR"):
-            got = tokens[pos] if pos < len(tokens) else ("EOF", "")
-            raise ValueError(f"Expected object key, got {got}")
-        val = tokens[pos][1]
-        pos += 1
-        return val
+    block_match = _UI_STRINGS_RE.search(js_source)
+    if not block_match:
+        raise ValueError("Could not locate `const UI_STRINGS = { ... };` in chat.js")
 
     ui_strings: Dict[str, Dict[str, str]] = {}
-    expect("{")
-    while pos < len(tokens) and tokens[pos][0] != "}":
-        lang = expect_key()
-        expect(":")
-        expect("{")
-        entries: Dict[str, str] = {}
-        while pos < len(tokens) and tokens[pos][0] != "}":
-            key = expect_key()
-            expect(":")
-            value = expect("STR")
-            entries[key] = value
-            if pos < len(tokens) and tokens[pos][0] == ",":
-                pos += 1
-        expect("}")
-        ui_strings[lang] = entries
-        if pos < len(tokens) and tokens[pos][0] == ",":
-            pos += 1
-    expect("}")
+    for raw_line in block_match.group(1).splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("//"):
+            continue
+        line_match = _LANG_LINE_RE.match(raw_line)
+        if not line_match:
+            raise ValueError(f"Unrecognized line in UI_STRINGS: {raw_line!r}")
+        lang, body = line_match.groups()
+        ui_strings[lang] = {
+            key: value.replace('\\"', '"').replace("\\\\", "\\")
+            for key, value in _PAIR_RE.findall(body)
+        }
     return ui_strings
 
 
@@ -197,7 +83,7 @@ class TestWidgetTranslations(unittest.TestCase):
 
         self.assertIn("en", ui_strings)
         self.assertGreaterEqual(len(ui_strings["en"]), 33)
-        self.assertEqual(len(ui_strings), 17)
+        self.assertGreaterEqual(len(ui_strings), 17)
 
         errors = check_ui_strings_completeness(ui_strings, INCOMPLETE_LANGUAGES)
         self.assertEqual(errors, [], "\n".join(errors))

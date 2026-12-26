@@ -96,7 +96,10 @@
     var s = UI_STRINGS[lang] || UI_STRINGS["en"];
     if (inputEl) inputEl.placeholder = s.placeholder;
     _updateSendBtnState();
-    if (newChatBtn) newChatBtn.textContent = s.endChat || UI_STRINGS["en"].endChat;
+    if (newChatBtn) {
+      newChatBtn.textContent = s.endChat || UI_STRINGS["en"].endChat;
+      newChatBtn.title = s.endChat || UI_STRINGS["en"].endChat;
+    }
     if (endConfirmText) endConfirmText.textContent = s.endConfirm || UI_STRINGS["en"].endConfirm;
     if (endConfirmYes) endConfirmYes.textContent = s.endYes || UI_STRINGS["en"].endYes;
     if (endConfirmNo) endConfirmNo.textContent = s.endNo || UI_STRINGS["en"].endNo;
@@ -445,10 +448,10 @@
     if (argsJson.length > 220) argsJson = argsJson.slice(0, 220) + "…";
     var html = '<div class="mate-confirm-card" data-fc-id="' + esc(fc.id) + '" style="border:1px solid #f59e0b;border-radius:12px;padding:12px;background:#fffbeb">';
     html += '<div style="font-size:12px;color:#b45309;font-weight:700">⚠ ' + esc(s.confirmTitle || en.confirmTitle) + '</div>';
-    html += '<div style="font-weight:600;margin-top:4px;color:#0f172a;font-family:monospace;font-size:13px">' + esc(toolName) + '</div>';
+    html += '<div style="font-weight:600;margin-top:4px;color:#0f172a;font-family:monospace;font-size:13px"><bdi dir="ltr">' + esc(toolName) + '</bdi></div>';
     // ADK's own hint, for a tool without one, tells a client how to answer, not a person what is asked
     if (conf.hint && !/responding with a FunctionResponse/.test(conf.hint)) html += '<div style="font-size:13px;color:#475569;margin-top:2px">' + esc(conf.hint) + '</div>';
-    if (argsJson && argsJson !== "{}") html += '<div style="font-size:12px;color:#64748b;margin-top:4px;font-family:monospace;word-break:break-all">' + esc(argsJson) + '</div>';
+    if (argsJson && argsJson !== "{}") html += '<div style="font-size:12px;color:#64748b;margin-top:4px;font-family:monospace;word-break:break-all"><bdi dir="ltr">' + esc(argsJson) + '</bdi></div>';
     // mateApprover (set by the server): "inbox" when only an administrator decides,
     // in the approvals inbox, so the card has no buttons; "either" when both may
     if (args.mateApprover === "inbox") {
