@@ -19,19 +19,23 @@ import random
 import resource
 import signal
 import socket
+import stat
 import struct
 import subprocess
 import sys
 import threading
 import time
 import uuid
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Union
 
 SOCKETS = "/run/sandbox/sockets"  # its parent is root's alone, so the code can't reach it
 WORK = "/work"
+OUT = f"{WORK}/out"  # what the code leaves here is returned
 ALIVE = f"{SOCKETS}/alive"  # touched while a container waits: how MATE knows there are any
 MAX_REQUEST_BYTES = 40 * 1024 * 1024
 MAX_OUTPUT_CHARS = 50_000
+MAX_OUT_FILES = 10
+MAX_OUT_BYTES = 20 * 1024 * 1024  # together
 MAX_TIMEOUT_SECONDS = 120
 MEMORY_BYTES = 512 * 1024 * 1024
 PROCESSES = 64  # below the container's pids_limit, so the runner can always start its own
@@ -74,29 +78,63 @@ def before_the_code() -> None:
     become_the_user()
 
 
-def write_files(files: Dict[str, str]) -> Optional[str]:
-    """Puts the request's files (path in /work: base64) there, as the code's user. Returns
-    what went wrong."""
+def as_the_user(work: Callable[[], Any]) -> Any:
+    """What work() returns, run in a process of the code's user; {"problem": ...} if it failed."""
     read_end, write_end = os.pipe()
     pid = os.fork()
     if pid == 0:
         try:
+            os.close(read_end)
             become_the_user()
-            for folder in (ENVIRONMENT["HOME"], ENVIRONMENT["TMPDIR"]):
-                os.makedirs(folder)
-            for name, content in files.items():
-                path = os.path.join(WORK, name)
-                os.makedirs(os.path.dirname(path), exist_ok=True)
-                with open(path, "wb") as f:
-                    f.write(base64.b64decode(content))
+            result = work()
         except BaseException as error:
-            os.write(write_end, f"{type(error).__name__}: {error}"[:500].encode())
-        os._exit(0)
+            result = {"problem": f"{type(error).__name__}: {error}"[:500]}
+        with os.fdopen(write_end, "wb") as pipe:
+            pipe.write(json.dumps(result).encode())
+            pipe.flush()
+            os._exit(0)
     os.close(write_end)
-    with os.fdopen(read_end, "rb") as f:
-        problem = f.read().decode(errors="replace")
+    with os.fdopen(read_end, "rb") as pipe:
+        data = pipe.read()
     os.waitpid(pid, 0)
-    return problem or None
+    return json.loads(data) if data else {"problem": "it was ended"}
+
+
+def write_files(files: Dict[str, str]) -> Optional[str]:
+    """Puts the request's files (path in /work: base64) there. Returns what went wrong."""
+    def write() -> Dict[str, Any]:
+        for folder in (ENVIRONMENT["HOME"], ENVIRONMENT["TMPDIR"], OUT):
+            os.makedirs(folder)
+        for name, content in files.items():
+            path = os.path.join(WORK, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(base64.b64decode(content))
+        return {}
+
+    return as_the_user(write).get("problem")
+
+
+def read_files() -> Dict[str, Any]:
+    """What the code left in OUT: {"files": {name: base64}, "left_out": the first names of
+    folders, links and files over the limits}. Called when no process of the code is left."""
+    def read() -> Dict[str, Any]:
+        files: Dict[str, str] = {}
+        left_out: List[str] = []
+        room = MAX_OUT_BYTES
+        for name in sorted(os.listdir(OUT)):
+            path = os.path.join(OUT, name)
+            found = os.lstat(path)
+            if (not stat.S_ISREG(found.st_mode) or found.st_size > room or len(files) == MAX_OUT_FILES
+                    or not os.access(path, os.R_OK)):
+                left_out.append(name)
+                continue
+            room -= found.st_size
+            with open(path, "rb") as f:
+                files[name] = base64.b64encode(f.read()).decode()
+        return {"files": files, "left_out": left_out[:MAX_OUT_FILES]}
+
+    return as_the_user(read)
 
 
 class Output:
@@ -139,7 +177,7 @@ def run(argv: List[str], timeout: float) -> Dict[str, Any]:
         pass
     process.wait()
     return {"stdout": stdout.text(), "stderr": stderr.text(), "exit_code": process.returncode,
-            "timed_out": timed_out}
+            "timed_out": timed_out, "out": read_files()}
 
 
 class Standard:

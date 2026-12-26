@@ -35,6 +35,7 @@ Runs Python source code: `script.py` in the sandbox's `/work`, or, on the server
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `code` | `str` | *required* | Python source code to execute |
+| `files` | `list[str]` | none | Only in the sandbox: names of the conversation's artifacts to put in the script's folder |
 | `timeout_seconds` | `int` | 30 | Max execution time (capped at 120s) |
 
 **Returns:**
@@ -47,6 +48,14 @@ Runs Python source code: `script.py` in the sandbox's `/work`, or, on the server
   "timed_out": false
 }
 ```
+
+In the sandbox, what the script saves in the folder `out` becomes the conversation's files. The
+answer then has their names in `files`, and in `files_not_saved` those that were
+[over the limits](sandbox.md#limits) or couldn't be saved. The [chats](client-contract.md) get them as
+any artifact, in the event's `artifactDelta`: an image is shown, another file is a button that
+downloads it. An image drawn by code isn't marked as made by AI, as a model's image is.
+
+A file a person attaches to a message isn't an artifact, so `files` can't name it.
 
 Empty code returns only `status` and `error_message`:
 ```json
@@ -116,7 +125,7 @@ WHERE name = 'my_agent';
 | Default timeout | 30 seconds |
 | Max output size | 50,000 characters (stdout/stderr each) |
 
-The sandbox has [more limits](sandbox.md#limits), and nothing is kept there between two calls.
+The sandbox has [more limits](sandbox.md#limits), and nothing is kept there between two calls: a file an earlier call made is named in `files`.
 
 On the server, Python is the first `python` on `PATH`, not necessarily `sys.executable`. Scripts get the packages of that `python`, which is the server's own environment only if its `python` comes first on `PATH`. Both tools inherit the server's environment variables there.
 

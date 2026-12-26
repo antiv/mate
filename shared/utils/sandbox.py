@@ -27,7 +27,7 @@ WAIT_SECONDS = 30  # for a free container
 # the longest run (120 s), its grace, and the start of the next container
 ALIVE_SECONDS = 180
 MAX_FILES_BYTES = 25 * 1024 * 1024
-MAX_ANSWER_BYTES = 4 * 1024 * 1024
+MAX_ANSWER_BYTES = 32 * 1024 * 1024
 # What the runner may need beyond the code's own time: writing the files, reading the output
 GRACE_SECONDS = 30
 
@@ -124,7 +124,9 @@ def _receive(connection: socket.socket, size: int, deadline: float) -> bytes:
 
 def run(files: Mapping[str, bytes], argv: List[str], timeout: int) -> Dict[str, Any]:
     """Runs ``argv`` in the sandbox, in a folder that holds ``files`` (path in it: content),
-    and answers as ``code_executor_tools.run_capped`` does. Blocks until the code ends."""
+    and answers as ``code_executor_tools.run_capped`` does, with what the code left in the
+    folder's ``out`` in ``"files"`` (name: content), and in ``"left_out"``
+    the names of what isn't a file or is over the limits. Blocks until the code ends."""
     if sum(len(content) for content in files.values()) > MAX_FILES_BYTES:
         return _error(f"The files are over {MAX_FILES_BYTES // 1024 // 1024} MB together.")
     if not available():
@@ -184,8 +186,16 @@ def _service_run(request: bytes, timeout: int) -> Dict[str, Any]:
 def _answered(answer: Dict[str, Any], timeout: int) -> Dict[str, Any]:
     if "error" in answer:
         return _error(answer["error"])
+    out = answer.get("out") or {}
+    if "problem" in out:
+        logger.error("The files the code left couldn't be read: %s", out["problem"])
+    files: Dict[str, Any] = {}
+    if out.get("files"):
+        files["files"] = {name: base64.b64decode(content) for name, content in out["files"].items()}
+    if out.get("left_out"):
+        files["left_out"] = out["left_out"]
     if answer["timed_out"]:
         return {"status": "error", "stdout": "", "exit_code": -1, "timed_out": True,
-                "stderr": f"Execution timed out after {timeout} seconds."}
+                "stderr": f"Execution timed out after {timeout} seconds.", **files}
     return {"status": "success", "stdout": answer["stdout"], "stderr": answer["stderr"],
-            "exit_code": answer["exit_code"], "timed_out": False}
+            "exit_code": answer["exit_code"], "timed_out": False, **files}

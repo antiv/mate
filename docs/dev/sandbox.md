@@ -8,6 +8,7 @@ covers:
   - sandbox/Dockerfile
   - sandbox/requirements.txt
   - shared/utils/sandbox.py
+  - shared/utils/tools/sandbox_files.py
   - docker-compose.yml
   - docker-compose.sandbox.yml
 ---
@@ -42,10 +43,24 @@ minutes more; after that `run` answers at once that it isn't running.
 1. Each idle container keeps a unix socket in the `sandbox` volume, which only MATE and the
    sandbox mount. MATE takes one by renaming it, so two runs never share a container.
 2. MATE sends the files, the command and the time limit. The runner (`sandbox/runner.py`)
-   puts the files in `/work` and starts the command there.
+   puts the files in `/work`, beside an empty folder `out`, and starts the command there.
 3. When the command ends or its time is up, the runner kills every other process in the
-   container, what the code left in the background too, and answers.
+   container, what the code left in the background too, and answers with the output and the
+   files in `/work/out`.
 4. The container exits, and Docker starts it again with an empty `/work`.
+
+`sandbox.run` gives those files as `"files"` (name: content), and as `"left_out"` the names of
+what it didn't take: a folder, a link, a file that can't be read or one over the limits. A run
+that failed or ran out of time returns its files too.
+
+The tools don't call it themselves: `sandbox_files.run`
+(`shared/utils/tools/sandbox_files.py`) does, for both runtimes and for skills' scripts. It
+
+- puts the conversation's artifacts that the call names in `/work`. A name with a slash, or `..`,
+  is no file of the conversation: the local folder store would read it as a path;
+- saves what comes back as artifacts, under names every store and link takes: letters without
+  accents, digits, `.`, `_` and `-`. The same name again is a new version of the file;
+- gives the model the names only, never the content.
 
 With no free container, `run` waits up to 30 seconds and then answers that the sandbox is
 busy. Docker delays the restart of a container that ran for less than ten seconds, so a
@@ -66,6 +81,7 @@ take 1 GB of memory and one CPU while it runs. With 0 there is no sandbox.
 | Disk | 100 MB in `/work`; the rest of the file system is read-only |
 | Output | 50,000 characters each of stdout and stderr |
 | Files sent along | 25 MB together |
+| Files returned | 10 files, 20 MB together, directly in `/work/out` |
 
 The container's limits are in `docker-compose.sandbox.yml`, which `docker-compose.yml` takes the
 service from; the others are constants in
@@ -79,7 +95,8 @@ service from; the others are constants in
   root with three capabilities: `SETUID` and `SETGID` to become that user, `KILL` to end it.
 - **No way to the sockets:** the folder above them is root's alone, so the code can't pose as
   the sandbox to MATE.
-- **Files as the code's user:** the runner writes the request's files as that user.
+- **Files as the code's user:** the runner writes the request's files, and reads those
+  the code left, as that user, and follows no links.
 - **Nothing is left:** one run per container.
 
 All containers share the host's kernel, so a hole in it is a way out. gVisor puts a kernel of
@@ -110,7 +127,7 @@ FROM ghcr.io/antiv/mate-sandbox:2.7
 RUN pip install --no-cache-dir scipy
 ```
 
-What the model is told of the packages is `SANDBOX_NOTE` in
+What the model is told of the packages is in the docstrings of `_sandbox_tools` in
 `shared/utils/tools/code_executor_tools.py`.
 
 To change what everyone gets, edit `sandbox/requirements.txt` and recompile the lock with the

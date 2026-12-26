@@ -84,6 +84,9 @@ reads a PDF's text for models that can't take the file itself. A PDF over 10 MB,
 that takes longer than 15 seconds to read, reaches the agent as a note that it could not be
 read.
 
+An image the agent makes is shown in the chat. Another file, such as a spreadsheet, is a button
+that downloads it.
+
 The admin page is opened with its own admin key, separate from the key in the embed
 code. Treat that link as a password: whoever has it can rewrite the agent's
 instruction.
