@@ -21,7 +21,7 @@ instead.
 Set **Fallback Model** in the agent form, or **Fallback model** in the visual
 builder's side panel, or send `fallback_model` to `POST /dashboard/api/agents`. It takes the
 same model strings as Model Name, for example `openai/gpt-4o-mini` or
-`gemini-2.5-flash`. Pick a model on a different provider from the agent's own,
+`gemini-3.5-flash-lite`. Pick a model on a different provider from the agent's own,
 because an outage usually takes down a whole provider.
 
 Leave it empty and nothing changes. A fallback equal to the agent's own model

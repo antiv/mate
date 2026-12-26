@@ -32,7 +32,7 @@ def litellm_model_name(model_name: Optional[str] = None) -> str:
     It is also what ChatLiteLLM reports as response_metadata["model_name"], which
     is how a run tells which of an agent's models answered.
     """
-    name = (model_name or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")).strip()
+    name = (model_name or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
     if _is_gemini_model(name):
         return f"gemini/{name.removeprefix('models/')}"
     if _detect_provider(name) in _LOCAL_PROVIDERS:
@@ -56,7 +56,7 @@ def create_chat_model(model_name: Optional[str] = None,
     if group_of(model_name) is not None:
         raise ValueError(f"{model_name} is a model group (group_model.py builds its models)")
     context = context or ModelContext()
-    requested_name = (model_name or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")).strip()
+    requested_name = (model_name or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
     effective_model_name = litellm_model_name(requested_name)
     # streaming=True so token deltas reach the graph's "messages" stream mode
     kwargs: Dict[str, Any] = {"request_timeout": 1200, "streaming": True}

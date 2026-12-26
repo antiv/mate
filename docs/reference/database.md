@@ -103,6 +103,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V083 | conversation deletions | ✓ | ✓ | ✓ |
 | V084 | approval delivery error | ✓ | ✓ | ✓ |
 | V085 | creative agent model | ✓ | ✓ | ✓ |
+| V086 | creative agent image model | ✓ | ✓ | ✓ |
 | V087 | account connections | ✓ | ✓ | ✓ |
 
 ## `users`

@@ -46,7 +46,7 @@ except Exception as e:
     CONTEXT_COMPACTION_ERROR = f"{type(e).__name__}: {str(e)}"
 
 # Model constants
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash-lite"
 
 
 def _detect_provider(model_name: str) -> str:
@@ -164,8 +164,8 @@ def create_model(model_name: str = None, api_key: str = None, base_url: str = No
     Args:
         model_name: Model string, e.g. 'ollama_chat/llama3.2', 'openai/gpt-4o',
                     'anthropic/claude-sonnet-4-20250514', 'deepseek/deepseek-chat',
-                    'openrouter/deepseek/deepseek-chat-v3.1', 'gemini-2.5-flash'.
-                    Falls back to GEMINI_MODEL env var, then 'gemini-2.5-flash'.
+                    'openrouter/deepseek/deepseek-chat-v3.1', 'gemini-3.5-flash-lite'.
+                    Falls back to GEMINI_MODEL env var, then 'gemini-3.5-flash-lite'.
         api_key: Optional API key override (otherwise read from provider env var)
         base_url: Optional base URL override (otherwise read from provider env var)
         context: The agent and project the model is for; None for the installation.
@@ -173,7 +173,7 @@ def create_model(model_name: str = None, api_key: str = None, base_url: str = No
     Returns:
         Model instance (LiteLlm or Gemini)
     """
-    effective_model_name = (model_name or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")).strip()
+    effective_model_name = (model_name or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
     requested_name = effective_model_name
     context = context or ModelContext()
 

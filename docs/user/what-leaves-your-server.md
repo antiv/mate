@@ -65,7 +65,7 @@ model still gets the conversation, and its provider keeps it as long as your con
 account settings there say. The same goes for the traces and messages sent to the
 [integrations](#integrations-you-set-up) below.
 
-**An agent without a model** is on `GEMINI_MODEL`, which is `gemini-2.5-flash` unless you
+**An agent without a model** is on `GEMINI_MODEL`, which is `gemini-3.5-flash-lite` unless you
 set it.
 
 **Features beside the agent's model** send parts of a conversation to their own model:

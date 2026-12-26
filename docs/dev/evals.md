@@ -384,7 +384,7 @@ Response:
   "avg_score": 0.81,
   "pass_rate": 0.75,
   "regression_alert": false,
-  "models": ["gemini/gemini-2.5-flash"],
+  "models": ["gemini/gemini-3.5-flash-lite"],
   "results": [...]
 }
 ```

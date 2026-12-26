@@ -36,7 +36,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
                         help="the model of the check's own agents (default: that of the first agent exposed as a "
                              "model that has no endpoint of its own)")
     parser.add_argument("--image-model", default="", metavar="NAME",
-                        help="also edit an image, with this model, such as gemini/gemini-2.5-flash-image")
+                        help="also edit an image, with this model, such as gemini/gemini-3.1-flash-lite-image")
     parser.add_argument("--postgres-image", default="", help="default: postgres:<the dump's server version>")
     parser.add_argument("--restore-image", default="",
                         help="the image whose pg_restore reads the dump (default: postgres:<pg_dump's major version>)")

@@ -10809,7 +10809,7 @@ class DashboardServer:
                     litellm.get_llm_provider(image_model_name(model))
                 except Exception:
                     raise HTTPException(status_code=400,
-                                        detail=f"Unknown model '{model}': write it as provider/model, e.g. gemini/gemini-2.5-flash-image")
+                                        detail=f"Unknown model '{model}': write it as provider/model, e.g. gemini/gemini-3.1-flash-lite-image")
             before = get_setting(IMAGE_MODEL) or ""
             if not set_setting(IMAGE_MODEL, model, ctx.user_id):
                 raise HTTPException(status_code=500, detail="Could not store the setting")

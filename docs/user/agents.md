@@ -136,8 +136,8 @@ The prefix of the model name selects the provider:
 
 | Model name | Provider |
 |---|---|
-| empty | the installation's default (`gemini-2.5-flash` unless your administrator changed it) |
-| `gemini-2.5-flash` | Google Gemini |
+| empty | the installation's default (`gemini-3.5-flash-lite` unless your administrator changed it) |
+| `gemini-3.5-flash-lite` | Google Gemini |
 | `openai/gpt-4o` | OpenAI |
 | `anthropic/claude-...` | Anthropic |
 | `openrouter/provider/model` | OpenRouter |

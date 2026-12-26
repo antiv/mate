@@ -40,7 +40,7 @@
         "social_media_root"
       ],
       "allowed_for_roles": "[\"admin\", \"user\"]",
-      "tool_config": "{\"image_tools\": {\"model\": \"openrouter/google/gemini-2.5-flash-image\"}}",
+      "tool_config": "{\"image_tools\": {\"model\": \"openrouter/google/gemini-3.1-flash-lite-image\"}}",
       "mcp_servers_config": "{\"mcpServers\": {\"ayrshare\": {\"command\": \"npx\", \"args\": [\"-y\", \"@ayrshare/mcp-server\"], \"env\": {\"AYRSHARE_API_KEY\": \"\"}, \"timeout\": 60}}}",
       "disabled": false,
       "hardcoded": false

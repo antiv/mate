@@ -120,7 +120,7 @@ class SubtaskSpec(BaseModel):
     model: Optional[str] = Field(
         default=None,
         description=(
-            "Optional model override for this subtask (e.g. 'gemini-2.5-flash', "
+            "Optional model override for this subtask (e.g. 'gemini-3.5-flash-lite', "
             "'openrouter/deepseek/deepseek-chat', 'ollama_chat/llama3.2', 'openai/gpt-4o-mini'). "
             "If omitted, uses configured default or parent model."
         ),
@@ -259,7 +259,7 @@ def _resolve_subagent_model(
         (task_model and task_model.strip())
         or (default_model and default_model.strip())
         or parent_config.get("model_name")
-        or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     )
 
     base_url = None
@@ -727,7 +727,7 @@ class SubagentDelegator:
                 - role: Role or persona of the subagent (e.g. 'Market Research Analyst', 'Python Data Specialist')
                 - instruction: Clear, specific, detailed instruction and prompt for the subagent to execute
                 - tools: List of tool names the subagent needs (e.g. ['google_search', 'browser', 'code_executor', 'file_search', 'memory_blocks', 'image_tools'])
-                - model: Optional model override (e.g. 'gemini-2.5-flash', 'openrouter/deepseek/deepseek-chat', 'ollama_chat/llama3.2'). If omitted, uses default/parent model.
+                - model: Optional model override (e.g. 'gemini-3.5-flash-lite', 'openrouter/deepseek/deepseek-chat', 'ollama_chat/llama3.2'). If omitted, uses default/parent model.
 
         Returns:
             Dictionary containing the execution status and the aggregated results from all subagents.
@@ -881,7 +881,7 @@ def create_subagent_delegation_tools_from_config(config: Dict[str, Any]) -> List
         {"subagent_delegation": {
             "max_subagents": 4,
             "timeout_seconds": 90,
-            "default_model": "gemini-2.5-flash"
+            "default_model": "gemini-3.5-flash-lite"
         }}
     """
     tool_config = config.get("tool_config")

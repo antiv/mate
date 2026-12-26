@@ -2,6 +2,8 @@
 
 Status: step 5.1 of the 2.6 plan (#649), a design only. The code is planned for 2.7. The
 three questions at the end were settled by the maintainer on 2026-12-24, each as proposed.
+Added on 2026-12-25 for client apps (#672): runs nobody is at (§2) and what the connect card
+holds (§3).
 
 ## Problem
 
@@ -97,19 +99,36 @@ isn't enough: an administrator may run an agent under any id, an app names its u
 likes, and a widget's visitor picks their own.
 
 So the auth server puts a **person stamp** on a run request, in place of anything the
-caller sent, only when both hold:
+caller sent, only when all of these hold:
 
 - the request came with a dashboard session or a signed-in app's token (MATE Workroom);
-- the run's `user_id` is that same person.
+- the run's `user_id` is that same person;
+- when it came with an app's token, the request says `"unattended": false`.
 
 The stamp names the person, the agent and the conversation, expires in five minutes and is
 signed with a key derived from `MATE_SECRET_KEY`, because the agent server's own port has no
 sign-in. Both runtimes check it once, when the run starts. It gives nothing to whoever
 reads it later in the session's events: the auth server always replaces it.
 
+**Runs nobody is at.** An app can start runs by itself: MATE Workroom's Automations send the
+person's own `/run_sse` on a schedule, with the same token as the chat. For the server the two
+look the same, so the app says which it is, in `unattended` beside `new_message`: `false` for
+a message the person sent, `true` for a run the app started. The app repeats it on every
+request of the run, a client tool's result included.
+
+- `true` gives no stamp, and so does a request without the field. An app released before 2.7
+  doesn't send it, and its scheduled runs shouldn't start using accounts because the server
+  was upgraded.
+- The auth server takes the field out before it forwards the request, and answers 400 when it
+  isn't a boolean.
+- It protects the person from an honest app's schedule, not from a dishonest app: one that
+  holds the person's token can claim that they are there.
+
 | Run | Acts as the person |
 |---|---|
-| Work Room, dashboard chat, MATE Workroom | yes |
+| Work Room, dashboard chat | yes |
+| MATE Workroom, a message the person sent | yes, with `"unattended": false` |
+| MATE Workroom's Automations | no: nobody is there |
 | An administrator running as someone else | no |
 | `/v1`, with a personal access token or an app key | no: one token often serves a whole app |
 | Widget | no: the visitor isn't signed in |
@@ -145,6 +164,25 @@ Always in the browser, on MATE's own page first, whichever client the chat is in
 
 The same card comes back when a sign-in has expired or a tool needs more rights
 (`insufficient_scope`); then it says which.
+
+**What the card is drawn from** is the tool's `functionResponse`, the same on both runtimes, and
+part of the client contract:
+
+```json
+{"message": "The person has to connect their account: https://mate.example.com/auth/mcp/connect?...",
+ "mate_connect": {"server": "calendar", "host": "calendar.example.com",
+                  "reason": "not_connected", "scopes": ["calendar.read"],
+                  "url": "https://mate.example.com/auth/mcp/connect?..."}}
+```
+
+- `reason` is `not_connected`, `expired` or `more_rights`. `scopes` are the rights asked for,
+  empty when the server names none.
+- A client draws the card only when `url` is `/auth/mcp/connect` on the MATE server it is signed
+  in to. Any tool can answer with a `mate_connect` of its own.
+- An app opens `url` in the system's browser, not in a web view of its own: the person may be
+  signed in there already, and some services, Google among them, refuse a sign-in in a web view.
+- While the card is open, an app asks `GET /api/client/connections?agent=` whether the account
+  is connected. A card in the history is drawn from the same answer.
 
 **Connected accounts**, a page in the account menu beside Connected apps, lists the person's
 connections with agent, service, rights, when connected and when last used, and
@@ -250,8 +288,8 @@ stamped for them.
 
 ## Not in the first version
 
-- Working for a person who isn't there (triggers). It needs an agreement of its own, with an
-  end date.
+- Working for a person who isn't there (triggers, an app's scheduled runs). It needs an
+  agreement of its own, with an end date.
 - Sign-in managed by a company for all its people (MCP's enterprise-managed authorization).
 - A server that asks for another sign-in in the middle of a call (URL elicitation).
 - Several accounts of one service for one agent. The SDK allows it.
@@ -262,12 +300,13 @@ stamped for them.
 1. `mcp>=2.4.1`, the table on three databases, the store and the pinned client.
 2. The settings and **Check**, the connect page and callback, Connected accounts, and every way
    a connection ends.
-3. The person stamp, and the tools on both runtimes.
-4. Asking before changes, the card in the Work Room, the client routes.
+3. The person stamp with `unattended`, and the tools on both runtimes.
+4. Asking before changes, the card in the Work Room, the client routes, and the card and
+   `unattended` in `docs/dev/client-contract.md`.
 5. A security review against the table above, user and dev guides, and a trial with three real
    services: one per way of identifying MATE.
 
-Drawing the card in MATE Workroom is work in its own repository.
+Drawing the card and sending `unattended` in MATE Workroom is work in its own repository.
 
 ## Settled questions
 
