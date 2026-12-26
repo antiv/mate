@@ -106,6 +106,69 @@ class TestClient(unittest.TestCase):
         self.alive.unlink()
         self.assertFalse(sandbox.available())
 
+    def test_installed_without_running(self) -> None:
+        self.assertEqual((sandbox.installed(), sandbox.state()), (True, "running"))
+        self.alive.unlink()
+        self.assertEqual((sandbox.installed(), sandbox.state()), (True, "stopped"))
+        with mock.patch.object(sandbox, "SOCKETS", os.path.join(self.folder, "nope")):
+            self.assertEqual((sandbox.installed(), sandbox.state()), (False, "missing"))
+
+
+class TestDockerRun(unittest.TestCase):
+    """MATE_SANDBOX=docker, against a stand-in for the docker command."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        exists = os.path.exists
+        for patcher in (mock.patch.dict(os.environ, {"MATE_SANDBOX": "docker", "PATH": f"{self.folder}:{os.environ['PATH']}"}),
+                        mock.patch("os.path.exists", side_effect=lambda p: p != "/.dockerenv" and exists(p))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def docker(self, script: str) -> None:
+        path = Path(self.folder, "docker")
+        path.write_text(f"#!/bin/sh\n{script}\n")
+        path.chmod(0o755)
+
+    def test_the_answer(self) -> None:
+        self.docker("""echo "$@" > "$(dirname "$0")/args"; cat > "$(dirname "$0")/request"
+                    printf '\\000\\000\\000\\000{"stdout": "hi", "stderr": "", "exit_code": 0, "timed_out": false}'""")
+        self.assertTrue(sandbox.available())
+        self.assertEqual(sandbox.run({}, ["true"], 5)["stdout"], "hi")
+        self.assertIn("--network none --read-only", Path(self.folder, "args").read_text())
+        self.assertEqual(json.loads(Path(self.folder, "request").read_bytes()[4:]),
+                         {"files": {}, "argv": ["true"], "timeout": 5})
+
+    def test_no_answer(self) -> None:
+        self.docker("echo 'Error: No such image: mate-sandbox' >&2; exit 125")
+        self.assertIn("docker build -t mate-sandbox", sandbox.run({}, ["true"], 5)["error_message"])
+        self.docker("exit 1")
+        self.assertIn("stopped", sandbox.run({}, ["true"], 5)["error_message"])
+        self.docker("exec sleep 5")
+        with mock.patch.object(sandbox, "GRACE_SECONDS", 0):
+            self.assertIn("stopped", sandbox.run({}, ["true"], 1)["error_message"])
+
+    def test_not_from_inside_a_container(self) -> None:
+        self.docker("exit 0")
+        with mock.patch("os.path.exists", return_value=True):
+            self.assertFalse(sandbox.installed())
+            self.assertIn("isn't running", sandbox.run({}, ["true"], 5)["error_message"])
+
+    def test_the_same_limits_as_the_service(self) -> None:
+        import yaml
+        service = yaml.safe_load((ROOT / "docker-compose.sandbox.yml").read_text())["services"]["sandbox"]
+        options = iter(sandbox.DOCKER_RUN[2:])
+        given = [(o, next(options)) for o in options if o not in ("--rm", "-i", "--read-only")]
+        self.assertEqual(given, [
+            ("--pull", "never"), ("--network", service["network_mode"]),
+            *[("--cap-drop", c) for c in service["cap_drop"]], *[("--cap-add", c) for c in service["cap_add"]],
+            *[("--security-opt", o) for o in service["security_opt"]],
+            ("--memory", service["mem_limit"]), ("--memory-swap", service["memswap_limit"]),
+            ("--pids-limit", str(service["pids_limit"])), ("--cpus", str(service["cpus"])),
+            *[("--tmpfs", t) for t in service["tmpfs"]]])
+
 
 @unittest.skipUnless(os.environ.get("MATE_SANDBOX_TESTS"), "needs Docker: MATE_SANDBOX_TESTS=1")
 class TestService(unittest.TestCase):
@@ -168,6 +231,14 @@ class TestService(unittest.TestCase):
         """)
         self.assertEqual(result, {"status": "success", "stdout": "ć\n", "stderr": "wrong\n",
                                   "exit_code": 3, "timed_out": False})
+
+    def test_a_container_for_each_run(self) -> None:
+        """MATE_SANDBOX=docker: the same image, with the request on stdin."""
+        with mock.patch.dict(os.environ, {"MATE_SANDBOX": "docker"}), \
+                mock.patch.object(sandbox, "IMAGE", "mate-sandbox-test-sandbox"):
+            result = sandbox.run({"a.txt": b"one"}, ["bash", "-c", "cat a.txt; ls /sys/class/net"], 10)
+            self.assertTrue(result.get("stdout", "").startswith("one"), result)
+            self.assertTrue(sandbox.run({}, ["sleep", "9"], 1)["timed_out"])
 
     def test_files_and_shell(self) -> None:
         result = sandbox.run({"a/b.txt": b"one", "run.sh": b"cat a/b.txt; pwd; echo x >> a/b.txt"},

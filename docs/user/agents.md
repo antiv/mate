@@ -200,9 +200,10 @@ stored with the next **Save**.
 | **AI disclosure** | See [AI disclosure](#ai-disclosure). |
 | **Advanced** | **Max iterations** of a Loop agent, and **Hardcoded**. |
 
-The code executor runs commands on the server and is not a sandbox. MATE refuses to
-load it on an agent that has a widget key, because anonymous visitors could then run
-commands on the host.
+The code executor runs commands in a sandbox, or on the server if you choose that; see
+[Where an agent's code runs](tools-and-mcp.md#where-an-agents-code-runs). MATE refuses to load
+it on an agent that has a widget key, because anonymous visitors could then have it run
+commands.
 
 ### What only a platform administrator can set
 

@@ -38,7 +38,8 @@ address finds no connection.
 
 `usable_server(user, agent, url)` says whether a connection may be used now: the server is
 still in the agent's tree, the agent is enabled, the person may talk to it, and no agent of the
-tree has `code_executor`. `connections_app()` asks it before every request the SDK makes, so
+tree runs its code on the server (`runs_code`: `code_executor.run_in` is `server`). Code in
+[the sandbox](sandbox.md) can't read the key. `connections_app()` asks it before every request the SDK makes, so
 nothing depends on the clean-up below having run.
 
 ## Connecting

@@ -1,11 +1,12 @@
 """
 Code executor tools for agents.
 
-Runs agent-written Python and shell commands in a subprocess. NOT a sandbox:
-the subprocess runs as the server user, with the server's environment and full
-filesystem and network access — only the timeout and output size are capped.
-Enabling this tool on an agent is equivalent to granting whoever can prompt
-that agent code execution on the host, so keep it off public/widget agents.
+Runs agent-written Python and shell commands in the sandbox (shared/utils/sandbox.py), or,
+with {"code_executor": {"run_in": "server"}}, in a subprocess on the server. That is NOT a
+sandbox: the subprocess runs as the server user, with the server's environment and full
+filesystem and network access — only the timeout and output size are capped. It gives
+whoever can prompt the agent code execution on the host, so keep the tool off
+public/widget agents.
 """
 
 import logging
@@ -17,7 +18,15 @@ from typing import Dict, Any, List, Optional
 
 from google.adk.tools.tool_context import ToolContext
 
+from .. import sandbox
+
 logger = logging.getLogger(__name__)
+
+# Added to what the model reads of a tool that runs in the sandbox
+SANDBOX_NOTE = """It runs in a sandbox: there is no network, packages can't be installed, and
+        nothing is kept for the next call, no files either. Print what you need. Python has
+        matplotlib, numpy, openpyxl, pandas, Pillow and pypdf.
+"""
 
 MAX_OUTPUT_CHARS = 50_000
 DEFAULT_TIMEOUT_SECONDS = 30
@@ -62,9 +71,10 @@ def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
     """
     Create code executor tools from agent config.
     tool_config example: {"code_executor": true}
-    or with options:     {"code_executor": {"timeout": 60}}
+    or with options:     {"code_executor": {"timeout": 60, "run_in": "server"}}
     """
     timeout = configured_timeout(config.get("tool_config"))
+    in_sandbox = sandbox.run_in(config.get("tool_config")) != sandbox.SERVER
 
     def execute_python_code(
         code: str,
@@ -87,6 +97,8 @@ def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
             return {"status": "error", "error_message": "No code provided."}
 
         code = textwrap.dedent(code)
+        if in_sandbox:
+            return sandbox.run({"script.py": code.encode()}, ["python", "script.py"], effective_timeout)
 
         tmp_dir = tempfile.mkdtemp(prefix="mate_exec_")
         script_path = os.path.join(tmp_dir, "script.py")
@@ -160,6 +172,8 @@ def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
 
         if not command or not command.strip():
             return {"status": "error", "error_message": "No command provided."}
+        if in_sandbox:
+            return sandbox.run({}, ["bash", "-c", command], effective_timeout)
 
         try:
             result = subprocess.run(
@@ -198,4 +212,8 @@ def create_code_executor_tools_from_config(config: Dict[str, Any]) -> List[Any]:
                 "timed_out": False,
             }
 
-    return [execute_python_code, execute_shell_command]
+    tools = [execute_python_code, execute_shell_command]
+    if in_sandbox:
+        for tool in tools:
+            tool.__doc__ = tool.__doc__.replace("\n\n        Args:", f"\n\n        {SANDBOX_NOTE}\n        Args:")
+    return tools

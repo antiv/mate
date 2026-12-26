@@ -45,7 +45,7 @@ only be adjusted there. In the Visual Builder they are in a dialog.
 | **Hand over to a person** (`handoff`) | Pass the conversation to an operator of your team, and stop answering in it. Words the person writes can do the same. See [Handing a conversation to a person](handoff.md). | A person in the conversation (a widget visitor, a Slack user, a signed-in user). Off for a new agent. |
 | **Knowledge** | Search the documents of the project's knowledge sources (uploads, sites, Google Drive, S3) and cite them: each result gives the source's name, the document's title, its link and the excerpt. Tick the sources it may search (none ticked: all of the project's) and set **Results per search** (5 by default, at most 20). | Sources in the agent's project, on the [Knowledge](knowledge.md) page. |
 | **Create Agent** | Create, read, change and delete other agents, and list the [model groups](model-groups.md) they can be on. | Nothing. Give this only to agents you trust to redesign your setup. |
-| **Code Executor** | Run Python and shell commands on the server. | See the warning below. |
+| **Code Executor** | Run Python and shell commands. | See [Where an agent's code runs](#where-an-agents-code-runs). |
 | **Shop (E-commerce)** | Show a catalog, keep a cart, take orders. Edit the catalog, currency and shop name in the JSON. | `vendor_email` to email orders; `partner_key` to list them under **Shop Orders**. These two are set by a platform administrator, and work only in a workspace allowed the server's credentials (Default always); elsewhere the shop takes orders without them. |
 | **Subagent Delegation** | Split a task and hand the parts to temporary helper agents that run in parallel. | Nothing. Limits and the helpers' model are set in the JSON. |
 | **CV Tools** | Work with CVs stored in Google Drive. | The Google service account. Set by a platform administrator, and only in a workspace allowed the server's credentials (Default always). |
@@ -74,14 +74,29 @@ is refused, and the agent's output guardrails can block or redact it. A refused 
 is not kept, and the agent is told why. A conversation without a known person (an
 anonymous caller) keeps nothing.
 
-> **The code executor is not a sandbox.** Whatever the agent decides to run, runs on
-> the server with the server's permissions. MATE refuses to load it on an agent that
-> has a widget key, because anyone visiting the site could then run commands on your
-> host, and on one that an app may call with an [app key](app-keys.md). The same goes for
-> the agents below it.
->
-> An agent with the code executor also runs the scripts of its
-> [skills](skills.md#scripts).
+## Where an agent's code runs
+
+With **Code Executor** ticked, choose under **Code runs**:
+
+- **In the sandbox**, which a newly ticked agent has: a container apart from the server. The
+  code has no network and can't read the server's files or keys. It finds Python with
+  matplotlib, numpy, openpyxl, pandas, Pillow and pypdf, and can't install more. Nothing is
+  kept between two runs, and the agent gets back only what the code prints.
+- **On the server:** with the server's permissions. The code can read its keys, and with them
+  everyone's [connected accounts](connected-accounts.md). An agent that had the code executor
+  before 2.7 stays here until you choose the sandbox. Try it first: code that reads a file on
+  the server, uses the network or another package won't work there.
+
+If the page says that the installation has no sandbox, the agent doesn't get the tool.
+`docker compose up` starts one; for other installations see
+[The sandbox](../dev/sandbox.md#without-compose).
+
+Only a platform administrator changes this. An agent with a widget key, or one that an app may
+call with an [app key](app-keys.md), doesn't get the code executor at all, and neither do the
+agents below it.
+
+An agent with the code executor also runs the scripts of its [skills](skills.md#scripts), in
+the same place.
 
 ## Tools an app runs on your computer
 

@@ -2,7 +2,7 @@
 Agent features that run code with the server's rights, or read its environment, stay
 the platform's (documents/design/workspaces.md, "What stays platform-only"):
 
-- the code executor tool (tool_config "code_executor"), which is not a sandbox;
+- the code executor tool (tool_config "code_executor"), in the sandbox or on the server;
 - an MCP server started as a local command (stdio: an entry with no url);
 - ${VAR} in model_api_key, model_base_url or mcp_servers_config, which reads the
   server's environment: a base URL of one's own with the key ${MATE_SECRET_KEY} would

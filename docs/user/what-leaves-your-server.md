@@ -123,7 +123,7 @@ doesn't send anything there.
 | `browser` | Any page the agent opens | What a browser sends: the address, what the agent types |
 | `mcp` | Wherever the MCP server is | The tool's arguments. A server started with `npx` or `uvx` downloads its package from npm or PyPI the first time. Connecting or ending an [account](connected-accounts.md) also reaches the service people sign in at |
 | `supabase_storage` | Your Supabase project | The files it stores |
-| `code_executor` | Runs on the server | Nothing, unless the code itself connects somewhere. See [Code executor](../dev/code-executor.md) |
+| `code_executor` | Runs in the [sandbox](../dev/sandbox.md), or on the server | Nothing from the sandbox, which has no network. From the server nothing, unless the code itself connects somewhere. See [Code executor](../dev/code-executor.md) |
 
 `memory_blocks`, `docs`, `user_profile`, `shop`, the mystery game's tools and the
 Create Agent tool stay on your server. Subagent delegation runs a model, as above.

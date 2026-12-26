@@ -38,6 +38,7 @@ from mcp.client.oauth import (
 )
 from sqlalchemy.orm import Session
 
+from . import sandbox
 from .account_connections import (
     TOKENS, ConnectionsUnavailable, DatabaseOAuthStore, _now, _session, account_of, agent_of,
 )
@@ -209,13 +210,11 @@ def servers_of(session: Session, agent_config_id: int) -> List[Server]:
 
 def runs_code(session: Session, agent_config_id: int) -> bool:
     """Whether an agent of the tree runs code on the server: that code can read
-    MATE_SECRET_KEY, and with it everyone's accounts, so the tree gets none."""
+    MATE_SECRET_KEY, and with it everyone's accounts, so the tree gets none. Code in the
+    sandbox can't."""
     agent = session.get(AgentConfig, agent_config_id)
-    for member in _tree(session, agent) if agent is not None else []:
-        tools = _parsed(member.tool_config)
-        if isinstance(tools, dict) and tools.get("code_executor"):
-            return True
-    return False
+    return any(sandbox.run_in(member.tool_config) == sandbox.SERVER
+               for member in (_tree(session, agent) if agent is not None else []))
 
 
 def _is_there(session: Session, user_id: str, workspace_id: Optional[int]) -> bool:

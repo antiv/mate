@@ -9,6 +9,7 @@ covers:
   - sandbox/requirements.txt
   - shared/utils/sandbox.py
   - docker-compose.yml
+  - docker-compose.sandbox.yml
 ---
 
 # The sandbox
@@ -16,9 +17,8 @@ covers:
 `docker compose up` starts a second service beside MATE, `sandbox`: containers for code that
 a model wrote, without MATE's environment, files, database or any network.
 
-**Nothing uses it yet.** The [code executor](code-executor.md) and
-[skills' scripts](skills.md#scripts) still run on the server. They move to the sandbox in the
-next step of the 2.7 plan. Why it is built this way is in
+The [code executor](code-executor.md) and [skills' scripts](skills.md#scripts) run there,
+unless the agent's page says **On the server**. Why it is built this way is in
 [the design](https://github.com/antiv/mate/blob/main/documents/design/code-sandbox.md).
 
 ## A run
@@ -31,8 +31,11 @@ sandbox.run({"script.py": b"print(2 + 2)"}, ["python", "script.py"], timeout=30)
 ```
 
 `run` blocks until the code ends, and answers in the shape the code executor's tools use. A
-run that couldn't happen has `"status": "error"` and an `error_message`. `available()` says
-whether the installation has a sandbox that runs: a waiting container touches the file `alive`
+run that couldn't happen has `"status": "error"` and an `error_message`.
+
+`run_in(tool_config)` answers where an agent's code runs. `installed()` says whether MATE has a
+sandbox at all, which decides if an agent set to it gets its tools, and `available()` whether it
+runs: a waiting container touches the file `alive`
 in the volume every five seconds. A sandbox that was stopped, or scaled to 0, counts for three
 minutes more; after that `run` answers at once that it isn't running.
 
@@ -64,7 +67,8 @@ take 1 GB of memory and one CPU while it runs. With 0 there is no sandbox.
 | Output | 50,000 characters each of stdout and stderr |
 | Files sent along | 25 MB together |
 
-The container's limits are in `docker-compose.yml`; the others are constants in
+The container's limits are in `docker-compose.sandbox.yml`, which `docker-compose.yml` takes the
+service from; the others are constants in
 `sandbox/runner.py` and `shared/utils/sandbox.py`.
 
 ## What keeps the code in
@@ -91,7 +95,7 @@ Docker:
 {"runtimes": {"runsc": {"path": "/usr/local/bin/runsc", "runtimeArgs": ["--host-uds=create"]}}}
 ```
 
-Then add `runtime: runsc` to the `sandbox` service. Two things differ there: `/tmp` is writable
+Then add `runtime: runsc` to the service in `docker-compose.sandbox.yml`. Two things differ there: `/tmp` is writable
 (and emptied with the container), and a fork bomb ends the whole container, so that run is
 answered with "The sandbox stopped before it answered".
 
@@ -106,13 +110,54 @@ FROM ghcr.io/antiv/mate-sandbox:2.7
 RUN pip install --no-cache-dir scipy
 ```
 
+What the model is told of the packages is `SANDBOX_NOTE` in
+`shared/utils/tools/code_executor_tools.py`.
+
 To change what everyone gets, edit `sandbox/requirements.txt` and recompile the lock with the
 command it names.
 
 ## Without Compose
 
-MATE started with `docker run` or `python auth_server.py` has no sandbox: `available()` is
-false.
+### MATE in a container of its own
+
+MATE started with `docker run`, or by a platform that builds only the `Dockerfile`, finds a
+sandbox at `/run/mate-sandbox`. `docker-compose.sandbox.yml` starts the sandbox alone, with its
+sockets in a volume named `mate-sandbox`; both have to be on the same host.
+
+```bash
+docker compose -f docker-compose.sandbox.yml up -d --build
+docker run -v mate-sandbox:/run/mate-sandbox ... ghcr.io/antiv/mate
+```
+
+The same in Dokploy, where MATE is an **Application**:
+
+1. In MATE's project, create a **Compose** service of the type Docker Compose, not Stack, from
+   the same repository and branch. Its compose path is `./docker-compose.sandbox.yml`.
+2. For another number of containers than 4, put `SANDBOX_REPLICAS=2` in its environment.
+   Deploy it.
+3. In MATE's application, add a **Volume Mount** under **Advanced → Volumes**: the volume name
+   `mate-sandbox`, the mount path `/run/mate-sandbox`. Deploy MATE again.
+4. An agent's page no longer says that this installation has no sandbox. If it says that the
+   sandbox isn't running, check that both services are on the same server and that the volume's
+   name is the same.
+
+Deploy both after an upgrade: the sandbox's image comes from the same version.
+
+### MATE outside Docker
+
+A MATE started with `python auth_server.py`, on macOS above all, can't reach the service's
+sockets. With `MATE_SANDBOX=docker` it starts a container for each run instead, with
+`docker run` and the same limits, and sends the request over stdin. Build the image once, and
+again when `sandbox/` changes:
+
+```bash
+docker build -t mate-sandbox sandbox
+MATE_SANDBOX=docker python auth_server.py
+```
+
+A run takes about half a second more than the code, and there is no limit on how many run at
+once. In a container the setting gives no sandbox: MATE would need the Docker socket there, and
+whoever holds that is root on the host.
 
 ## Tests
 
@@ -124,4 +169,5 @@ inside, what the code must not be able to do. CI does that in the `sandbox` job.
 MATE_SANDBOX_TESTS=1 python -m unittest shared.test.test_sandbox -v
 ```
 
-On macOS that part can't run: a socket doesn't cross from Docker Desktop to the Mac.
+On macOS the part with the service can't run: a socket doesn't cross from Docker Desktop to the
+Mac.

@@ -10,6 +10,7 @@ import logging
 import os
 from typing import Dict, List, Any, Optional
 
+from .. import sandbox
 from ..platform_only import FEATURE_CODE, FEATURE_SERVER_CREDENTIALS, SERVER_CREDENTIAL_TOOLS, may_use
 
 logger = logging.getLogger(__name__)
@@ -236,22 +237,28 @@ class ToolFactory:
 
         Refused to an agent outside the default workspace, which a platform
         administrator can't enable per workspace yet (shared/utils/platform_only.py).
-        Refused when the agent is reachable through a widget key: the executor is
-        not a sandbox, so handing it to an agent anonymous site visitors can prompt
-        grants them shell access to the host. A key counts whether or not it is
+        Refused when the agent is reachable through a widget key: on the server the
+        executor is not a sandbox, so handing it to an agent anonymous site visitors can
+        prompt grants them shell access to the host. A key counts whether or not it is
         active — deactivating one is a dashboard toggle that can be flipped back
         without touching the agent, so an inactive key is still exposure waiting to
         happen. Delete the key, or set MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET=true.
         """
-        if not self.code_executor_allowed(config):
+        where = sandbox.run_in(config.get('tool_config'))
+        if where is None or not self.code_executor_allowed(config):
             return []
+        if where == sandbox.SERVER:
+            logger.warning("Agent '%s' runs code on the server, where it can read the server's keys, and with "
+                           "them people's connected accounts. Its page can move it to the sandbox.",
+                           config.get('name'))
         from .code_executor_tools import create_code_executor_tools_from_config
         return create_code_executor_tools_from_config(config)
 
     @classmethod
     def code_executor_allowed(cls, config: Dict[str, Any]) -> bool:
-        """Whether this agent may run code on the host: its workspace has FEATURE_CODE,
-        no widget key and no client app reaches it. The code executor and a skill's scripts
+        """Whether this agent may run code: its workspace has FEATURE_CODE, no widget key and
+        no client app reaches it, and the installation has a sandbox when it runs there. The
+        code executor and a skill's scripts
         (skill_tools.scripts_allowed) both ask."""
         agent_name = config.get('name')
         if not may_use(FEATURE_CODE, agent_name, config.get('project_id')):
@@ -272,6 +279,11 @@ class ToolFactory:
                 "Refusing code_executor for agent '%s': a client app calls it, or an agent "
                 "above it, with a key anyone can take out of the app. Remove the agent from "
                 "the app under App keys.", agent_name)
+            return False
+        if sandbox.run_in(config.get('tool_config')) == sandbox.SANDBOX and not sandbox.installed():
+            logger.error(
+                "Refusing code_executor for agent '%s': its code runs in the sandbox, and this "
+                "installation has none (docs/dev/sandbox.md).", agent_name)
             return False
         return True
 

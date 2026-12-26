@@ -2,7 +2,8 @@
 
 The sandbox of documents/design/code-sandbox.md. The container has no network: the request
 comes over a unix socket in a folder that only MATE and the sandbox share. Docker starts the
-container again after each run, so nothing of a run is left for the next one.
+container again after each run, so nothing of a run is left for the next one. With --stdin, for
+development, the request comes on stdin and the answer goes to stdout.
 
 The runner is root, with three capabilities: to become the code's user, and to kill it. What
 touches the code's files is done as the code's user, so a link it leaves opens nothing more
@@ -24,7 +25,7 @@ import sys
 import threading
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 SOCKETS = "/run/sandbox/sockets"  # its parent is root's alone, so the code can't reach it
 WORK = "/work"
@@ -141,7 +142,18 @@ def run(argv: List[str], timeout: float) -> Dict[str, Any]:
             "timed_out": timed_out}
 
 
-def receive(connection: socket.socket, size: int) -> bytes:
+class Standard:
+    """stdin and stdout, used as the socket is."""
+
+    recv = staticmethod(sys.stdin.buffer.read1)
+
+    @staticmethod
+    def sendall(data: bytes) -> None:
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+
+
+def receive(connection: Union[socket.socket, Standard], size: int) -> bytes:
     data = bytearray()
     while len(data) < size:
         chunk = connection.recv(min(size - len(data), 1024 * 1024))
@@ -190,26 +202,33 @@ def next_connection() -> socket.socket:
             say_alive()
 
 
+def answer(connection: Union[socket.socket, Standard]) -> None:
+    """Takes one request, runs it and answers."""
+    try:
+        size, = struct.unpack("!I", receive(connection, 4))
+        if size > MAX_REQUEST_BYTES:
+            result: Dict[str, Any] = {"error": "The files are too large"}
+        else:
+            request = json.loads(receive(connection, size))
+            problem = write_files(request["files"])
+            result = ({"error": f"The files couldn't be written: {problem}"} if problem
+                      else run(request["argv"], request["timeout"]))
+        data = json.dumps(result).encode()
+        connection.sendall(struct.pack("!I", len(data)) + data)
+    except (OSError, EOFError) as error:
+        print(f"MATE went away: {error!r}", file=sys.stderr)
+
+
 def main() -> None:
     if os.getpid() != 1 or os.getuid() != 0:
         sys.exit("The runner must be root and process 1 of its own container: it kills every "
                  "other process it sees")
+    if "--stdin" in sys.argv:
+        return answer(Standard())
     started = time.monotonic()
     connection = next_connection()
     connection.settimeout(30)
-    try:
-        size, = struct.unpack("!I", receive(connection, 4))
-        if size > MAX_REQUEST_BYTES:
-            answer: Dict[str, Any] = {"error": "The files are too large"}
-        else:
-            request = json.loads(receive(connection, size))
-            problem = write_files(request["files"])
-            answer = ({"error": f"The files couldn't be written: {problem}"} if problem
-                      else run(request["argv"], request["timeout"]))
-        data = json.dumps(answer).encode()
-        connection.sendall(struct.pack("!I", len(data)) + data)
-    except (OSError, EOFError) as error:
-        print(f"MATE went away: {error!r}", file=sys.stderr)
+    answer(connection)
     connection.close()
     time.sleep(max(0.0, MIN_UPTIME_SECONDS - (time.monotonic() - started)))
 

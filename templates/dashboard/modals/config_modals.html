@@ -87,10 +87,30 @@
                         {{ tool_check(id_prefix, 'CodeExecutor', 'Code Executor') }}
                         <div id="{{ id_prefix }}CodeExecutorWidgetWarning" class="m-notice m-notice-warning" role="alert" hidden>
                             <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
-                            <p>This agent has a widget API key. The code executor is not a sandbox, so it
-                            will be refused at load time — anonymous visitors could otherwise run shell
-                            commands on the host. Delete the widget key, or set
+                            <p>This agent has a widget API key, so it won't get the code executor:
+                            anonymous visitors could otherwise have it run commands. Delete the widget key, or set
                             <code class="m-code">MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET=true</code> if you mean it.</p>
+                        </div>
+                        <div id="{{ id_prefix }}CodeExecutorRunInContainer" class="m-stack cfg-tight cfg-sub"
+                            data-sandbox="{{ sandbox_state() if sandbox_state is defined else 'running' }}" hidden>
+                            <div class="m-field">
+                                <label for="{{ id_prefix }}CodeExecutorRunIn">Code runs</label>
+                                <select id="{{ id_prefix }}CodeExecutorRunIn" class="m-input m-input-sm cfg-wide">
+                                    <option value="sandbox">In the sandbox</option>
+                                    <option value="server">On the server</option>
+                                </select>
+                                <p id="{{ id_prefix }}CodeExecutorSandboxHint" class="m-hint">Apart from the server, without a network. Nothing is kept between two runs.</p>
+                            </div>
+                            <div id="{{ id_prefix }}CodeExecutorServerWarning" class="m-notice m-notice-warning" role="alert" hidden>
+                                <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                                <p>The code can read the server's files and keys, and with them everyone's connected accounts.</p>
+                            </div>
+                            <div id="{{ id_prefix }}CodeExecutorSandboxWarning" class="m-notice m-notice-warning" role="alert" hidden>
+                                <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                                <p><span data-sandbox-state="missing">This installation has no sandbox, so the agent won't get the tool.</span>
+                                <span data-sandbox-state="stopped">The sandbox isn't running, so the agent's code won't run.</span>
+                                <a href="/dashboard/docs/dev/sandbox" class="m-link">The sandbox</a></p>
+                            </div>
                         </div>
                         {{ tool_check(id_prefix, 'ImageDataExtraction', 'Image Data Extraction') }}
                         <div id="{{ id_prefix }}ImageDataExtractionModelContainer" class="m-field cfg-sub" hidden>
