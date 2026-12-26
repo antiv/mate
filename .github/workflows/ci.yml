@@ -75,6 +75,31 @@ jobs:
           MATE_BROWSER_TESTS: "1"
         run: python -m unittest shared.test.test_browser_security.TestBrowserReach -v
 
+  # The container agents' code runs in, as docker-compose.yml starts it: docs/dev/sandbox.md
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.lock
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock
+
+      - name: Run the sandbox's tests in Docker
+        env:
+          MATE_SANDBOX_TESTS: "1"
+        run: python -m unittest shared.test.test_sandbox -v
+
   # Every migration on a server of each kind: docs/dev/database-and-migrations.md
   migrations:
     runs-on: ubuntu-latest
