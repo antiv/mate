@@ -19,6 +19,9 @@ logger = logging.getLogger(__name__)
 
 SOCKETS = "/run/mate-sandbox"  # where docker-compose.yml mounts the shared volume
 WAIT_SECONDS = 30  # for a free container
+# A waiting container says it is there every 5 seconds. All of them may be busy meanwhile: with
+# the longest run (120 s), its grace, and the start of the next container
+ALIVE_SECONDS = 180
 MAX_FILES_BYTES = 25 * 1024 * 1024
 MAX_ANSWER_BYTES = 4 * 1024 * 1024
 # What the runner may need beyond the code's own time: writing the files, reading the output
@@ -26,8 +29,12 @@ GRACE_SECONDS = 30
 
 
 def available() -> bool:
-    """Whether this installation has a sandbox. Its containers may all be busy."""
-    return os.path.isdir(SOCKETS)
+    """Whether this installation has a sandbox that runs. Its containers may all be busy. One
+    that was stopped counts for up to three minutes more."""
+    try:
+        return time.time() - os.stat(os.path.join(SOCKETS, "alive")).st_mtime < ALIVE_SECONDS
+    except OSError:
+        return False
 
 
 def _error(message: str) -> Dict[str, Any]:
@@ -71,6 +78,8 @@ def run(files: Mapping[str, bytes], argv: List[str], timeout: int) -> Dict[str, 
     and answers as ``code_executor_tools.run_capped`` does. Blocks until the code ends."""
     if sum(len(content) for content in files.values()) > MAX_FILES_BYTES:
         return _error(f"The files are over {MAX_FILES_BYTES // 1024 // 1024} MB together.")
+    if not available():
+        return _error("The sandbox isn't running.")
     request = json.dumps({
         "files": {name: base64.b64encode(content).decode() for name, content in files.items()},
         "argv": argv, "timeout": timeout}).encode()

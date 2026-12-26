@@ -32,7 +32,9 @@ sandbox.run({"script.py": b"print(2 + 2)"}, ["python", "script.py"], timeout=30)
 
 `run` blocks until the code ends, and answers in the shape the code executor's tools use. A
 run that couldn't happen has `"status": "error"` and an `error_message`. `available()` says
-whether the installation has a sandbox at all.
+whether the installation has a sandbox that runs: a waiting container touches the file `alive`
+in the volume every five seconds. A sandbox that was stopped, or scaled to 0, counts for three
+minutes more; after that `run` answers at once that it isn't running.
 
 1. Each idle container keeps a unix socket in the `sandbox` volume, which only MATE and the
    sandbox mount. MATE takes one by renaming it, so two runs never share a container.

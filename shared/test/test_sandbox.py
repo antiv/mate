@@ -29,6 +29,8 @@ class TestClient(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
+        self.alive = Path(self.folder, "alive")
+        self.alive.touch()
         for name, value in (("SOCKETS", self.folder), ("WAIT_SECONDS", 0.3)):
             patcher = mock.patch.object(sandbox, name, value)
             patcher.start()
@@ -62,7 +64,7 @@ class TestClient(unittest.TestCase):
             {"status": "success", "stdout": "4\n", "stderr": "", "exit_code": 0, "timed_out": False})
         self.assertEqual(self.requests, [{"files": {"script.py": "cHJpbnQoNCk="},
                                           "argv": ["python", "script.py"], "timeout": 7}])
-        self.assertEqual(os.listdir(self.folder), [])
+        self.assertEqual(os.listdir(self.folder), ["alive"])
 
     def test_a_timeout_reads_as_on_the_server(self) -> None:
         self.container({"stdout": "x", "stderr": "", "exit_code": -9, "timed_out": True})
@@ -78,7 +80,7 @@ class TestClient(unittest.TestCase):
         dead.bind(os.path.join(self.folder, "dead.sock"))
         dead.close()
         self.assertIn("busy", sandbox.run({}, ["true"], 1)["error_message"])
-        self.assertEqual(os.listdir(self.folder), [])
+        self.assertEqual(os.listdir(self.folder), ["alive"])
 
     def test_a_container_that_dies_during_the_run(self) -> None:
         self.container(None)
@@ -94,10 +96,15 @@ class TestClient(unittest.TestCase):
         with mock.patch.object(sandbox, "MAX_FILES_BYTES", 3):
             self.assertIn("over", sandbox.run({"a": b"1234"}, ["true"], 1)["error_message"])
 
-    def test_available_is_the_shared_folder(self) -> None:
+    def test_available_while_containers_say_so(self) -> None:
         self.assertTrue(sandbox.available())
-        with mock.patch.object(sandbox, "SOCKETS", os.path.join(self.folder, "none")):
-            self.assertFalse(sandbox.available())
+        stopped = time.time() - sandbox.ALIVE_SECONDS - 1
+        os.utime(self.alive, (stopped, stopped))
+        self.assertFalse(sandbox.available())
+        with mock.patch.object(sandbox, "WAIT_SECONDS", 60):  # answers without waiting
+            self.assertIn("isn't running", sandbox.run({}, ["true"], 1)["error_message"])
+        self.alive.unlink()
+        self.assertFalse(sandbox.available())
 
 
 @unittest.skipUnless(os.environ.get("MATE_SANDBOX_TESTS"), "needs Docker: MATE_SANDBOX_TESTS=1")
@@ -131,6 +138,10 @@ class TestService(unittest.TestCase):
         cls.addClassCleanup(patcher.stop)
         cls.addClassCleanup(cls.compose, "down", "-v", "-t", "1")
         cls.compose("up", "-d", "sandbox")
+        for _ in range(100):
+            if sandbox.available():
+                break
+            time.sleep(0.1)
 
     def python(self, code: str, timeout: int = 20) -> Dict[str, Any]:
         return sandbox.run({"script.py": textwrap.dedent(code).encode()},
@@ -180,9 +191,15 @@ class TestService(unittest.TestCase):
         self.assertEqual(result["stdout"], "3 PNG\n", result)
 
     def test_no_network(self) -> None:
-        self.assertEqual(
-            self.python("import socket; print([n for _, n in socket.if_nameindex()])")["stdout"],
-            "['lo']\n")
+        # Docker Desktop's kernel adds tunnels to every container, which are down
+        up = self.python("""
+            import fcntl, socket, struct
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            def flags(name):
+                return struct.unpack_from("H", fcntl.ioctl(s, 0x8913, struct.pack("256s", name.encode())), 16)[0]
+            print([name for _, name in socket.if_nameindex() if flags(name) & 1])
+        """)
+        self.assertEqual(up["stdout"], "['lo']\n", up)
         self.refused("socket.create_connection(('1.1.1.1', 53), 2)",
                      "socket.getaddrinfo('example.com', 80)")
 

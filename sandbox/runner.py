@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional
 
 SOCKETS = "/run/sandbox/sockets"  # its parent is root's alone, so the code can't reach it
 WORK = "/work"
+ALIVE = f"{SOCKETS}/alive"  # touched while a container waits: how MATE knows there are any
 MAX_REQUEST_BYTES = 40 * 1024 * 1024
 MAX_OUTPUT_CHARS = 50_000
 MAX_TIMEOUT_SECONDS = 120
@@ -150,6 +151,11 @@ def receive(connection: socket.socket, size: int) -> bytes:
     return bytes(data)
 
 
+def say_alive() -> None:
+    with open(ALIVE, "a"):
+        os.utime(ALIVE)
+
+
 def next_connection() -> socket.socket:
     """Offers a socket and waits until MATE takes it, by renaming it, and connects."""
     if os.stat(SOCKETS).st_mode & 0o777 != 0o777:
@@ -168,6 +174,7 @@ def next_connection() -> socket.socket:
         os._exit(0)
 
     signal.signal(signal.SIGTERM, stop)  # process 1 gets no signal it doesn't ask for
+    say_alive()
     os.rename(path, path + ".sock")  # only now can MATE find it, ready to connect to
     listener.settimeout(5)
     taken = False
@@ -180,6 +187,7 @@ def next_connection() -> socket.socket:
             if taken:
                 sys.exit("MATE took the socket and didn't connect")
             taken = not os.path.exists(path + ".sock")
+            say_alive()
 
 
 def main() -> None:
