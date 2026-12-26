@@ -11,6 +11,7 @@ covers:
   - shared/sql/README.md
   - shared/utils/log_projects.py
   - shared/utils/workspaces.py
+  - shared/utils/session_service.py
 ---
 
 # Database and migrations
@@ -276,6 +277,14 @@ The tables above do not include chat history on the ADK runtime: ADK's session
 service creates and owns its own tables, in the database passed to the agent server
 as `--session-db-url`. The LangGraph runtime keeps its history in `lg_sessions` and
 `lg_events`, which are regular MATE tables, plus a checkpointer database.
+
+On SQLite, ADK's tables are in the same file as MATE's. ADK holds the file's write lock
+while it gives the event loop away, and a synchronous write on that loop (a callback, the
+usage log) would wait for a lock that can't be released until it gives up. So
+`OwnLoopSessionService` (`shared/utils/session_service.py`) runs ADK's database calls on
+an event loop in a thread of their own. Code that uses the service's `db_engine` goes
+through its `_run()`, or the lock comes back. PostgreSQL and MySQL lock rows, not the
+file, and use ADK's service as it is.
 
 ## Backups
 
