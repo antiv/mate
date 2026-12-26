@@ -1,7 +1,9 @@
 # Design: a sandbox for code
 
-Status: step 2.1 of the 2.7 plan (#672), before code. The three questions at
-the end were settled by the maintainer on 2026-12-25.
+Status: step 2.1 of the 2.7 plan (#672), written before the code. The three questions at
+the end were settled by the maintainer on 2026-12-25. The first pull request of the work is
+described in `docs/dev/sandbox.md`, which is right where the two differ: the container needs
+two capabilities fewer than below, and the code runs as a user of its own, not `nobody`.
 
 ## Problem
 

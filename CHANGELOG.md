@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A sandbox for code** (#672, 2.2): `docker-compose.yml` starts a second service, `sandbox`, four small containers without a network, MATE's keys or its files. Nothing uses it yet: the code executor and skills' scripts move there in the next step. MATE started with `docker run` has none. See `docs/dev/sandbox.md`
+
 ### Changed
 
 - **The default model is `gemini-3.5-flash-lite`** (#672, 3.1), where it was `gemini-2.5-flash`: Google limits the 2.5 models to those who used them before, so a new installation with a new Google key could fail on its first question. It answers for an agent without a model, for File Search and for subtasks. `GEMINI_MODEL` still wins, except for File Search, whose model is in the tool's own settings.

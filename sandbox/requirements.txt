@@ -1,0 +1,9 @@
+# What an agent's code finds in the sandbox. After a change, or to upgrade, recompile:
+#   uv pip compile sandbox/requirements.txt -o sandbox/requirements.lock --universal \
+#     --python-version 3.12 --generate-hashes --upgrade --exclude-newer "7 days"
+matplotlib
+numpy
+openpyxl
+pandas
+pillow
+pypdf
