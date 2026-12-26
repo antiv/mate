@@ -188,6 +188,23 @@ class TestPinnedConnections(unittest.TestCase):
             self.assertEqual(client.get(self.url + "/allowed").status_code, 200)
         self.assertEqual((self.server.hits, self.lookups), (["/allowed"], 2))
 
+    def test_httpx2_async(self) -> None:
+        async def get(allow_internal: bool, path: str) -> int:
+            async with outbound.pinned_async_client(allow_internal, timeout=5) as client:
+                return (await client.get(self.url + path)).status_code
+        with self.assertRaises(outbound.AddressRefused):
+            asyncio.run(get(False, "/refused"))
+        self.assertEqual(asyncio.run(get(True, "/allowed")), 200)
+        self.assertEqual((self.server.hits, self.lookups), (["/allowed"], 2))
+
+    def test_httpx2_async_ignores_a_proxy(self) -> None:
+        """A proxy would connect in our place, to an address nobody checked."""
+        async def get() -> int:
+            async with outbound.pinned_async_client(True, timeout=5) as client:
+                return (await client.get(self.url + "/direct")).status_code
+        with patch.dict(os.environ, {"HTTP_PROXY": "http://127.0.0.1:9", "ALL_PROXY": "http://127.0.0.1:9"}):
+            self.assertEqual(asyncio.run(get()), 200)
+
     def test_boto3(self) -> None:
         import boto3
         from botocore.config import Config

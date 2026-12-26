@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**59** tables defined in `shared/utils/models.py`; migrations are at **V086**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**60** tables defined in `shared/utils/models.py`; migrations are at **V087**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -104,6 +104,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V084 | approval delivery error | ✓ | ✓ | ✓ |
 | V085 | creative agent model | ✓ | ✓ | ✓ |
 | V086 | creative agent image model | ✓ | ✓ | ✓ |
+| V087 | account connections | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -943,6 +944,25 @@ Model `ChannelLink`. A person's chat account (a Telegram user id) linked to thei
 | `code_expires_at` | `DateTime` | — | — | — |
 | `created_at` | `DateTime` | not null | `(computed)` | — |
 | `linked_at` | `DateTime` | — | — | — |
+
+## `account_connections`
+
+Model `AccountConnection`. What the MCP SDK's OAuth keeps for people who connect an account of their own to an agent's MCP server (V087, #672 1.1): a person's tokens for one root agent and server (kind "t.
+
+| Column | Type | Constraints | Default | Notes |
+|---|---|---|---|---|
+| `id` | `Integer` | PK | — | — |
+| `store_key` | `String(128)` | not null | — | — |
+| `kind` | `String(32)` | not null | — | — |
+| `user_id` | `String(255)` | — | — | Whose it is; all NULL for a sign-in in progress, which the SDK keeps by its state |
+| `workspace_id` | `Integer` | — | — | — |
+| `agent_config_id` | `Integer` | — | — | — |
+| `server_url` | `Text` | — | — | — |
+| `value` | `EncryptedText` | not null | — | — |
+| `revision` | `String(32)` | not null | — | — |
+| `expires_at` | `DateTime` | — | — | NULL: doesn't expire |
+| `created_at` | `DateTime` | not null | `(computed)` | — |
+| `last_used_at` | `DateTime` | — | — | — |
 
 ## `handoffs`
 

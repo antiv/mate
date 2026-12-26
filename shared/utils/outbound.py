@@ -32,19 +32,16 @@ from typing import Any, Iterator, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpcore
+import httpcore2
 import httpx
+import httpx2
 
 from .models import DEFAULT_WORKSPACE_ID
 
 logger = logging.getLogger(__name__)
 
 # The OpenAI SDK is on httpx2 from its version 3, litellm and others still on httpx.
-# httpx2 is not a requirement of MATE: it comes with the packages that use it.
-try:
-    import httpx2
-    HTTP_LIBRARIES: Tuple[Any, ...] = (httpx, httpx2)
-except ImportError:
-    HTTP_LIBRARIES = (httpx,)
+HTTP_LIBRARIES: Tuple[Any, ...] = (httpx, httpx2)
 
 
 def private_network_allowed() -> bool:
@@ -184,6 +181,48 @@ def pinned_http_client(allow_internal: bool, timeout: float) -> httpx.Client:
     transport._pool = httpcore.ConnectionPool(ssl_context=httpx.create_ssl_context(),
                                               network_backend=_PinnedBackend(allow_internal))
     return httpx.Client(transport=transport, follow_redirects=False, trust_env=False, timeout=timeout)
+
+
+class _AsyncPinnedBackend(httpcore2.AsyncNetworkBackend):
+    """_PinnedBackend for httpx2's async client."""
+
+    def __init__(self, allow_internal: bool):
+        self._allow_internal = allow_internal
+        self._backend = httpcore2.AnyIOBackend()
+
+    async def connect_tcp(self, host: str, port: int, timeout: Optional[float] = None,
+                          local_address: Optional[str] = None,
+                          socket_options: Any = None) -> httpcore2.AsyncNetworkStream:
+        try:
+            addresses = await asyncio.wait_for(
+                asyncio.to_thread(pinned_addresses, host, port, self._allow_internal), timeout)
+        except socket.gaierror as e:
+            raise httpcore2.ConnectError(str(e)) from e
+        except asyncio.TimeoutError as e:
+            raise httpcore2.ConnectTimeout(f"{host} didn't resolve in time") from e
+        error: Optional[Exception] = None
+        for address in addresses:
+            try:
+                return await self._backend.connect_tcp(address, port, timeout, local_address, socket_options)
+            except (httpcore2.ConnectError, httpcore2.ConnectTimeout) as e:
+                error = e
+        raise error or httpcore2.ConnectError(f"{host} has no address")
+
+    async def connect_unix_socket(self, path: str, timeout: Optional[float] = None,
+                                  socket_options: Any = None) -> httpcore2.AsyncNetworkStream:
+        raise httpcore2.ConnectError("no unix sockets")
+
+    async def sleep(self, seconds: float) -> None:
+        await self._backend.sleep(seconds)
+
+
+def pinned_async_client(allow_internal: bool, timeout: float = 30) -> httpx2.AsyncClient:
+    """pinned_http_client() for async code on httpx2, such as the MCP SDK's OAuth
+    (OAuthApp's http_client_factory), whose servers choose the addresses it asks."""
+    transport = httpx2.AsyncHTTPTransport(trust_env=False)
+    transport._pool = httpcore2.AsyncConnectionPool(ssl_context=httpx2.create_ssl_context(),
+                                                    network_backend=_AsyncPinnedBackend(allow_internal))
+    return httpx2.AsyncClient(transport=transport, follow_redirects=False, trust_env=False, timeout=timeout)
 
 
 # Whether urllib3's connections in this context are pinned, and to what: None when they aren't

@@ -31,6 +31,16 @@ URL = os.getenv("MATE_MIGRATIONS_URL")
 RELEASED = 85
 
 
+def _attempt(store: Any, key: Any, expected: str, value: str) -> bool:
+    """Whether this writer replaced the value. A database that refuses one of two
+    transactions at once (a deadlock, a locked SQLite file) means it didn't."""
+    from sqlalchemy.exc import OperationalError
+    try:
+        return store._compare_and_set(key, expected, value, None)
+    except OperationalError:
+        return False
+
+
 class TestMigrationsOnDatabase(unittest.TestCase):
 
     def setUp(self) -> None:
@@ -316,6 +326,33 @@ class TestMigrationsOnDatabase(unittest.TestCase):
             after = unstored._now() + timedelta(hours=2)
             self.assertEqual(unstored.run_pass(lambda *key: True, after), 1)
             self.assertEqual(unstored.waiting_for_tools("bot", "u", "key"), ["openai_once_1"])
+
+    def test_the_account_connections_table(self) -> None:
+        """V087 on this database (#672, 1.1): a value of the SDK's largest size fits, and of
+        several writers that replace the same value one wins."""
+        from concurrent.futures import ThreadPoolExecutor
+        from cryptography.fernet import Fernet
+        from mcp.client.oauth import AuthContext, StoreKey
+        from shared.utils import account_connections as connections
+        self._migrate()
+        with self.engine.connect() as db:
+            agent = db.execute(text("SELECT id FROM agents_config WHERE name = 'creative_agent'")).scalar()
+        key = StoreKey(kind="tokens", context=AuthContext(
+            server_url="https://calendar.example.com/mcp", user_id="ana", account=connections.account_of(agent)))
+        store, large = connections.DatabaseOAuthStore(), "x" * 64_000
+        with patch.object(connections, "_session", lambda: Session(self.engine)), \
+                patch.dict(os.environ, {"MATE_SECRET_KEY": Fernet.generate_key().decode()}):
+            self.assertTrue(store._compare_and_set(key, None, large, None))
+            self.assertFalse(store._compare_and_set(key, None, "second", None))
+            self.assertEqual(store._get(key), large)
+            with ThreadPoolExecutor(6) as pool:
+                won = list(pool.map(lambda n: _attempt(store, key, large, f"new {n}"), range(6)))
+            self.assertEqual(won.count(True), 1, won)
+            self.assertEqual(store._get(key), f"new {won.index(True)}")
+            with Session(self.engine) as session:
+                row = session.query(models.AccountConnection).one()
+                self.assertEqual((row.user_id, row.agent_config_id, row.workspace_id, row.kind),
+                                 ("ana", agent, 1, "tokens"))
 
     def _fill(self) -> Dict[str, List[Dict[str, Any]]]:
         """Rows in the tables a migration is likely to change. Only the columns this

@@ -33,7 +33,9 @@ psutil
 cryptography  # Fernet for secrets at rest (MATE_SECRET_KEY)
 # MCP: ADK's toolset, and the LangGraph runtime's client
 # (shared/utils/langgraph/mcp_client.py), which is written on version 2 of the SDK.
-mcp>=2.3,<3
+# 2.4 for mcp.client.oauth (shared/utils/account_connections.py), which is on httpx2.
+mcp>=2.4,<3
+httpx2
 starlette
 # SQLAlchemy ORM. 2.1 makes postgresql:// use psycopg (v3), which is not installed:
 # with it the server starts without a database.
