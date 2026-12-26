@@ -37,8 +37,9 @@ needs no sign-in, and answers:
 
 ```json
 {"server": "mate", "version": "2.2.2", "contract": 1,
- "features": ["app_sign_in", "client_tool_rules", "client_tools", "local_knowledge",
-              "memories", "notifications", "operator_inbox", "session_context", "skills"]}
+ "features": ["app_sign_in", "client_tool_rules", "client_tools", "connections",
+              "local_knowledge", "memories", "notifications", "operator_inbox",
+              "session_context", "skills"]}
 ```
 
 - `version` is the newest release in `CHANGELOG.md` (`shared/version.py`). A server built
@@ -50,7 +51,9 @@ needs no sign-in, and answers:
   `app_sign_in` is [signing in from an app](app-sign-in.md), `client_tools` is
   [client tools](#client-tools) on `/run_sse`, `client_tool_rules` that the agent's
   approval rules apply to them and that a card says what made it ask
-  ([Approvals](#approvals)), `memories` is
+  ([Approvals](#approvals)), `connections` is
+  [the accounts the person connected](#connected-accounts) and `unattended` on `/run_sse`,
+  `memories` is
   [what the agents remember about the person](#memories), `notifications` is
   [what the app polls for](#notifications), `operator_inbox` is
   [the conversations handed over to the team](#handed-over-conversations), the
@@ -163,20 +166,10 @@ session is gone: create one and send again.
 
 **`unattended`** beside `new_message` says whether the person is there: `false` for a message
 they sent, `true` for a run the app started by itself, such as on a schedule. Send it with
-every request of the run, a client tool's result included. The agent uses the person's
+every request of the run, a client tool's result and the answer to an approval included. The agent uses the person's
 [connected accounts](../user/connected-accounts.md) only with `false`; without the field it
 doesn't. Anything but `true` or `false` answers 400. When an account has to be connected, a
-tool's `functionResponse` has `mate_connect`, with the address to open in the browser in `url`
-(`null` when the server doesn't know its own address):
-
-```json
-{"message": "The person has to connect their calendar.example.com account: https://...",
- "mate_connect": {"server": "calendar", "host": "calendar.example.com", "reason": "not_connected",
-                  "scopes": [], "url": "https://mate.example.com/auth/mcp/connect?agent=7&server=..."}}
-```
-
-`reason` is `not_connected`, `expired` or `more_rights`. The run ends as usual, and the tools
-come with the next message.
+tool answers with [what to draw a card from](#connected-accounts).
 
 **Attachments** are parts of the message, base64-encoded:
 
@@ -296,6 +289,10 @@ lists `client_tool_rules`:
 - `{"by": "rule", "undecided": true}`: an argument a rule needs is missing or of another
   type, so it asks to be safe.
 - `{"by": "tool"}`: the agent asks for every call of this tool.
+
+With any of them, `"account": {"host": "calendar.example.com", "server_id": "..."}` says that the
+call runs in the account the person connected there. Show the whole of its arguments: the person
+answers for what is sent.
 
 It never holds the rule's condition, so a card doesn't show the person the threshold.
 A card without `mateAsk` asks on every call of its tool, or comes from an older server.
@@ -477,6 +474,57 @@ DELETE /api/client/memories/{id}            {"deleted": 1}
 A widget has the same under `/widget/api/memories`, with the widget's key and the
 visitor's id as `user_id` (`?user_id=...` on each of the three), for the key's agent
 only.
+
+## Connected accounts
+
+An agent may use the person's own account at another service, such as their calendar
+([Connected accounts](../user/connected-accounts.md)). When it has to be connected first, a tool's
+`functionResponse` has `mate_connect` in its `response`:
+
+```json
+{"message": "The person has to connect their calendar.example.com account: https://...",
+ "mate_connect": {"server": "calendar", "server_id": "300de2307c352a81",
+                  "host": "calendar.example.com", "reason": "not_connected", "scopes": [],
+                  "url": "https://mate.example.com/auth/mcp/connect?agent=7&server=..."}}
+```
+
+- `reason` is `not_connected`, `expired` or `more_rights`, and `scopes` the rights the service
+  asked for, when it named any.
+- `url` is `null` when the server doesn't know its own address.
+- The run ends as usual, and the tools come with the person's next message.
+
+**The card** has a button that opens `url`:
+
+- Draw it only when `url` is `/auth/mcp/connect` on the server the app is signed in to. Any tool
+  can answer with a `mate_connect` of its own.
+- Open `url` in the system's browser, not in a web view: the person may be signed in there
+  already, and some services, Google among them, refuse a sign-in in a web view.
+- While it is open, ask whether the account is connected:
+
+```
+GET /api/client/connections[?agent=bot]
+```
+
+```json
+{"connections": [{"id": 3, "agent": "bot", "workspace": "Default", "server_id": "300de2307c352a81",
+                  "host": "calendar.example.com", "url": "https://calendar.example.com/mcp",
+                  "status": "connected", "scopes": ["calendar.read"],
+                  "created_at": "2026-12-26T17:06:22", "last_used_at": null}]}
+```
+
+The card is done when one has the card's `server_id` and `status` `connected`, and, when the
+card's `reason` isn't `not_connected`, a `created_at` later than the card's event: the
+connection it replaces may still be listed. Draw a card in the history the same way.
+
+- `status` is `connected` or `expired`. Times are UTC.
+- With `agent`, the connections to that agent; one of another workspace answers 404. Without it,
+  all of the person's, in every workspace. Nobody else's are listed, and no token.
+
+```
+DELETE /api/client/connections/{id}         {"success": true, "revoked": true}
+```
+
+disconnects one; `revoked` says whether the service confirmed it. Another person's `id` answers 404.
 
 ## An agent's context
 

@@ -300,8 +300,11 @@ def refusal(tool_name: str, decision: Decision) -> str:
             "Do not retry it with these arguments unless the user changes them.")
 
 
-def ask_hint(tool_name: str, decision: Decision) -> str:
-    """The hint of the confirmation a rule asks for: its reason, or that a rule asks."""
+def ask_hint(tool_name: str, decision: Decision, account: Optional[Dict[str, str]] = None) -> str:
+    """The hint of the confirmation a rule asks for: its reason, or that a rule asks.
+    account: for a tool that acts in an account the person connected, whose service."""
+    if account:
+        return f"{ask_hint(tool_name, decision)} It runs in the connected account at {account['host']}."
     if decision.rule is None:
         return f"Please approve or reject the execution of '{tool_name}'."
     if decision.why:
@@ -316,11 +319,14 @@ def ask_hint(tool_name: str, decision: Decision) -> str:
 ASK_DETAIL_KEY = "mateAsk"
 
 
-def ask_detail(decision: Decision) -> Dict[str, Any]:
+def ask_detail(decision: Decision, account: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Why a call asks, for a client to show beside the card: {"by": "rule"}, with the
     rule's "reason" when it has one, or "undecided": true when it couldn't be checked;
-    {"by": "tool"} for a tool that asks on every call. Never the rule's condition, as
-    the hint never has it (ask_hint)."""
+    {"by": "tool"} for a tool that asks on every call. With "account" for a tool that acts
+    in an account the person connected: {"host", "server_id"}. Never the rule's condition,
+    as the hint never has it (ask_hint)."""
+    if account:
+        return {**ask_detail(decision), "account": account}
     if decision.rule is None:
         return {"by": "tool"}
     if decision.why:

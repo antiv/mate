@@ -9,6 +9,9 @@ A tool with rules on its arguments (require_confirmation.rules, approval_rules.p
 decided per call instead (_ruled): its run_async decides from the arguments the model
 sent, and refuses, asks the way ADK's own confirmation does, or runs. Any tool can be
 decided so, an MCP server's included.
+
+A tool that acts in an account the person connected (account_toolset.AccountTool) asks
+without being named; rules on it can only refuse more, or say why it asks.
 """
 
 import asyncio
@@ -33,6 +36,7 @@ def _ruled(tool: BaseTool, rules: List[Rule], listed: bool, agent_name: str) -> 
     decided so (a toolset that lists the same objects each time, as ADK's SkillToolset
     does) is wrapped again around its own run_async, not around the earlier wrapper."""
     original = getattr(tool, UNASKED_RUN, None) or tool.run_async
+    account = getattr(tool, "account", None)
     if hasattr(tool, "_require_confirmation"):
         tool._require_confirmation = False
 
@@ -51,8 +55,8 @@ def _ruled(tool: BaseTool, rules: List[Rule], listed: bool, agent_name: str) -> 
             # As FunctionTool and McpTool ask, with the rule's hint
             confirmation = tool_context.tool_confirmation
             if not confirmation:
-                tool_context.request_confirmation(hint=ask_hint(tool.name, decision),
-                                                  payload={ASK_DETAIL_KEY: ask_detail(decision)})
+                tool_context.request_confirmation(hint=ask_hint(tool.name, decision, account),
+                                                  payload={ASK_DETAIL_KEY: ask_detail(decision, account)})
                 tool_context.actions.skip_summarization = True
                 return {"error": "This tool call requires confirmation, please approve or reject."}
             if not confirmation.confirmed:
@@ -94,7 +98,8 @@ def _toolset_asking(toolset: BaseToolset, names: List[str], agent_name: str,
     listed = toolset.get_tools
 
     async def get_tools(*args: Any, **kwargs: Any) -> List[BaseTool]:
-        tools = [_asking(tool, agent_name, rules.get(tool.name), tool.name in names)
+        tools = [_asking(tool, agent_name, rules.get(tool.name),
+                         tool.name in names or getattr(tool, "asks_first", False))
                  if tool.name in names or tool.name in rules else tool
                  for tool in await listed(*args, **kwargs)]
         return [tool for tool in tools if tool is not None]

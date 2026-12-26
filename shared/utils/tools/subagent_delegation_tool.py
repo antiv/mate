@@ -678,13 +678,16 @@ async def _run_approved(calls: List[Dict[str, Any]], parent_config: Dict[str, An
     from google.adk.tools.base_tool import BaseTool
     from google.adk.tools.base_toolset import BaseToolset
     from shared.utils.agent_config_identity import DELEGATING_AGENT
+    from .account_toolset import AccountToolset
 
     tools, _ = _build_subagent_tools(calls[0].get("tools") or [], parent_config, tool_context)
     token = DELEGATING_AGENT.set((parent_config or {}).get("name"))
     try:
         listed: List[Any] = []
         for tool in tools:
-            listed += await tool.get_tools() if isinstance(tool, BaseToolset) else [tool]
+            # The context says whose accounts a toolset of them opens (account_toolset)
+            listed += await tool.get_tools(tool_context) if isinstance(tool, AccountToolset) else (
+                await tool.get_tools() if isinstance(tool, BaseToolset) else [tool])
         results = []
         for call in calls:
             found = next((t for t in listed if isinstance(t, BaseTool) and t.name == call.get("tool")), None)

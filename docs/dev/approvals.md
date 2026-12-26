@@ -157,6 +157,8 @@ every call its subtasks stopped at, as a confirmation of its own call:
 - **LangGraph** (`shared/utils/langgraph/hitl.py`): a function and a LangChain tool, such as
   an MCP server's, pause with `interrupt()` before they run. With `rules`, `_decided`
   refuses, pauses with the rule's hint, or lets the call run.
+- **A tool in a person's connected account** asks without being named, unless it only reads or the
+  server's settings let it run ([Connected accounts](connected-accounts.md#changes-ask-first)).
 - **A named tool that can't ask is left out,** so it never runs without asking: one run by the model's provider, with no `run_async` of its own, such as ADK's built-in Google Search.
 - **Client tools** run in the caller's program, and the rules apply to them by the
   declared name. The client runs only a call in its event's `longRunningToolIds`
@@ -266,6 +268,7 @@ the auth server's proxy, and the runtime sees them all.
 | `decided_by`, `decided_via`, `decided_at`, `note` | who decided and how: the run's user and `chat`; the admin, `inbox` and their note; or `system` for an expiry or a cancellation |
 | `resume_status`, `resume_result` | after an inbox decision or an expiry: `resuming`, then `ok` with the run's reply (cut at 4,000 characters) or `error` with the failure |
 | `delivery_error` | why the answer after the decision didn't reach the person's channel (V084); `NULL` when it was posted, and for a run of no channel |
+| `person_base` | set when a signed-in person was in the paused run: MATE's own address, or empty when unknown (V089). The resumed run has that person again |
 
 - **Arguments are capped.** They are stored as JSON, cut at 16,000 characters (`MAX_ARGS_CHARS`); a cut value ends in `…` and is no longer valid JSON.
 - **An A2A run** carries no marker in its ids: its user is `A2A_USER_<context id>`, or the caller when the auth server's proxy sends `x-mate-a2a-user`. The agent server's `/a2a/` middleware (`CallerAsA2AUser` in `shared/utils/a2a_routes.py`) sets a context variable for the request (`shared/utils/run_surface.py`), and the plugin reads it. The executor each agent's routes get is wrapped in `TaskRecordingExecutor`, which sets the A2A task's id the same way, for `a2a_task_id`. Only the ADK runtime serves A2A.
@@ -499,7 +502,9 @@ and `resource_id` the agent (its project and workspace come from it). `details` 
 `app_name`, `user_id` and `session_id`, as the trigger runner posts a prompt. The new
 message is a function response named `adk_request_confirmation`, with the row's
 `confirmation_call_id` and `{"confirmed": true|false}`. Both runtimes take it as they
-take the chat's answer.
+take the chat's answer. When the row has a `person_base`, the request carries a person stamp for
+the row's user, agent and conversation, so the call can run in an account they connected
+([Connected accounts](connected-accounts.md#changes-ask-first)).
 
 **An A2A run** (a row with `a2a_task_id`) is resumed through its task instead, so the
 A2A caller sees it finish:

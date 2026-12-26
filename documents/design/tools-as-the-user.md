@@ -170,8 +170,9 @@ part of the client contract:
 
 ```json
 {"message": "The person has to connect their account: https://mate.example.com/auth/mcp/connect?...",
- "mate_connect": {"server": "calendar", "host": "calendar.example.com",
-                  "reason": "not_connected", "scopes": ["calendar.read"],
+ "mate_connect": {"server": "calendar", "server_id": "300de2307c352a81",
+                  "host": "calendar.example.com", "reason": "not_connected",
+                  "scopes": ["calendar.read"],
                   "url": "https://mate.example.com/auth/mcp/connect?..."}}
 ```
 
@@ -255,7 +256,8 @@ runtimes use it for servers with `auth`; other servers keep today's code.
 
 What an agent reads in a mailbox may tell it to send mail. So a tool of such a server asks
 the person in the chat before it runs, unless the server marks it `readOnlyHint`. It uses
-the existing approval card and rules. The administrator can turn this off for named tools.
+the existing approval card and rules. The administrator can turn this off for named tools
+(`without_asking` in the server's `auth`).
 The mark is only the server's word, but the administrator chose the server.
 
 When the agent's approvals are decided in the inbox, an administrator decides, as today. The

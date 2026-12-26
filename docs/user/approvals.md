@@ -12,7 +12,9 @@ covers:
 # Approvals
 
 An agent can be set to ask before it uses a tool: see
-[Ask before a tool runs](tools-and-mcp.md#ask-before-a-tool-runs). In a chat, the
+[Ask before a tool runs](tools-and-mcp.md#ask-before-a-tool-runs). A tool that may change
+something in an account a person connected asks without being set to
+([Connected accounts](connected-accounts.md#before-the-agent-changes-something)). In a chat, the
 person chatting answers. Requests wait on the **Approvals** page instead when:
 
 - nobody can click a card in the chat: a trigger, a call through the API, A2A or MCP,

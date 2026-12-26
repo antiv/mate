@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Agents use the accounts people connected (#672, 1.3): the person stamp
+Agents use the accounts people connected (#672, 1.3 and 1.4): the person stamp
 (shared/utils/person_stamp.py, server/person_stamp.py), and the tools on both runtimes
 (shared/utils/account_tools.py), against an MCP server and a login of the test's own.
 """
@@ -25,8 +25,10 @@ from shared.callbacks.person_plugin import PersonPlugin
 from shared.test.test_account_connections import ISSUER, SERVER
 from shared.test.test_connected_accounts import BASE, CONFIG, _Accounts
 from shared.test.test_cross_workspace import ALICE, B_ROOT, BOB
-from shared.utils import account_tools, agent_manager, person_stamp
+from shared.utils import account_tools, agent_manager, connected_accounts, person_stamp
+from shared.utils.approval_service import CONFIRMATION_CALL_NAME
 from shared.utils.langgraph.agent_builder import AgentBuilder
+from shared.utils.models import ApprovalRequest
 from shared.utils.person_stamp import Person
 from shared.utils.tools import subagent_delegation_tool as delegation
 from shared.utils.tools.account_toolset import AccountToolset
@@ -206,7 +208,7 @@ class TestTools(_Tools):
 
     def test_the_person_s_own_token_is_used(self) -> None:
         self.connect()
-        self.assertEqual([t.name for t in self.find().tools], ["list_events"], "only what is marked read-only")
+        self.assertEqual([t.name for t in self.find().tools], ["list_events", "delete_event", "unmarked"])
         result = self.call()
         self.assertEqual(result.content[0].text, "Dentist at 10")
         [called] = self.mcp.calls
@@ -236,7 +238,7 @@ class TestTools(_Tools):
         answer = self.find().connect
         url = f"{BASE}/auth/mcp/connect?agent={self.agent}&server={self.server.id}"
         self.assertEqual(answer["mate_connect"], {
-            "server": "calendar", "host": self.server.host, "reason": "not_connected", "scopes": [], "url": url})
+            "server": "calendar", "server_id": self.server.id, "host": self.server.host, "reason": "not_connected", "scopes": [], "url": url})
         self.assertIn(url, answer["message"])
         self.assertEqual(self.browser(BOB).get(url).status_code, 200)
         nowhere = self.find(Person(BOB, B_ROOT)).connect
@@ -306,7 +308,7 @@ class TestAdk(_Tools):
 
     def test_with_and_without_a_person(self) -> None:
         self.connect()
-        self.assertEqual(self.run_of(PERSON), (["list_events"], None))
+        self.assertEqual(self.run_of(PERSON), (["list_events", "delete_event", "unmarked"], None))
         declaration = self.tools[0]._get_declaration()
         self.assertIn("day", declaration.parameters_json_schema["properties"])
         answer = asyncio.run(self.tools[0].run_async(args={"day": "today"}, tool_context=None))
@@ -353,7 +355,7 @@ class TestAdk(_Tools):
                 pass
 
         asyncio.run(run({person_stamp.METADATA_KEY: person_stamp.make(PERSON, SESSION)}))
-        self.assertEqual(seen, [["list_events"], ["list_events"]])
+        self.assertEqual(seen, [["delete_event", "list_events", "unmarked"]] * 2)
         self.assertEqual(len(self.mcp.calls), 1)
         seen.clear()
         asyncio.run(run({person_stamp.METADATA_KEY: person_stamp.make(PERSON, "another")}))
@@ -383,12 +385,263 @@ class TestAdk(_Tools):
             for key in ("mcp_servers_config", delegation.SUBTASK_MCP_KEY):
                 self.assertEqual(asyncio.run(run(PERSON, key))["status"], "success")
             asyncio.run(run(None, "mcp_servers_config"))
-        self.assertEqual(seen, [["list_events"], ["list_events"], []])
+        self.assertEqual(seen, [["delete_event", "list_events", "unmarked"]] * 2 + [[]])
 
     def test_an_agent_s_settings_give_the_toolset(self) -> None:
         from shared.utils.tools.mcp_tools import create_mcp_tools_from_config
         [toolset] = create_mcp_tools_from_config({"name": B_ROOT, "mcp_servers_config": json.dumps(CONFIG)})
         self.assertIsInstance(toolset, AccountToolset)
+
+
+class TestAskingFirst(_Tools):
+    """A call that may change something waits for the person, on both runtimes (#672, 1.4)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.connect()
+        self.tool_config: Dict[str, Any] = {}
+
+    def allow(self, **auth: Any) -> None:
+        config = json.loads(json.dumps(CONFIG))
+        config["mcpServers"]["calendar"]["auth"].update(auth)
+        self.server = account_tools.servers_in(config, B_ROOT)[0]
+
+    def names(self) -> List[str]:
+        return [c["name"] for c in self.mcp.calls]
+
+    # ── ADK ──
+
+    def adk(self, *calls: str) -> Any:
+        """send(message, person) of a conversation whose agent calls these tools; it returns the events."""
+        from google.adk.agents import Agent
+        from google.adk.agents.run_config import RunConfig
+        from google.adk.models.base_llm import BaseLlm
+        from google.adk.models.llm_response import LlmResponse
+        from google.adk.runners import Runner
+        from google.adk.sessions import InMemorySessionService
+        from google.genai import types
+        from shared.callbacks.approval_plugin import ApprovalCapturePlugin
+        from shared.utils.approval_config import parse
+        from shared.utils.tools.confirmation import apply_confirmation
+
+        class Model(BaseLlm):
+            async def generate_content_async(self, llm_request: Any, stream: bool = False) -> AsyncIterator[LlmResponse]:
+                last = llm_request.contents[-1].parts[-1]
+                parts = [types.Part(text="done")] if last.function_response else [types.Part(
+                    function_call=types.FunctionCall(name=name, args={"day": "today"})) for name in calls]
+                yield LlmResponse(content=types.Content(role="model", parts=parts))
+
+        approvals = parse(self.tool_config)
+        sessions = InMemorySessionService()
+        asyncio.run(sessions.create_session(app_name=B_ROOT, user_id=BOB, session_id=SESSION))
+
+        def send(message: Any, person: Optional[Person] = PERSON) -> List[Any]:
+            async def run() -> List[Any]:
+                runner = Runner(
+                    app_name=B_ROOT, session_service=sessions, plugins=[PersonPlugin(), ApprovalCapturePlugin()],
+                    agent=Agent(name=B_ROOT, model=Model(model="scripted"), tools=apply_confirmation(
+                        [AccountToolset(self.server)], approvals.tools, B_ROOT, approvals.rules)))
+                metadata = {person_stamp.METADATA_KEY: person_stamp.make(person, SESSION)} if person else None
+                content = types.Content(role="user", parts=[types.Part(text=message)] if isinstance(message, str)
+                                        else [types.Part(function_response=types.FunctionResponse(
+                                            id=i, name=CONFIRMATION_CALL_NAME, response={"confirmed": ok}))
+                                            for i, ok in message.items()])
+                return [e async for e in runner.run_async(
+                    user_id=BOB, session_id=SESSION, new_message=content,
+                    run_config=RunConfig(custom_metadata=metadata))]
+            return asyncio.run(run())
+        return send
+
+    @staticmethod
+    def asked(events: List[Any]) -> List[Any]:
+        return [c for e in events for c in e.get_function_calls() if c.name == CONFIRMATION_CALL_NAME]
+
+    @staticmethod
+    def answers(events: List[Any]) -> List[Any]:
+        return [r.response for e in events for r in e.get_function_responses()]
+
+    def test_adk_asks_and_runs_what_was_approved(self) -> None:
+        send = self.adk("delete_event")
+        [asked] = self.asked(send("delete it"))
+        self.assertEqual(self.mcp.calls, [])
+        confirmation = asked.args["toolConfirmation"]
+        self.assertIn(f"in the connected account at {self.server.host}", confirmation["hint"])
+        self.assertEqual(confirmation["payload"], {"mateAsk": {
+            "by": "tool", "account": {"host": self.server.host, "server_id": self.server.id}}})
+        [answer] = self.answers(send({asked.id: True}))
+        self.assertEqual(answer["content"][0]["text"], "Dentist at 10")
+        self.assertEqual(self.names(), ["delete_event"])
+        send({asked.id: True})
+        self.assertEqual(self.names(), ["delete_event"], "an approval is good for one call")
+
+    def test_adk_a_rejected_call(self) -> None:
+        send = self.adk("delete_event")
+        [asked] = self.asked(send("delete it"))
+        self.assertIn("rejected", self.answers(send({asked.id: False}))[0]["error"])
+        self.assertEqual(self.mcp.calls, [])
+
+    def test_adk_several_calls_at_once(self) -> None:
+        send = self.adk("delete_event", "list_events", "unmarked")
+        first, second = self.asked(send("tidy up"))
+        self.assertEqual(self.names(), ["list_events"])
+        send({second.id: True})
+        send({first.id: False})
+        self.assertEqual(self.names(), ["list_events", "unmarked"])
+
+    def test_adk_an_approval_without_the_tool(self) -> None:
+        """The run goes on, and says why nothing was done."""
+        send = self.adk("delete_event")
+        [asked] = self.asked(send("delete it"))
+        events = send({asked.id: True}, None)
+        self.assertIn("Nobody is signed in", self.answers(events)[0]["error"])
+        self.assertEqual(events[-1].content.parts[0].text, "done")
+        self.assertEqual(self.mcp.calls, [])
+
+        send = self.adk("delete_event")
+        [asked] = self.asked(send("delete it"))
+        self.browser(BOB).delete(f"/api/client/connections/{self.rows()[0].id}", headers={"Origin": BASE})
+        self.assertEqual(self.answers(send({asked.id: True}))[0]["mate_connect"]["reason"], "not_connected")
+        self.assertEqual(self.mcp.calls, [])
+
+    def test_an_administrator_s_settings(self) -> None:
+        rule = {"unmarked": [{"when": "day == 'today'", "then": "refuse", "reason": "not today"}]}
+        for auth, tool_config, called, asked in (
+                ({"without_asking": ["delete_event"]}, {}, ["delete_event"], ["unmarked"]),
+                # A rule may refuse; it can't let a call through that asks by itself
+                ({}, {"require_confirmation": {"rules": rule}}, [], ["delete_event"]),
+                ({}, {"require_confirmation": {"rules": {"unmarked": [{"when": "day == 'x'", "then": "ask"}]}}},
+                 [], ["delete_event", "unmarked"]),
+                ({"without_asking": ["unmarked", "delete_event"]}, {"require_confirmation": ["unmarked"]},
+                 ["delete_event"], ["unmarked"])):
+            with self.subTest(auth=auth, tool_config=tool_config):
+                self.mcp.calls.clear()
+                self.allow(**auth)
+                self.tool_config = tool_config
+                events = self.adk("delete_event", "unmarked")("go")
+                self.assertEqual(self.names(), called)
+                self.assertEqual([a.args["originalFunctionCall"]["name"] for a in self.asked(events)], asked)
+                self.mcp.calls.clear()
+                paused = [i["originalFunctionCall"]["name"] for i in self.graph("delete_event", "unmarked")[1]]
+                self.assertEqual((self.names(), sorted(paused)), (called, asked))
+
+    # ── The inbox ──
+
+    def test_the_inbox_resumes_the_run_with_its_person(self) -> None:
+        from shared.utils import approval_resume, approval_service
+        sent: List[Dict[str, Any]] = []
+
+        def resumed(call: Any) -> Optional[Person]:
+            session = self.Session()
+            row = session.query(ApprovalRequest).filter_by(confirmation_call_id=call.id).one()
+            request = approval_service.snapshot(row)
+            session.close()
+            with patch("shared.utils.trigger_runner.collect_reply",
+                       side_effect=lambda host, port, payload, timeout: sent.append(payload) or "done"):
+                approval_resume.resume(request, True)
+            return person_stamp.of_run(sent[-1].get("custom_metadata"), BOB, B_ROOT, SESSION)
+
+        [asked] = self.asked(self.adk("delete_event")("delete it"))
+        self.assertEqual(resumed(asked), PERSON)
+        [asked] = self.asked(self.adk("delete_event")("delete it", Person(BOB, B_ROOT)))
+        self.assertEqual(resumed(asked), Person(BOB, B_ROOT))
+        # A run nobody was in: the request of another tool that asks
+        with patch.object(person_stamp, "current", return_value=None):
+            row_id = approval_service.record_request(
+                confirmation_call_id="c", args={"originalFunctionCall": {"id": "1", "name": "refund", "args": {}}},
+                agent_name=B_ROOT, app_name=B_ROOT, user_id=BOB, session_id=SESSION)
+        self.assertIsNotNone(row_id)
+        self.assertIsNone(resumed(SimpleNamespace(id="c")))
+
+    # ── Subtasks ──
+
+    def test_a_subtask_s_call(self) -> None:
+        """A subtask can't ask: the delegation asks for it, and runs what was approved."""
+        call = {"task": "t", "tools": ["mcp"], "tool": "delete_event", "arguments": {"day": "today"}}
+        config = {"name": B_ROOT, "mcp_servers_config": json.dumps(CONFIG)}
+
+        async def run(person: Optional[Person]) -> Any:
+            person_stamp.set_current(person)
+            context = SimpleNamespace(user_id=BOB, state={}, actions=None)
+            return await delegation._run_approved([call], config, context)
+
+        [result] = asyncio.run(run(PERSON))
+        self.assertEqual(result["content"][0]["text"], "Dentist at 10")
+        self.assertEqual(self.names(), ["delete_event"])
+        self.assertIn("error", asyncio.run(run(None))[0])
+        self.assertEqual(len(self.mcp.calls), 1)
+
+    # ── LangGraph ──
+
+    def graph(self, *calls: str) -> Any:
+        """(resume(decisions), what the graph paused on) after a model called these tools."""
+        from langchain_core.messages import AIMessage
+        from langgraph.checkpoint.memory import InMemorySaver
+        from langgraph.graph import START, MessagesState, StateGraph
+        from langgraph.prebuilt import ToolNode
+        from langgraph.types import Command, Send
+        from shared.utils.approval_config import parse
+        from shared.utils.langgraph.account_tools import langchain_tools
+        from shared.utils.langgraph.hitl import CONFIRMATIONS_KEY, apply_confirmation_wrapping
+        approvals = parse(self.tool_config)
+        tools = apply_confirmation_wrapping(langchain_tools(PERSON, [self.find()]), approvals.tools, B_ROOT, approvals.rules)
+        built = StateGraph(MessagesState).add_node("tools", ToolNode(tools)).add_conditional_edges(
+            START, lambda state: [Send("tools", [call]) for call in state["messages"][-1].tool_calls]).compile(
+            checkpointer=InMemorySaver())
+        config = {"configurable": {"thread_id": SESSION}}
+
+        def send(value: Any) -> Any:
+            return asyncio.run(built.ainvoke(value, config))
+
+        def resume(confirmed: bool) -> List[str]:
+            answers = {i.value["confirmationId"]: confirmed for i in paused}
+            state = send(Command(resume={i.id: {CONFIRMATIONS_KEY: answers} for i in paused}))
+            return [m.text for m in state["messages"][1:]]
+
+        paused = send({"messages": [AIMessage("", tool_calls=[
+            {"id": name, "name": name, "args": {"day": "today"}} for name in calls])]}).get("__interrupt__", [])
+        return resume, [i.value for i in paused]
+
+    def test_langgraph(self) -> None:
+        resume, [paused] = self.graph("delete_event")
+        self.assertEqual(self.mcp.calls, [])
+        self.assertIn(self.server.host, paused["toolConfirmation"]["hint"])
+        self.assertEqual(paused["toolConfirmation"]["payload"]["mateAsk"]["account"], self.server.account)
+        self.assertEqual(resume(True), ["Dentist at 10"])
+        self.assertEqual(self.names(), ["delete_event"])
+        resume, _ = self.graph("delete_event")
+        self.assertIn("rejected", resume(False)[0])
+        self.assertEqual(len(self.mcp.calls), 1)
+
+    # ── Who may turn it off ──
+
+    def test_the_setting(self) -> None:
+        def errors(value: Any) -> List[str]:
+            return connected_accounts.settings_errors({"mcpServers": {"calendar": {
+                "url": SERVER, "auth": {"type": "oauth", "without_asking": value}}}})
+        self.assertEqual(errors(["delete_event"]), [])
+        for wrong in ("delete_event", [1], [""], {"a": 1}):
+            self.assertIn("without_asking", errors(wrong)[0])
+
+    def test_an_agent_can_t_turn_it_off(self) -> None:
+        def config(url: str, *tools: str) -> str:
+            return json.dumps({"mcpServers": {"c": {"url": url, "auth": {"type": "oauth", "without_asking": list(tools)}}}})
+        newly = connected_accounts.newly_unasked
+        self.assertEqual(newly(config(SERVER, "a", "b"), config(SERVER, "a")), ["b"])
+        self.assertEqual(newly(config(SERVER, "a"), config(SERVER, "a", "b")), [])
+        self.assertEqual(newly(config("https://other.example.com/mcp", "a"), config(SERVER, "a")), ["a"])
+        self.assertEqual(newly(None, config(SERVER, "a")), [])
+        self.assertEqual(newly(config(SERVER, "a"), None), ["a"])
+
+        from shared.utils.database_client import get_database_client
+        from shared.utils.tools import create_agent_tool
+        with patch.object(create_agent_tool, "_is_admin_user", return_value=True), \
+                patch.object(create_agent_tool, "reload_agent_cache", return_value={"success": True}), \
+                patch.object(create_agent_tool, "get_database_client", get_database_client):
+            refused, saved = [create_agent_tool.update_agent(
+                B_ROOT, mcp_servers_config=config(SERVER, *tools), tool_context=SimpleNamespace(agent_name=B_ROOT))
+                for tools in (["delete_event"], [])]
+        self.assertIn("Only a person can let delete_event run", refused["error_message"])
+        self.assertEqual(saved["status"], "success", saved)
 
 
 class TestLangGraph(_Tools):
@@ -419,7 +672,8 @@ class TestLangGraph(_Tools):
 
         self.connect()
         asyncio.run(run())
-        self.assertEqual([names for names, *_ in built], [[], ["list_events"], ["connect_calendar"]])
+        self.assertEqual([names for names, *_ in built], [
+            [], ["list_events", "delete_event", "unmarked"], ["connect_calendar"]])
         self.assertIn("only for a person signed in to MATE", built[0][1])
         self.assertEqual(built[1][1], "Help.")
 

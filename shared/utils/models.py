@@ -964,6 +964,9 @@ class ApprovalRequest(Base):
     matched_rule = Column(String(600), nullable=True)
     # Why the answer after the decision didn't reach the person's channel (V084)
     delivery_error = Column(String(500), nullable=True)
+    # Set when a signed-in person was there (person_stamp.py): MATE's own address, '' when
+    # unknown. The run the inbox resumes then has them again, and their accounts (V089)
+    person_base = Column(String(500), nullable=True)
 
     def get_tool_args(self) -> Any:
         if not self.tool_args:

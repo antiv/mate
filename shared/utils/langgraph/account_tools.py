@@ -12,6 +12,7 @@ from mcp import types
 
 from shared.utils import account_tools
 from shared.utils.account_tools import Found
+from shared.utils.langgraph.hitl import ACCOUNT_KEY, ASKS_FIRST_KEY
 from shared.utils.langgraph.mcp_client import langchain_tool, tool_output
 from shared.utils.person_stamp import Person
 
@@ -27,7 +28,11 @@ def _account_tool(person: Person, found: Found, tool: types.Tool) -> StructuredT
         result = await account_tools.call(person, found.server, tool.name, arguments)
         return _answer(result) if isinstance(result, dict) else tool_output(result)
 
-    return langchain_tool(tool, call)
+    made = langchain_tool(tool, call)
+    # apply_confirmation_wrapping makes it ask
+    made.metadata = {**(made.metadata or {}), ACCOUNT_KEY: found.server.account,
+                     ASKS_FIRST_KEY: account_tools.asks_first(found.server, tool)}
+    return made
 
 
 def _connect_tool(found: Found) -> StructuredTool:

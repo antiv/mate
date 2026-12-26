@@ -13,6 +13,9 @@ task leaves input-required and its caller finds the reply with tasks/get. A task
 agent server no longer has (it restarted, or the task ended) is answered with a
 JSON-RPC error; the run is then resumed over /run_sse, as any other.
 
+A run that had a signed-in person has them again when it is resumed (person_stamp.py), and
+no other: the call they were asked about may be one in an account they connected.
+
 Resuming runs in a thread, so a slow agent doesn't hold up the click; the row says
 "resuming" until it finishes. Then:
 
@@ -35,6 +38,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from . import approval_service
+from .person_stamp import Person, make, stamp
 
 logger = logging.getLogger(__name__)
 
@@ -119,13 +123,17 @@ def resume(request: Dict[str, Any], confirmed: bool) -> Dict[str, Any]:
         if request.get("a2a_task_id"):
             reply = _resume_a2a(cfg["adk_host"], cfg["adk_port"], request, confirmed)
         if reply is None:
-            reply = collect_reply(cfg["adk_host"], cfg["adk_port"], {
+            payload = {
                 "app_name": request["app_name"],
                 "user_id": request["user_id"],
                 "session_id": request["session_id"],
                 "new_message": answer_message(request["confirmation_call_id"], confirmed),
                 "streaming": True,
-            }, timeout=300.0)
+            }
+            if request.get("person_base") is not None:
+                person = Person(request["user_id"], request["app_name"], request["person_base"] or None)
+                stamp(payload, make(person, request["session_id"]))
+            reply = collect_reply(cfg["adk_host"], cfg["adk_port"], payload, timeout=300.0)
     except Exception as e:
         logger.warning("Resuming the run of approval request %s failed: %s", request["id"], e)
         approval_service.finish_resume(request["id"], approval_service.RESUME_ERROR, str(e))

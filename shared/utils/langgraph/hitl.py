@@ -20,7 +20,9 @@ import logging
 import uuid
 from typing import Annotated, Any, Callable, Dict, List, Optional
 
-from shared.utils.approval_rules import ASK, ASK_DETAIL_KEY, REFUSE, Rule, ask_detail, ask_hint, decide, refusal
+from shared.utils.approval_rules import (
+    ASK, ASK_DETAIL_KEY, REFUSE, Decision, Rule, ask_detail, ask_hint, decide, refusal,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +36,11 @@ CONFIRMATIONS_KEY = "confirmations"
 
 # Where a pause keeps its confirmation call id; not part of what the chat is sent
 CONFIRMATION_ID_KEY = "confirmationId"
+
+# In a LangChain tool's metadata: the tool acts in an account the person connected (whose
+# service, approval_rules.ask_detail), and asks without being named in require_confirmation
+ACCOUNT_KEY = "mate_account"
+ASKS_FIRST_KEY = "mate_asks_first"
 
 
 def confirmation_call_id(tool_call_id: str, tool_name: str, args: Dict[str, Any]) -> str:
@@ -88,12 +95,13 @@ def _rejection(tool_name: str) -> str:
 
 
 async def _decided(call_id: str, tool_name: str, args: Any, rules: Optional[List[Rule]], listed: bool,
-                   agent_name: str) -> Optional[str]:
+                   agent_name: str, account: Optional[Dict[str, str]] = None) -> Optional[str]:
     """None when the call may run; otherwise what the agent is told instead. Without
     rules the call asks; with them, they decide (approval_rules.decide)."""
     if not rules:
-        return None if _approved(call_id, tool_name, args, payload={ASK_DETAIL_KEY: {"by": "tool"}}) \
-            else _rejection(tool_name)
+        asks = Decision(ASK)
+        return None if _approved(call_id, tool_name, args, ask_hint(tool_name, asks, account),
+                                 {ASK_DETAIL_KEY: ask_detail(asks, account)}) else _rejection(tool_name)
     decision = decide(rules, args, listed)
     if decision.outcome == REFUSE:
         from shared.utils.approval_service import log_refusal
@@ -104,8 +112,8 @@ async def _decided(call_id: str, tool_name: str, args: Any, rules: Optional[List
             user_id=getattr(run, "user_id", None), session_id=getattr(run, "session_id", None),
             tool_name=tool_name, args=args, rule=decision.rule)
         return refusal(tool_name, decision)
-    if decision.outcome == ASK and not _approved(call_id, tool_name, args, ask_hint(tool_name, decision),
-                                                 {ASK_DETAIL_KEY: ask_detail(decision)}):
+    if decision.outcome == ASK and not _approved(call_id, tool_name, args, ask_hint(tool_name, decision, account),
+                                                 {ASK_DETAIL_KEY: ask_detail(decision, account)}):
         return _rejection(tool_name)
     return None
 
@@ -170,7 +178,7 @@ def _confirmed_tool(tool: Any, rules: Optional[List[Rule]] = None, listed: bool 
             call_id = (input.get("id") if called else None) or str(uuid.uuid4())
             args = (input["args"] if called else input) or {}
             text = await _decided(call_id, self.name, args if isinstance(args, dict) else {"input": args},
-                                  rules, listed, agent_name)
+                                  rules, listed, agent_name, (self.metadata or {}).get(ACCOUNT_KEY))
             if text is not None:
                 return ToolMessage(text, tool_call_id=call_id, name=self.name) if called else text
             return await self.inner.ainvoke(input, config, **kwargs)
@@ -183,20 +191,20 @@ def apply_confirmation_wrapping(tools: List[Any], confirm_names: List[str],
                                 agent_name: str = "unknown",
                                 rules: Optional[Dict[str, List[Rule]]] = None) -> List[Any]:
     """The tools, those named asking first, and those with rules decided by them (a
-    tool in both asks when no rule matches). One that can't is left out: a tool an
-    administrator said must ask never runs without asking."""
+    tool in both asks when no rule matches). A tool that acts in an account the person
+    connected asks without being named, unless it may run so (ASKS_FIRST_KEY). One that
+    can't is left out: a tool an administrator said must ask never runs without asking."""
     rules = rules or {}
-    if not confirm_names and not rules:
-        return tools
     from langchain_core.tools import BaseTool
 
     wrapped = []
     for tool in tools:
         tool_name = getattr(tool, "__name__", None) or getattr(tool, "name", None)
-        if tool_name not in confirm_names and tool_name not in rules:
+        listed = tool_name in confirm_names or bool((getattr(tool, "metadata", None) or {}).get(ASKS_FIRST_KEY))
+        if not listed and tool_name not in rules:
             wrapped.append(tool)
             continue
-        decided_by = (rules.get(tool_name), tool_name in confirm_names, agent_name)
+        decided_by = (rules.get(tool_name), listed, agent_name)
         if isinstance(tool, BaseTool):
             wrapped.append(_confirmed_tool(tool, *decided_by))
         elif callable(tool):
