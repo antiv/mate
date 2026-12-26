@@ -182,7 +182,8 @@ class OwnAgents:
             return f"no code was run: {reply_text(events)[:200]}"
         if "digest.txt" not in (ran[-1].get("files") or []):
             return f"no file came back: {str(ran[-1])[:300]}"
-        file = self.http.get(f"/apps/{CODER_AGENT}/users/{END_USER}/sessions/{self.session}/artifacts/digest.txt")
+        file = self.http.get(f"/apps/{CODER_AGENT}/users/{END_USER}/sessions/{self.session}"
+                             "/artifacts/digest.txt/versions/0")
         if file.status_code != 200:
             return f"the file: HTTP {file.status_code}: {file.text[:300]}"
         part = file.json()

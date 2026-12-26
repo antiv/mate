@@ -92,11 +92,14 @@ virtualenv with the release's `requirements.lock`. It:
    may refuse the widget's visitors), or with `--widget-agent`. Without a model key, it
    sends nothing to a model and says what it skipped. A provider's error, such as a 503
    from an overloaded model, fails the check it happened in.
-7. **Checks an agent of its own**, with a model key. Before the start it writes two agents
-   into the copy, `release_check_root` with a tool and its sub-agent
-   `release_check_helper`, on the model of the first agent exposed as a model that has no
+7. **Checks agents of its own**, with a model key. Before the start it writes three agents
+   into the copy, `release_check_root` with a tool, its sub-agent
+   `release_check_helper`, and `release_check_coder` with the code executor, on the model of the first agent exposed as a model that has no
    endpoint of its own, or on `--model`. The agent must call its tool, hand over to the
-   sub-agent and, with `--image-model`, edit an image. Then the script makes an
+   sub-agent and, with `--image-model`, edit an image. The third must run code in the
+   [sandbox](sandbox.md) that leaves a file with the right content. For that the script builds
+   the release's sandbox image as `mate-sandbox`, over the one a developer may have under that
+   name, and starts MATE with `MATE_SANDBOX=docker`. Then the script makes an
    [app key](../user/app-keys.md) for it, checks that the key reaches nothing else, and uses
    it for a streamed answer, `response_format`, a PDF, a tool of the app's own and
    `store: false`. The words the answers must have are random, so a model can't guess them.
