@@ -9,6 +9,8 @@ from google.adk.artifacts.base_artifact_service import ArtifactVersion
 from google.genai import types
 from typing_extensions import override
 
+from shared.utils.path_safety import refuse_path_steps
+
 logger = logging.getLogger("adk_extra_services.artifacts.s3")
 
 
@@ -60,6 +62,7 @@ class S3ArtifactService(BaseArtifactService):
         filename: str,
         version: int,
     ) -> str:
+        refuse_path_steps(app_name, user_id, session_id or "", filename.removeprefix("user:"))
         if self._file_has_user_namespace(filename):
             return f"{app_name}/{user_id}/user/{filename}/{version}"
         # Handle case where session_id might be empty string
@@ -178,6 +181,7 @@ class S3ArtifactService(BaseArtifactService):
         session_id: str,
         filename: str,
     ) -> list[int]:
+        refuse_path_steps(app_name, user_id, session_id or "", filename.removeprefix("user:"))
         if self._file_has_user_namespace(filename):
             prefix = f"{app_name}/{user_id}/user/{filename}/"
         else:

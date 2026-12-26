@@ -41,10 +41,12 @@ class LocalFolderArtifactService(BaseArtifactService):
         """Translate a logical filename into an on-disk path.
 
         Every part comes from the request, so the result is contained to
-        base_path — a filename of "../../.env" must not escape it.
+        base_path — a filename of "../../.env" must not escape it — and none may
+        lead from one person's folder to another's.
         """
-        from shared.utils.path_safety import resolve_within_base
+        from shared.utils.path_safety import refuse_path_steps, resolve_within_base
 
+        refuse_path_steps(app_name, user_id, session_id or "", self._strip_user_prefix(filename))
         if self._file_has_user_namespace(filename):
             clean_name = self._strip_user_prefix(filename)
             parts = [app_name, user_id, "user", clean_name, str(version)]
@@ -188,6 +190,9 @@ class LocalFolderArtifactService(BaseArtifactService):
         session_id: str,
         filename: str,
     ) -> list[int]:
+        from shared.utils.path_safety import refuse_path_steps
+
+        refuse_path_steps(app_name, user_id, session_id or "", self._strip_user_prefix(filename))
         if self._file_has_user_namespace(filename):
             dir_path = self.base_path / app_name / user_id / "user" / self._strip_user_prefix(filename)
         else:
