@@ -476,6 +476,7 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
         # The only way client tools reach the agent server (server/client_tools.py)
         from server.client_tools import ClientToolsRefused, prepare_run
         from server.end_users import stamp_run
+        from server.person_stamp import UnattendedNotBoolean, stamp_person
         from server.run_origin import stamp_run_origin
         try:
             body = await asyncio.to_thread(prepare_run, body, username, request)
@@ -483,8 +484,12 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
             body = await asyncio.to_thread(stamp_run, body, username, request)
             # And where it came from (shared/utils/response_metrics.py)
             body = await asyncio.to_thread(stamp_run_origin, body, request)
+            # And that the person is there, for the accounts they connected (shared/utils/person_stamp.py)
+            body = await asyncio.to_thread(stamp_person, body, request)
         except ClientToolsRefused as e:
             raise HTTPException(status_code=e.status_code, detail=e.detail)
+        except UnattendedNotBoolean:
+            raise HTTPException(status_code=400, detail="unattended must be true or false")
         except ConflictingFieldError:
             raise HTTPException(status_code=400, detail="Conflicting fields in the run request")
 

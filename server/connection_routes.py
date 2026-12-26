@@ -63,7 +63,7 @@ NONCE_KEY = "mcp_connect_nonce"
 PAGE_HEADERS = {"X-Frame-Options": "DENY", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
-def _base(request: Request) -> Optional[str]:
+def own_address(request: Request) -> Optional[str]:
     """MATE's own address, as the services are told: MATE_PUBLIC_URL, or the request's on the
     same computer. The Host header is the caller's word, so it counts nowhere else."""
     configured = (os.getenv("MATE_PUBLIC_URL") or "").strip().rstrip("/")
@@ -113,7 +113,7 @@ def _wanted(request: Request, user_id: str, agent: str, server: str) -> Tuple[in
     if not key_configured():
         raise ValueError("This MATE has no MATE_SECRET_KEY to encrypt accounts with, so none can be connected. "
                          "Its administrator has to set one.")
-    base = _base(request)
+    base = own_address(request)
     if base is None:
         raise ValueError("This MATE doesn't know its own https address. Its administrator has to set MATE_PUBLIC_URL.")
     return agent_id, found, base
@@ -122,7 +122,7 @@ def _wanted(request: Request, user_id: str, agent: str, server: str) -> Tuple[in
 @router.get(CLIENT_METADATA_PATH, include_in_schema=False)
 def client_metadata(request: Request) -> JSONResponse:
     """What a service reads to know MATE (OAuth Client ID Metadata Document)."""
-    base = _base(request)
+    base = own_address(request)
     if base is None:
         raise HTTPException(status_code=404, detail="MATE_PUBLIC_URL is not set")
     return JSONResponse(connected_accounts.client_metadata(base), headers={"Cache-Control": "public, max-age=3600"})
@@ -199,7 +199,7 @@ async def connect_callback(request: Request, issuer: str) -> Response:
     if not user_id or not browser:
         return _error(request, "Finish connecting in the browser where you started, signed in to MATE. "
                                "Open the link in the chat again.")
-    base = _base(request)
+    base = own_address(request)
     if base is None:
         return _error(request, "This MATE doesn't know its own https address.")
     address = f"{base}/auth/mcp/{issuer}/callback?{request.url.query}"
@@ -262,7 +262,7 @@ async def check_server(request: Request, request_raw: bytes = Depends(raw_body),
     if not ctx.is_platform_admin and features_added({"mcp_servers_config": {"mcpServers": {"server": server}}}):
         raise HTTPException(status_code=403, detail="Only a platform administrator can check a server whose "
                                                     "settings read the server's environment")
-    return await connected_accounts.check(server, ctx.workspace_id, _base(request))
+    return await connected_accounts.check(server, ctx.workspace_id, own_address(request))
 
 
 def _agent_of_workspace(ctx: RequestContext, config_id: int) -> None:

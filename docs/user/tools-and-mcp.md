@@ -377,7 +377,8 @@ one entry per server:
   instead of storing it with the agent. If that variable is not set, the server is
   skipped rather than called without its credential.
 - With `"auth": {"type": "oauth"}` in place of `headers`, each person connects their own
-  account. Agents don't call such a server yet: see [Connected accounts](connected-accounts.md).
+  account, and the agent has the tools only when it talks to a person signed in to MATE:
+  see [Connected accounts](connected-accounts.md).
 - A server with `command` and a `${NAME}` reference can only be set by a platform
   administrator, and a server with `command` runs only for agents of the Default
   workspace or of one a platform administrator has enabled code for. Outside the

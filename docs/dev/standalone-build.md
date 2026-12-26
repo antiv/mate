@@ -246,6 +246,9 @@ When the binary starts, it also checks which MCP commands are available **on the
    🔌 MCP 'npc': ❌ NOT FOUND — Ensure 'npc' is installed and in PATH
 ```
 
+A server that people [sign in to](../user/connected-accounts.md) is left out of a standalone
+agent, which has no sign-in. The build names such servers in a warning.
+
 If a command is missing, the agent will still respond — it just won't have that MCP tool available.
 
 

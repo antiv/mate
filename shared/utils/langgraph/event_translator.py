@@ -15,6 +15,7 @@ from typing import Any, AsyncGenerator, AsyncIterator, Dict, Iterator, Optional,
 
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
+from shared.utils.account_tools import is_connect_answer
 from shared.utils.langgraph.client_tools import CLIENT_TOOL_INTERRUPT_KEY
 from shared.utils.langgraph.hitl import CONFIRMATION_ID_KEY
 
@@ -111,7 +112,8 @@ def tool_message_to_event(message: ToolMessage, author: str, invocation_id: str)
     event["content"] = {"role": "user", "parts": [{"functionResponse": {
         "id": getattr(message, "tool_call_id", None) or str(uuid.uuid4()),
         "name": getattr(message, "name", None) or "tool",
-        "response": {"result": text_of(message.content)},
+        "response": message.artifact if is_connect_answer(message.artifact) else {
+            "result": text_of(message.content)},
     }}]}
     return event
 

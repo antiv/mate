@@ -161,6 +161,23 @@ answers with the agent server's events as server-sent events (`data: {...}`), as
 the Work Room. `user_id` is the person's own; another one answers 403. A 404 means the
 session is gone: create one and send again.
 
+**`unattended`** beside `new_message` says whether the person is there: `false` for a message
+they sent, `true` for a run the app started by itself, such as on a schedule. Send it with
+every request of the run, a client tool's result included. The agent uses the person's
+[connected accounts](../user/connected-accounts.md) only with `false`; without the field it
+doesn't. Anything but `true` or `false` answers 400. When an account has to be connected, a
+tool's `functionResponse` has `mate_connect`, with the address to open in the browser in `url`
+(`null` when the server doesn't know its own address):
+
+```json
+{"message": "The person has to connect their calendar.example.com account: https://...",
+ "mate_connect": {"server": "calendar", "host": "calendar.example.com", "reason": "not_connected",
+                  "scopes": [], "url": "https://mate.example.com/auth/mcp/connect?agent=7&server=..."}}
+```
+
+`reason` is `not_connected`, `expired` or `more_rights`. The run ends as usual, and the tools
+come with the next message.
+
 **Attachments** are parts of the message, base64-encoded:
 
 ```json
@@ -253,7 +270,7 @@ client tools from `mate_client_tools` in the run request's `custom_metadata`, wh
 OpenAI API sets itself. The proxy removes that key from every run request it forwards
 (`/run` and `/run_sse`, either spelling of `custom_metadata`), and sets it only from
 `client_tools`, after the checks above. It removes `mate_run_options` too, which only the
-OpenAI API sets. The other ways a function response could reach
+OpenAI API sets, and replaces `mate_person` ([Connected accounts](connected-accounts.md#who-the-person-is)). The other ways a function response could reach
 a paused run are closed: an A2A message with a data part the runtime reads as a function
 response answers 400, and a session can't be made with `events` by anyone but an
 administrator (403). On LangGraph the builder also leaves out client tools for an agent

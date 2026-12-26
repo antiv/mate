@@ -263,7 +263,7 @@ class TestTheLangGraphRuntime(unittest.TestCase):
         built = asyncio.run(_build())
         builder = MagicMock()
 
-        async def get(app_name, client_tools=None, options=None):
+        async def get(app_name, client_tools=None, options=None, person=None):
             return built
         builder.get = get
         value = "id:" + "d" * 32
