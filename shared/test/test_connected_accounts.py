@@ -550,15 +550,5 @@ class TestSettings(_Accounts):
         self.assertEqual(self.service.asked, [])
 
 
-class TestRuntimes(unittest.TestCase):
-    """No runtime calls such a server yet: without a person's token there is nothing to call it with."""
-
-    def test_both_leave_it_out(self) -> None:
-        from shared.utils.langgraph import mcp_client
-        from shared.utils.tools.mcp_tools import create_mcp_tools_from_config
-        self.assertEqual(create_mcp_tools_from_config({"name": "agent", "mcp_servers_config": json.dumps(CONFIG)}), [])
-        self.assertEqual(list(mcp_client._connections(json.dumps(CONFIG), "agent", None)), [])
-
-
 if __name__ == "__main__":
     unittest.main()

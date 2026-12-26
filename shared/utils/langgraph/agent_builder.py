@@ -13,11 +13,13 @@ import asyncio
 import json
 import logging
 from collections import OrderedDict
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional, Set, Tuple
 
-from shared.utils import run_options
+from shared.utils import account_tools, run_options
 from shared.utils.model_groups import group_of
+from shared.utils.person_stamp import Person
 from shared.utils.tools.user_profile_tools import profile_enabled
 
 logger = logging.getLogger(__name__)
@@ -50,6 +52,16 @@ class UnsupportedAgentTypeError(Exception):
         super().__init__(f"Agent '{agent_name}' has type '{agent_type}' which is not supported by the langgraph runtime")
 
 
+@dataclass
+class Accounts:
+    """What a person's run has of the tree's servers that people sign in to."""
+    person: Person
+    found: List[account_tools.Found]
+
+    def of(self, agent_name: str) -> List[account_tools.Found]:
+        return [f for f in self.found if f.server.agent_name == agent_name]
+
+
 class BuiltAgent:
     """A compiled graph plus per-agent metadata for the run loop."""
 
@@ -58,8 +70,11 @@ class BuiltAgent:
                  model_names: Optional[Dict[str, str]] = None,
                  fallback_models: Optional[Dict[str, str]] = None,
                  group_models: Optional[Dict[str, Any]] = None,
-                 client_tool_names: Optional[Set[str]] = None):
+                 client_tool_names: Optional[Set[str]] = None,
+                 account_servers: Optional[List[account_tools.AccountServer]] = None):
         self.name = name
+        # The tree's MCP servers that people sign in to
+        self.account_servers = account_servers or []
         # The client's tools the root agent has (the agent's own win a name clash)
         self.client_tool_names = set(client_tool_names or ())
         self.graph = graph
@@ -237,7 +252,7 @@ def _fallback_model(config: Dict[str, Any]) -> Optional[str]:
 
 def _make_prompt(instruction: Optional[str], transfer_note: Optional[str] = None,
                  structured_note: Optional[str] = None, include_contents: Optional[str] = None,
-                 with_profile: bool = False):
+                 with_profile: bool = False, account_note: Optional[str] = None):
     """Prompt runnable: instruction + optional transfer note + the person's profile (for
     an agent with the profile tools, or whose root agent has them) and memories, which
     the executor read for the run (RunContext.profile, RunContext.memories).
@@ -255,6 +270,8 @@ def _make_prompt(instruction: Optional[str], transfer_note: Optional[str] = None
             sections.append(transfer_note)
         if structured_note:
             sections.append(structured_note)
+        if account_note:
+            sections.append(account_note)
         run_context = get_run_context()
         if with_profile and run_context is not None and run_context.profile:
             sections.append(run_context.profile)
@@ -367,8 +384,9 @@ class AgentBuilder:
     def __init__(self, require_run_context: bool = True):
         self._cache: Dict[Tuple[str, str], BuiltAgent] = {}
         # Graphs built for a run's options, the latest used last: an app sends the same
-        # few, but anyone with its key can send others
-        self._with_options: "OrderedDict[Tuple[str, str, str], BuiltAgent]" = OrderedDict()
+        # few, but anyone with its key can send others. And those with the tools of a
+        # person's connected accounts, which are that person's alone
+        self._with_options: "OrderedDict[Tuple[str, ...], BuiltAgent]" = OrderedDict()
         # app name -> setup_of()'s measure
         self._setup: Dict[str, Dict[str, Optional[int]]] = {}
         # False only for LangGraph Studio: see _make_handoff_tool
@@ -387,14 +405,28 @@ class AgentBuilder:
 
     async def get(self, app_name: str,
                   client_tools: Optional[List[Dict[str, Any]]] = None,
-                  options: Optional[Dict[str, Any]] = None) -> BuiltAgent:
+                  options: Optional[Dict[str, Any]] = None,
+                  person: Optional[Person] = None) -> BuiltAgent:
+        """person is who the run may act as (person_stamp.py): the graph has the tools of
+        the accounts they connected."""
         # Tools the caller declares are part of the graph's identity: two callers
         # offering different tools cannot share one compiled graph.
         from shared.utils.langgraph.client_tools import client_tools_key
-        if options:
-            key = (app_name, client_tools_key(client_tools), json.dumps(options, sort_keys=True))
+        accounts = None
+        if person is not None:
+            # The graph without accounts says which servers the tree has
+            plain = await self.get(app_name, client_tools, options)
+            if not plain.account_servers:
+                return plain
+            accounts = Accounts(person, list(await asyncio.gather(
+                *(account_tools.find(person, server) for server in plain.account_servers))))
+        if options or accounts:
+            key: Tuple[str, ...] = (app_name, client_tools_key(client_tools),
+                                    json.dumps(options or {}, sort_keys=True))
+            if accounts:
+                key += (account_tools.digest(person, accounts.found),)
             built = self._with_options.get(key) or await self._build(
-                app_name, client_tools=client_tools, options=options)
+                app_name, client_tools=client_tools, options=options, accounts=accounts)
             self._with_options[key] = built
             self._with_options.move_to_end(key)
             while len(self._with_options) > _OPTIONS_KEPT:
@@ -409,7 +441,8 @@ class AgentBuilder:
 
     async def _build(self, app_name: str, use_checkpointer: bool = True,
                      client_tools: Optional[List[Dict[str, Any]]] = None,
-                     options: Optional[Dict[str, Any]] = None) -> BuiltAgent:
+                     options: Optional[Dict[str, Any]] = None,
+                     accounts: Optional["Accounts"] = None) -> BuiltAgent:
         """use_checkpointer=False builds a graph without persistence — required when
         the graph runs under a host that provides its own (e.g. LangGraph Studio)."""
         root_config = _load_agent_config(app_name)
@@ -419,11 +452,12 @@ class AgentBuilder:
         _require_llm(root_config)
         checkpointer = await get_checkpointer() if use_checkpointer else None
         return await self.build_for_config(root_config, checkpointer, client_tools=client_tools,
-                                           options=options)
+                                           options=options, accounts=accounts)
 
     async def build_for_config(self, root_config: Dict[str, Any], checkpointer: Any = None,
                                client_tools: Optional[List[Dict[str, Any]]] = None,
-                               options: Optional[Dict[str, Any]] = None) -> BuiltAgent:
+                               options: Optional[Dict[str, Any]] = None,
+                               accounts: Optional["Accounts"] = None) -> BuiltAgent:
         """Build the tree for a given root config, e.g. a stored version's snapshot.
 
         Sub-agents are loaded from their current config. The result is not cached.
@@ -458,17 +492,21 @@ class AgentBuilder:
             graph = await self._build_react_agent(root_config, children_of, checkpointer=checkpointer,
                                                   client_tools=client_tools,
                                                   group_model=group_models.get(app_name),
-                                                  client_tool_names=client_tool_names, options=options)
+                                                  client_tool_names=client_tool_names, options=options,
+                                                  accounts=accounts)
         else:
             graph = await self._build_multi_agent_graph(app_name, tree, children_of, checkpointer,
                                                         client_tools=client_tools, group_models=group_models,
-                                                        client_tool_names=client_tool_names, options=options)
+                                                        client_tool_names=client_tool_names, options=options,
+                                                        accounts=accounts)
 
         logger.info(f"Built LangGraph agent '{app_name}' ({len(tree)} agent(s) in tree)")
         return BuiltAgent(name=app_name, graph=graph, model_name=root_config.get("model_name"),
                           config=root_config, guardrail_engines=guardrail_engines,
                           model_names=model_names, fallback_models=fallback_models,
-                          group_models=group_models, client_tool_names=client_tool_names)
+                          group_models=group_models, client_tool_names=client_tool_names,
+                          account_servers=[server for name, config in tree.items() for server in
+                                           account_tools.servers_in(config.get("mcp_servers_config"), name)])
 
     def _collect_tree(self, config: Dict[str, Any], tree: Dict[str, Dict[str, Any]],
                       children_of: Dict[str, List[str]]) -> None:
@@ -511,7 +549,8 @@ class AgentBuilder:
                                  group_model: Any = None,
                                  client_tool_names: Optional[Set[str]] = None,
                                  root_config: Optional[Dict[str, Any]] = None,
-                                 options: Optional[Dict[str, Any]] = None) -> Any:
+                                 options: Optional[Dict[str, Any]] = None,
+                                 accounts: Optional["Accounts"] = None) -> Any:
         """The agent's react graph. client_tool_names, when given, gets the names of the
         client's tools the agent was given."""
         from langgraph.prebuilt import create_react_agent
@@ -540,7 +579,7 @@ class AgentBuilder:
         output_model = _schema_model(config, "output_schema", "OutputModel")
         include_contents = (config.get("include_contents") or "").strip() or None
 
-        tools = await self._build_tools(config)
+        tools = await self._build_tools(config, accounts)
         if output_model is not None:
             tools.append(_make_set_model_response_tool(output_model))
         if extra_tools:
@@ -603,7 +642,10 @@ class AgentBuilder:
             prompt=_make_prompt(config.get("instruction"), transfer_note,
                                 structured_note, include_contents,
                                 with_profile=profile_enabled(config.get("tool_config")) or profile_enabled(
-                                    (root_config or {}).get("tool_config"))),
+                                    (root_config or {}).get("tool_config")),
+                                account_note=account_tools.note(
+                                    account_tools.servers_in(config.get("mcp_servers_config"), app_name),
+                                    accounts.of(app_name) if accounts else None)),
             name=app_name,
             checkpointer=checkpointer,
         )
@@ -613,7 +655,8 @@ class AgentBuilder:
                                        client_tools: Optional[List[Dict[str, Any]]] = None,
                                        group_models: Optional[Dict[str, Any]] = None,
                                        client_tool_names: Optional[Set[str]] = None,
-                                       options: Optional[Dict[str, Any]] = None) -> Any:
+                                       options: Optional[Dict[str, Any]] = None,
+                                       accounts: Optional["Accounts"] = None) -> Any:
         from langgraph.graph import END, START, MessagesState, StateGraph
 
         # total=False: current_agent is routing state set by transfer_to_agent —
@@ -639,7 +682,7 @@ class AgentBuilder:
                 client_tools=client_tools if agent_name == root_name else None,
                 group_model=(group_models or {}).get(agent_name),
                 client_tool_names=client_tool_names if agent_name == root_name else None,
-                root_config=tree[root_name], options=options)
+                root_config=tree[root_name], options=options, accounts=accounts)
             builder.add_node(agent_name, node_graph)
             builder.add_edge(agent_name, END)
 
@@ -650,7 +693,7 @@ class AgentBuilder:
         builder.add_conditional_edges(START, route_entry, {name: name for name in tree})
         return builder.compile(checkpointer=checkpointer)
 
-    async def _build_tools(self, config: Dict[str, Any]) -> List[Any]:
+    async def _build_tools(self, config: Dict[str, Any], accounts: Optional["Accounts"] = None) -> List[Any]:
         """Assemble tools via the existing ToolFactory, adapted for LangGraph.
 
         MCP servers are handled by mcp_client (the MCP SDK) instead of
@@ -666,6 +709,9 @@ class AgentBuilder:
         tools = own + skills
         tools.extend(await create_mcp_tools(mcp_config, agent_name=app_name,
                                             project_id=config.get("project_id")))
+        if accounts:
+            from shared.utils.langgraph.account_tools import langchain_tools
+            tools.extend(langchain_tools(accounts.person, accounts.of(app_name)))
         return apply_confirmation_wrapping(tools, approvals.tools, agent_name=app_name, rules=approvals.rules)
 
     def _local_tools(self, config: Dict[str, Any]) -> Tuple[List[Any], List[Any], Any, Any]:
@@ -677,6 +723,9 @@ class AgentBuilder:
         app_name = config.get("name", "unknown")
         factory_config = dict(config)
         mcp_config = factory_config.pop("mcp_servers_config", None)
+        # Subtasks run on ADK and may have the agent's servers
+        from shared.utils.tools.subagent_delegation_tool import SUBTASK_MCP_KEY
+        factory_config[SUBTASK_MCP_KEY] = mcp_config
 
         from shared.utils.tools.file_search_tools import add_assigned_stores
 

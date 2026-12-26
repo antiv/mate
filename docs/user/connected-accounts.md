@@ -6,6 +6,7 @@ order: 118
 covers:
   - server/connection_routes.py
   - shared/utils/connected_accounts.py
+  - shared/utils/account_tools.py
   - templates/connect_account.html
   - templates/base.html
 ---
@@ -16,18 +17,34 @@ An [MCP server](tools-and-mcp.md#connect-an-mcp-server) usually has one key, and
 conversation with the agent uses it. A server can instead ask each person to sign in, so
 that the agent sees your calendar when you talk to it, and a colleague's when they do.
 
-**Agents don't use connected accounts yet.** You can set a server up, connect an account
-and disconnect it. The server's tools are left out of every conversation until the next
-step of the 2.7 plan.
+**For now an agent only reads.** It gets the tools that the service marks as read-only, such
+as listing events. Those that change something are left out until MATE can ask you before
+each one.
+
+## When an agent uses your account
+
+Only when you talk to it yourself, signed in to MATE: in the Work Room, in the dashboard's
+chat, or in an app you signed in to, for a message you sent.
+
+Everywhere else the agent doesn't have the service's tools, and says so when they are
+needed: in a widget, Slack, Telegram or WhatsApp, by voice, through the API (`/v1`, a personal access
+token, Basic auth), in a [trigger](triggers.md), an app's scheduled run or an evaluation, and when an
+administrator runs the agent as you.
+
+A [subtask](subagent-delegation.md) that the agent starts while you talk to it can use your
+account too, when it is given the agent's MCP servers.
 
 ## Connecting your account
 
-1. Open the link that leads to MATE's **Connect your account?** page. If you are not signed
+When the agent needs an account you haven't connected, it answers with a link. The same
+happens when the sign-in has expired, or the service wants more rights than you gave.
+
+1. Open the link. It leads to MATE's **Connect your account?** page. If you are not signed
    in to MATE, the login page opens first.
 2. The page names the agent, its workspace, the service and your MATE account. **Continue**
    takes you to the service.
 3. Sign in there and allow access. The service shows what you are allowing.
-4. MATE says **Connected**.
+4. MATE says **Connected**. Go back to the chat and ask again.
 
 To connect again, for example with another account, open the link once more. **Continue** then ends
 the connection you have, also at the service, before you sign in. If you stop there, you have none.
@@ -126,6 +143,12 @@ one. A secret typed in is hidden once saved, as [other keys](tools-and-mcp.md#ke
   name the ones you need in `scopes`.
 - **GitHub:** the `issuer` is `https://github.com/login/oauth`, and the server
   `https://api.githubcopilot.com/mcp/`.
+
+The agent gets the service's list of tools anew every five minutes. When the service wants
+a right that isn't in `scopes`, connecting again wouldn't give it, so the agent answers with the
+name of the right instead of a link. Add it to `scopes`.
+
+A [standalone build](../dev/standalone-build.md) has no sign-in, so it has none of these tools.
 
 ## In the audit log
 

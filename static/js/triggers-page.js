@@ -128,6 +128,7 @@ const TriggerPage = (function () {
         document.getElementById('triggerProject').value = trigger.project_id || '';
         onProjectChange();
         document.getElementById('triggerAgent').value = trigger.agent_name || '';
+        showAccountNote();
         document.getElementById('triggerPrompt').value = trigger.prompt || '';
         document.getElementById('triggerCronExpr').value = trigger.cron_expression || '';
         document.getElementById('triggerOutputType').value = trigger.output_type || 'memory_block';
@@ -369,6 +370,31 @@ const TriggerPage = (function () {
             projectSel.appendChild(opt);
         });
         // Agent dropdown is populated on project selection via onProjectChange()
+        document.getElementById('triggerAgent')?.addEventListener('change', showAccountNote);
+    }
+
+    /* The MCP servers that people sign in to, of an agent and those below it */
+    function _accountServers(name) {
+        const agents = (window._triggerPageData || {}).agents || [];
+        const found = [], seen = new Set(), next = [name];
+        while (next.length) {
+            const current = next.pop();
+            if (seen.has(current)) continue;
+            seen.add(current);
+            found.push(...((agents.find(a => a.name === current) || {}).account_servers || []));
+            agents.filter(a => Array.isArray(a.parent_agents) && a.parent_agents.includes(current))
+                .forEach(a => next.push(a.name));
+        }
+        return found;
+    }
+
+    function showAccountNote() {
+        const note = document.getElementById('triggerAccountNote');
+        const servers = _accountServers(document.getElementById('triggerAgent').value);
+        note.hidden = !servers.length;
+        note.textContent = servers.length
+            ? `Nobody is signed in when a trigger runs, so this agent won't have the tools of ${servers.join(', ')}: they work in a person's own account.`
+            : '';
     }
 
     function onProjectChange() {
@@ -378,6 +404,7 @@ const TriggerPage = (function () {
 
         // Remove all options except placeholder
         agentSel.innerHTML = '';
+        showAccountNote();
 
         if (!projectId) {
             agentSel.appendChild(_makeOption('', '— select project first —'));
@@ -428,6 +455,7 @@ const TriggerPage = (function () {
         if (agentSel) {
             agentSel.innerHTML = '';
             agentSel.appendChild(_makeOption('', '— select project first —'));
+            showAccountNote();
         }
     }
 

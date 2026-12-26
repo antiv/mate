@@ -13,6 +13,7 @@ guidance added to the system instruction.
 
 The toolsets are listed at once, each within TOOLSET_TIMEOUT_SECONDS, with no run's
 context: a toolset that fails or doesn't answer makes its kind null (not known), not 0.
+The tools of a server that people sign in to differ per person and aren't counted.
 A measure with nothing null is kept until the agent is built anew (a reload), so the
 MCP servers are listed once per build, not on each request.
 """
@@ -89,7 +90,8 @@ async def _tools_of(union: Any) -> List[Any]:
 def _kind(union: Any) -> str:
     from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
     from google.adk.tools.skill_toolset import SkillToolset
-    return MCP if isinstance(union, McpToolset) else SKILLS if isinstance(union, SkillToolset) else TOOLS
+    from .tools.account_toolset import AccountToolset
+    return MCP if isinstance(union, (McpToolset, AccountToolset)) else SKILLS if isinstance(union, SkillToolset) else TOOLS
 
 
 async def _measure_one(agent_name: str, union: Any) -> Tuple[str, Optional[int]]:

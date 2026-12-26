@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""
+Agents use the accounts people connected (#672, 1.3): the person stamp
+(shared/utils/person_stamp.py, server/person_stamp.py), and the tools on both runtimes
+(shared/utils/account_tools.py), against an MCP server and a login of the test's own.
+"""
+
+import asyncio
+import json
+import os
+import sys
+import time
+import unittest
+from types import SimpleNamespace
+from typing import Any, AsyncIterator, Dict, List, Optional
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+import httpx2
+from google.adk.models.llm_request import LlmRequest
+
+from server import person_stamp as stamping
+from shared.callbacks.person_plugin import PersonPlugin
+from shared.test.test_account_connections import ISSUER, SERVER
+from shared.test.test_connected_accounts import BASE, CONFIG, _Accounts
+from shared.test.test_cross_workspace import ALICE, B_ROOT, BOB
+from shared.utils import account_tools, agent_manager, person_stamp
+from shared.utils.langgraph.agent_builder import AgentBuilder
+from shared.utils.person_stamp import Person
+from shared.utils.tools import subagent_delegation_tool as delegation
+from shared.utils.tools.account_toolset import AccountToolset
+
+SESSION = "s1"
+PERSON = Person(BOB, B_ROOT, BASE)
+
+
+def _tool(name: str, read_only: Optional[bool]) -> Dict[str, Any]:
+    tool: Dict[str, Any] = {"name": name, "description": f"{name}.", "inputSchema": {
+        "type": "object", "properties": {"day": {"type": "string"}}}}
+    if read_only is not None:
+        tool["annotations"] = {"readOnlyHint": read_only}
+    return tool
+
+
+class _Mcp:
+    """The MCP server: who called what, by the token's holder."""
+
+    def __init__(self) -> None:
+        self.tools = [_tool("list_events", True), _tool("delete_event", False), _tool("unmarked", None)]
+        self.calls: List[Dict[str, Any]] = []
+        self.listed = 0
+        self.refuse: Optional[httpx2.Response] = None
+        self.headers: Dict[str, str] = {}
+
+    async def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        if self.refuse is not None:
+            return self.refuse
+        if request.method != "POST":
+            return httpx2.Response(405)
+        token = request.headers.get("authorization", "")
+        if not token.startswith("Bearer "):
+            return httpx2.Response(401, headers={"WWW-Authenticate": "Bearer"})
+        self.headers = dict(request.headers)
+        message = json.loads(request.content)
+        method, params = message["method"], message.get("params") or {}
+        if "id" not in message:
+            return httpx2.Response(202)
+        if method == "initialize":
+            result: Dict[str, Any] = {"protocolVersion": params["protocolVersion"], "capabilities": {"tools": {}},
+                                      "serverInfo": {"name": "calendar", "version": "1"}}
+        elif method == "tools/list":
+            self.listed += 1
+            result = {"tools": self.tools}
+        elif method == "tools/call":
+            self.calls.append({"name": params["name"], "arguments": params.get("arguments"), "token": token[7:]})
+            result = {"content": [{"type": "text", "text": "Dentist at 10"}]}
+        else:
+            return httpx2.Response(200, json={"jsonrpc": "2.0", "id": message["id"],
+                                              "error": {"code": -32601, "message": "Method not found"}})
+        return httpx2.Response(200, json={"jsonrpc": "2.0", "id": message["id"], "result": result})
+
+
+class _Tools(_Accounts):
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.mcp = _Mcp()
+        self.reached: List[bool] = []
+
+        def client(allow_internal: bool, timeout: Any) -> httpx2.AsyncClient:
+            self.reached.append(allow_internal)
+            return httpx2.AsyncClient(transport=httpx2.MockTransport(self.mcp), timeout=timeout)
+
+        for patcher in (patch.object(account_tools, "_http_client", client),
+                        # The guardrails make the global one, which would keep this test's database
+                        patch.object(agent_manager, "_agent_manager", None)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        account_tools._lists.clear()
+        self.addCleanup(person_stamp.set_current, None)
+        self.server = account_tools.servers_in(CONFIG, B_ROOT)[0]
+
+    def find(self, person: Person = PERSON) -> account_tools.Found:
+        return asyncio.run(account_tools.find(person, self.server))
+
+    def call(self, person: Person = PERSON, tool: str = "list_events") -> Any:
+        return asyncio.run(account_tools.call(person, self.server, tool, {"day": "today"}))
+
+
+class TestStamp(unittest.TestCase):
+
+    def setUp(self) -> None:
+        patcher = patch.dict(os.environ, {"MATE_SECRET_KEY": "one"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_it_is_for_one_person_agent_and_conversation(self) -> None:
+        metadata = {person_stamp.METADATA_KEY: person_stamp.make(PERSON, SESSION)}
+        self.assertEqual(person_stamp.of_run(metadata, BOB, B_ROOT, SESSION), PERSON)
+        for other in ((ALICE, B_ROOT, SESSION), (BOB, "other", SESSION), (BOB, B_ROOT, "s2")):
+            self.assertIsNone(person_stamp.of_run(metadata, *other))
+        with patch.object(time, "time", return_value=time.time() + person_stamp.SECONDS + 1):
+            self.assertIsNone(person_stamp.of_run(metadata, BOB, B_ROOT, SESSION))
+        with patch.dict(os.environ, {"MATE_SECRET_KEY": "another"}):
+            self.assertIsNone(person_stamp.of_run(metadata, BOB, B_ROOT, SESSION))
+
+    def test_what_is_not_a_stamp(self) -> None:
+        value = person_stamp.make(PERSON, SESSION)
+        for wrong in (None, "", "x", ".", "é.é", 5, value[:-1], "a" + value, value.partition(".")[0]):
+            self.assertIsNone(person_stamp.of_run({person_stamp.METADATA_KEY: wrong}, BOB, B_ROOT, SESSION), wrong)
+        self.assertIsNone(person_stamp.of_run(None, BOB, B_ROOT, SESSION))
+
+    def test_without_a_key(self) -> None:
+        with patch.dict(os.environ, {"MATE_SECRET_KEY": ""}):
+            self.assertIsNone(person_stamp.make(PERSON, SESSION))
+            forged = {person_stamp.METADATA_KEY: "e30=."}
+            self.assertIsNone(person_stamp.of_run(forged, BOB, B_ROOT, SESSION))
+
+
+class TestWhoGetsOne(unittest.TestCase):
+
+    def stamped(self, session: Optional[str] = None, app: Optional[str] = None, **fields: Any) -> Optional[Person]:
+        body = {"app_name": B_ROOT, "user_id": BOB, "session_id": SESSION, "new_message": {},
+                "custom_metadata": {person_stamp.METADATA_KEY: "the caller's own", "kept": 1}, **fields}
+        with patch.dict(os.environ, {"MATE_SECRET_KEY": "one", "MATE_PUBLIC_URL": BASE}), \
+                patch.object(stamping, "_get_session_user", return_value=session), \
+                patch.object(stamping, "_app_user", return_value=app):
+            sent = json.loads(stamping.stamp_person(json.dumps(body).encode(), SimpleNamespace()))
+            self.assertNotIn("unattended", sent)
+            self.assertEqual(sent["custom_metadata"]["kept"], 1)
+            self.assertNotEqual(sent["custom_metadata"].get(person_stamp.METADATA_KEY), "the caller's own")
+            return person_stamp.of_run(sent["custom_metadata"], sent.get("user_id") or sent.get("userId"),
+                                       B_ROOT, SESSION)
+
+    def test_the_dashboard(self) -> None:
+        self.assertEqual(self.stamped(session=BOB), PERSON)
+        self.assertIsNone(self.stamped(session=BOB, unattended=True))
+        self.assertIsNone(self.stamped(session=ALICE), "an administrator running as someone else")
+
+    def test_an_app_says_that_the_person_is_there(self) -> None:
+        self.assertEqual(self.stamped(app=BOB, unattended=False), PERSON)
+        self.assertIsNone(self.stamped(app=BOB, unattended=True))
+        self.assertIsNone(self.stamped(app=BOB), "an app older than the field")
+        self.assertIsNone(self.stamped(app=ALICE, unattended=False))
+
+    def test_a_script(self) -> None:
+        self.assertIsNone(self.stamped())
+        self.assertIsNone(self.stamped(unattended=False))
+
+    def test_fields_that_are_wrong(self) -> None:
+        for value in ("false", 0, [], {}):
+            with self.assertRaises(stamping.UnattendedNotBoolean):
+                self.stamped(app=BOB, unattended=value)
+        from server.run_body import ConflictingFieldError
+        with self.assertRaises(ConflictingFieldError):
+            self.stamped(session=BOB, userId=ALICE)
+
+
+class TestTheProxy(_Accounts):
+
+    def test_the_agent_server_gets_the_stamp_and_not_the_field(self) -> None:
+        import server.proxy_routes as proxy
+        sent: List[Dict[str, Any]] = []
+
+        def agent_server(request: Any) -> Any:
+            sent.append(json.loads(request.content))
+            return proxy.httpx.Response(200, json=[])
+
+        client = proxy.httpx.AsyncClient
+        body = {"app_name": B_ROOT, "user_id": BOB, "session_id": SESSION,
+                "new_message": {"role": "user", "parts": [{"text": "hi"}]}}
+        with patch.object(proxy.httpx, "AsyncClient",
+                          lambda **kwargs: client(transport=proxy.httpx.MockTransport(agent_server))):
+            for unattended in (False, True):
+                answer = self.browser(BOB).post("/run", json={**body, "unattended": unattended},
+                                                headers={"Origin": BASE})
+                self.assertEqual(answer.status_code, 200, answer.text)
+            wrong = self.browser(BOB).post("/run", json={**body, "unattended": "no"}, headers={"Origin": BASE})
+        self.assertEqual(wrong.status_code, 400)
+        self.assertEqual([person_stamp.of_run(s["custom_metadata"], BOB, B_ROOT, SESSION) for s in sent], [PERSON, None])
+        self.assertFalse(any("unattended" in s for s in sent))
+
+
+class TestTools(_Tools):
+
+    def test_the_person_s_own_token_is_used(self) -> None:
+        self.connect()
+        self.assertEqual([t.name for t in self.find().tools], ["list_events"], "only what is marked read-only")
+        result = self.call()
+        self.assertEqual(result.content[0].text, "Dentist at 10")
+        [called] = self.mcp.calls
+        self.assertEqual((called["name"], called["arguments"]), ("list_events", {"day": "today"}))
+        self.assertIn(called["token"], self.rows()[0].value)
+        self.assertIsNotNone(self.rows()[0].last_used_at)
+        self.assertFalse(any(self.reached), "a workspace other than Default reaches no internal address")
+
+    def test_nobody_else_gets_the_list_or_the_account(self) -> None:
+        self.connect()
+        self.find()
+        admin = Person("admin", B_ROOT, BASE)
+        self.assertEqual(self.find(admin).connect["mate_connect"]["reason"], "not_connected")
+        self.assertEqual(self.call(admin)["mate_connect"]["reason"], "not_connected")
+        self.assertEqual(self.mcp.calls, [])
+
+    def test_the_list_is_kept_for_a_while(self) -> None:
+        self.connect()
+        self.find()
+        self.find()
+        self.assertEqual(self.mcp.listed, 1)
+        with patch.object(time, "monotonic", return_value=time.monotonic() + account_tools.LIST_SECONDS + 1):
+            self.find()
+        self.assertEqual(self.mcp.listed, 2)
+
+    def test_a_link_to_connect(self) -> None:
+        answer = self.find().connect
+        url = f"{BASE}/auth/mcp/connect?agent={self.agent}&server={self.server.id}"
+        self.assertEqual(answer["mate_connect"], {
+            "server": "calendar", "host": self.server.host, "reason": "not_connected", "scopes": [], "url": url})
+        self.assertIn(url, answer["message"])
+        self.assertEqual(self.browser(BOB).get(url).status_code, 200)
+        nowhere = self.find(Person(BOB, B_ROOT)).connect
+        self.assertIsNone(nowhere["mate_connect"]["url"])
+        self.assertIn("MATE_PUBLIC_URL", nowhere["message"])
+
+    def test_a_token_the_service_no_longer_takes(self) -> None:
+        self.connect()
+        self.find()
+        self.mcp.refuse = httpx2.Response(401, headers={"WWW-Authenticate": "Bearer"})
+        self.assertEqual(self.call()["mate_connect"]["reason"], "expired")
+
+    def test_more_rights(self) -> None:
+        self.connect()
+        self.mcp.refuse = httpx2.Response(403, headers={
+            "WWW-Authenticate": 'Bearer error="insufficient_scope", scope="calendar.write"'})
+        answer = self.call()
+        self.assertEqual((answer["mate_connect"]["reason"], answer["mate_connect"]["scopes"]),
+                         ("more_rights", ["calendar.write"]))
+        self.assertEqual(self.find().connect["mate_connect"]["reason"], "more_rights")
+        # Rights the settings don't ask for: signing in again wouldn't give them
+        self.configure(B_ROOT, {"mcpServers": {"calendar": {"url": SERVER, "auth": {
+            "type": "oauth", "scopes": ["calendar.read"]}}}})
+        answer = self.call()
+        self.assertNotIn("mate_connect", answer)
+        self.assertIn("calendar.write", answer["error"])
+
+    def test_a_server_that_fails(self) -> None:
+        self.connect()
+        self.mcp.refuse = httpx2.Response(500)
+        found = self.find()
+        self.assertIn("didn't answer", found.problem)
+        self.assertIn("calendar can't be used now", account_tools.note([self.server], [found]))
+        self.assertIn("failed", self.call()["error"])
+
+    def test_who_lost_the_agent(self) -> None:
+        self.connect()
+        self.find()
+        self.a_plain_member()
+        self.configure(B_ROOT, CONFIG, allowed_for_roles=json.dumps(["nobody"]))
+        self.assertTrue(self.find().problem)
+        self.assertIn("error", self.call())
+        self.assertEqual(self.mcp.calls, [])
+
+    def test_the_server_s_other_headers(self) -> None:
+        self.connect()
+        config = {"mcpServers": {"calendar": {**CONFIG["mcpServers"]["calendar"], "headers": {"X-Toolsets": "all"}}}}
+        self.server = account_tools.servers_in(config, B_ROOT)[0]
+        self.assertTrue(self.find().tools)
+        self.assertEqual(self.mcp.headers["x-toolsets"], "all")
+
+
+class TestAdk(_Tools):
+
+    def run_of(self, person: Optional[Person], user_id: str = BOB) -> Any:
+        """(the names of the tools, the instruction) of a run of the toolset."""
+        async def run() -> Any:
+            person_stamp.set_current(person)
+            context, request = SimpleNamespace(user_id=user_id), LlmRequest()
+            toolset = AccountToolset(self.server)
+            self.tools = await toolset.get_tools_with_prefix(None)
+            self.assertEqual(self.tools, [])
+            self.tools = await toolset.get_tools(context)
+            await toolset.process_llm_request(tool_context=context, llm_request=request)
+            return [t.name for t in self.tools], request.config.system_instruction
+        return asyncio.run(run())
+
+    def test_with_and_without_a_person(self) -> None:
+        self.connect()
+        self.assertEqual(self.run_of(PERSON), (["list_events"], None))
+        declaration = self.tools[0]._get_declaration()
+        self.assertIn("day", declaration.parameters_json_schema["properties"])
+        answer = asyncio.run(self.tools[0].run_async(args={"day": "today"}, tool_context=None))
+        self.assertEqual(answer["content"][0]["text"], "Dentist at 10")
+        asked = self.mcp.listed
+        names, instruction = self.run_of(None)
+        self.assertEqual(names, [])
+        self.assertIn("only for a person signed in to MATE", instruction)
+        self.assertEqual(self.run_of(PERSON, user_id="eval")[0], [], "an evaluation inside the person's run")
+        self.assertEqual(self.mcp.listed, asked)
+
+    def test_the_connect_tool(self) -> None:
+        self.assertEqual(self.run_of(PERSON)[0], ["connect_calendar"])
+        answer = asyncio.run(self.tools[0].run_async(args={}, tool_context=None))
+        self.assertEqual(answer["mate_connect"]["reason"], "not_connected")
+
+    def test_a_whole_run(self) -> None:
+        """The stamp on the run's metadata is what gives it the tools."""
+        from google.adk.agents import Agent
+        from google.adk.agents.run_config import RunConfig
+        from google.adk.models.base_llm import BaseLlm
+        from google.adk.models.llm_response import LlmResponse
+        from google.adk.runners import Runner
+        from google.adk.sessions import InMemorySessionService
+        from google.genai import types
+        self.connect()
+        seen: List[List[str]] = []
+
+        class Model(BaseLlm):
+            async def generate_content_async(self, llm_request: Any, stream: bool = False) -> AsyncIterator[LlmResponse]:
+                seen.append(sorted(llm_request.tools_dict))
+                last = llm_request.contents[-1].parts[-1]
+                part = types.Part(text="done") if last.function_response or not llm_request.tools_dict else types.Part(
+                    function_call=types.FunctionCall(name="list_events", args={"day": "today"}))
+                yield LlmResponse(content=types.Content(role="model", parts=[part]))
+
+        async def run(metadata: Optional[Dict[str, Any]]) -> None:
+            sessions = InMemorySessionService()
+            await sessions.create_session(app_name=B_ROOT, user_id=BOB, session_id=SESSION)
+            runner = Runner(app_name=B_ROOT, session_service=sessions, plugins=[PersonPlugin()], agent=Agent(
+                name=B_ROOT, model=Model(model="scripted"), tools=[AccountToolset(self.server)]))
+            async for _ in runner.run_async(user_id=BOB, session_id=SESSION, run_config=RunConfig(
+                    custom_metadata=metadata), new_message=types.Content(role="user", parts=[types.Part(text="hi")])):
+                pass
+
+        asyncio.run(run({person_stamp.METADATA_KEY: person_stamp.make(PERSON, SESSION)}))
+        self.assertEqual(seen, [["list_events"], ["list_events"]])
+        self.assertEqual(len(self.mcp.calls), 1)
+        seen.clear()
+        asyncio.run(run({person_stamp.METADATA_KEY: person_stamp.make(PERSON, "another")}))
+        self.assertEqual(seen, [[]])
+
+    def test_a_subtask_works_for_the_same_person(self) -> None:
+        """A subtask's run has no plugin and no metadata of its own: the person stays from the
+        run it works for. Its parent's servers are the ones it may have, on LangGraph too."""
+        from google.adk.models.base_llm import BaseLlm
+        from google.adk.models.llm_response import LlmResponse
+        from google.genai import types
+        self.connect()
+        seen: List[List[str]] = []
+
+        class Model(BaseLlm):
+            async def generate_content_async(self, llm_request: Any, stream: bool = False) -> AsyncIterator[LlmResponse]:
+                seen.append(sorted(llm_request.tools_dict))
+                yield LlmResponse(content=types.Content(role="model", parts=[types.Part(text="done")]))
+
+        async def run(person: Optional[Person], key: str) -> Dict[str, Any]:
+            person_stamp.set_current(person)
+            return await delegation._run_single_subagent(
+                delegation.SubtaskSpec(name="t", instruction="Look.", tools=["mcp"]), B_ROOT, BOB, SESSION,
+                {"name": B_ROOT, key: json.dumps(CONFIG)}, None, 30, None)
+
+        with patch.object(delegation, "_resolve_subagent_model", return_value=(Model(model="scripted"), "scripted")):
+            for key in ("mcp_servers_config", delegation.SUBTASK_MCP_KEY):
+                self.assertEqual(asyncio.run(run(PERSON, key))["status"], "success")
+            asyncio.run(run(None, "mcp_servers_config"))
+        self.assertEqual(seen, [["list_events"], ["list_events"], []])
+
+    def test_an_agent_s_settings_give_the_toolset(self) -> None:
+        from shared.utils.tools.mcp_tools import create_mcp_tools_from_config
+        [toolset] = create_mcp_tools_from_config({"name": B_ROOT, "mcp_servers_config": json.dumps(CONFIG)})
+        self.assertIsInstance(toolset, AccountToolset)
+
+
+class TestLangGraph(_Tools):
+
+    def test_a_graph_for_each_person(self) -> None:
+        builder, built = AgentBuilder(), []
+        config = {"name": B_ROOT, "type": "llm", "model_name": "gemini-3.5-flash", "instruction": "Help.",
+                  "mcp_servers_config": json.dumps(CONFIG)}
+
+        def react_agent(model: Any, tools: Any, prompt: Any, **kwargs: Any) -> Any:
+            built.append(([t.name for t in tools], prompt.invoke({"messages": []})[0].content, tools))
+            return SimpleNamespace()
+
+        async def run() -> None:
+            with patch("shared.utils.langgraph.agent_builder._load_agent_config", return_value=config), \
+                    patch("shared.utils.langgraph.agent_builder._load_child_configs", return_value=[]), \
+                    patch("shared.utils.langgraph.agent_builder.get_checkpointer"), \
+                    patch("shared.utils.langgraph.model_factory.create_chat_model"), \
+                    patch("langgraph.prebuilt.create_react_agent", react_agent):
+                plain = await builder.get(B_ROOT)
+                mine = await builder.get(B_ROOT, person=PERSON)
+                self.assertIs(await builder.get(B_ROOT, person=PERSON), mine)
+                theirs = await builder.get(B_ROOT, person=Person("admin", B_ROOT, BASE))
+                self.assertIs(await builder.get(B_ROOT), plain)
+                self.assertIsNot(theirs, mine)
+                builder.invalidate(B_ROOT)
+                self.assertEqual(len(builder._with_options), 0)
+
+        self.connect()
+        asyncio.run(run())
+        self.assertEqual([names for names, *_ in built], [[], ["list_events"], ["connect_calendar"]])
+        self.assertIn("only for a person signed in to MATE", built[0][1])
+        self.assertEqual(built[1][1], "Help.")
+
+        from langchain_core.messages import ToolMessage
+        from shared.utils.langgraph.event_translator import tool_message_to_event
+
+        def response(tool: Any, args: Dict[str, Any]) -> Any:
+            message = asyncio.run(tool.ainvoke({"type": "tool_call", "id": "1", "name": tool.name, "args": args}))
+            self.assertIsInstance(message, ToolMessage)
+            return tool_message_to_event(message, B_ROOT, "e")["content"]["parts"][0]["functionResponse"]["response"]
+
+        self.assertEqual(response(built[1][2][0], {"day": "today"}), {"result": "Dentist at 10"})
+        self.assertEqual(response(built[2][2][0], {})["mate_connect"]["reason"], "not_connected")
+        self.mcp.refuse = httpx2.Response(500)
+        self.assertIn("failed", response(built[1][2][0], {})["result"])
+
+
+if __name__ == "__main__":
+    unittest.main()

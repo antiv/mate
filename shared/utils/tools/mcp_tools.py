@@ -259,8 +259,10 @@ def create_mcp_tools_from_config(config: Dict[str, Any]) -> List[Any]:
             for server_name, server_config in mcp_servers.items():
                 try:
                     if has_auth(server_config):
-                        logger.info(f"MCP server '{server_name}' of agent '{agent_name}' left out: "
-                                    f"its tools act in people's own accounts, which isn't supported yet")
+                        from ..account_tools import servers_in
+                        from .account_toolset import AccountToolset
+                        tools.extend(AccountToolset(server) for server in servers_in(
+                            {"mcpServers": {server_name: server_config}}, agent_name))
                         continue
                     timeout = server_config.get('timeout', 60)
                     url = server_config.get('url')
