@@ -238,7 +238,7 @@ class TestConnecting(_Accounts):
         self.assertIn(lead, told(agent=999_999))
         self.assertIn(lead, told(agent="x"))
         self.assertIn(lead, told(server="0" * 16))
-        self.configure(B_ROOT, CONFIG, tool_config=json.dumps({"code_executor": True}))
+        self.configure(B_ROOT, CONFIG, tool_config=json.dumps({"code_executor": {"run_in": "server"}}))
         self.assertIn("runs code on the server", told())
         self.configure(B_ROOT, CONFIG, tool_config=None, allowed_for_roles='["finance"]')
         self.assertIn(lead, told())
@@ -456,12 +456,14 @@ class TestEnding(_Accounts):
         self.a_plain_member()
         self.assertEqual(accounts.usable_server(BOB, self.agent, SERVER).name, "calendar")
         for change in ({"disabled": True}, {"allowed_for_roles": '["finance"]'},
-                       {"tool_config": '{"code_executor": true}'}):
+                       {"tool_config": '{"code_executor": {"run_in": "server"}}'}):
             self.configure(B_ROOT, CONFIG, **change)
             with self.assertRaises(accounts.ConnectionsUnavailable, msg=change):
                 accounts.usable_server(BOB, self.agent, SERVER)
             self.configure(B_ROOT, CONFIG, disabled=False, allowed_for_roles='["user"]', tool_config=None)
             accounts.usable_server(BOB, self.agent, SERVER)
+        self.configure(B_ROOT, CONFIG, tool_config='{"code_executor": true}')  # in the sandbox
+        accounts.usable_server(BOB, self.agent, SERVER)
         with self.assertRaises(accounts.ConnectionsUnavailable):
             accounts.usable_server(ALICE, self.agent, SERVER)
 

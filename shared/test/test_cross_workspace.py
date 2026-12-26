@@ -1696,11 +1696,12 @@ class TestWorkspaceAdmins(_TwoWorkspaces):
 
     def test_outside_the_default_workspace_an_agent_runs_no_code(self):
         factory = ToolFactory()
+        on_the_server = {"tool_config": '{"code_executor": {"run_in": "server"}}'}
         with patch.object(ToolFactory, "_agent_has_widget_key", return_value=False), \
                 patch("shared.utils.tools.code_executor_tools.create_code_executor_tools_from_config",
                       return_value=["executor"]):
-            self.assertEqual(factory._create_code_executor_tools({"name": A_ROOT}), ["executor"])
-            self.assertEqual(factory._create_code_executor_tools({"name": B_ROOT}), [])
+            self.assertEqual(factory._create_code_executor_tools({"name": A_ROOT, **on_the_server}), ["executor"])
+            self.assertEqual(factory._create_code_executor_tools({"name": B_ROOT, **on_the_server}), [])
         stdio = {"mcpServers": {"x": {"command": "npx", "args": ["server"]}}}
         with patch.object(mcp_tools, "create_mcp_toolset_command", return_value="toolset") as started:
             self.assertEqual(mcp_tools.create_mcp_tools_from_config(
@@ -1789,15 +1790,16 @@ class TestReviewOfPhase2(_TwoWorkspaces):
         # A subagent made by delegation has its parent's project and a name with no row
         factory = ToolFactory()
         subagent = "subagent_ab12cd"
+        on_the_server = {"tool_config": '{"code_executor": {"run_in": "server"}}'}
         with patch.object(ToolFactory, "_agent_has_widget_key", return_value=False), \
                 patch("shared.utils.tools.code_executor_tools.create_code_executor_tools_from_config",
                       return_value=["executor"]):
             self.assertEqual(factory._create_code_executor_tools(
-                {"name": subagent, "project_id": self.ids["project_a"]}), ["executor"])
+                {"name": subagent, "project_id": self.ids["project_a"], **on_the_server}), ["executor"])
             self.assertEqual(factory._create_code_executor_tools(
-                {"name": subagent, "project_id": self.ids["project_b"]}), [])
+                {"name": subagent, "project_id": self.ids["project_b"], **on_the_server}), [])
             self.assertEqual(factory._create_code_executor_tools(
-                {"name": subagent, "project_id": 999}), [])
+                {"name": subagent, "project_id": 999, **on_the_server}), [])
         stdio = {"mcpServers": {"x": {"command": "npx", "args": ["server"]}}}
         with patch.object(mcp_tools, "create_mcp_toolset_command", return_value="toolset"):
             self.assertEqual(mcp_tools.create_mcp_tools_from_config(
@@ -2088,7 +2090,7 @@ class TestThirdReviewOfPhase2(_TwoWorkspaces):
         session = self.Session()
         session.query(AgentConfig).filter_by(name="zz_ws_b_sub").update({
             "parent_agents": json.dumps([B_ROOT, "zz_ws_b_other"]),
-            "tool_config": json.dumps({"code_executor": {}})})
+            "tool_config": json.dumps({"code_executor": {"run_in": "server"}})})
         session.commit()
         sub = session.query(AgentConfig).filter_by(name="zz_ws_b_sub").one()
         session.expunge(sub)

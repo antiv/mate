@@ -20,6 +20,11 @@ function _userProfileOn(value) {
     return value === true || (!!value && typeof value === 'object' && value.enabled !== false);
 }
 
+/** Where an agent's code runs (run_in in shared/utils/sandbox.py) */
+function _codeRunsIn(value) {
+    return value && value.run_in === 'server' ? 'server' : 'sandbox';
+}
+
 function syncToolConfigToJson(prefix = '') {
     // Start from the existing JSON so keys without a checkbox survive; only the
     // checkbox-managed keys are reset and re-derived from the checkboxes below.
@@ -41,6 +46,7 @@ function syncToolConfigToJson(prefix = '') {
     const existingUserProfile = config.user_profile;
     const existingHandoff = config.handoff;
     const existingImageEditing = config.image_editing;
+    const existingCodeExecutor = config.code_executor;
     CHECKBOX_MANAGED_TOOL_KEYS.forEach(function (k) { delete config[k]; });
 
     // Check each tool checkbox
@@ -113,7 +119,12 @@ function syncToolConfigToJson(prefix = '') {
         config.create_agent = true;
     }
     if (codeExecutor && codeExecutor.checked) {
-        config.code_executor = true;
+        // Keep its settings (timeout) as they were
+        const runIn = document.getElementById(prefix + 'CodeExecutorRunIn');
+        const where = runIn ? runIn.value : _codeRunsIn(existingCodeExecutor);
+        config.code_executor = existingCodeExecutor && _codeRunsIn(existingCodeExecutor) === where
+            ? existingCodeExecutor
+            : Object.assign({}, typeof existingCodeExecutor === 'object' ? existingCodeExecutor : null, { run_in: where });
     }
     if (imageDataExtraction && imageDataExtraction.checked) {
         if (imageDataExtractionModel && imageDataExtractionModel.value) {
@@ -223,7 +234,22 @@ function handleShopChange(prefix) {
  */
 function handleCodeExecutorChange(prefix) {
     syncToolConfigToJson(prefix);
+    updateCodeExecutorRunIn(prefix);
     updateCodeExecutorWidgetWarning(prefix);
+}
+
+/** Shows where the code runs, and what is wrong with that */
+function updateCodeExecutorRunIn(prefix) {
+    const container = document.getElementById(prefix + 'CodeExecutorRunInContainer');
+    if (!container) return;
+    container.hidden = !document.getElementById(prefix + 'CodeExecutor').checked;
+    const onServer = document.getElementById(prefix + 'CodeExecutorRunIn').value === 'server';
+    const state = container.dataset.sandbox;
+    document.getElementById(prefix + 'CodeExecutorSandboxHint').hidden = onServer;
+    document.getElementById(prefix + 'CodeExecutorServerWarning').hidden = !onServer;
+    const warning = document.getElementById(prefix + 'CodeExecutorSandboxWarning');
+    warning.hidden = onServer || state === 'running';
+    warning.querySelectorAll('[data-sandbox-state]').forEach(el => { el.hidden = el.dataset.sandboxState !== state; });
 }
 
 let _widgetKeyAgentsPromise = null;
@@ -310,6 +336,9 @@ function syncJsonToToolConfig(prefix = '') {
         if (createAgent) createAgent.checked = !!config.create_agent;
         if (codeExecutor) {
             codeExecutor.checked = !!config.code_executor;
+            const runIn = document.getElementById(prefix + 'CodeExecutorRunIn');
+            if (runIn) runIn.value = _codeRunsIn(config.code_executor);
+            updateCodeExecutorRunIn(prefix);
             updateCodeExecutorWidgetWarning(prefix);
         }
         const shop = document.getElementById(prefix + 'Shop');
@@ -693,6 +722,13 @@ function setupToolListeners(prefix) {
     if (projectSelect) {
         projectSelect.addEventListener('change', function() {
             loadKnowledgeChoices(prefix);
+        });
+    }
+
+    const runInSelect = document.getElementById(prefix + 'CodeExecutorRunIn');
+    if (runInSelect) {
+        runInSelect.addEventListener('change', function() {
+            handleCodeExecutorChange(prefix);
         });
     }
 

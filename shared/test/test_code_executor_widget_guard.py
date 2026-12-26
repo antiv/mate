@@ -46,7 +46,7 @@ class TestCodeExecutorWidgetGuard(unittest.TestCase):
 
         self.factory = ToolFactory()
         self.config = {"name": "agent_with_executor",
-                       "tool_config": json.dumps({"code_executor": True, "user_profile": True})}
+                       "tool_config": json.dumps({"code_executor": {"run_in": "server"}, "user_profile": True})}
 
     def tearDown(self):
         self.patcher.stop()

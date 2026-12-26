@@ -88,8 +88,9 @@ What the image and the compose file set up:
 - `./data` and `./artifacts` mounted as volumes, for the SQLite database and for
   files agents produce.
 - A second service, `sandbox`, for the code agents run: four containers without a network
-  that together take about 35 MB while idle. See [The sandbox](sandbox.md). Nothing uses it
-  yet, so it can be left out: `docker compose up --build --scale sandbox=0`.
+  that together take about 35 MB while idle. See [The sandbox](sandbox.md), also
+  for a MATE that isn't started by Compose, such as an application in Dokploy. If no agent
+  runs code, leave it out with `SANDBOX_REPLICAS=0` in `.env`.
 - The `docs/` folder is copied into the image, so the Documentation page works.
 - `.env` is passed to the container with `env_file`, so LLM keys and other settings
   in it reach the app. The image does not contain `.env`. Values in the compose file's

@@ -170,14 +170,17 @@ On each runtime:
 `scripts_allowed(config)` is true when the agent's `tool_config` has `code_executor`
 (not `false`) and `ToolFactory.code_executor_allowed(config)` lets it run code: its
 workspace has `FEATURE_CODE` (`may_use`), no widget key names it or an agent above it,
-unless `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` is set, and no client app reaches it. The code executor's own creator asks the
+unless `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` is set, no client app reaches it, and there is a
+sandbox if its code runs there. The code executor's own creator asks the
 same method, so the two can't drift apart. Giving an agent the code executor is a
 platform-only change (`platform_only.features_added`). A skill with no scripts
 offers no `run_skill_script`.
 
-`run_script(skill, file_path, argv, timeout)`:
+`run_script(skill, file_path, argv, timeout, agent_name, where)` finds the script in
+`skill.resources.scripts`, with or without `scripts/`. When the agent's code runs in
+[the sandbox](sandbox.md) (`sandbox.run_in`), it sends the skill's files there and runs the
+script beside them with `python` or `bash`. On the server it:
 
-- finds the script in `skill.resources.scripts`, with or without `scripts/`;
 - picks the interpreter by extension: `.py` is `sys.executable`, `.sh` and `.bash`
   are `bash`; anything else is an error;
 - writes the skill's references, assets and scripts into a new
@@ -188,8 +191,7 @@ offers no `run_skill_script`.
 - runs it with `code_executor_tools.run_capped`: the agent's `configured_timeout`
   and the executor's output cap.
 
-A script still runs as the server's user, with its filesystem and network: this is
-the code executor's trust, not a sandbox. `run_skill_script` is an ordinary tool name
+On the server a script runs as the server's user, with its filesystem and network. `run_skill_script` is an ordinary tool name
 for `require_confirmation` and its rules on both runtimes.
 
 Saving and changing:

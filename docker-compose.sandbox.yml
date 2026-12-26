@@ -1,0 +1,27 @@
+# Runs agents' code, apart from MATE: documents/design/code-sandbox.md.
+# docker-compose.yml starts it too. On its own this file is for a MATE started another way,
+# such as an application in Dokploy: MATE then mounts the volume mate-sandbox at
+# /run/mate-sandbox, on the same host. See docs/dev/sandbox.md.
+services:
+  # Each container takes one run and starts again; SANDBOX_REPLICAS is how many run at once.
+  sandbox:
+    build: ./sandbox
+    network_mode: none
+    read_only: true
+    restart: always
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+    cpus: 1
+    tmpfs: ["/work:size=100m,mode=1777,exec"]
+    volumes:
+      - sandbox:/run/sandbox/sockets
+    deploy:
+      replicas: ${SANDBOX_REPLICAS:-4}
+
+volumes:
+  sandbox:
+    name: mate-sandbox

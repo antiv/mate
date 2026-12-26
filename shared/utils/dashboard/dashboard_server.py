@@ -4617,6 +4617,9 @@ class DashboardServer:
         # ...and the wizard's and the shop's pages only when they are in use
         from shared.utils.features_in_use import in_use
         self.templates.env.globals["features_in_use"] = in_use
+        # ...and an agent's page says when its code has no sandbox to run in
+        from shared.utils import sandbox
+        self.templates.env.globals["sandbox_state"] = sandbox.state
 
         # Mount static files
         self.app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")

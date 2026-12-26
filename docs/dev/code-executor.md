@@ -18,11 +18,19 @@ The Code Executor tool allows agents to write and run Python scripts (and shell 
 
 ## Tools Provided
 
-When enabled, the agent receives two tools:
+When enabled, the agent receives two tools. Where they run is the agent's setting `code_executor.run_in`:
+
+| `run_in` | |
+|---|---|
+| `sandbox`, or nothing | In [the sandbox](sandbox.md): a container without a network, the server's environment or its files. On an installation without one the agent doesn't get the tools, and its page and the log say so |
+| `server` | On the server, as the server's user. Agents that had the tool before 2.7 have this, by migration V088, until a platform administrator changes it |
+
+`sandbox.run_in(tool_config)` reads it. An imported agent, one from a template, or an older
+version that is restored has no `run_in`, so its code runs in the sandbox.
 
 ### `execute_python_code`
 
-Writes Python source code to a temporary file (`script.py`) in a temporary directory (`mate_exec_*`) and executes it via subprocess.
+Runs Python source code: `script.py` in the sandbox's `/work`, or, on the server, in a temporary directory (`mate_exec_*`).
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -48,11 +56,11 @@ Empty code returns only `status` and `error_message`:
 }
 ```
 
-An exception adds `"exit_code": -1, "timed_out": false` to that. A timeout returns `"status": "error"` with `stdout` empty, the timeout message in `stderr`, `"exit_code": -1` and `"timed_out": true`.
+An exception, or a sandbox that is busy or stopped, adds `"exit_code": -1, "timed_out": false` to that. A timeout returns `"status": "error"` with `stdout` empty, the timeout message in `stderr`, `"exit_code": -1` and `"timed_out": true`.
 
 ### `execute_shell_command`
 
-Runs an arbitrary shell command in the server's working directory.
+Runs a shell command: with `bash` in the sandbox's `/work`, or, on the server, with `sh` in the server's working directory.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -68,9 +76,10 @@ Runs an arbitrary shell command in the server's working directory.
 1. Open the agent in the Dashboard
 2. Click **Tool Configuration**
 3. Check the **Code Executor** checkbox
-4. Click **Save**
+4. Under **Code runs**, leave **In the sandbox** or choose **On the server**
+5. Click **Save**
 
-*Note:* Saving Tool Configuration in the dashboard writes `code_executor = true` (`static/js/agent-tools.js`), which resets any custom timeout configured via raw JSON back to the 30-second default.
+The page keeps the agent's `timeout`, and warns when the installation has no sandbox, when the sandbox isn't running, and what code on the server can read.
 
 ### Enable via `tool_config` JSON
 
@@ -80,12 +89,13 @@ Runs an arbitrary shell command in the server's working directory.
 }
 ```
 
-With a custom default timeout (seconds):
+`false` is off. With a custom default timeout (seconds), on the server:
 
 ```json
 {
   "code_executor": {
-    "timeout": 60
+    "timeout": 60,
+    "run_in": "server"
   }
 }
 ```
@@ -105,16 +115,16 @@ WHERE name = 'my_agent';
 | Max timeout | 120 seconds |
 | Default timeout | 30 seconds |
 | Max output size | 50,000 characters (stdout/stderr each) |
-| Execution directory | Temp directory (`mate_exec_*`) for Python; server working directory for shell |
-| Python binary | `python` (the first `python` on `PATH`, not necessarily `sys.executable`) |
 
-Scripts get the packages of that `python`, which is the server's own environment only if its `python` comes first on `PATH`. Both tools inherit the server's environment variables (minus any sandboxing you add at the infrastructure level).
+The sandbox has [more limits](sandbox.md#limits), and nothing is kept there between two calls.
+
+On the server, Python is the first `python` on `PATH`, not necessarily `sys.executable`. Scripts get the packages of that `python`, which is the server's own environment only if its `python` comes first on `PATH`. Both tools inherit the server's environment variables there.
 
 ### Never on a public agent
 
-This tool is not a sandbox. Enabling it on an agent grants host code execution to anyone who can prompt that agent, running as the server user with the server's environment and full filesystem and network access.
+On the server this tool is not a sandbox. There it grants host code execution to anyone who can prompt that agent, running as the server user with the server's environment and full filesystem and network access.
 
-MATE enforces two strict protections against exposure. The first: **an agent that has a widget API key, or that is below one that has, does not receive the code executor tools.** Below means a sub-agent at any depth, or a node of a graph (`workspaces.agents_above`). A widget key makes the agent promptable by anonymous visitors on an embedding site, which would turn the executor into remote shell access for the public internet. The refusal is logged at load time, and the dashboard modal (`templates/dashboard/modals/config_modals.html` / `static/js/agent-tools.js`) warns when you tick the box on an agent with a key of its own.
+MATE enforces two strict protections against exposure, wherever the code runs. The first: **an agent that has a widget API key, or that is below one that has, does not receive the code executor tools.** Below means a sub-agent at any depth, or a node of a graph (`workspaces.agents_above`). A widget key makes the agent promptable by anonymous visitors on an embedding site, which would turn the executor into remote shell access for the public internet. The refusal is logged at load time, and the dashboard modal (`templates/dashboard/modals/config_modals.html` / `static/js/agent-tools.js`) warns when you tick the box on an agent with a key of its own.
 
 The second: **an agent that a client app may call, or that is below such an agent (a sub-agent at any depth, or a node of a graph), does not receive them either.** Anyone can take an [app key](../user/app-keys.md) out of an app. The App keys page refuses an agent whose tree runs code, and `ToolFactory._agent_in_client_app` refuses the tools to one that got the executor afterwards. No variable skips this check. To use the executor, take the agent out of the app.
 
@@ -141,10 +151,12 @@ Always print your final results to stdout.
 
 ## Architecture Notes
 
+These are about code on the server:
+
 - For Python executions, a temp directory (`mate_exec_*`) is created and `script.py` is written to it. Cleanup removes `script.py` and attempts `os.rmdir(tmp_dir)`. If the script wrote additional files into that directory, `rmdir` fails silently and the temporary folder remains on disk.
 - Shell commands run directly with `shell=True` in the server's working directory without a temporary folder.
 - `execute_python_code` runs with `os.environ` plus `PYTHONDONTWRITEBYTECODE=1`; `execute_shell_command` passes no `env`, so the shell gets `os.environ` unchanged.
 - Timed-out processes trigger a timeout error. For `execute_shell_command`, only the spawned `/bin/sh` shell process is killed; child processes it launched can continue running in the background.
 - `run_capped(argv, timeout, cwd, env)` runs a command without a shell under the same timeout and output cap; a skill's scripts run through it (`skill_tools.run_script`). `configured_timeout(tool_config)` reads the agent's `timeout` for both.
-- For production deployments, consider running the executor in a restricted container or dedicated sandboxed runtime.
+- Prefer the sandbox. Code on the server can read `MATE_SECRET_KEY`, so an agent tree with such an agent gets no [connected accounts](connected-accounts.md).
 

@@ -209,7 +209,7 @@ class TestRuntimes(_Workspaces):
 
     def _with_code(self, **changes) -> Dict[str, Any]:
         config = self._config()
-        config["tool_config"] = json.dumps({"skills": [self.skill], "code_executor": True})
+        config["tool_config"] = json.dumps({"skills": [self.skill], "code_executor": {"run_in": "server"}})
         return {**config, **changes}
 
     def test_adk_runs_a_script_of_an_agent_with_the_code_executor(self):
@@ -227,7 +227,7 @@ class TestRuntimes(_Workspaces):
 
     def _script_toolset(self, require_confirmation: Any) -> Any:
         config = self._with_code()
-        config["tool_config"] = json.dumps({"skills": [self.skill], "code_executor": True,
+        config["tool_config"] = json.dumps({"skills": [self.skill], "code_executor": {"run_in": "server"},
                                             "require_confirmation": require_confirmation})
         with patch.object(ToolFactory, "_agent_has_widget_key", return_value=False):
             (toolset,) = [t for t in ToolFactory().create_tools(config) if type(t).__name__ == "_MateSkills"]

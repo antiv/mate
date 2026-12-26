@@ -188,6 +188,39 @@ class TestMigrationsOnDatabase(unittest.TestCase):
             self.assertEqual(db.execute(text("SELECT tool_config FROM agents_config WHERE name = 'creative_agent'"))
                              .scalar(), '{"image_tools": {"model": "gpt-image-1"}}')
 
+    def test_agents_with_the_code_executor_stay_on_the_server(self) -> None:
+        """V088: their code runs on the server until an administrator chooses the sandbox."""
+        self._migrate(up_to=87)
+        stored = {
+            "none": None,
+            "empty": "",
+            "broken": '{"code_executor": tru',
+            "a_list": '["code_executor"]',
+            "without": '{"browser": true}',
+            "off": '{"code_executor": false}',
+            "null": '{"code_executor": null}',
+            "on": '{"browser": true, "code_executor": true}',
+            "empty_settings": '{"code_executor": {}}',
+            "timeout": '{\n  "code_executor": {"timeout": 60},\n  "note": "\u0107 \\u0107"\n}',
+        }
+        with self.engine.begin() as db:
+            project = db.execute(text("SELECT MIN(id) FROM projects")).scalar()
+            for name, tool_config in stored.items():
+                db.execute(text("INSERT INTO agents_config (name, type, model_name, project_id, tool_config) "
+                                "VALUES (:name, 'llm', 'openrouter/x/y', :project, :tool_config)"),
+                           {"name": f"v88_{name}", "project": project, "tool_config": tool_config})
+        self._migrate()
+        with self.engine.connect() as db:
+            found = {name[len("v88_"):]: value for name, value in db.execute(text(
+                "SELECT name, tool_config FROM agents_config WHERE name LIKE 'v88_%'"))}
+        changed = {name: json.loads(found.pop(name)) for name in ("on", "empty_settings", "timeout")}
+        self.assertEqual(changed, {
+            "on": {"browser": True, "code_executor": {"run_in": "server"}},
+            "empty_settings": {"code_executor": {"run_in": "server"}},
+            "timeout": {"code_executor": {"timeout": 60, "run_in": "server"}, "note": "\u0107 \u0107"},
+        })
+        self.assertEqual(found, {name: stored[name] for name in found})
+
     def test_the_hand_over_table(self) -> None:
         """V074 on this database (#587, 5): one open hand-over per conversation, any number
         of ended ones, and the first operator to take one wins."""

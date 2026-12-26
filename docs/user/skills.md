@@ -222,13 +222,16 @@ arguments the agent gives:
 
 - in a new folder holding the skill's files, so a script finds `references/` and
   `assets/` beside it; the folder is removed afterwards;
-- without the server's environment variables, so it doesn't see their keys;
+- where the agent's code executor runs its code: in the
+  [sandbox](tools-and-mcp.md#where-an-agents-code-runs), which has no network, or on the
+  server, without its environment variables;
 - with the code executor's time limit (30 seconds, or the agent's `timeout`, at most
   120) and output limit.
 
-That is not a sandbox. A script runs as the server's user and can read and write what
-that user can, as code from the code executor can. Read a skill's scripts before you
-save it. To approve each run, add `run_skill_script` to the agent's
+On the server that is no protection: a script runs as the server's user and can read and
+write what that user can, as code from the code executor can. In the sandbox a script finds
+only [some packages](../dev/sandbox.md#other-packages), and one that needs the network fails.
+Read a skill's scripts before you save it. To approve each run, add `run_skill_script` to the agent's
 [approval settings](tools-and-mcp.md#ask-before-a-tool-runs).
 
 ## Edit a skill

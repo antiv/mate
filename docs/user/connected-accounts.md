@@ -85,8 +85,8 @@ The server needs:
   stored encrypted.
 - **`MATE_PUBLIC_URL`,** MATE's `https` address: the service sends people back there. On your
   own computer, at `http://localhost`, it can stay empty.
-- **An agent without the code executor,** its sub-agents too: code on the server could read
-  the key.
+- **An agent whose code doesn't run on the server,** its sub-agents too: that code could read
+  the key. The code executor [in the sandbox](tools-and-mcp.md#where-an-agents-code-runs) is fine.
 
 | Field of `auth` | |
 |---|---|

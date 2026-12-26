@@ -17,10 +17,10 @@ adds nothing and adk_inject_state puts no session state into the text.
 
 Scripts can be read by any agent, and run (run_skill_script) only by an agent that has
 the code executor and may use it (ToolFactory.code_executor_allowed: its workspace has
-the platform's code feature, and no widget key names it). They run as the code
-executor's code does, with its timeout and output caps, in a folder holding the
-skill's files, without the server's environment. That is not a sandbox: a script
-can still read and write whatever the server's user can.
+the platform's code feature, and no widget key names it). They run where the code
+executor's code does (sandbox.run_in), with its timeout and output caps, in a folder
+holding the skill's files. On the server they get none of its environment, but that is
+not a sandbox: a script can still read and write whatever the server's user can.
 """
 
 import json
@@ -30,6 +30,8 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from .. import sandbox
 
 logger = logging.getLogger(__name__)
 
@@ -99,10 +101,11 @@ def _script_env(home: str) -> Dict[str, str]:
     return env
 
 
-def run_script(skill: Any, file_path: str, argv: List[str], timeout: int, agent_name: str = "unknown") -> Dict[str, Any]:
+def run_script(skill: Any, file_path: str, argv: List[str], timeout: int, agent_name: str = "unknown",
+               where: str = sandbox.SERVER) -> Dict[str, Any]:
     """Runs one of the skill's scripts, scripts/<name>.py, .sh or .bash, with argv after
-    it. The skill's files are written to a new folder, the script's working folder,
-    which is removed afterwards."""
+    it, in the sandbox or on the server (where). The skill's files are written to a new
+    folder, the script's working folder, which is removed afterwards."""
     rest = file_path[len("scripts/"):] if file_path.startswith("scripts/") else file_path
     script = skill.resources.scripts.get(rest)
     if script is None:
@@ -111,6 +114,15 @@ def run_script(skill: Any, file_path: str, argv: List[str], timeout: int, agent_
     interpreter = _INTERPRETERS.get(rest.rsplit(".", 1)[-1].lower() if "." in rest else "")
     if interpreter is None:
         return {"error": f"{file_path} can't be run: a script ends in .py, .sh or .bash."}
+    command = [f"scripts/{rest}", *[str(a) for a in argv]]
+    if where == sandbox.SANDBOX:
+        logger.info("Agent %s runs %s of skill %s in the sandbox", agent_name, file_path, skill.name)
+        files = {f"{folder}/{path}": content if isinstance(content, bytes) else str(content).encode()
+                 for folder, contents in (("references", skill.resources.references),
+                                          ("assets", skill.resources.assets),
+                                          ("scripts", skill.resources.scripts))
+                 for path, content in contents.items()}
+        return sandbox.run(files, ["python" if interpreter == sys.executable else interpreter, *command], timeout)
     from .code_executor_tools import run_capped
 
     with tempfile.TemporaryDirectory(prefix="mate_skill_") as tmp:
@@ -127,7 +139,7 @@ def run_script(skill: Any, file_path: str, argv: List[str], timeout: int, agent_
                 else:
                     target.write_text(str(content), encoding="utf-8")
         logger.info("Agent %s runs %s of skill %s", agent_name, file_path, skill.name)
-        return run_capped([interpreter, f"scripts/{rest}", *[str(a) for a in argv]], timeout,
+        return run_capped([interpreter, *command], timeout,
                           cwd=str(root), env=_script_env(tmp))
 
 
@@ -207,6 +219,7 @@ def create_skill_tools_from_config(config: Dict[str, Any]) -> List[Any]:
 
     scripts = any(skill.resources.scripts for skill in skills) and scripts_allowed(config)
     timeout = configured_timeout(config.get("tool_config"))
+    where = sandbox.run_in(config.get("tool_config"))
 
     class _MateSkills(SkillToolset):
         # ADK offers scripts whenever the agent has an ADK code executor; here, only
@@ -232,7 +245,7 @@ def create_skill_tools_from_config(config: Dict[str, Any]) -> List[Any]:
                         "error_code": "INVALID_ARGUMENTS"}
             argv = _build_script_cli_args(script_args, short_options, positional)
             return await asyncio.to_thread(run_script, skill, args.get("file_path") or "", argv, timeout,
-                                           agent_name)
+                                           agent_name, where)
 
     logger.info("Agent %s has %d skill(s)%s: %s", agent_name, len(skills), " with scripts" if scripts else "",
                 ", ".join(s.name for s in skills))
@@ -285,6 +298,7 @@ def langgraph_skill_tools(skills: List[Any], config: Optional[Dict[str, Any]] = 
     if config and any(skill.resources.scripts for skill in skills) and scripts_allowed(config):
         from .code_executor_tools import configured_timeout
         timeout = configured_timeout(config.get("tool_config"))
+        where = sandbox.run_in(config.get("tool_config"))
         agent_name = config.get("name", "unknown")
 
         def run_skill_script(skill_name: str, file_path: str, args: Optional[List[str]] = None) -> Dict[str, Any]:
@@ -296,7 +310,7 @@ def langgraph_skill_tools(skills: List[Any], config: Optional[Dict[str, Any]] = 
                 return {"error": f"There is no skill named {skill_name}. Call list_skills for the names."}
             if args is not None and not isinstance(args, list):
                 return {"error": "args is a list of strings."}
-            return run_script(skill, file_path or "", args or [], timeout, agent_name)
+            return run_script(skill, file_path or "", args or [], timeout, agent_name, where)
 
         tools.append(run_skill_script)
     return tools

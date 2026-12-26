@@ -65,7 +65,7 @@ There you can:
   wrote cannot act as you in MATE, read your session, or change the page.
 
 Running code in the panel is separate from the agent's own Code Executor tool, which
-runs on the server.
+[runs in a sandbox of its own or on the server](tools-and-mcp.md#where-an-agents-code-runs).
 
 ## The browser panel
 

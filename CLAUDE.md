@@ -117,6 +117,7 @@ The same applies to everything posted on GitHub: PR descriptions, issues, commen
 | `BROWSER_ALLOW_PRIVATE_NETWORK` | Let the server-side browser and knowledge site crawls load private/loopback addresses (blocked by default, in the Default workspace too) |
 | `OUTBOUND_ALLOW_PRIVATE_NETWORK` | Let workspaces other than Default reach private/loopback addresses from webhooks, MCP servers and model endpoints (blocked by default) |
 | `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` | Allow `code_executor` on an agent that has a widget key (refused by default — it is not a sandbox) |
+| `MATE_SANDBOX` | `docker`: each run of agents' code gets a container from `docker run`, for a MATE started outside Docker. Unset: the `sandbox` service, where there is one |
 | `WIDGET_LEGACY_ADMIN_KEY` | Transitional: let the public widget key work on `/widget/api` admin routes |
 | `ADK_HOST` / `ADK_PORT` | ADK server address (default `127.0.0.1:8001`) |
 | `ARTIFACT_SERVICE` | `local_folder`, `supabase`, or `s3` |

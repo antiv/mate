@@ -2,7 +2,8 @@
 
 ``run`` sends one request to a container of the ``sandbox`` service (``sandbox/runner.py``)
 over a unix socket in a folder the two share. Each container takes one request and starts
-again. The design is ``documents/design/code-sandbox.md``.
+again. With ``MATE_SANDBOX=docker``, for development, it starts a container for each run with
+``docker run`` instead. The design is ``documents/design/code-sandbox.md``.
 """
 
 import base64
@@ -10,9 +11,12 @@ import glob
 import json
 import logging
 import os
+import shutil
 import socket
 import struct
+import subprocess
 import time
+import uuid
 from typing import Any, Dict, List, Mapping, Optional
 
 logger = logging.getLogger(__name__)
@@ -27,14 +31,59 @@ MAX_ANSWER_BYTES = 4 * 1024 * 1024
 # What the runner may need beyond the code's own time: writing the files, reading the output
 GRACE_SECONDS = 30
 
+IMAGE = "mate-sandbox"  # for MATE_SANDBOX=docker: docker build -t mate-sandbox sandbox
+# The service's settings in docker-compose.sandbox.yml, for one run
+DOCKER_RUN = [
+    "docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
+    "--cap-drop", "ALL", "--cap-add", "SETUID", "--cap-add", "SETGID", "--cap-add", "KILL",
+    "--security-opt", "no-new-privileges:true", "--memory", "1g", "--memory-swap", "1g",
+    "--pids-limit", "128", "--cpus", "1", "--tmpfs", "/work:size=100m,mode=1777,exec"]
+
+SANDBOX, SERVER = "sandbox", "server"
+
+
+def run_in(tool_config: Any) -> Optional[str]:
+    """Where an agent's code runs, by its tool_config (a dict or its JSON): SERVER when
+    code_executor.run_in says so, SANDBOX otherwise, None without the code executor."""
+    if isinstance(tool_config, str):
+        try:
+            tool_config = json.loads(tool_config) if tool_config.strip() else None
+        except ValueError:
+            return None
+    settings = tool_config.get("code_executor") if isinstance(tool_config, dict) else None
+    if settings is None or settings is False:
+        return None
+    return SERVER if isinstance(settings, dict) and settings.get("run_in") == SERVER else SANDBOX
+
+
+def _by_docker_run() -> bool:
+    return os.getenv("MATE_SANDBOX", "").strip().lower() == "docker"
+
+
+def installed() -> bool:
+    """Whether this installation has a sandbox, running or not."""
+    if _by_docker_run():
+        # In a container, MATE would need the Docker socket, and with it the host
+        return not os.path.exists("/.dockerenv") and shutil.which("docker") is not None
+    return os.path.isdir(SOCKETS)
+
 
 def available() -> bool:
     """Whether this installation has a sandbox that runs. Its containers may all be busy. One
     that was stopped counts for up to three minutes more."""
+    if _by_docker_run():
+        return installed()
     try:
         return time.time() - os.stat(os.path.join(SOCKETS, "alive")).st_mtime < ALIVE_SECONDS
     except OSError:
         return False
+
+
+def state() -> str:
+    """For an agent's page: "running", "stopped" or "missing"."""
+    if not installed():
+        return "missing"
+    return "running" if available() else "stopped"
 
 
 def _error(message: str) -> Dict[str, Any]:
@@ -84,10 +133,38 @@ def run(files: Mapping[str, bytes], argv: List[str], timeout: int) -> Dict[str, 
         "files": {name: base64.b64encode(content).decode() for name, content in files.items()},
         "argv": argv, "timeout": timeout}).encode()
 
+    if _by_docker_run():
+        return _answered(_docker_run(request, timeout), timeout)
+    return _answered(_service_run(request, timeout), timeout)
+
+
+def _docker_run(request: bytes, timeout: int) -> Dict[str, Any]:
+    name = f"mate-sandbox-{uuid.uuid4().hex}"
+    try:
+        done = subprocess.run(
+            [*DOCKER_RUN, "--name", name, IMAGE, "python", "-I", "/runner.py", "--stdin"],
+            input=struct.pack("!I", len(request)) + request, capture_output=True,
+            timeout=timeout + GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "kill", name], capture_output=True)
+        return {"error": "The sandbox stopped before it answered."}
+    except OSError as error:
+        return {"error": f"Docker didn't start: {error}"}
+    try:
+        return json.loads(done.stdout[4:])
+    except ValueError:
+        problem = done.stderr.decode(errors="replace").strip()
+        logger.error("The sandbox didn't answer: %s", problem)
+        if "No such image" in problem:
+            return {"error": f"There is no image {IMAGE}. Build it: docker build -t {IMAGE} sandbox"}
+        return {"error": "The sandbox stopped before it answered."}
+
+
+def _service_run(request: bytes, timeout: int) -> Dict[str, Any]:
     give_up = time.monotonic() + WAIT_SECONDS
     while (connection := _take()) is None:
         if time.monotonic() > give_up:
-            return _error("The sandbox is busy. Try again in a moment.")
+            return {"error": "The sandbox is busy. Try again in a moment."}
         time.sleep(0.1)
 
     with connection:
@@ -98,11 +175,13 @@ def run(files: Mapping[str, bytes], argv: List[str], timeout: int) -> Dict[str, 
             size, = struct.unpack("!I", _receive(connection, 4, deadline))
             if size > MAX_ANSWER_BYTES:
                 raise ValueError(f"an answer of {size} bytes")
-            answer = json.loads(_receive(connection, size, deadline))
+            return json.loads(_receive(connection, size, deadline))
         except (OSError, EOFError, ValueError) as error:
             logger.error("The sandbox didn't answer: %r", error)
-            return _error("The sandbox stopped before it answered.")
+            return {"error": "The sandbox stopped before it answered."}
 
+
+def _answered(answer: Dict[str, Any], timeout: int) -> Dict[str, Any]:
     if "error" in answer:
         return _error(answer["error"])
     if answer["timed_out"]:

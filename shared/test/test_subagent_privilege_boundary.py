@@ -100,7 +100,7 @@ class TestWidgetExposureIsInherited(unittest.TestCase):
         with patch("shared.utils.tools.tool_factory.ToolFactory._agent_has_widget_key",
                    return_value=True):
             tools, assigned = _build_subagent_tools(
-                ["code_executor"], parent(code_executor=True))
+                ["code_executor"], parent(code_executor={"run_in": "server"}))
         self.assertNotIn("code_executor", assigned)
         self.assertNotIn("execute_shell_command", tool_names(tools))
 
@@ -109,7 +109,7 @@ class TestWidgetExposureIsInherited(unittest.TestCase):
         with patch("shared.utils.tools.tool_factory.ToolFactory._agent_has_widget_key",
                    return_value=False):
             tools, assigned = _build_subagent_tools(
-                ["code_executor"], parent(code_executor=True))
+                ["code_executor"], parent(code_executor={"run_in": "server"}))
         self.assertIn("code_executor", assigned)
         self.assertIn("execute_shell_command", tool_names(tools))
 
@@ -172,7 +172,7 @@ class TestChildKeepsParentSafeguards(unittest.TestCase):
         from google.adk.tools.function_tool import FunctionTool
         tools, _ = _build_subagent_tools(
             ["code_executor"],
-            parent(code_executor=True, require_confirmation=["execute_python_code"]))
+            parent(code_executor={"run_in": "server"}, require_confirmation=["execute_python_code"]))
         wrapped = [t for t in tools if getattr(t, "name", None) == "execute_python_code"]
         self.assertEqual(len(wrapped), 1)
         self.assertIsInstance(wrapped[0], FunctionTool)

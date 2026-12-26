@@ -107,7 +107,7 @@ function updateToolConfigSummary(prefix) {
         tools.push(Array.isArray(ids) && ids.length ? `knowledge(${ids.length} source${ids.length === 1 ? '' : 's'})` : 'knowledge');
     }
     if (parsed.code_executor) {
-        tools.push('code_executor');
+        tools.push(parsed.code_executor.run_in === 'server' ? 'code_executor(server)' : 'code_executor');
     }
     if (parsed.client_tools === true) {
         tools.push('client_tools');
@@ -471,6 +471,11 @@ function resetToolConfig(prefix) {
     if (shopHint) shopHint.hidden = true;
     const saHint = document.getElementById(prefix + 'SubagentDelegationHint');
     if (saHint) saHint.hidden = true;
+    const runIn = document.getElementById(prefix + 'CodeExecutorRunIn');
+    if (runIn) {
+        runIn.value = 'sandbox';
+        updateCodeExecutorRunIn(prefix);
+    }
     const ctHint = document.getElementById(prefix + 'ClientToolsHint');
     if (ctHint) ctHint.hidden = true;
     const imageModelContainer = document.getElementById(prefix + 'ImageModelContainer');
