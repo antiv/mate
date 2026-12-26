@@ -225,6 +225,34 @@ class TestRuntimes(_Workspaces):
         result = responses["run_skill_script"]
         self.assertEqual((result["status"], result["stdout"], result["exit_code"]), ("success", "ran\n", 0))
 
+    def test_a_script_in_the_sandbox_takes_and_returns_files(self):
+        import inspect
+        from shared.utils import sandbox
+        answer = {"status": "success", "stdout": "", "stderr": "", "exit_code": 0, "timed_out": False}
+        config = self._with_code(tool_config=json.dumps({"skills": [self.skill], "code_executor": True}))
+        with patch.object(ToolFactory, "_agent_has_widget_key", return_value=False), \
+                patch.object(sandbox, "installed", return_value=True):
+            (toolset,) = [t for t in ToolFactory().create_tools(config) if type(t).__name__ == "_MateSkills"]
+            run_on_langgraph = skill_tools.langgraph_skill_tools(
+                skill_tools.load_agent_skills([self.skill], config["project_id"]), config)[-1]
+        (tool,) = [t for t in asyncio.run(toolset.get_tools(None)) if t.name == "run_skill_script"]
+        declaration = tool._get_declaration()
+        self.assertIn("files", declaration.parameters_json_schema["properties"])
+        self.assertIn(skill_tools.FILES_NOTE, declaration.description)
+        self.assertIn(skill_tools.FILES_NOTE, run_on_langgraph.__doc__)
+        self.assertEqual(run_on_langgraph.__name__, "run_skill_script")
+        self.assertEqual(list(inspect.signature(run_on_langgraph).parameters)[:4],
+                         ["skill_name", "file_path", "args", "files"])
+
+        model = _Scripted(steps=[("run_skill_script", {"skill_name": self.skill, "file_path": "scripts/run.py"}),
+                                 ("run_skill_script", {"skill_name": self.skill, "file_path": "scripts/run.py",
+                                                       "files": ["a.csv"]})], offered={})
+        with patch.object(sandbox, "run", side_effect=lambda *_: {**answer, "files": {"a.csv": b"1"}}) as run:
+            responses = asyncio.run(self._run(Agent(name="filler", model=model, tools=[toolset])))
+        self.assertEqual(responses["run_skill_script"]["files"], ["a.csv"])
+        self.assertEqual(run.call_args.args[0]["a.csv"], b"1")
+        self.assertIn("scripts/run.py", run.call_args.args[0])
+
     def _script_toolset(self, require_confirmation: Any) -> Any:
         config = self._with_code()
         config["tool_config"] = json.dumps({"skills": [self.skill], "code_executor": {"run_in": "server"},

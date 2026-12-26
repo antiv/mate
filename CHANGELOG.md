@@ -12,9 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Connected accounts** (#672, 1.2): an MCP server with `"auth": {"type": "oauth"}` is one each person signs in to with their own account. The agent page has **Check** for it, a page of MATE's asks the person before the service does, and **Connected accounts** in the user menu lists and ends their connections. A connection also ends with the agent, the server or the person's membership, and its token is revoked at the service. It needs `MATE_SECRET_KEY` and `MATE_PUBLIC_URL`. **Agents don't use these accounts yet:** such a server is left out of every run until the next step. See `docs/user/connected-accounts.md`
 - **A sandbox for code** (#672, 2.2): `docker-compose.yml` starts a second service, `sandbox`, four small containers without a network, MATE's keys or its files. `docker-compose.sandbox.yml` starts it alone, for a MATE started another way, such as an application in Dokploy, and `MATE_SANDBOX=docker` uses the developer's own Docker for a MATE started outside it. See `docs/dev/sandbox.md`
 
+- **Files from an agent's code** (#672, 2.4), in the sandbox, on both runtimes: what the code or a skill's script saves in the folder `out`, such as a chart or a spreadsheet, appears in the conversation, up to 10 files and 20 MB from one run. The agent can name the conversation's files for a later run to use. See `docs/dev/sandbox.md`
+- **Files to download in the chats** (#672, 2.4): the Work Room, the standalone chat and the widget show a file that isn't an image as a button that downloads it. Before, only images appeared.
+
 ### Changed
 
-- **The code executor and skills' scripts run in the sandbox** (#672, 2.3), on both runtimes, for agents that get the tool from now on. **Agents that have it today go on running on the server** (V088) until a platform administrator chooses **Code runs: In the sandbox** on their page. In the sandbox the code has no network, none of the server's packages or files, and nothing is kept for the next run. An agent set to the sandbox on an installation without one doesn't get the tool; its page and the log say so. An imported agent, one made from a template and an older version restored count as set to the sandbox. An agent whose code runs in the sandbox can have servers with connected accounts.
+- **What a subagent's tools make appears in the conversation,** images too. It was lost when the subtask ended.
+- **Images an agent made stay in the widget and the standalone chat after the page is reloaded.**
+- **The code executor and skills' scripts run in the sandbox** (#672, 2.3), on both runtimes, for agents that get the tool from now on. **Agents that have it today go on running on the server** (V088) until a platform administrator chooses **Code runs: In the sandbox** on their page. In the sandbox the code has no network, none of the server's packages or files, and nothing is kept for the next run but the files it saves. An agent set to the sandbox on an installation without one doesn't get the tool; its page and the log say so. An imported agent, one made from a template and an older version restored count as set to the sandbox. An agent whose code runs in the sandbox can have servers with connected accounts.
 - **`"code_executor": false` turns the code executor off.** An agent with it written that way still had the tool.
 - **The default model is `gemini-3.5-flash-lite`** (#672, 3.1), where it was `gemini-2.5-flash`: Google limits the 2.5 models to those who used them before, so a new installation with a new Google key could fail on its first question. It answers for an agent without a model, for File Search and for subtasks. `GEMINI_MODEL` still wins, except for File Search, whose model is in the tool's own settings.
 - **Nano Banana is `gemini-3.1-flash-lite-image`** (#672, 3.1), where it was `gemini-2.5-flash-image`, which Google ends on 2027-03-15 at the earliest. This covers the choices in the dashboard, two templates, the image MCP server, agents saved with `nano-banana`, and the creative agent if it still has its first image model (V086). An agent you gave `gemini-2.5-flash-image` keeps it: give it another model before that date.
@@ -22,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - **A file's name can no longer lead to another person's files.** Someone signed in could save a file in a conversation of their own under a name with `..` in it, and so write over a file of somebody else's, if they knew its conversation's id. This was so with files kept in the local folder (the default) or in Supabase. Such names are now refused by all three stores.
+
+### Fixed
+
+- **Conversations at the same time on SQLite no longer stop the server.** On the ADK runtime, two conversations that started together could each wait for the other's database lock: nothing was answered for 30 seconds or more, the log said `database is locked`, and some usage and audit rows were lost. PostgreSQL and the LangGraph runtime were not affected.
 
 ## [2.6.0] - 2026-12-24
 

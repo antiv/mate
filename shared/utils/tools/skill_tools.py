@@ -31,7 +31,10 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from google.adk.tools.tool_context import ToolContext
+
 from .. import sandbox
+from . import sandbox_files
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +42,9 @@ KEY = "skills"
 # What an agent is offered of ADK's SkillToolset; run_skill_script is left out
 OFFERED = ["list_skills", "load_skill", "load_skill_resource"]
 SCRIPT_TOOL = "run_skill_script"
+# What the model reads of run_skill_script when it runs in the sandbox
+FILES_NOTE = ("What the script saves in the folder out of its working folder is given to the person; "
+              "the answer names those files.")
 _FOLDERS = ("references", "assets", "scripts")
 _INTERPRETERS = {"py": sys.executable, "sh": "bash", "bash": "bash"}
 
@@ -101,28 +107,46 @@ def _script_env(home: str) -> Dict[str, str]:
     return env
 
 
-def run_script(skill: Any, file_path: str, argv: List[str], timeout: int, agent_name: str = "unknown",
-               where: str = sandbox.SERVER) -> Dict[str, Any]:
-    """Runs one of the skill's scripts, scripts/<name>.py, .sh or .bash, with argv after
-    it, in the sandbox or on the server (where). The skill's files are written to a new
-    folder, the script's working folder, which is removed afterwards."""
+def _command(skill: Any, file_path: str, argv: List[str]) -> List[str]:
+    """What runs one of the skill's scripts, scripts/<name>.py, .sh or .bash, with argv after
+    it; ValueError when it can't be run."""
     rest = file_path[len("scripts/"):] if file_path.startswith("scripts/") else file_path
     script = skill.resources.scripts.get(rest)
     if script is None:
-        return {"error": f"The skill {skill.name} has no script {file_path}. Its scripts: "
-                         f"{', '.join('scripts/' + p for p in skill.resources.scripts) or 'none'}."}
+        raise ValueError(f"The skill {skill.name} has no script {file_path}. Its scripts: "
+                         f"{', '.join('scripts/' + p for p in skill.resources.scripts) or 'none'}.")
     interpreter = _INTERPRETERS.get(rest.rsplit(".", 1)[-1].lower() if "." in rest else "")
     if interpreter is None:
-        return {"error": f"{file_path} can't be run: a script ends in .py, .sh or .bash."}
-    command = [f"scripts/{rest}", *[str(a) for a in argv]]
-    if where == sandbox.SANDBOX:
-        logger.info("Agent %s runs %s of skill %s in the sandbox", agent_name, file_path, skill.name)
-        files = {f"{folder}/{path}": content if isinstance(content, bytes) else str(content).encode()
-                 for folder, contents in (("references", skill.resources.references),
-                                          ("assets", skill.resources.assets),
-                                          ("scripts", skill.resources.scripts))
-                 for path, content in contents.items()}
-        return sandbox.run(files, ["python" if interpreter == sys.executable else interpreter, *command], timeout)
+        raise ValueError(f"{file_path} can't be run: a script ends in .py, .sh or .bash.")
+    return [interpreter, f"scripts/{rest}", *[str(a) for a in argv]]
+
+
+async def run_script_in_sandbox(skill: Any, file_path: str, argv: List[str], timeout: int, agent_name: str,
+                                tool_context: Any, names: Optional[List[str]] = None) -> Dict[str, Any]:
+    """run_script in the sandbox, with the conversation's files of these names in the script's
+    working folder. What the script leaves in its folder out is saved in the conversation."""
+    try:
+        interpreter, *command = _command(skill, file_path, argv)
+    except ValueError as error:
+        return {"error": str(error)}
+    logger.info("Agent %s runs %s of skill %s in the sandbox", agent_name, file_path, skill.name)
+    files = {f"{folder}/{path}": content if isinstance(content, bytes) else str(content).encode()
+             for folder, contents in (("references", skill.resources.references),
+                                      ("assets", skill.resources.assets),
+                                      ("scripts", skill.resources.scripts))
+             for path, content in contents.items()}
+    return await sandbox_files.run(files, ["python" if interpreter == sys.executable else interpreter, *command],
+                                   timeout, tool_context, names)
+
+
+def run_script(skill: Any, file_path: str, argv: List[str], timeout: int,
+               agent_name: str = "unknown") -> Dict[str, Any]:
+    """Runs one of the skill's scripts on the server. The skill's files are written to a new
+    folder, the script's working folder, which is removed afterwards."""
+    try:
+        command = _command(skill, file_path, argv)
+    except ValueError as error:
+        return {"error": str(error)}
     from .code_executor_tools import run_capped
 
     with tempfile.TemporaryDirectory(prefix="mate_skill_") as tmp:
@@ -139,8 +163,7 @@ def run_script(skill: Any, file_path: str, argv: List[str], timeout: int, agent_
                 else:
                     target.write_text(str(content), encoding="utf-8")
         logger.info("Agent %s runs %s of skill %s", agent_name, file_path, skill.name)
-        return run_capped([interpreter, *command], timeout,
-                          cwd=str(root), env=_script_env(tmp))
+        return run_capped(command, timeout, cwd=str(root), env=_script_env(tmp))
 
 
 def _adk_skill(row: Any) -> Any:
@@ -219,7 +242,7 @@ def create_skill_tools_from_config(config: Dict[str, Any]) -> List[Any]:
 
     scripts = any(skill.resources.scripts for skill in skills) and scripts_allowed(config)
     timeout = configured_timeout(config.get("tool_config"))
-    where = sandbox.run_in(config.get("tool_config"))
+    in_sandbox = sandbox.run_in(config.get("tool_config")) == sandbox.SANDBOX
 
     class _MateSkills(SkillToolset):
         # ADK offers scripts whenever the agent has an ADK code executor; here, only
@@ -229,6 +252,15 @@ def create_skill_tools_from_config(config: Dict[str, Any]) -> List[Any]:
 
     class _RunScript(RunSkillScriptTool):
         # ADK's declaration and checks, MATE's way of running (run_script)
+        def _get_declaration(self) -> Any:
+            declaration = super()._get_declaration()
+            if in_sandbox:
+                declaration.description += " " + FILES_NOTE
+                declaration.parameters_json_schema["properties"]["files"] = {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Names of files of this conversation the script needs."}
+            return declaration
+
         async def run_async(self, *, args: Dict[str, Any], tool_context: Any) -> Any:
             skill = self._toolset._get_skill(args.get("skill_name") or "")
             if skill is None:
@@ -244,8 +276,11 @@ def create_skill_tools_from_config(config: Dict[str, Any]) -> List[Any]:
                                  "positional_args a list; with args a list, give neither of the others.",
                         "error_code": "INVALID_ARGUMENTS"}
             argv = _build_script_cli_args(script_args, short_options, positional)
+            if in_sandbox:
+                return await run_script_in_sandbox(skill, args.get("file_path") or "", argv, timeout, agent_name,
+                                                   tool_context, args.get("files"))
             return await asyncio.to_thread(run_script, skill, args.get("file_path") or "", argv, timeout,
-                                           agent_name, where)
+                                           agent_name)
 
     logger.info("Agent %s has %d skill(s)%s: %s", agent_name, len(skills), " with scripts" if scripts else "",
                 ", ".join(s.name for s in skills))
@@ -298,7 +333,6 @@ def langgraph_skill_tools(skills: List[Any], config: Optional[Dict[str, Any]] = 
     if config and any(skill.resources.scripts for skill in skills) and scripts_allowed(config):
         from .code_executor_tools import configured_timeout
         timeout = configured_timeout(config.get("tool_config"))
-        where = sandbox.run_in(config.get("tool_config"))
         agent_name = config.get("name", "unknown")
 
         def run_skill_script(skill_name: str, file_path: str, args: Optional[List[str]] = None) -> Dict[str, Any]:
@@ -310,7 +344,23 @@ def langgraph_skill_tools(skills: List[Any], config: Optional[Dict[str, Any]] = 
                 return {"error": f"There is no skill named {skill_name}. Call list_skills for the names."}
             if args is not None and not isinstance(args, list):
                 return {"error": "args is a list of strings."}
-            return run_script(skill, file_path or "", args or [], timeout, agent_name, where)
+            return run_script(skill, file_path or "", args or [], timeout, agent_name)
 
-        tools.append(run_skill_script)
+        async def run_skill_script_in_sandbox(skill_name: str, file_path: str, args: Optional[List[str]] = None,
+                                              files: Optional[List[str]] = None,
+                                              tool_context: ToolContext = None) -> Dict[str, Any]:
+            skill = by_name.get(skill_name)
+            if skill is None:
+                return {"error": f"There is no skill named {skill_name}. Call list_skills for the names."}
+            if args is not None and not isinstance(args, list):
+                return {"error": "args is a list of strings."}
+            return await run_script_in_sandbox(skill, file_path or "", args or [], timeout, agent_name,
+                                               tool_context, files)
+
+        if sandbox.run_in(config.get("tool_config")) == sandbox.SANDBOX:
+            run_skill_script_in_sandbox.__name__ = run_skill_script.__name__
+            run_skill_script_in_sandbox.__doc__ = f"{run_skill_script.__doc__} {FILES_NOTE}"
+            tools.append(run_skill_script_in_sandbox)
+        else:
+            tools.append(run_skill_script)
     return tools

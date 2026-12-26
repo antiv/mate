@@ -231,6 +231,8 @@ arguments the agent gives:
 On the server that is no protection: a script runs as the server's user and can read and
 write what that user can, as code from the code executor can. In the sandbox a script finds
 only [some packages](../dev/sandbox.md#other-packages), and one that needs the network fails.
+There it can also be given files the agent made earlier in the conversation, and what it saves
+in the folder `out` appears in the conversation.
 Read a skill's scripts before you save it. To approve each run, add `run_skill_script` to the agent's
 [approval settings](tools-and-mcp.md#ask-before-a-tool-runs).
 

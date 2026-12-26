@@ -17,6 +17,7 @@ from google.adk.models import BaseLlm
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.tools import FunctionTool
+from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
 from shared.utils.tools.subagent_delegation_tool import (
@@ -299,6 +300,40 @@ class TestSubagentDelegationTool(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(res["status"], "success")
             self.assertEqual(res["results"]["math_worker"]["status"], "success")
             self.assertIn("12", res["results"]["math_worker"]["output"])
+
+    async def test_a_subtask_has_the_conversations_files(self):
+        """What its tools save is saved in the parent's conversation, whose files they read."""
+        class FilesLlm(BaseLlm):
+            model: str = "mock-files"
+
+            async def generate_content_async(self, llm_request, stream=False):
+                last = llm_request.contents[-1].parts[-1]
+                part = types.Part.from_text(text="Done.") if last.function_response else \
+                    types.Part.from_function_call(name="copy_file", args={})
+                yield LlmResponse(content=types.Content(role="model", parts=[part]))
+
+        async def copy_file(tool_context: ToolContext) -> dict:
+            """Copy the file."""
+            (name,) = await tool_context.list_artifacts()
+            await tool_context.save_artifact("copy.csv", await tool_context.load_artifact(name))
+            return {"copied": name}
+
+        from google.adk.artifacts.in_memory_artifact_service import InMemoryArtifactService
+        from shared.utils.langgraph.artifact_adapter import ArtifactAdapter
+        from shared.utils.langgraph.tool_adapter import MateToolContext, RunContext
+        run_context = RunContext("orchestrator_agent", "ana", "s1", "orchestrator_agent",
+                                 artifact_adapter=ArtifactAdapter(InMemoryArtifactService()))
+        parent = MateToolContext(run_context)
+        await parent.save_artifact("a.csv", types.Part.from_bytes(data=b"1,2", mime_type="text/csv"))
+        with patch("shared.utils.tools.subagent_delegation_tool._resolve_subagent_model",
+                   return_value=(FilesLlm(), "mock-files")), \
+                patch("shared.utils.tools.subagent_delegation_tool._build_subagent_tools",
+                      return_value=([copy_file], ["copy_file"])):
+            res = await SubagentDelegator(self.parent_config, {}).delegate_subtasks(
+                tasks=[SubtaskSpec(name="files", instruction="Copy it")], tool_context=parent)
+        self.assertEqual(res["results"]["files"]["output"], "Done.", res)
+        self.assertEqual((await parent.load_artifact("copy.csv")).inline_data.data, b"1,2")
+        self.assertIn("copy.csv", run_context.artifact_delta)
 
     async def test_a_tool_needing_approval_stops_the_subtask_and_says_so(self):
         """A subtask has nobody to ask: its tool doesn't run. Without a tool context to ask

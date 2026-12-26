@@ -98,6 +98,13 @@ class MateToolContext:
             version=version,
         )
 
+    async def list_artifacts(self) -> List[str]:
+        return await self._run_context.get_artifact_adapter().list_keys(
+            app_name=self._run_context.app_name,
+            user_id=self._run_context.user_id,
+            session_id=self._run_context.session_id,
+        )
+
     def last_attached_image(self) -> Optional[bytes]:
         """The image the person attached last in this conversation. Reads the database."""
         import base64
