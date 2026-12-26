@@ -945,6 +945,8 @@
     
     var ext = file.name.split(".").pop().toLowerCase();
     if (SUPPORTED_TEXT_EXTS.indexOf(ext) !== -1) return true;
+    // Only for an agent that runs code in the sandbox; the server refuses it otherwise
+    if (ext === "xlsx") return true;
     
     return false;
   }
@@ -953,6 +955,7 @@
     var ext = filename.split(".").pop().toLowerCase();
     var mimes = {
       pdf: "application/pdf",
+      xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       json: "application/json",
       js: "text/javascript",
       ts: "text/typescript",
@@ -975,7 +978,7 @@
     for (let i = 0; i < files.length; i++) {
       (function (file) {
         if (!isSupportedFile(file)) {
-          alert("Unsupported file type: " + file.name + "\nSupported formats: Images, PDFs, and text files (.txt, .md, .json, .py, etc.)");
+          alert("Unsupported file type: " + file.name + "\nSupported formats: Images, PDFs, Excel (.xlsx) and text files (.txt, .md, .json, .py, etc.)");
           return;
         }
 

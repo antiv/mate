@@ -177,6 +177,19 @@ def create_app(allow_origins: Optional[List[str]] = None) -> FastAPI:
         return await get_artifact_adapter().list_keys(
             app_name=app_name, user_id=user_id, session_id=session_id)
 
+    @app.post("/apps/{app_name}/users/{user_id}/sessions/{session_id}/artifacts")
+    async def save_artifact(app_name: str, user_id: str, session_id: str, body: Dict[str, Any] = Body(...)):
+        from google.genai import types
+        from shared.utils.langgraph.artifact_adapter import get_artifact_adapter
+        try:
+            filename, artifact = str(body["filename"]), types.Part.model_validate(body["artifact"])
+        except (KeyError, ValueError):
+            raise HTTPException(status_code=400, detail="An artifact needs a filename and a part")
+        if artifact.inline_data is None or artifact.inline_data.data is None:
+            raise HTTPException(status_code=400, detail="An artifact needs inline data")
+        return {"version": await get_artifact_adapter().save(
+            app_name=app_name, user_id=user_id, session_id=session_id, filename=filename, artifact=artifact)}
+
     @app.get("/apps/{app_name}/users/{user_id}/sessions/{session_id}/artifacts/{filename}/versions")
     async def list_artifact_versions(app_name: str, user_id: str, session_id: str, filename: str):
         from shared.utils.langgraph.artifact_adapter import get_artifact_adapter

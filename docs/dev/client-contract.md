@@ -167,6 +167,9 @@ session is gone: create one and send again.
 {"inline_data": {"mime_type": "image/png", "data": "<base64>"}}
 ```
 
+A part may have a `filename` beside `inline_data`. With one, an agent whose code runs in the
+sandbox can open the file ([Code executor](code-executor.md)). Only such an agent takes an `.xlsx` file.
+
 **Files the agent made** are named in an event's `actions.artifactDelta`, file name to
 version. Each is at
 

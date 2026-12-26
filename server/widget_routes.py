@@ -158,12 +158,19 @@ def model_reads_pdf(model_name: str) -> bool:
 _TEXT_EXTENSIONS = ("txt", "md", "json", "py", "js", "css", "csv", "html", "xml", "yaml", "yml")
 
 
-def prepare_attachments(message_parts: list, model_name: str) -> list:
+# What the model reads of a text file that code can open whole
+_KEPT_TEXT_CHARS = 20_000
+
+
+def prepare_attachments(message_parts: list, model_name: str, kept: Optional[Dict[int, str]] = None) -> list:
     """
     The message's parts ready for the model: images as they are, a PDF as it is
     for Gemini and as its text otherwise, a text file as its text. 400 for any
     other file, and for an image when the model can't take one. Used by the
-    widget's chat and the proxied Work Room chat. Reading a PDF takes time: call
+    widget's chat and the proxied Work Room chat. kept has the names of the files the
+    agent's code can open, by the index of their part (server/attached_files.py): the
+    model is told the name, reads the start of a long text, and gets an Excel file by
+    its name alone. Reading a PDF takes time: call
     it off the event loop.
     """
     pdfs = sum(1 for part in message_parts if isinstance(part, dict) and "inline_data" in part
@@ -172,7 +179,7 @@ def prepare_attachments(message_parts: list, model_name: str) -> list:
         raise HTTPException(status_code=400, detail=f"At most {MAX_PDFS_PER_MESSAGE} PDF files per message.")
     has_images = False
     processed_parts = []
-    for part in message_parts:
+    for i, part in enumerate(message_parts):
         if not (isinstance(part, dict) and "inline_data" in part):
             processed_parts.append(part)
             continue
@@ -193,12 +200,18 @@ def prepare_attachments(message_parts: list, model_name: str) -> list:
               or mime_type in ("application/json", "application/javascript")
               or filename.split(".")[-1].lower() in _TEXT_EXTENSIONS):
             extracted_text = extract_text_from_text_base64(base64_data)
+            if kept and i in kept and len(extracted_text) > _KEPT_TEXT_CHARS:
+                extracted_text = (f"{extracted_text[:_KEPT_TEXT_CHARS]}\n[Only the first {_KEPT_TEXT_CHARS} of "
+                                  f"{len(extracted_text)} characters. Code can read the whole file.]")
             processed_parts.append({"text": f"[Attached file '{filename}']:\n{extracted_text}\n"})
-        else:
+        elif not (kept and i in kept and filename.lower().endswith(".xlsx")):
+            also = " An Excel file needs an agent that runs code in the sandbox." if filename.lower().endswith(".xlsx") else ""
             raise HTTPException(
                 status_code=400,
-                detail=f"Unsupported file type: {filename} ({mime_type or 'unknown'}). Only images, PDFs, and text files are supported."
+                detail=f"Unsupported file type: {filename} ({mime_type or 'unknown'}). Only images, PDFs, and text files are supported.{also}"
             )
+        if kept and i in kept:
+            processed_parts.append({"text": f"[Attached file '{filename}', for a tool that runs code: files=['{kept[i]}']]\n"})
     if has_images and not model_supports_vision(model_name):
         raise HTTPException(
             status_code=400,
@@ -617,7 +630,10 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
         model_name = os.getenv("MODEL_NAME", "")
 
     model_name = await asyncio.to_thread(answering_model, model_name, ModelContext(app_name, project_id))
-    message_parts = await asyncio.to_thread(prepare_attachments, message_parts, model_name)
+    from server.attached_files import keep_attached
+    agent_server, sent_parts = f"http://{ADK_HOST}:{ADK_PORT}", message_parts
+    kept = await keep_attached(sent_parts, agent_server, app_name, scoped_user, session_id)
+    message_parts = await asyncio.to_thread(prepare_attachments, message_parts, model_name, kept)
 
     adk_payload = {
         "app_name": app_name,
@@ -654,6 +670,8 @@ async def widget_chat(request: Request, wk: WidgetApiKey = Depends(verify_widget
             await r.aclose()
             session_id = await _create_adk_session(app_name, scoped_user)
             adk_payload["session_id"] = session_id
+            if kept:
+                await keep_attached(sent_parts, agent_server, app_name, scoped_user, session_id)
             req = client.build_request("POST", target_url, json=adk_payload, headers=headers)
             r = await client.send(req, stream=True)
 

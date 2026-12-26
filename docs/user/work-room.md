@@ -28,7 +28,8 @@ If an agent answers with an access-denied message, it names the roles it require
 and the roles you have. Pass that on to your administrator.
 
 The **+** beside the message attaches images, for agents whose model can read them, PDFs
-and text files. While the agent answers, the arrow is a square that stops it.
+and text files, and Excel files (`.xlsx`) for agents that [run code in the
+sandbox](tools-and-mcp.md#where-an-agents-code-runs). While the agent answers, the arrow is a square that stops it.
 
 ## Conversations
 

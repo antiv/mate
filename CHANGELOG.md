@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A sandbox for code** (#672, 2.2): `docker-compose.yml` starts a second service, `sandbox`, four small containers without a network, MATE's keys or its files. `docker-compose.sandbox.yml` starts it alone, for a MATE started another way, such as an application in Dokploy, and `MATE_SANDBOX=docker` uses the developer's own Docker for a MATE started outside it. See `docs/dev/sandbox.md`
 
 - **Files from an agent's code** (#672, 2.4), in the sandbox, on both runtimes: what the code or a skill's script saves in the folder `out`, such as a chart or a spreadsheet, appears in the conversation, up to 10 files and 20 MB from one run. The agent can name the conversation's files for a later run to use. See `docs/dev/sandbox.md`
+- **Attached files for an agent's code** (#672, 2.4): when an agent runs code in the sandbox, its code can open the files a person attaches in the Work Room, the standalone chat or the widget. Such an agent also takes Excel files (`.xlsx`), and of a long text file the model reads only the start.
 - **Files to download in the chats** (#672, 2.4): the Work Room, the standalone chat and the widget show a file that isn't an image as a button that downloads it. Before, only images appeared.
 
 ### Changed
