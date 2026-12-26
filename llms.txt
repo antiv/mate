@@ -94,7 +94,7 @@ The links below are the documentation in the repository, as Markdown. Each page 
 - [Browser automation setup](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/browser-automation.md): Set up the server-side browser tool and its live view.
 - [Code executor setup](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/code-executor.md): What the code executor tool runs, where, and how to contain it.
 - [The sandbox](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/sandbox.md): The container for code that agents run, how MATE hands it a run, its limits, and how to change it.
-- [Connected accounts](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/connected-accounts.md): How a person's own account at an MCP server is connected, where its tokens are kept, and every way a connection ends.
+- [Connected accounts](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/connected-accounts.md): How a person's own account at an MCP server is connected and used by an agent, where its tokens are kept, and every way a connection ends.
 - [Image generation](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/image-generation.md): How the image tools pick a model, which keys they need, how an image is edited, and where images are stored.
 - [Artifact storage](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/artifact-storage.md): Where files that agents produce are stored, how ARTIFACT_SERVICE picks the backend, and how each backend lays out keys and versions.
 - [Documentation system](https://raw.githubusercontent.com/antiv/mate/main/docs/dev/documentation.md): How the docs are generated, checked for drift, served in the dashboard and searched.

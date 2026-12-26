@@ -10069,13 +10069,15 @@ class DashboardServer:
             if not ctx.is_admin:
                 return RedirectResponse(url="/dashboard/workroom", status_code=302)
             projects = self._get_all_projects(ctx.workspace_id)
+            from ..account_tools import names_in
             agents = self._get_all_agent_configs(workspace_id=ctx.workspace_id)
             return self.templates.TemplateResponse(request, "dashboard/triggers.html", {
                 "request": request,
                 "page_title": "Triggers",
                 "username": ctx.user_id,
                 "projects": projects,
-                "agents": [{"name": a.get("name", ""), "type": a.get("type", ""), "project_id": a.get("project_id"), "parent_agents": a.get("parent_agents") or []} for a in agents],
+                "agents": [{"name": a.get("name", ""), "type": a.get("type", ""), "project_id": a.get("project_id"), "parent_agents": a.get("parent_agents") or [],
+                            "account_servers": names_in(a.get("mcp_servers_config"))} for a in agents],
                 "is_admin": True,
             })
 

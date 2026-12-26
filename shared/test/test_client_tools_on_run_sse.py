@@ -324,7 +324,7 @@ class TestTheLangGraphAgentTakesThem(unittest.TestCase):
         seen = {}
 
         async def react(root_config, children_of, checkpointer=None, client_tools=None, group_model=None,
-                        client_tool_names=None, options=None):
+                        client_tool_names=None, options=None, accounts=None):
             seen["client_tools"] = client_tools
             return object()
 

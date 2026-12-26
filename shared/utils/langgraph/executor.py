@@ -22,7 +22,7 @@ from shared.utils.langgraph.agent_builder import (
 )
 from shared.utils.langgraph.event_translator import translate_stream
 from shared.utils.langgraph.session_store import get_session_store
-from shared.utils import run_options
+from shared.utils import person_stamp, run_options
 
 logger = logging.getLogger(__name__)
 
@@ -418,8 +418,11 @@ async def execute_run(app_name: str, user_id: str, session_id: str,
         return
 
     try:
+        # For the run's subtasks too, which run on ADK
+        person = person_stamp.of_run(custom_metadata, user_id, app_name, session_id)
+        person_stamp.set_current(person)
         built = await builder.get(app_name, client_tools=client_tools,
-                                  options=run_options.of_metadata(custom_metadata))
+                                  options=run_options.of_metadata(custom_metadata), person=person)
     except AgentNotFoundError:
         yield _notice_event(app_name, invocation_id,
                             f"Agent '{app_name}' is not available in the langgraph runtime. "
