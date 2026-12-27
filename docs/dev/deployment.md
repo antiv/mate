@@ -171,6 +171,7 @@ lets it start all the same.
 | `CSP_EXTRA_SOURCES` | Only if your pages load scripts, styles, fonts or frames from a host of your own: the Content-Security-Policy is enforced by default and blocks them otherwise. See [Content-Security-Policy](content-security-policy.md). |
 | `ALERTS_ENABLED=true` | Alert rules are not evaluated otherwise. |
 | `AUDIT_RETENTION_DAYS` | Entries are kept forever by default. |
+| `USAGE_RETENTION_DAYS` | The usage log is kept forever by default, and grows with every model call. See [How long usage is kept](../user/usage-and-audit.md#how-long-usage-is-kept). |
 
 The [configuration reference](../reference/configuration.md) lists every variable.
 

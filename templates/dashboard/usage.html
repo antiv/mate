@@ -10,7 +10,7 @@
             <h2 class="m-page-title">{% if view != "analytics" %}Token Usage Logs{% elif is_admin %}Usage Analytics{% else %}My Usage{% endif %}</h2>
             {% include "dashboard/_all_workspaces.html" %}
             <p class="m-page-subtitle">
-                {% if view == "analytics" %}Detailed usage statistics and trends (Last {{ days }} days){% else %}Raw token usage data, newest first{% endif %}
+                {% if view == "analytics" %}Detailed usage statistics and trends (Last {{ days }} days){% else %}Raw token usage data, newest first{% endif %}{% if days_kept %}. MATE keeps usage for {{ days_kept }} days.{% endif %}
             </p>
         </div>
         <div class="m-row">

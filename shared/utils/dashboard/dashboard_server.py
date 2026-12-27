@@ -26,7 +26,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from shared.utils import audit_service, config_secrets, connected_accounts
+from shared.utils import audit_service, config_secrets, connected_accounts, usage_retention
 from shared.utils.config_secrets import agent_without_secrets, without_secrets
 from ..ai_disclosure import resolve_disclosure, validate_waiver
 from shared.utils.agent_folder import copy_template_agent
@@ -254,6 +254,9 @@ class DashboardServer:
             # the last being today so far.
             start_date = (now_utc - timedelta(days=days - 1)).replace(
                 hour=0, minute=0, second=0, microsecond=0)
+            # Ratings outlive the usage log: without this, answers whose calls are deleted
+            # would count as free in the cost per helpful answer
+            start_date = max(start_date, usage_retention.kept_since() or start_date)
 
             # These panels report successful LLM traffic and sit next to token sums, so
             # they must exclude the zero-token rows written for failures (status='ERROR')
@@ -5422,6 +5425,7 @@ class DashboardServer:
                 "current_user_id": current_user_id,
                 "min_rated_for_cost": self.MIN_RATED_FOR_COST,
                 "export_max_rows": self.USAGE_EXPORT_MAX_ROWS,
+                "days_kept": usage_retention.days_kept(),
             })
 
         @self.app.get("/dashboard/rate-limits", response_class=HTMLResponse, tags=["Dashboard - Pages"])
