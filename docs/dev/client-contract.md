@@ -430,6 +430,8 @@ POST /dashboard/api/handoffs/{id}/hand-back
   answers 422, with why in `detail`, and nothing is sent. When the person's chat
   platform refused the answer, such as WhatsApp outside its 24-hour window, the answer
   has `not_delivered` with why: it is in the conversation, but the person didn't get it.
+  The platform may also refuse it later. A hand-over's `undelivered` has every such
+  event's id with why, `{}` without one, and is missing before 2.7.
   Hand back answers
   `{"handoff": {...}}` with `status` `closed`.
 

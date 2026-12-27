@@ -304,3 +304,19 @@ async def dispatch(adapter: ChannelAdapter, integration: Dict[str, Any], place: 
         reply = ERROR_REPLY
     if reply:
         await adapter.send(integration, place, reply)
+
+
+_HANDOFF_REF = "mate_handoff:"
+
+
+def handoff_ref(handoff_id: int, event_id: str) -> str:
+    """The ref of an operator's answer, or a notice, in a handed-over conversation."""
+    return f"{_HANDOFF_REF}{handoff_id}:{event_id}"
+
+
+def handoff_of_ref(ref: Any) -> Optional[Tuple[int, str]]:
+    """The hand-over and the event a handoff_ref names, else None."""
+    if not isinstance(ref, str) or not ref.startswith(_HANDOFF_REF):
+        return None
+    number, _, event_id = ref[len(_HANDOFF_REF):].partition(":")
+    return (int(number), event_id) if number.isascii() and number.isdigit() and event_id else None

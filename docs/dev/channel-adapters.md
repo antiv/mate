@@ -179,10 +179,11 @@ nobody sees. `test_response_metrics` checks it for every platform in `KNOWN`.
   `not_delivered`, which the Handed over page shows the operator.
   Meta may also take the message and report the error only in a `failed` status on the
   webhook. An answer after an approval is sent with `Place.ref` as its
-  `biz_opaque_callback_data`, which Meta gives back in the status, and
-  `whatsapp_routes._not_delivered` stores the reason on the request, only for a session of
-  the number that signed the update. Other failed statuses are ignored, an operator's
-  answer's included.
+  `biz_opaque_callback_data`, and an operator's answer or a notice with `handoff_ref`
+  (the hand-over and the event). Meta gives it back in the status, and
+  `whatsapp_routes._not_delivered` stores the reason on the request or the hand-over
+  (`handoff.note_undelivered`), only for a session of the number that signed the update.
+  Other failed statuses are ignored.
 - **Not here:** approval buttons, which would mostly fall outside the window.
 
 ## What a webhook trusts

@@ -263,7 +263,10 @@ key's id; else `client`.
 a chat platform, posts it there (`channels.post_event`, which asks the adapter; for
 Slack `handoff_slack.post_event`); hand back and expiry use it, and the answer route
 posts after writing. When the platform refuses it (WhatsApp outside its 24-hour
-window), the answer route still answers 200, with `not_delivered` and why. See
+window), the answer route still answers 200, with `not_delivered` and why. Both keep the
+reason in `handoffs.undelivered` (V090), a JSON object from the event's id to why
+(`note_undelivered`), as does WhatsApp's webhook for a message Meta refuses later. The
+API gives it as `undelivered`, and the page shows it under the message. See
 [Channel adapters](channel-adapters.md). A Slack session id names its place
 (`slack_routes._conversation_ids`): `slack_<team>_<channel>` for a direct message,
 `slack_<team>_<channel>_<thread ts>` for a channel's thread (`SESSION`). The token is

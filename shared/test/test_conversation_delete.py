@@ -322,6 +322,7 @@ class TestDashboard(_Database):
 NOT_TEXT_OF_THE_CONVERSATION = {
     "token_usage_logs.error_description",   # what the provider answered to a failed call
     "online_eval_scores.error", "memory_extractions.error",
+    "handoffs.undelivered",                  # why a chat platform refused an answer, by event id
     "person_memories.content",              # a fact with its own retention (docs/dev/memory-per-person.md)
 }
 DELETED_WITH_THE_SESSION = {"lg_events", "memory_events"}

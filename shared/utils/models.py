@@ -1851,6 +1851,8 @@ class Handoff(Base):
     closed_at = Column(DateTime, nullable=True)
     # When the team was told and the summary written (handoff_prepare.py, V076)
     prepared_at = Column(DateTime, nullable=True)
+    # JSON: {event id: why the person's chat platform refused it} (V090)
+    undelivered = Column(Text, nullable=True)
 
 
 class MemoryExtraction(Base):

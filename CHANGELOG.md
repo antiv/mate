@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An operator's answer that didn't reach the person says so** (#672, 3.5): the **Handed over** page shows **Not delivered** and why under the message, and in the list. This includes an answer WhatsApp takes and refuses only afterwards, about which nothing was said before. Migration V090.
 - **An approval card shows the whole of the arguments**, in a box that scrolls. It cut them at 220 characters, so a person could approve what they hadn't seen.
 - **Several calls that ask at once** each get a card. The Work Room and the widget showed only the first on the ADK runtime, and on LangGraph a call of an agent with sub-agents was asked about twice.
 - **Subtasks on the LangGraph runtime get the agent's MCP servers** when the agent asks for them, as on ADK. They were left out as if the agent had none.

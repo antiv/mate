@@ -144,7 +144,7 @@ const HandoffsPage = (function () {
         if (events === null) {
             box.innerHTML = '<p class="m-muted">Loading…</p>';
         } else {
-            const said = (events || []).map(_message).filter(Boolean);
+            const said = (events || []).map((e) => _message(e, (r.undelivered || {})[e.id])).filter(Boolean);
             box.innerHTML = said.length ? said.join('') : '<p class="m-muted">No messages.</p>';
             box.scrollTop = box.scrollHeight;
         }
@@ -159,7 +159,8 @@ const HandoffsPage = (function () {
     }
 
     // One event as a message: the person's, the agent's or an operator's text
-    function _message(e) {
+    // with why it didn't reach their chat platform, if it didn't
+    function _message(e, refused) {
         const text = ((e.content || {}).parts || []).map((p) => p.text || '').join('').trim();
         if (!text) return '';
         const meta = e.customMetadata || e.custom_metadata || {};
@@ -168,7 +169,8 @@ const HandoffsPage = (function () {
         if (e.author === 'user') { who = 'Person'; kind = 'is-person'; }
         else if (e.author === 'operator') { who = `Operator (${meta.mate_operator || 'team'})`; kind = 'is-operator'; }
         else if (meta.mate_handoff) { who = 'MATE notice'; }
-        return `<div class="handoff-msg ${kind}"><strong>${esc(who)}</strong><p>${esc(text)}</p></div>`;
+        return `<div class="handoff-msg ${kind}"><strong>${esc(who)}</strong><p>${esc(text)}</p>${
+            refused ? `<p class="handoff-msg-refused">Not delivered: ${esc(refused)}</p>` : ''}</div>`;
     }
 
     function closeDialog() {
@@ -253,7 +255,9 @@ const HandoffsPage = (function () {
     function _statusBadge(r) {
         const tone = { waiting: 'm-badge-warning', taken: 'm-badge-accent', closed: 'm-badge-success',
                        expired: '', cancelled: '' }[r.status];
-        return `<span class="m-badge ${tone || ''}">${esc(_statusLabel(r))}</span>`;
+        const refused = Object.keys(r.undelivered || {}).length
+            ? ' <span class="m-badge m-badge-danger" title="The person didn\'t get an answer">not delivered</span>' : '';
+        return `<span class="m-badge ${tone || ''}">${esc(_statusLabel(r))}</span>${refused}`;
     }
 
     // The API's times are UTC; one without a zone is read as UTC
