@@ -238,7 +238,7 @@ class TestLangGraph(_Runtime, unittest.TestCase):
         builder = agent_builder.AgentBuilder()
         made: List[Any] = []
 
-        async def build(app_name: str, client_tools: Any = None, options: Any = None) -> Any:
+        async def build(app_name: str, client_tools: Any = None, options: Any = None, accounts: Any = None) -> Any:
             made.append(options)
             return object()
 

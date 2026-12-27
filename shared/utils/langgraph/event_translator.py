@@ -15,6 +15,7 @@ from typing import Any, AsyncGenerator, AsyncIterator, Dict, Iterator, Optional,
 
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
+from shared.utils.account_tools import is_connect_answer
 from shared.utils.langgraph.client_tools import CLIENT_TOOL_INTERRUPT_KEY
 from shared.utils.langgraph.hitl import CONFIRMATION_ID_KEY
 
@@ -111,7 +112,8 @@ def tool_message_to_event(message: ToolMessage, author: str, invocation_id: str)
     event["content"] = {"role": "user", "parts": [{"functionResponse": {
         "id": getattr(message, "tool_call_id", None) or str(uuid.uuid4()),
         "name": getattr(message, "name", None) or "tool",
-        "response": {"result": text_of(message.content)},
+        "response": message.artifact if is_connect_answer(message.artifact) else {
+            "result": text_of(message.content)},
     }}]}
     return event
 
@@ -194,6 +196,8 @@ async def translate_stream(
     # Parallel calls pause one update each, in the order they happen to finish: the
     # pauses are held until something else comes, and sent in the model's order.
     paused: list = []  # (interrupt, author)
+    # An agent of several is a graph in a graph, and both report its pause: the inner first
+    reported: list = []
 
     def flush() -> Iterator[Tuple[Dict[str, Any], bool]]:
         paused.sort(key=lambda p: call_order.get(_interrupt_call_id(p[0]), len(call_order)))
@@ -227,7 +231,9 @@ async def translate_stream(
                 for node, update in payload.items():
                     if node == "__interrupt__":
                         for interrupt in (update if isinstance(update, (list, tuple)) else [update]):
-                            paused.append((interrupt, event_author))
+                            if interrupt not in reported:
+                                reported.append(interrupt)
+                                paused.append((interrupt, event_author))
                         continue
                     if node not in _REACT_NODES or not isinstance(update, dict):
                         continue

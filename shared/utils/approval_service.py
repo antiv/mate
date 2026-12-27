@@ -256,6 +256,15 @@ def _session() -> Optional[Any]:
         return None
 
 
+def _person_base(app_name: str, user_id: str) -> Optional[str]:
+    """approval_requests.person_base of a request made in this run."""
+    from .person_stamp import current
+    person = current()
+    if person is None or (person.app_name, person.user_id) != (app_name, user_id):
+        return None
+    return person.base or ""
+
+
 def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name: Optional[str],
                    app_name: str, user_id: str, session_id: str,
                    invocation_id: Optional[str] = None,
@@ -313,6 +322,7 @@ def record_request(*, confirmation_call_id: Optional[str], args: Any, agent_name
             approver=APPROVER_CHAT if chat_only else config.approver,
             approver_role=None if chat_only else config.approver_role,
             expires_at=_now() + timedelta(minutes=config.expires_after_minutes or expire_minutes()),
+            person_base=_person_base(app_name, user_id),
         )
         session.add(row)
         try:
@@ -586,7 +596,8 @@ def snapshot(row: ApprovalRequest) -> Dict[str, Any]:
     return {"id": row.id, "app_name": row.app_name, "user_id": row.user_id,
             "session_id": row.session_id, "confirmation_call_id": row.confirmation_call_id,
             "source": row.source, "trigger_id": row.trigger_id, "status": row.status,
-            "a2a_task_id": row.a2a_task_id, "workspace_id": row.workspace_id}
+            "a2a_task_id": row.a2a_task_id, "workspace_id": row.workspace_id,
+            "person_base": row.person_base}
 
 
 DECISIONS = {"approve": True, "reject": False}

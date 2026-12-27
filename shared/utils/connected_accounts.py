@@ -7,8 +7,9 @@ A server of mcp_servers_config with "auth" is one each person signs in to:
 
     {"url": "https://calendar.example.com/mcp", "auth": {"type": "oauth"}}
 
-auth may also have scopes (a list) and, for a client registered by hand, issuer, client_id
-and client_secret.
+auth may also have scopes (a list), without_asking (the names of tools that run without
+asking the person first, account_tools.asks_first) and, for a client registered by hand,
+issuer, client_id and client_secret.
 
 A connection may be used only while the server is in the agent's tree, at the same address
 and in the same workspace, and the person may be there: usable_server() asks at every use.
@@ -70,10 +71,14 @@ PERSON_LEFT = "person_left"
 REPLACED = "replaced"
 
 _LOOPBACK = ("localhost", "127.0.0.1", "::1")
-_AUTH_FIELDS = {"type", "scopes", "issuer", "client_id", "client_secret"}
+_AUTH_FIELDS = {"type", "scopes", "without_asking", "issuer", "client_id", "client_secret"}
 
 
 # ── Settings ──────────────────────────────────────────────────────────────
+
+def server_id(url: str) -> str:
+    return hashlib.sha256(url.encode()).hexdigest()[:16]
+
 
 @dataclass(frozen=True)
 class Server:
@@ -86,7 +91,7 @@ class Server:
     @property
     def id(self) -> str:
         """Names the server in a link; two agents of a tree may call theirs the same."""
-        return hashlib.sha256(self.url.encode()).hexdigest()[:16]
+        return server_id(self.url)
 
     @property
     def host(self) -> str:
@@ -142,6 +147,9 @@ def server_error(server: Dict[str, Any]) -> Optional[str]:
     if scopes is not None and not (isinstance(scopes, list) and all(
             isinstance(s, str) and s and not any(c.isspace() for c in s) for s in scopes)):
         return "auth.scopes must be a list of scopes"
+    unasked = auth.get("without_asking")
+    if unasked is not None and not (isinstance(unasked, list) and all(isinstance(t, str) and t for t in unasked)):
+        return "auth.without_asking must be a list of tool names"
     if any(auth.get(field) for field in ("issuer", "client_id", "client_secret")):
         if not (isinstance(auth.get("issuer"), str) and isinstance(auth.get("client_id"), str)
                 and auth["issuer"] and auth["client_id"]):
@@ -158,6 +166,15 @@ def settings_errors(mcp_servers_config: Any) -> List[str]:
     found = ((name, server_error(server)) for name, server in _entries(mcp_servers_config).items()
              if _signed_in_to(server))
     return [f"MCP server {name}: {error}" for name, error in found if error]
+
+
+def newly_unasked(mcp_servers_config: Any, before: Any) -> List[str]:
+    """The tools that run without asking in these settings and didn't in the earlier ones."""
+    def unasked(config: Any) -> set:
+        return {(server.get("url"), tool) for server in _entries(config).values()
+                if _signed_in_to(server) and isinstance(server["auth"], dict)
+                for tool in server["auth"].get("without_asking") or ()}
+    return sorted({tool for _, tool in unasked(mcp_servers_config) - unasked(before)})
 
 
 def _resolved(auth: Dict[str, Any]) -> Dict[str, Any]:
@@ -393,8 +410,8 @@ def _has_tokens(row: AccountConnection) -> bool:
         return True
 
 
-def connections_of(user_id: str) -> List[Dict[str, Any]]:
-    """The person's connections, in every workspace."""
+def connections_of(user_id: str, agent_name: Optional[str] = None) -> List[Dict[str, Any]]:
+    """The person's connections, in every workspace; with agent_name, to that agent."""
     from .models import Workspace
     with _session() as session:
         rows = session.query(AccountConnection).filter(
@@ -405,11 +422,14 @@ def connections_of(user_id: str) -> List[Dict[str, Any]]:
             if not _has_tokens(row):
                 continue
             agent = session.get(AgentConfig, row.agent_config_id)
+            if agent_name is not None and (agent is None or agent.name != agent_name):
+                continue
             workspace = session.get(Workspace, row.workspace_id)
             state, scopes = _status(row)
             found.append({
                 "id": row.id, "agent": agent.name if agent else None,
                 "workspace": workspace.name if workspace else None,
+                "server_id": server_id(row.server_url),
                 "host": urlsplit(row.server_url).netloc, "url": row.server_url, "status": state, "scopes": scopes,
                 "created_at": row.created_at.isoformat(),
                 "last_used_at": row.last_used_at.isoformat() if row.last_used_at else None})

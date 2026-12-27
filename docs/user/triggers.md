@@ -36,6 +36,9 @@ Click **New Trigger** and fill in:
 | **Prompt** | The message the agent receives each time the trigger fires. |
 | **Output Destination** | Where the answer goes. See [Where the answer goes](#where-the-answer-goes). |
 
+Nobody is signed in when a trigger runs. When the agent has a server that works in people's
+[connected accounts](connected-accounts.md), the form says that it won't have its tools.
+
 Every run starts a new conversation. The agent does not remember earlier runs, so
 the prompt has to carry everything it needs, or the agent has to read it from a
 memory block or a tool.

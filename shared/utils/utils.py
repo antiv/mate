@@ -749,6 +749,13 @@ def create_app_with_context_caching(
         logger.error(f"Failed to register run options plugin: {e}. response_format, max_tokens and temperature "
                      "will not be applied.")
 
+    # Who the run may act as, for the accounts people connected. Without it nobody.
+    try:
+        from shared.callbacks.person_plugin import PersonPlugin
+        plugins.append(PersonPlugin())
+    except Exception as e:
+        logger.error(f"Failed to register person plugin: {e}. Connected accounts will not be used.")
+
     if os.getenv("MATE_PLUGINS_ENABLED", "false").lower() == "true":
         try:
             from shared.callbacks.mate_plugin import MatePlugin

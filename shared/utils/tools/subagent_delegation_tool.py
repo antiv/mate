@@ -156,6 +156,15 @@ def _parent_effective_tools(
     return families
 
 
+# On LangGraph, the parent's mcp_servers_config: its own servers aren't ToolFactory's there
+SUBTASK_MCP_KEY = "subtask_mcp_servers_config"
+
+
+def _mcp_servers_of(parent_config: Optional[Dict[str, Any]]) -> Any:
+    parent = parent_config or {}
+    return parent.get("mcp_servers_config") or parent.get(SUBTASK_MCP_KEY)
+
+
 def _build_subagent_tools(
     requested_tool_names: List[str],
     parent_config: Dict[str, Any],
@@ -200,7 +209,7 @@ def _build_subagent_tools(
 
         if canon == "mcp":
             # Bound to the parent's servers, so a parent with none grants none.
-            if not (parent_config or {}).get("mcp_servers_config"):
+            if not _mcp_servers_of(parent_config):
                 logger.warning(
                     "Subagent requested MCP tools but parent '%s' has no MCP servers "
                     "configured — stripped.", parent_name)
@@ -232,7 +241,7 @@ def _build_subagent_tools(
         "name": f"subagent_{uuid.uuid4().hex[:6]}",
         "project_id": parent_config.get("project_id") if parent_config else None,
         "tool_config": json.dumps(sub_tool_config) if sub_tool_config else None,
-        "mcp_servers_config": parent_config.get("mcp_servers_config") if has_mcp else None,
+        "mcp_servers_config": _mcp_servers_of(parent_config) if has_mcp else None,
     }
 
     raw_tools = tool_factory.create_tools(subagent_config)
@@ -669,13 +678,16 @@ async def _run_approved(calls: List[Dict[str, Any]], parent_config: Dict[str, An
     from google.adk.tools.base_tool import BaseTool
     from google.adk.tools.base_toolset import BaseToolset
     from shared.utils.agent_config_identity import DELEGATING_AGENT
+    from .account_toolset import AccountToolset
 
     tools, _ = _build_subagent_tools(calls[0].get("tools") or [], parent_config, tool_context)
     token = DELEGATING_AGENT.set((parent_config or {}).get("name"))
     try:
         listed: List[Any] = []
         for tool in tools:
-            listed += await tool.get_tools() if isinstance(tool, BaseToolset) else [tool]
+            # The context says whose accounts a toolset of them opens (account_toolset)
+            listed += await tool.get_tools(tool_context) if isinstance(tool, AccountToolset) else (
+                await tool.get_tools() if isinstance(tool, BaseToolset) else [tool])
         results = []
         for call in calls:
             found = next((t for t in listed if isinstance(t, BaseTool) and t.name == call.get("tool")), None)

@@ -42,8 +42,8 @@
 
   // UI string translations
   var UI_STRINGS = {
-    en: { placeholder: "Type a message…", send: "Send", newChat: "New Chat", stop: "Stop", interrupted: "Response interrupted", copy: "Copy", copied: "Copied!", download: "Download", rateUp: "Helpful", rateDown: "Not helpful", confirmTitle: "Approval required", confirmApprove: "Approve", confirmReject: "Reject", confirmApproved: "Approved", confirmRejected: "Rejected", confirmInbox: "Waiting for an administrator to approve or reject this.", confirmEither: "An administrator may also decide this.", confirmExpired: "Expired", confirmCancelled: "Cancelled", confirmFailed: "The agent could not continue after the decision.", rateCommentPrompt: "What was wrong? (optional)", rateCommentSend: "Send", rateCommentSkip: "Skip", rateCommentThanks: "Thanks for the feedback" },
-    sr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Nov razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", confirmTitle: "Potrebna je potvrda", confirmApprove: "Potvrdi", confirmReject: "Odbaci", confirmApproved: "Potvrđeno", confirmRejected: "Odbačeno", confirmInbox: "Čeka se da administrator ovo odobri ili odbije.", confirmEither: "Ovo može da odluči i administrator.", confirmExpired: "Isteklo", confirmCancelled: "Otkazano", confirmFailed: "Agent nije mogao da nastavi posle odluke.", rateCommentPrompt: "Šta nije bilo u redu? (opciono)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
+    en: { placeholder: "Type a message…", send: "Send", newChat: "New Chat", stop: "Stop", interrupted: "Response interrupted", copy: "Copy", copied: "Copied!", download: "Download", rateUp: "Helpful", rateDown: "Not helpful", confirmTitle: "Approval required", confirmApprove: "Approve", confirmReject: "Reject", confirmApproved: "Approved", confirmRejected: "Rejected", confirmInbox: "Waiting for an administrator to approve or reject this.", confirmEither: "An administrator may also decide this.", confirmExpired: "Expired", confirmCancelled: "Cancelled", confirmFailed: "The agent could not continue after the decision.", rateCommentPrompt: "What was wrong? (optional)", rateCommentSend: "Send", rateCommentSkip: "Skip", rateCommentThanks: "Thanks for the feedback", connectTitle: "Connect your account", connectNew: "The agent needs your account at {host}.", connectExpired: "Your sign-in at {host} has expired.", connectMore: "The agent needs more rights in your account at {host}:", connectOpen: "Connect", connectDone: "Connected. Send your next message to go on." },
+    sr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Nov razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", confirmTitle: "Potrebna je potvrda", confirmApprove: "Potvrdi", confirmReject: "Odbaci", confirmApproved: "Potvrđeno", confirmRejected: "Odbačeno", confirmInbox: "Čeka se da administrator ovo odobri ili odbije.", confirmEither: "Ovo može da odluči i administrator.", confirmExpired: "Isteklo", confirmCancelled: "Otkazano", confirmFailed: "Agent nije mogao da nastavi posle odluke.", rateCommentPrompt: "Šta nije bilo u redu? (opciono)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji", connectTitle: "Povežite svoj nalog", connectNew: "Agentu je potreban vaš nalog na {host}.", connectExpired: "Vaša prijava na {host} je istekla.", connectMore: "Agentu su potrebna veća prava na vašem nalogu na {host}:", connectOpen: "Poveži", connectDone: "Povezano. Pošaljite sledeću poruku da nastavite." },
     hr: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Novi razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", confirmTitle: "Potrebna je potvrda", confirmApprove: "Potvrdi", confirmReject: "Odbaci", confirmApproved: "Potvrđeno", confirmRejected: "Odbačeno", confirmInbox: "Čeka se da administrator ovo odobri ili odbije.", confirmEither: "O ovome može odlučiti i administrator.", confirmExpired: "Isteklo", confirmCancelled: "Otkazano", confirmFailed: "Agent nije mogao nastaviti nakon odluke.", rateCommentPrompt: "Što nije bilo u redu? (neobavezno)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
     bs: { placeholder: "Unesite poruku…", send: "Pošalji", newChat: "Novi razgovor", stop: "Prekini", interrupted: "Odgovor je prekinut", copy: "Kopiraj", copied: "Kopirano!", download: "Preuzmi", rateUp: "Koristan odgovor", rateDown: "Nije koristan", confirmTitle: "Potrebna je potvrda", confirmApprove: "Potvrdi", confirmReject: "Odbaci", confirmApproved: "Potvrđeno", confirmRejected: "Odbačeno", confirmInbox: "Čeka se da administrator ovo odobri ili odbije.", confirmEither: "O ovome može odlučiti i administrator.", confirmExpired: "Isteklo", confirmCancelled: "Otkazano", confirmFailed: "Agent nije mogao nastaviti nakon odluke.", rateCommentPrompt: "Šta nije bilo u redu? (opcionalno)", rateCommentSend: "Pošalji", rateCommentSkip: "Preskoči", rateCommentThanks: "Hvala na povratnoj informaciji" },
     de: { placeholder: "Nachricht eingeben…", send: "Senden", newChat: "Neuer Chat", stop: "Stoppen", interrupted: "Antwort unterbrochen", copy: "Kopieren", copied: "Kopiert!", download: "Herunterladen", rateUp: "Hilfreich", rateDown: "Nicht hilfreich", rateCommentPrompt: "Was war falsch? (optional)", rateCommentSend: "Senden", rateCommentSkip: "Überspringen", rateCommentThanks: "Danke für Ihr Feedback" },
@@ -139,7 +139,10 @@
     if (saved) {
       try {
         var msgs = JSON.parse(saved);
-        msgs.forEach(function (m) { _appendMessage(m.role, m.text, true, null, m.author); });
+        msgs.forEach(function (m) {
+          if (m.connect) _appendConnectCard(m.connect, m.at, m.author, true);
+          else _appendMessage(m.role, m.text, true, null, m.author);
+        });
         if (greetingEl) greetingEl.style.display = "none";
       } catch (_) {}
     }
@@ -341,15 +344,15 @@
         return { subtask: c.task, tool: c.tool, arguments: c.arguments };
       });
     }
+    // Whole, in a box that scrolls: nobody can approve what they aren't shown
     var argsJson = "";
     try { argsJson = JSON.stringify(shownArgs); } catch (e) { argsJson = ""; }
-    if (argsJson.length > 220) argsJson = argsJson.slice(0, 220) + "…";
     var html = '<div class="mate-confirm-card" data-fc-id="' + esc(fc.id) + '" style="border:1px solid #f59e0b;border-radius:12px;padding:12px;background:#fffbeb">';
     html += '<div style="font-size:12px;color:#b45309;font-weight:700">⚠ ' + esc(s.confirmTitle || en.confirmTitle) + '</div>';
     html += '<div style="font-weight:600;margin-top:4px;color:#0f172a;font-family:monospace;font-size:13px">' + esc(toolName) + '</div>';
     // ADK's own hint, for a tool without one, tells a client how to answer, not a person what is asked
     if (conf.hint && !/responding with a FunctionResponse/.test(conf.hint)) html += '<div style="font-size:13px;color:#475569;margin-top:2px">' + esc(conf.hint) + '</div>';
-    if (argsJson && argsJson !== "{}") html += '<div style="font-size:12px;color:#64748b;margin-top:4px;font-family:monospace;word-break:break-all">' + esc(argsJson) + '</div>';
+    if (argsJson && argsJson !== "{}") html += '<div style="font-size:12px;color:#64748b;margin-top:4px;font-family:monospace;word-break:break-all;max-height:180px;overflow:auto">' + esc(argsJson) + '</div>';
     // mateApprover (set by the server): "inbox" when only an administrator decides,
     // in the approvals inbox, so the card has no buttons; "either" when both may
     if (args.mateApprover === "inbox") {
@@ -521,6 +524,81 @@
       });
   }
 
+  // --- A card that leads to connecting an account ----------------------
+  // A tool answers with `mate_connect` when the person has to connect their account at a
+  // service first (docs/dev/client-contract.md). The card turns to Connected once the
+  // server lists the connection. The next message then has the service's tools.
+  var CONNECT_PATH = "/auth/mcp/connect";
+  var connecting = [];     // {card, connect, at}, waiting to be connected
+  var connectTimer = null;
+  var connectSince = 0;
+
+  function _appendConnectCard(connect, at, author, skipSave) {
+    // Any tool can answer with a mate_connect of its own: only this MATE's page is opened
+    var url = null;
+    try { url = new URL(connect.url); } catch (e) {}
+    if (!url || url.origin !== BASE || url.pathname !== CONNECT_PATH) return false;
+    var s = UI_STRINGS[currentLang] || UI_STRINGS.en, en = UI_STRINGS.en;
+    var why = { expired: "connectExpired", more_rights: "connectMore" }[connect.reason] || "connectNew";
+    var scopes = connect.reason === "more_rights" && Array.isArray(connect.scopes) ? " " + connect.scopes.join(", ") : "";
+    var el = _appendMessage("agent", "", true, null, author);
+    el._connect = { connect: connect, at: at };
+    el.innerHTML = '<div class="mate-connect-card" style="border:1px solid #3b82f6;border-radius:12px;padding:12px;background:#eff6ff">' +
+      '<div style="font-size:12px;color:#1d4ed8;font-weight:700">' + _escText(s.connectTitle || en.connectTitle) + '</div>' +
+      '<div style="font-size:13px;color:#475569;margin-top:4px;word-break:break-word">' +
+        _escText((s[why] || en[why]).replace("{host}", function () { return String(connect.host); }) + scopes) + '</div>' +
+      '<div class="mate-connect-state" style="margin-top:10px"><a class="mate-connect-open" target="_blank" rel="noopener" href="' + _escText(url.href) +
+        '" style="display:inline-block;background:#2563eb;color:#fff;border-radius:8px;padding:6px 14px;font-size:13px;font-weight:600;text-decoration:none">' +
+        _escText(s.connectOpen || en.connectOpen) + '</a></div></div>';
+    connecting.push({ card: el, connect: connect, at: at });
+    connectSince = Date.now();
+    _askConnected();
+    _scrollToBottom();
+    if (!skipSave) _saveHistory();
+    return true;
+  }
+
+  function _connectReset() {
+    connecting = [];
+    if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+  }
+
+  function _askConnected() {
+    if (connectTimer) { clearTimeout(connectTimer); connectTimer = null; }
+    if (!connecting.length || document.hidden) return;  // asked again when the page is back
+    fetch(BASE + "/api/client/connections?agent=" + encodeURIComponent(AGENT_NAME), { credentials: "same-origin" })
+      .then(function (r) {
+        if (r.status === 401 || r.status === 403 || r.status === 404) _connectReset();
+        return r.ok ? r.json() : null;
+      })
+      .then(function (data) { if (data) _showConnected(data.connections || []); })
+      .catch(function () {})
+      .then(function () {
+        if (connecting.length && !connectTimer) {
+          connectTimer = setTimeout(_askConnected, Date.now() - connectSince < 120000 ? 3000 : 15000);
+        }
+      });
+  }
+
+  function _showConnected(connections) {
+    var s = UI_STRINGS[currentLang] || UI_STRINGS.en;
+    connecting = connecting.filter(function (waiting) {
+      var done = connections.some(function (c) {
+        // For a sign-in that expired or lacks rights, one made after the card
+        return c.server_id === waiting.connect.server_id && c.status === "connected" &&
+          (waiting.connect.reason === "not_connected" || Date.parse(c.created_at + "Z") > waiting.at);
+      });
+      if (done) {
+        var state = waiting.card.querySelector(".mate-connect-state");
+        state.style.cssText = "margin-top:10px;font-size:13px;font-weight:600;color:#16a34a";
+        state.textContent = s.connectDone || UI_STRINGS.en.connectDone;
+      }
+      return !done;
+    });
+  }
+
+  document.addEventListener("visibilitychange", _askConnected);
+
   // --- Read SSE stream -------------------------------------------------
   function _readSSE(response) {
     var reader = response.body.getReader();
@@ -623,21 +701,34 @@
         if (!parts.length) return;
 
         // Human-in-the-loop: tool confirmation request → approve/reject card
-        for (var ci = 0; ci < parts.length; ci++) {
-          var cfc = parts[ci].functionCall || parts[ci].function_call;
-          if (cfc && cfc.name === "adk_request_confirmation") {
-            _showTyping(false);
+        var asked = parts.map(function (p) { return p.functionCall || p.function_call; })
+          .filter(function (c) { return c && c.name === "adk_request_confirmation"; });
+        if (asked.length) {
+          _showTyping(false);
+          // One card for each call: the agent may ask for several at once
+          asked.forEach(function (cfc) {
+            activeAgentEl = null;
             _ensureBubble();
             activeAgentEl.innerHTML = _confirmationCardHtml(cfc);
             _watchCard(cfc, activeAgentEl.querySelector(".mate-confirm-card"));
+          });
+          confirmationShown = true;
+          activeAgentEl = null;
+          activeAgentText = "";
+          segmentText = "";
+          _scrollToBottom();
+          return;
+        }
+
+        parts.forEach(function (p) {
+          var answer = (p.functionResponse || p.function_response || {}).response;
+          if (answer && answer.mate_connect &&
+              _appendConnectCard(answer.mate_connect, evt.timestamp ? evt.timestamp * 1000 : Date.now(), author)) {
             confirmationShown = true;
             activeAgentEl = null;
             activeAgentText = "";
-            segmentText = "";
-            _scrollToBottom();
-            return;
           }
-        }
+        });
 
         var hasToolPart = false;
         for (var i = 0; i < parts.length; i++) {
@@ -1156,6 +1247,7 @@
 
   function _newChat() {
     _watchReset();
+    _connectReset();
     sessionId = "";
     localStorage.removeItem(STORAGE_PREFIX + "_sid");
     sessionStorage.removeItem(STORAGE_PREFIX + "_msgs");
@@ -1172,6 +1264,10 @@
     messagesEl.querySelectorAll(".widget-message").forEach(function (el) {
       var role = el.classList.contains("user") ? "user" : "agent";
       var author = el.getAttribute("data-author") || "";
+      if (el._connect) {
+        msgs.push({ role: role, text: "", author: author, connect: el._connect.connect, at: el._connect.at });
+        return;
+      }
       var textContent = "";
       if (role === "agent") {
         // Never innerHTML: history is rendered again on reload, as markdown

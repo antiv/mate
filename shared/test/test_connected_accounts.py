@@ -333,6 +333,25 @@ class TestConnectedAccounts(_Accounts):
             "reason": "disconnected", "revoked": True}])
         self.assertEqual(bob.delete(path).status_code, 404)
 
+    def test_an_app_s_list(self) -> None:
+        self.connect()
+        bob, alice, here = self.browser(BOB), self.browser(ALICE), {"X-MATE-Workspace": str(B)}
+        [connection] = bob.get("/api/client/connections", params={"agent": B_ROOT}, headers=here).json()["connections"]
+        self.assertEqual(connection, bob.get("/dashboard/api/connections").json()["connections"][0])
+        self.assertEqual(connection["server_id"], self.link()["server"], "as the link to connect names it")
+        with self.Session() as session:
+            session.add(AgentConfig(name="zz_ws_b_other", type="llm", project_id=session.get(
+                AgentConfig, self.agent).project_id))
+            session.commit()
+        self.assertEqual(bob.get("/api/client/connections", params={"agent": "zz_ws_b_other"}, headers=here).json(),
+                         {"connections": []})
+        self.assertEqual(bob.get("/api/client/connections", params={"agent": "none"}, headers=here).status_code, 404)
+        self.assertEqual(alice.get("/api/client/connections").json(), {"connections": []})
+        path = f"/api/client/connections/{connection['id']}"
+        self.assertEqual(alice.delete(path).status_code, 404)
+        self.assertEqual(bob.delete(path).json(), {"success": True, "revoked": True})
+        self.assertEqual(self.rows(), [])
+
     def test_connecting_again_ends_the_first_connection_beforehand(self) -> None:
         self.connect()
         browser = self.browser(BOB)
@@ -548,16 +567,6 @@ class TestSettings(_Accounts):
         answer = self.check(issuer=ISSUER, client_id="${MATE_SECRET_KEY}")
         self.assertEqual(answer.status_code, 403)
         self.assertEqual(self.service.asked, [])
-
-
-class TestRuntimes(unittest.TestCase):
-    """No runtime calls such a server yet: without a person's token there is nothing to call it with."""
-
-    def test_both_leave_it_out(self) -> None:
-        from shared.utils.langgraph import mcp_client
-        from shared.utils.tools.mcp_tools import create_mcp_tools_from_config
-        self.assertEqual(create_mcp_tools_from_config({"name": "agent", "mcp_servers_config": json.dumps(CONFIG)}), [])
-        self.assertEqual(list(mcp_client._connections(json.dumps(CONFIG), "agent", None)), [])
 
 
 if __name__ == "__main__":

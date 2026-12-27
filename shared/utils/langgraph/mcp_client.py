@@ -181,6 +181,16 @@ def _block(content: Any) -> Any:
     return create_text_block(f"[{content.type} content, {getattr(content, 'mime_type', 'of an unknown kind')}]")
 
 
+def tool_output(result: types.CallToolResult) -> Tuple[List[Any], Optional[Dict[str, Any]]]:
+    """A call's result as a LangChain tool's content and artifact; raises _ToolError for one
+    the server marked as an error."""
+    blocks = [_block(content) for content in result.content]
+    if result.is_error:
+        raise _ToolError(blocks)
+    structured = result.structured_content
+    return blocks, {"structured_content": structured} if structured is not None else None
+
+
 def _langchain_tool(tool: types.Tool, connection: Dict[str, Any]) -> StructuredTool:
     async def call(**arguments: Any) -> Tuple[List[Any], Optional[Dict[str, Any]]]:
         failure: Optional[Exception] = None
@@ -191,12 +201,13 @@ def _langchain_tool(tool: types.Tool, connection: Dict[str, Any]) -> StructuredT
                 failure = e  # raised outside: leaving the session may lose it
         if failure is not None:
             raise failure
-        blocks = [_block(content) for content in result.content]
-        if result.is_error:
-            raise _ToolError(blocks)
-        structured = result.structured_content
-        return blocks, {"structured_content": structured} if structured is not None else None
+        return tool_output(result)
 
+    return langchain_tool(tool, call)
+
+
+def langchain_tool(tool: types.Tool, call: Any) -> StructuredTool:
+    """A server's tool that runs `call`, which answers as tool_output does."""
     metadata = tool.annotations.model_dump() if tool.annotations is not None else {}
     if tool.meta is not None:
         metadata["_meta"] = tool.meta
@@ -232,9 +243,7 @@ def _connections(mcp_servers_config: Any, agent_name: str,
     connections: Dict[str, Dict[str, Any]] = {}
     for server_name, server_config in mcp_servers.items():
         if has_auth(server_config):
-            logger.info(f"MCP server '{server_name}' of agent '{agent_name}' left out: "
-                        f"its tools act in people's own accounts, which isn't supported yet")
-            continue
+            continue  # in people's own accounts: account_tools.py
         if server_config.get("url"):
             connection = _http_connection(server_name, server_config, agent_name, project_id)
         else:

@@ -83,7 +83,7 @@ def lookup(city: str) -> str:
 def _build(config, model, tools=None):
     builder = AgentBuilder()
 
-    async def build_tools(_config):
+    async def build_tools(_config, _accounts=None):
         return list(tools or [])
 
     with patch("shared.utils.langgraph.agent_builder.AgentBuilder._build_tools", side_effect=build_tools), \

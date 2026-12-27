@@ -134,6 +134,19 @@ def scan_mcp_dependencies(agents: List[Dict]) -> List[Dict[str, str]]:
     return results
 
 
+def account_servers(agents: List[Dict]) -> List[str]:
+    """The MCP servers that people sign in to, as 'server (agent)'."""
+    found = []
+    for agent in agents:
+        config = agent.get("mcp_servers_config") or {}
+        try:
+            servers = (json.loads(config) if isinstance(config, str) else config).get("mcpServers", {})
+            found += [f"{name} ({agent['name']})" for name, server in servers.items() if server.get("auth")]
+        except (json.JSONDecodeError, AttributeError):
+            continue
+    return found
+
+
 def print_mcp_dependency_report(deps: List[Dict[str, str]]):
     """Print a human-readable MCP dependency report."""
     if not deps:
@@ -736,6 +749,10 @@ Examples:
     print(f"\n🔌 Step 5b: Scanning MCP server dependencies...")
     mcp_deps = scan_mcp_dependencies(agents)
     print_mcp_dependency_report(mcp_deps)
+    left_out = account_servers(agents)
+    if left_out:
+        print("   ⚠️  WARNING: These MCP servers work in people's own accounts, and a standalone agent has no")
+        print(f"   sign-in, so it won't have their tools: {', '.join(left_out)}")
 
     # Step 6: Generate .env
     print(f"\n⚙️  Step 6: Generating configuration...")

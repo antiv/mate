@@ -10,7 +10,7 @@ generated: true
 
 # HTTP API reference
 
-Every HTTP route declared in the code: **404** routes. 52 have no docstring and so no summary here.
+Every HTTP route declared in the code: **406** routes. 52 have no docstring and so no summary here.
 
 This page lists what exists and where it is implemented. For request and response schemas, and to try a call, use the live Swagger UI under **Documentation → API** in the dashboard.
 
@@ -18,7 +18,7 @@ Requests to `/dashboard/api/*` require an admin, apart from the short allowlist 
 
 ## Auth server and dashboard
 
-Port 8000. Everything a browser or an external client talks to. 376 routes.
+Port 8000. Everything a browser or an external client talks to. 378 routes.
 
 ### Authentication
 
@@ -56,6 +56,8 @@ Bearer token generation and management endpoints.
 
 | Method | Path | Summary | Implemented in |
 |---|---|---|---|
+| `GET` | `/api/client/connections` | The accounts the caller connected, in every workspace, the newest first | server/client_routes.py · client_connections |
+| `DELETE` | `/api/client/connections/{connection_id}` | Ends one of the caller's connections; 404 for an id that is not theirs | server/client_routes.py · client_disconnect |
 | `GET` | `/api/client/context` | What one of the root agents the caller may chat with holds in each model call before the conversation, estimated in tokens, and how the server keeps its context: its model and w | server/client_routes.py · client_context |
 | `GET` | `/api/client/info` | The server's version and what it supports, for a client to tell an older server before it signs in | server/client_routes.py · client_info |
 | `GET` | `/api/client/knowledge/sources` | The caller's folders in the workspace, or in the project of one agent, and the limits | server/client_knowledge_routes.py · list_own_sources |

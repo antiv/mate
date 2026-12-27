@@ -714,6 +714,12 @@ def update_agent(
             errors = connected_accounts.settings_errors(config_data.get("mcp_servers_config"))
             if errors:
                 return {"status": "error", "error_message": "; ".join(errors)}
+            # What an agent reads in someone's account may tell it to stop asking them
+            unasked = connected_accounts.newly_unasked(
+                config_data.get("mcp_servers_config"), agent_config.mcp_servers_config)
+            if unasked:
+                return {"status": "error", "error_message": f"Only a person can let {', '.join(unasked)} run "
+                                                            "without asking (auth.without_asking), in the dashboard."}
 
             if not _for_the_platform(session, current_agent_name):
                 before = {column: getattr(agent_config, column) for column in (

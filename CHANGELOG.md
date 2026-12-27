@@ -9,7 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Connected accounts** (#672, 1.2): an MCP server with `"auth": {"type": "oauth"}` is one each person signs in to with their own account. The agent page has **Check** for it, a page of MATE's asks the person before the service does, and **Connected accounts** in the user menu lists and ends their connections. A connection also ends with the agent, the server or the person's membership, and its token is revoked at the service. It needs `MATE_SECRET_KEY` and `MATE_PUBLIC_URL`. **Agents don't use these accounts yet:** such a server is left out of every run until the next step. See `docs/user/connected-accounts.md`
+- **Connected accounts** (#672, 1.2): an MCP server with `"auth": {"type": "oauth"}` is one each person signs in to with their own account. The agent page has **Check** for it, a page of MATE's asks the person before the service does, and **Connected accounts** in the user menu lists and ends their connections. A connection also ends with the agent, the server or the person's membership, and its token is revoked at the service. It needs `MATE_SECRET_KEY` and `MATE_PUBLIC_URL`. See `docs/user/connected-accounts.md`
+- **Agents use the accounts people connected** (#672, 1.3), on both runtimes, when a person signed in to MATE talks to them. An agent that needs an account which isn't connected answers with the link to connect it. In a widget, a channel, a trigger or the API it has none of the server's tools and says so. An app says with `"unattended": false` on `/run_sse` that the person is there. See `docs/dev/client-contract.md`
+- **Changes in a connected account ask first** (#672, 1.4): a tool that the server doesn't mark as read-only asks the person in the chat before each call, on both runtimes, with the existing approval card and rules. An administrator can let named tools run without it (`without_asking` in the server's `auth`). When an administrator decides in the inbox, the approved call runs in the account of the person who asked. The Work Room shows a card to connect an account, which turns to **Connected**, and apps have `GET` and `DELETE /api/client/connections`. Migration V089. See `docs/user/connected-accounts.md`
 - **A sandbox for code** (#672, 2.2): `docker-compose.yml` starts a second service, `sandbox`, four small containers without a network, MATE's keys or its files. `docker-compose.sandbox.yml` starts it alone, for a MATE started another way, such as an application in Dokploy, and `MATE_SANDBOX=docker` uses the developer's own Docker for a MATE started outside it. See `docs/dev/sandbox.md`
 
 - **The release check runs code in the sandbox** (#672, 2.5), on both runtimes, and looks at the file it leaves. The sandbox was reviewed against its design: what was tried is in `docs/dev/sandbox.md`
@@ -33,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An approval card shows the whole of the arguments**, in a box that scrolls. It cut them at 220 characters, so a person could approve what they hadn't seen.
+- **Several calls that ask at once** each get a card. The Work Room and the widget showed only the first on the ADK runtime, and on LangGraph a call of an agent with sub-agents was asked about twice.
+- **Subtasks on the LangGraph runtime get the agent's MCP servers** when the agent asks for them, as on ADK. They were left out as if the agent had none.
 - **Conversations at the same time on SQLite no longer stop the server.** On the ADK runtime, two conversations that started together could each wait for the other's database lock: nothing was answered for 30 seconds or more, the log said `database is locked`, and some usage and audit rows were lost. PostgreSQL and the LangGraph runtime were not affected.
 
 ## [2.6.0] - 2026-12-24
