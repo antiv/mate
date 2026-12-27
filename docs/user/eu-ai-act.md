@@ -142,7 +142,7 @@ before you promise a time:
 - It counts from the last message, so an ongoing Telegram or WhatsApp chat is kept whole
   for as long as the person keeps writing.
 - Usage and cost records stay, with the user's id and without the text, and so do audit
-  entries. Facts of long-term memory have a time of their own.
+  entries. Usage can have [a time of its own](usage-and-audit.md#how-long-usage-is-kept). Facts of long-term memory have a time of their own.
 - Copies at the model's provider, in Slack, Telegram or WhatsApp, in LangSmith and in your
   backups are not touched.
 

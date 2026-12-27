@@ -131,6 +131,7 @@ The same applies to everything posted on GitHub: PR descriptions, issues, commen
 | `OTEL_TRACING_ENABLED` | OpenTelemetry distributed tracing (ADK runtime) |
 | `LANGSMITH_TRACING` / `LANGSMITH_API_KEY` | LangSmith run tracing (langgraph runtime) |
 | `AUDIT_RETENTION_DAYS` | Audit log retention (evidence toward EU AI Act Art. 12) |
+| `USAGE_RETENTION_DAYS` | Usage log retention, at least 31 days; unset keeps everything |
 | `MATE_AI_DISCLOSURE` | Standalone builds only: wording of the Art. 50 AI disclosure |
 
 ## Documentation

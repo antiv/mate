@@ -9,6 +9,7 @@ covers:
   - templates/dashboard/audit_logs.html
   - shared/utils/audit_service.py
   - shared/utils/token_usage_service.py
+  - shared/utils/usage_retention.py
   - shared/utils/response_metrics.py
   - shared/utils/approval_service.py
   - shared/utils/model_pricing.py
@@ -206,6 +207,20 @@ their own requests only, in the workspace they are working in. Satisfaction coun
 ratings given in their own conversations, and cost covers their own calls. Their **Raw
 Data** view lists their own model calls; the period, page size, paging and export there load
 more of their own, and never anyone else's.
+
+### How long usage is kept
+
+By default, forever. Whoever runs the server can set a number of days (`USAGE_RETENTION_DAYS`), for
+all workspaces; the page then says how long under its title. Every hour MATE deletes the calls and
+the answer times that are older. This can't be undone, so export what you need for an invoice first.
+
+- **31 days is the least,** since [budgets](rate-limits.md) count up to 30 days. A smaller number
+  counts as 31.
+- A longer period on the page shows only the days that are kept, and so do the counts and the cost on
+  **Settings → Model prices**.
+- **Ratings stay,** in **Rated answers** too, but the satisfaction figures cover only the days that are kept.
+- Conversations have [a time of their own](conversation-retention.md), and so does the audit log.
+- With `TRIGGER_RUNNER_ENABLED=false` nothing is deleted.
 
 ## Audit Logs
 
