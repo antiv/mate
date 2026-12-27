@@ -17,12 +17,15 @@ release notes.
 
 import base64
 import hashlib
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -41,8 +44,8 @@ from server.pat_auth import verify_pat_hash
 from shared.utils import database_client, rate_limit_service, token_usage_service, user_service
 from shared.utils.auth_utils import revoke_token
 from shared.utils.models import (
-    AgentConfig, ApprovalRequest, Base, Handoff, PersonalAccessToken, PersonMemory, Project, ResponseFeedback,
-    TokenUsageLog, User, WidgetApiKey, Workspace, WorkspaceMember,
+    AgentConfig, ApprovalRequest, Base, Handoff, PersonalAccessToken, PersonMemory, Project, RateLimitConfig,
+    ResponseFeedback, TokenUsageLog, User, WidgetApiKey, Workspace, WorkspaceMember,
 )
 from shared.utils.handoff import open_key as handoff_key
 from shared.version import VERSION
@@ -994,6 +997,274 @@ class TestDesktopClientSettings(_DesktopClient):
         resp = self.client.get("/dashboard/api/workroom/sessions/search?agent=their_bot&q=calendar",
                                headers=self._headers())
         self.assertEqual(resp.status_code, 404)
+
+    # Their conversations with one agent
+
+    def test_a_page_of_conversations(self):
+        resp = self.client.get(f"/dashboard/api/workroom/sessions?agent={AGENT}&q=today&offset=0&limit=20",
+                               headers=self._headers())
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json(), {"total": 1, "sessions": [
+            {"id": SESSION_ID, "title": "Today", "updated_at": "2026-12-05T10:00:00+00:00"}]})
+
+    def test_a_conversation_in_parts(self):
+        def read(**params):
+            return self.client.get("/dashboard/api/workroom/sessions/events", headers=self._headers(),
+                                   params={"agent": AGENT, "session": SESSION_ID, **params})
+        session = database_client.get_database_client().get_session()
+        session.execute(text("INSERT INTO events VALUES ('e-2', :a, :u, :s, 'inv-2', :d, '2026-12-05 11:00:00')"),
+                        {"a": AGENT, "u": MEMBER, "s": SESSION_ID, "d": json.dumps({
+                            "author": AGENT, "content": {"role": "model", "parts": [{"text": "Nothing."}]}})})
+        session.commit()
+        session.close()
+        resp = read(limit=1)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        latest = resp.json()
+        (event,) = latest["events"]
+        self.assertEqual((event["id"], event["invocationId"], event["author"], event["content"]["parts"]),
+                         ("e-2", "inv-2", AGENT, [{"text": "Nothing."}]))
+        earlier = read(limit=1, before=latest["before"]).json()
+        self.assertEqual([e["id"] for e in earlier["events"]], [f"e-{SESSION_ID}"])
+        self.assertIsNone(earlier["before"])
+        self.assertEqual(read(session="s-theirs").status_code, 404)
+
+
+SKILL_MD = "---\nname: refunds\ndescription: How refunds work\n---\n\nAsk for the invoice."
+
+
+class TestAdminClient(_DesktopClient):
+    """
+    What MATE Workroom calls for an owner or admin of the workspace (#672, 3.6): the
+    agents, their memory blocks, the projects, the skills and the limits. A member
+    gets 403 from each.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._role("admin")
+        session = database_client.get_database_client().get_session()
+        session.add(Workspace(id=2, name="Other", slug="other"))
+        session.add(Project(id=2, name="Theirs", workspace_id=2))
+        session.add(AgentConfig(id=50, name="their_bot", type="llm", instruction="Help.", project_id=2))
+        session.commit()
+        session.close()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        dashboard = auth_server.dashboard_server
+        shutil.copytree(dashboard.project_root / "shared" / "template_agent",
+                        Path(folder.name) / "shared" / "template_agent")
+        patcher = patch.object(dashboard, "project_root", Path(folder.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _role(self, role: str) -> None:
+        session = database_client.get_database_client().get_session()
+        session.query(WorkspaceMember).filter_by(user_id=MEMBER).update({"role": role})
+        session.commit()
+        session.close()
+
+    def _agent_server(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/api/reload-agent/"):
+            self.agent_server_saw.append((request.method, request.url.path, None))
+            return httpx.Response(200, json={"success": True, "message": "Reloaded"})
+        return super()._agent_server(request)
+
+    def _call(self, method: str, path: str, status: int = 200, **kwargs):
+        resp = self.client.request(method, f"/dashboard/api/{path}", headers=self._headers(), **kwargs)
+        self.assertEqual(resp.status_code, status, resp.text)
+        return resp.json()
+
+    def _agent(self, name: str = AGENT) -> dict:
+        (config,) = [c for c in self._call("GET", "agents")["configs"] if c["name"] == name]
+        return config
+
+    def test_a_member_may_not(self):
+        self._role("member")
+        for method, path in (("GET", "agents"), ("POST", "agents"), ("PUT", "agents/1"), ("DELETE", "agents/1"),
+                             ("POST", "agents/generate"), ("POST", f"agents/{AGENT}/create-folder"),
+                             ("POST", f"agents/{AGENT}/reinitialize"), ("GET", f"agents/{AGENT}/memory-blocks"),
+                             ("GET", "projects"), ("GET", "skills"), ("GET", "skills/catalog"), ("POST", "skills"),
+                             ("GET", "rate-limits"), ("GET", "rate-limits/usage")):
+            with self.subTest(f"{method} {path}"):
+                self._call(method, path, 403)
+
+    # Agents
+
+    def test_projects(self):
+        (project,) = self._call("GET", "projects")["projects"]
+        self.assertEqual((project["id"], project["name"]), (1, "Default"))
+        self.assertIn("description", project)
+
+    def test_agents_are_the_workspaces(self):
+        (config,) = self._call("GET", "agents")["configs"]
+        self.assertEqual((config["name"], config["type"], config["project_id"], config["parent_agents"]),
+                         (AGENT, "llm", 1, []))
+
+    def test_an_agent_sent_back_as_it_was_read_stays_as_it_was(self):
+        """The form has no partial update. A new column belongs in it, and here, or among
+        what the server keeps by itself; else an older app would clear it."""
+        # Every field the form takes, as the app sends them
+        kept = {"id", "created_at", "updated_at", "conversation_retention_confirmed"}
+        stored = {
+            "name": AGENT, "type": "llm", "project_id": 1, "model_name": "gemini/gemini-3.5-flash-lite",
+            "model_base_url": "https://models.example/v1", "model_api_key": "sk-secret",
+            "fallback_model": "openai/gpt-5-mini", "ai_disclosure": "This is an AI.", "ai_disclosure_waiver": None,
+            "description": "Answers questions", "instruction": "Help.", "parent_agents": "[]",
+            "allowed_for_roles": '["user"]', "tool_config": json.dumps({"client_tools": True}),
+            "mcp_servers_config": json.dumps({"mcpServers": {"crm": {
+                "url": "https://crm.example/mcp", "headers": {"Authorization": "Bearer secret"}}}}),
+            "planner_config": '{"thinking_budget": 10}', "generate_content_config": '{"temperature": 0.2}',
+            "input_schema": '{"type": "object"}', "output_schema": '{"type": "object"}', "include_contents": "none",
+            "guardrail_config": '{"guardrails": []}', "max_iterations": 3, "disabled": True, "hardcoded": True,
+            "expose_as_model": True, "debug_mode": True}
+        self.assertEqual({c.name for c in AgentConfig.__table__.columns} - kept, set(stored))
+        session = database_client.get_database_client().get_session()
+        row = session.query(AgentConfig).filter_by(name=AGENT).one()
+        for field, value in stored.items():
+            setattr(row, field, value)
+        session.commit()
+        session.close()
+
+        read = self._agent()
+        self.assertNotIn("secret", json.dumps(read))
+        form = {}
+        for field in stored:
+            value = read[field]
+            if value is not None:
+                form[field] = value if isinstance(value, str) else json.dumps(value)
+        saved = self._call("PUT", f"agents/{read['id']}", data=form)
+        self.assertTrue(saved["success"], saved)
+        self.assertEqual({k: v for k, v in self._agent().items() if k != "updated_at"},
+                         {k: v for k, v in read.items() if k != "updated_at"})
+        session = database_client.get_database_client().get_session()
+        row = session.query(AgentConfig).filter_by(name=AGENT).one()
+        self.assertEqual(row.model_api_key, "sk-secret")
+        self.assertIn("Bearer secret", row.mcp_servers_config)
+        session.close()
+        self.assertIn(("POST", f"/api/reload-agent/{AGENT}", None), self.agent_server_saw)
+
+    def test_making_and_deleting_an_agent(self):
+        form = {"name": "clerk", "type": "llm", "project_id": "1", "description": "Files things",
+                "instruction": "File it.", "parent_agents": "[]", "tool_config": '{"client_tools": true}',
+                "disabled": "false", "hardcoded": "false", "expose_as_model": "false", "debug_mode": "false"}
+        self.assertTrue(self._call("POST", "agents", data=form)["success"])
+        config = self._agent("clerk")
+        self.assertEqual((config["description"], config["instruction"]), ("Files things", "File it."))
+        self.assertIs(self._call("POST", "agents/clerk/reinitialize")["success"], True)
+        self.assertIs(self._call("POST", "agents/clerk/create-folder")["success"], True)
+        # Again, which isn't an error
+        self.assertIs(self._call("POST", "agents/clerk/create-folder")["skipped"], True)
+        for missing in ("description", "instruction"):
+            self._call("POST", "agents", 400, data={**form, "name": "other", missing: ""})
+        self._call("POST", "agents", 404, data={**form, "name": "other", "project_id": "2"})
+        deleted = self._call("DELETE", f"agents/{config['id']}?delete_folder=true")
+        self.assertIs(deleted["success"], True)
+        self.assertEqual([c["name"] for c in self._call("GET", "agents")["configs"]], [AGENT])
+        self._call("DELETE", "agents/50", 404)
+
+    def test_a_drafted_agent(self):
+        draft = {"name": "clerk", "type": "llm", "description": "Files things", "instruction": "File it.",
+                 "model_name": "", "skills": [], "tool_config": {}, "generator_model": "m", "left_out": []}
+        with patch("shared.utils.agent_generator.generate", return_value=draft):
+            answer = self._call("POST", "agents/generate", json={"prompt": "Files things", "project_id": 1})
+        self.assertEqual({k: answer[k] for k in draft if k != "left_out"},
+                         {k: v for k, v in draft.items() if k != "left_out"})
+        self.assertIsInstance(answer["notes"], list)
+        self._call("POST", "agents/generate", 400, json={})
+
+    # Memory blocks
+
+    def test_memory_blocks(self):
+        path = f"agents/{AGENT}/memory-blocks"
+        # An agent without them answers 200 too
+        refused = self._call("GET", path)
+        self.assertIs(refused["success"], False)
+        self.assertIsInstance(refused["error"], str)
+        session = database_client.get_database_client().get_session()
+        session.query(AgentConfig).filter_by(name=AGENT).update({"tool_config": '{"memory_blocks": true}'})
+        session.commit()
+        session.close()
+        self.assertIs(self._call("POST", path, data={
+            "label": "hours", "value": "9 to 5", "description": "When we work", "character_limit": "100",
+            "read_only": "true", "preserve_on_migration": "false"})["success"], True)
+        (block,) = self._call("GET", f"{path}?label_search=hour&value_search=9")["blocks"]
+        self.assertEqual((block["label"], block["value"], block["description"]), ("hours", "9 to 5", "When we work"))
+        self.assertEqual((block["metadata"]["limit"], block["metadata"]["read_only"]), (100, True))
+        for field in ("block_id", "created_at", "updated_at"):
+            self.assertIn(field, block)
+        one = f"{path}/{block['block_id']}"
+        self.assertIs(self._call("PUT", one, data={
+            "value": "8 to 4", "read_only": "false", "preserve_on_migration": "false"})["success"], True)
+        (block,) = self._call("GET", path)["blocks"]
+        self.assertEqual((block["value"], block["description"]), ("8 to 4", "When we work"))
+        self.assertFalse((block["metadata"] or {}).get("read_only"))
+        self.assertIs(self._call("DELETE", one)["success"], True)
+        self.assertEqual(self._call("GET", path)["blocks"], [])
+        self._call("GET", "agents/their_bot/memory-blocks", 404)
+
+    # Skills
+
+    def test_skills(self):
+        made = self._call("POST", "skills", json={"skill_md": SKILL_MD, "files": {"references/a.md": "A"}})["skill"]
+        self.assertEqual((made["name"], made["description"], made["version"], made["skill_md"], made["files"]),
+                         ("refunds", "How refunds work", 1, SKILL_MD, {"references/a.md": "A"}))
+        (listed,) = self._call("GET", "skills")["skills"]
+        self.assertNotIn("skill_md", listed)
+        for field in ("id", "name", "description", "version", "updated_at"):
+            self.assertIn(field, listed)
+        self.assertEqual(self._call("GET", f"skills/{made['id']}")["skill"], made)
+        changed = self._call("PUT", f"skills/{made['id']}", json={"skill_md": SKILL_MD + " Then pay.", "files": {}})
+        self.assertEqual((changed["skill"]["version"], changed["skill"]["files"]), (2, {}))
+        self.assertEqual(changed["agents"], [])
+        self._call("POST", "skills", 400, json={"skill_md": "no frontmatter", "files": {}})
+
+        session = database_client.get_database_client().get_session()
+        agent = session.query(AgentConfig).filter_by(name=AGENT)
+        agent.update({"tool_config": '{"skills": ["refunds"]}'})
+        session.commit()
+        self._call("DELETE", f"skills/{made['id']}", 409)  # an agent has it
+        agent.update({"tool_config": None})
+        session.commit()
+        session.close()
+        self._call("DELETE", f"skills/{made['id']}")
+        self._call("GET", f"skills/{made['id']}", 404)
+
+    def test_the_skill_catalog(self):
+        item = self._call("GET", "skills/catalog")["skills"][0]
+        for field in ("name", "description", "skill_md", "files"):
+            self.assertTrue(field in item, field)
+        self.assertIs(item["in_workspace"], False)
+
+    def test_a_drafted_skill(self):
+        draft = {"skill_md": SKILL_MD, "files": {}, "model": "m", "left_out": []}
+        with patch("shared.utils.skill_generator.generate", return_value=draft):
+            answer = self._call("POST", "skills/generate", json={"request": "How refunds work"})
+        self.assertEqual((answer["model"], answer["check"]["skill_md"], answer["check"]["errors"]),
+                         ("m", SKILL_MD, []))
+        self.assertIsInstance(answer["check"]["notes"], list)
+        self._call("POST", "skills/generate", 400, json={})
+
+    # Limits
+
+    def test_a_persons_limits(self):
+        session = database_client.get_database_client().get_session()
+        session.add(RateLimitConfig(scope="user", scope_id=MEMBER, workspace_id=1, tokens_per_day=1000))
+        session.add(TokenUsageLog(request_id="r-1", session_id=SESSION_ID, user_id=MEMBER, agent_name=AGENT,
+                                  model_name="gemini/gemini-3.5-flash-lite", prompt_tokens=120, response_tokens=30,
+                                  cost_usd=0.001, status="SUCCESS", timestamp=datetime.now(timezone.utc),
+                                  project_id=1, workspace_id=1))
+        session.commit()
+        session.close()
+        (config,) = self._call("GET", "rate-limits?scope=user")["configs"]
+        self.assertEqual((config["scope"], config["scope_id"], config["tokens_per_day"]), ("user", MEMBER, 1000))
+        for field in ("requests_per_minute", "tokens_per_hour", "tokens_per_month", "max_tokens_per_request",
+                      "usd_per_day", "usd_per_month", "action_on_limit"):
+            self.assertIn(field, config)
+        usage = self._call("GET", f"rate-limits/usage?user_id={MEMBER}")
+        self.assertEqual((usage["tokens_last_day"], usage["usd_last_day"]), (150, 0.001))
+        for field in ("requests_last_min", "tokens_last_hour", "tokens_last_month", "usd_last_month"):
+            self.assertIn(field, usage)
+
 
 if __name__ == "__main__":
     unittest.main()
