@@ -106,7 +106,7 @@ job store, then calls `sync_cron_jobs()`.
 > workers starts a scheduler in each, and every cron trigger fires once per worker.
 > Run a single worker when cron triggers are in use.
 
-`start()` also registers six system jobs on the same scheduler:
+`start()` also registers these system jobs on the same scheduler:
 
 | Job id | Schedule | Enabled by |
 |---|---|---|
