@@ -206,14 +206,14 @@ html, body {
   align-self: flex-end;
   background: var(--w-user-bubble);
   color: var(--w-user-text);
-  border-bottom-right-radius: 4px;
+  border-end-end-radius: 4px;
 }
 
 .widget-message.agent {
   align-self: flex-start;
   background: var(--w-agent-bubble);
   color: var(--w-agent-text);
-  border-bottom-left-radius: 4px;
+  border-end-start-radius: 4px;
   min-width: 85px;
 }
 
@@ -237,7 +237,7 @@ html, body {
   padding: 0;
 }
 .widget-message.agent ul, .widget-message.agent ol {
-  padding-left: 20px;
+  padding-inline-start: 20px;
   margin: 4px 0;
 }
 .widget-message.agent .md-table { overflow-x: auto; margin: 8px 0; }
@@ -667,12 +667,12 @@ html, body {
 .rate-comment-thanks {
   font-size: 12px;
   color: var(--w-text-secondary);
-  text-align: right;
+  text-align: end;
 }
 
 
 
 /* An operator's answer: a person of the team, not the AI (shared/utils/handoff.py) */
-.widget-message-wrapper.operator-message .widget-message.agent { border-left: 3px solid #0f766e; }
+.widget-message-wrapper.operator-message .widget-message.agent { border-inline-start: 3px solid #0f766e; }
 .widget-operator-label { font-size: 11px; font-weight: 600; color: #0f766e; margin-bottom: 4px; }
 [data-theme="dark"] .widget-operator-label { color: #5eead4; }
