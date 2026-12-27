@@ -827,8 +827,9 @@ class TestDashboardInBrowser(unittest.TestCase):
 
     def test_a_long_conversation_opens_at_its_end(self) -> None:
         agent, api = self.mate.agent, f"http://127.0.0.1:{self.mate.ports['agents']}"
+        now = datetime.now(timezone.utc).timestamp()  # an old one would be deleted with the old ones
         turns = [(f"Question {n:02d}", f"Answer {n:02d}") for n in range(60)]
-        events = [{"id": f"long-{n:02d}-{role}", "invocationId": f"long-{n:02d}", "timestamp": 1000 + n,
+        events = [{"id": f"long-{n:02d}-{role}", "invocationId": f"long-{n:02d}", "timestamp": now + n,
                    "author": agent if role else "user",
                    "content": {"role": "model" if role else "user", "parts": [{"text": said}]}}
                   for n, turn in enumerate(turns) for role, said in enumerate(turn)]
