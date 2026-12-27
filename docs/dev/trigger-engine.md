@@ -106,7 +106,7 @@ job store, then calls `sync_cron_jobs()`.
 > workers starts a scheduler in each, and every cron trigger fires once per worker.
 > Run a single worker when cron triggers are in use.
 
-`start()` also registers five system jobs on the same scheduler:
+`start()` also registers six system jobs on the same scheduler:
 
 | Job id | Schedule | Enabled by |
 |---|---|---|
@@ -114,6 +114,7 @@ job store, then calls `sync_cron_jobs()`.
 | `wizard_trial_cleanup` | daily 03:00 UTC | `WIZARD_CLEANUP_ENABLED` (default on) |
 | `user_cleanup` | daily 03:30 UTC | `CLEANUP_USER_ENABLED` (default on) |
 | `connected_accounts` | 2 minutes after the start, then every hour, one at a time | always: ends the accounts people connected to an agent, server or workspace that is gone for them ([Connected accounts](connected-accounts.md#ending)) |
+| `usage_retention` | 3 minutes after the start, then every hour, one at a time | always; deletes only with `USAGE_RETENTION_DAYS`: usage older than that ([Usage](../user/usage-and-audit.md#how-long-usage-is-kept)) |
 | `approval_expiry` | every 60 s | always: expires the inbox's approval requests past `expires_at` and resumes their runs with a rejection |
 | `handoff_expiry` | every 60 s, one at a time | always: gives back to their agents the hand-overs no operator took before `expires_at` ([Operator handoff](handoff.md#expiry)) |
 | `handoff_preparation` | every 20 s, one at a time | with the dashboard: tells the team of each new hand-over and writes its summary ([Operator handoff](handoff.md#telling-the-team-and-the-summary)) |
