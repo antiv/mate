@@ -84,6 +84,14 @@ It holds the user, the agent, the conversation and MATE's own address, which the
 needs for the link to connect. It is signed with a key made from `MATE_SECRET_KEY`, since the
 agent server's port has no sign-in, and is good for five minutes.
 
+Whoever has somebody's stamp could act as them in that time, so it is kept from two places:
+
+- **The conversation.** ADK copies a run's metadata onto every event it saves. `PersonPlugin` takes
+  the stamp out when it reads it, and is the first plugin, before the person's message is saved.
+- **A request the proxy doesn't know as a run.** The proxy answers 404 to `/run`, `/run_sse` or an A2A
+  message written another way, such as `/./run_sse` or `/%2572un_sse`, also from an administrator: it
+  would forward the body without replacing the stamp (`proxy_routes._skips_the_checks`).
+
 Both runtimes read it once, when the run starts: `PersonPlugin` on ADK, `execute_run` on
 LangGraph. `person_stamp.current()` is then the person, for the whole run however long it takes, and
 for its subtasks, which run in its context. Every other way to start a run (`/v1`, the widget,
@@ -183,3 +191,22 @@ agents must call `end_of_agents` first:** SQLite may give a new agent the id of 
 `shared/test/test_connected_accounts.py` runs all of it on the real auth server, against an
 authorization server of its own. `test_account_tools.py` adds an MCP server, the stamp, both
 runtimes and asking first.
+
+## What was reviewed
+
+Before 2.7 each row of "What is kept from whom" in the
+[design](../../documents/design/tools-as-the-user.md) was read against the code and tried on both
+runtimes, on running servers with a scripted model and a stand-in for the service:
+
+- **Somebody else's stamp.** Sending one from an administrator's script worked in two steps: ADK
+  saved it with the conversation, and the proxy passed it on in a run written as `/%2572un_sse`. Both
+  are closed ([above](#who-the-person-is)), and a run without the person has none of the tools.
+- **An approval answered by a script** runs nothing. One decided in the inbox runs in the account of the
+  person who asked, not of whoever decided.
+- **An address such as `https://calendar.google.com@elsewhere.example/mcp`** is refused: the page where
+  people connect would have led with another service's name.
+- **Tokens and the client's secret** weren't in any table or log in the clear after connecting, renewing,
+  an ended sign-in and disconnecting.
+- **The three ways MATE identifies itself,** its description, registering itself and a client registered by
+  hand with a secret, each against a stand-in that checks the callback address, PKCE and the secret,
+  with MATE behind `https`.

@@ -67,8 +67,22 @@ def _is_internal(path: str) -> bool:
     """Whether the path, as the agent server will read it (percent-decoded, dot segments
     resolved, slashes collapsed), is one of its internal routes. Refused to everyone,
     admins too."""
-    resolved = posixpath.normpath("/" + unquote(path)).lstrip("/")
+    resolved = _as_read(path)
     return any(resolved == p or resolved.startswith(p + "/") for p in _INTERNAL_PREFIXES)
+
+
+def _as_read(path: str) -> str:
+    """The path as the agent server will read it."""
+    return posixpath.normpath("/" + unquote(re.split("[?#]", path, maxsplit=1)[0])).lstrip("/")
+
+
+def _skips_the_checks(path: str) -> bool:
+    """Whether the path is a run or an A2A message for the agent server, but written so that
+    proxy_adk wouldn't know it (./run_sse, %72un_sse, run_sse?x) and would forward the body as
+    it came: with somebody's person stamp in it, for one. Refused to admins too."""
+    resolved = _as_read(path)
+    return (resolved in _RUN_PATHS and path not in _RUN_PATHS
+            or bool(_A2A_PATH.match(resolved)) and not _A2A_PATH.match(path))
 
 
 def _has_dot_segment(path: str) -> bool:
@@ -465,6 +479,8 @@ async def proxy_adk(request: Request, path: str, username: str = Depends(get_aut
         if refusal:
             logger.warning("Proxy refused %s %s for %s: %s", request.method, path, username, refusal)
             raise HTTPException(status_code=403, detail="Not allowed")
+    if _skips_the_checks(path):
+        raise HTTPException(status_code=404, detail="Not found")
 
     if _A2A_PATH.match(path) and body:
         from server.client_tools import a2a_carries_function_response

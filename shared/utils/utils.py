@@ -713,6 +713,15 @@ def create_app_with_context_caching(
     # callbacks when this is enabled.
     plugins = []
 
+    # Who the run may act as, for the accounts people connected. Without it nobody.
+    # First: a plugin that rewrites the person's message ends the round, and the stamp has to
+    # be read, and taken out, before the message is saved.
+    try:
+        from shared.callbacks.person_plugin import PersonPlugin
+        plugins.append(PersonPlugin())
+    except Exception as e:
+        logger.error(f"Failed to register person plugin: {e}. Connected accounts will not be used.")
+
     # Response timing is registered whatever MATE_PLUGINS_ENABLED says: it is the only
     # place that sees every surface (A2A and MCP never reach the auth server), and it
     # implements only run-level hooks, so it cannot collide with the per-agent
@@ -748,13 +757,6 @@ def create_app_with_context_caching(
     except Exception as e:
         logger.error(f"Failed to register run options plugin: {e}. response_format, max_tokens and temperature "
                      "will not be applied.")
-
-    # Who the run may act as, for the accounts people connected. Without it nobody.
-    try:
-        from shared.callbacks.person_plugin import PersonPlugin
-        plugins.append(PersonPlugin())
-    except Exception as e:
-        logger.error(f"Failed to register person plugin: {e}. Connected accounts will not be used.")
 
     if os.getenv("MATE_PLUGINS_ENABLED", "false").lower() == "true":
         try:
