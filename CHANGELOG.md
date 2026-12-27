@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **JPEG and WebP images an agent makes are marked as AI-generated too** (#672, 3.3), as PNG images are. The picture isn't compressed again. See `docs/user/eu-ai-act.md`
 - **What a subagent's tools make appears in the conversation,** images too. It was lost when the subtask ended.
 - **Images an agent made stay in the widget and the standalone chat after the page is reloaded.**
 - **The code executor and skills' scripts run in the sandbox** (#672, 2.3), on both runtimes, for agents that get the tool from now on. **Agents that have it today go on running on the server** (V088) until a platform administrator chooses **Code runs: In the sandbox** on their page. In the sandbox the code has no network, none of the server's packages or files, and nothing is kept for the next run but the files it saves. An agent set to the sandbox on an installation without one doesn't get the tool; its page and the log say so. An imported agent, one made from a template and an older version restored count as set to the sandbox. An agent whose code runs in the sandbox can have servers with connected accounts.

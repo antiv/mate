@@ -101,9 +101,9 @@ key, or a model the provider does not have, shows up on the first generation as 
    link-local address (cloud metadata, the ADK server on 127.0.0.1) unless
    `IMAGE_ALLOW_PRIVATE_NETWORK=true`, which a local image model returning
    `localhost` URLs needs. A refused URL fails the generation.
-2. A PNG is marked as AI-generated (EU AI Act Art. 50(2), see
-   [EU AI Act](../user/eu-ai-act.md)). Other formats are saved unmarked, with a
-   warning.
+2. A PNG, JPEG or WebP is marked as AI-generated (EU AI Act Art. 50(2), see
+   [EU AI Act](../user/eu-ai-act.md)) by `content_marking.mark_as_ai_generated`, without decoding it.
+   Other formats are saved unmarked, with a warning.
 3. It is saved as a session artifact named `generated_image_<timestamp>.<ext>`, with
    the MIME type and extension read from the image's first bytes (PNG, JPEG, GIF,
    WebP).

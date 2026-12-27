@@ -162,7 +162,7 @@ class TestGenerate(unittest.TestCase):
         self.assertEqual(result["artifact"]["mime_type"], "image/jpeg")
 
     def test_a_png_is_marked_as_ai_generated(self):
-        with patch.object(it, "mark_png_as_ai_generated", wraps=it.mark_png_as_ai_generated) as mark:
+        with patch.object(it, "mark_as_ai_generated", wraps=it.mark_as_ai_generated) as mark:
             self._run(_response(b64=base64.b64encode(PNG).decode()))
         mark.assert_called_once()
 
