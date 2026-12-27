@@ -1060,6 +1060,13 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
             }
 
             var hasContent = e.content && e.content.parts && e.author;
+            // A link to connect an account: a card, which chat.js draws
+            (hasContent ? e.content.parts : []).forEach(function (p) {
+                var answer = (p.functionResponse || p.function_response || {}).response;
+                if (answer && answer.mate_connect) {
+                    msgs.push({ role: "agent", author: e.author, text: "", connect: answer.mate_connect, at: e.timestamp * 1000 });
+                }
+            });
             var text = "";
             
             if (hasContent) {
@@ -1077,7 +1084,7 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
                 var author = e.author;
                 
                 // Try to append to the last message if it's the same role and same author
-                if (msgs.length > 0 && msgs[msgs.length - 1].role === role && msgs[msgs.length - 1].author === author) {
+                if (msgs.length > 0 && !msgs[msgs.length - 1].connect && msgs[msgs.length - 1].role === role && msgs[msgs.length - 1].author === author) {
                     msgs[msgs.length - 1].text += text;
                 } else {
                     msgs.push({ role: role, author: author, text: text });

@@ -5,7 +5,7 @@ McpToolset, which keeps one session and hides why a server refused.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.base_toolset import BaseToolset
@@ -13,19 +13,25 @@ from google.genai import types
 from mcp import types as mcp_types
 
 from .. import account_tools
+from ..approval_rules import ASK_DETAIL_KEY
+from ..approval_service import CONFIRMATION_CALL_NAME
 from ..person_stamp import Person, current
+from .confirmation import _ruled
 
 logger = logging.getLogger(__name__)
 
 
 class AccountTool(BaseTool):
-    """A tool of the server, in one person's account."""
+    """A tool of the server, in one person's account. confirmation.py reads asks_first and
+    account."""
 
     def __init__(self, tool: mcp_types.Tool, server: account_tools.AccountServer, person: Person) -> None:
         super().__init__(name=tool.name, description=tool.description or "")
         self._tool = tool
         self._server = server
         self._person = person
+        self.asks_first = account_tools.asks_first(server, tool)
+        self.account = server.account
 
     def _get_declaration(self) -> types.FunctionDeclaration:
         return types.FunctionDeclaration(name=self.name, description=self.description,
@@ -51,6 +57,25 @@ class ConnectTool(BaseTool):
         return self._answer
 
 
+class GoneTool(BaseTool):
+    """Stands in for a tool whose call was approved after the run lost it: the sign-in
+    expired meanwhile, or nobody is signed in where the answer came from. ADK runs an
+    approved call only with a tool of its name, and fails the whole run without one."""
+
+    def __init__(self, name: str, answer: Dict[str, Any]) -> None:
+        super().__init__(name=name, description="")
+        self._answer = answer
+
+    def _get_declaration(self) -> None:
+        """None: the model isn't offered it."""
+
+    async def run_async(self, *, args: Dict[str, Any], tool_context: Any) -> Any:
+        confirmation = tool_context.tool_confirmation
+        if confirmation and not confirmation.confirmed:
+            return {"error": "This tool call is rejected."}
+        return self._answer
+
+
 class AccountToolset(BaseToolset):
 
     def __init__(self, server: account_tools.AccountServer) -> None:
@@ -66,12 +91,30 @@ class AccountToolset(BaseToolset):
 
     async def get_tools(self, readonly_context: Any = None) -> List[BaseTool]:
         person = self._person(readonly_context)
-        if person is None:
-            return []
-        found = await account_tools.find(person, self.server)
-        if found.connect:
-            return [ConnectTool(found)]
-        return [AccountTool(tool, self.server, person) for tool in found.tools]
+        found = await account_tools.find(person, self.server) if person else None
+        tools: List[BaseTool] = []
+        if found and found.connect:
+            tools = [ConnectTool(found)]
+        elif found:
+            for tool in (AccountTool(tool, self.server, person) for tool in found.tools):
+                # Asks here, and not only where the agent's own approvals are applied
+                # (apply_confirmation), so that no way of building an agent's tools skips it
+                tools.append(_ruled(tool, [], True, self.server.agent_name) if tool.asks_first else tool)
+        gone = self._answered(readonly_context) - {tool.name for tool in tools}
+        return tools + [GoneTool(name, account_tools.gone_answer(self.server, found)) for name in sorted(gone)]
+
+    def _answered(self, context: Any) -> Set[str]:
+        """The names of the server's tools whose calls the run's last message approves or rejects."""
+        events = getattr(getattr(context, "session", None), "events", None) or []
+        last = next((e for e in reversed(events) if e.author == "user"), None)
+        answers = {r.id for r in last.get_function_responses() if r.name == CONFIRMATION_CALL_NAME} if last else set()
+        names = set()
+        for call in (c for e in events if answers for c in e.get_function_calls() if c.id in answers):
+            args = call.args or {}
+            detail = ((args.get("toolConfirmation") or {}).get("payload") or {}).get(ASK_DETAIL_KEY) or {}
+            if (detail.get("account") or {}).get("server_id") == self.server.id:
+                names.add(args["originalFunctionCall"]["name"])
+        return names
 
     async def process_llm_request(self, *, tool_context: Any, llm_request: Any) -> None:
         person = self._person(tool_context)

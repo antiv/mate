@@ -4,9 +4,8 @@ person a run has (person_stamp.current). Both runtimes use this module: tools/ac
 on ADK, langgraph/account_tools.py on LangGraph.
 
 - A connected account: the server's tools, listed with that person's token. The list may
-  differ per person, so it is kept per connection, for LIST_SECONDS, and never shared. For
-  now only the tools the server marks readOnlyHint are offered: until a call can ask the
-  person first (#672, 1.4), nothing is changed in their account.
+  differ per person, so it is kept per connection, for LIST_SECONDS, and never shared. A
+  tool the server doesn't mark readOnlyHint asks before each call (asks_first).
 - No connection, one whose sign-in expired, or one with too few rights: a single tool,
   connect_<server>, which answers with the link to connect the account (connect_answer).
 - No person (a widget's visitor, a trigger, /v1): no tools, nothing is sent to the server,
@@ -65,6 +64,7 @@ class AccountServer:
     sse: bool = False
     timeout: float = 60
     connect_timeout: float = 5
+    without_asking: Tuple[str, ...] = ()
 
     @property
     def id(self) -> str:
@@ -77,6 +77,11 @@ class AccountServer:
     @property
     def connect_tool(self) -> str:
         return f"connect_{re.sub(r'[^A-Za-z0-9_]', '_', self.name)}"[:64]
+
+    @property
+    def account(self) -> Dict[str, str]:
+        """Whose service a call that asks goes to (approval_rules.ask_detail)."""
+        return {"host": self.host, "server_id": self.id}
 
 
 @dataclass(frozen=True)
@@ -113,8 +118,17 @@ def servers_in(mcp_servers_config: Any, agent_name: str) -> List[AccountServer]:
         found.append(AccountServer(
             name=name, agent_name=agent_name, url=server["url"], headers=resolved["headers"],
             sse=(server.get("transport") or server.get("type")) == "sse",
-            timeout=float(server.get("timeout", 60)), connect_timeout=float(server.get("connect_timeout", 5))))
+            timeout=float(server.get("timeout", 60)), connect_timeout=float(server.get("connect_timeout", 5)),
+            without_asking=tuple(server["auth"].get("without_asking") or ())))
     return found
+
+
+def asks_first(server: AccountServer, tool: types.Tool) -> bool:
+    """Whether each call of the tool asks before it runs: what an agent reads in a mailbox may
+    tell it to send mail. Not one that only reads, by the server's word, nor one an
+    administrator named in the server's without_asking."""
+    only_reads = bool(tool.annotations and tool.annotations.read_only_hint)
+    return not only_reads and tool.name not in server.without_asking
 
 
 # ── The person's connection ───────────────────────────────────────────────
@@ -222,11 +236,7 @@ async def find(person: Person, server: AccountServer) -> Found:
     if kept is not None and kept[0] > time.monotonic():
         return kept[1]
     try:
-        tools = await _listed(person, server, connection)
-        found = Found(server, tools=tuple(t for t in tools if t.annotations and t.annotations.read_only_hint))
-        if len(found.tools) < len(tools):
-            logger.info("MCP server '%s' of agent '%s': %d of its %d tools aren't marked read-only and are left out",
-                        server.name, server.agent_name, len(tools) - len(found.tools), len(tools))
+        found = Found(server, tools=tuple(await _listed(person, server, connection)))
     except Exception as e:
         cause = _cause(e)
         if isinstance(cause, AuthorizationRequiredError):
@@ -308,7 +318,8 @@ def connect_answer(person: Person, server: AccountServer, agent_id: int, reason:
     message = f"{what}: {url}" if url else (
         f"{what}, but this MATE doesn't know its own address. Its administrator has to set MATE_PUBLIC_URL.")
     return {"message": message, CONNECT_KEY: {
-        "server": server.name, "host": server.host, "reason": reason, "scopes": list(scopes), "url": url}}
+        "server": server.name, "server_id": server.id, "host": server.host, "reason": reason,
+        "scopes": list(scopes), "url": url}}
 
 
 def is_connect_answer(result: Any) -> bool:
@@ -326,12 +337,25 @@ def note(servers: Iterable[AccountServer], found: Optional[Iterable[Found]] = No
     is None for a run without a person."""
     if found is None:
         names = ", ".join(s.name for s in servers)
-        return (f"The tools of {names} work in a person's own account, and only for a person signed in to MATE. "
-                "Nobody is signed in here, so you don't have them. When something needs them, say so instead of "
-                "making an answer up.") if names else None
+        return (f"{_nobody(names)} When something needs them, say so instead of making an answer up."
+                if names else None)
     lines = [f"The tools of {f.server.name} can't be used now: {f.problem}. When something needs them, say so "
              "instead of making an answer up." for f in found if f.problem]
     return "\n".join(lines) or None
+
+
+def _nobody(names: str) -> str:
+    return (f"The tools of {names} work in a person's own account, and only for a person signed in to MATE. "
+            "Nobody is signed in here, so you don't have them.")
+
+
+def gone_answer(server: AccountServer, found: Optional[Found]) -> Dict[str, Any]:
+    """What a call answers that was approved when the run no longer has its tool; found is
+    None for a run without a person."""
+    if found is not None and found.connect:
+        return found.connect
+    return {"error": "Nothing was run. " + (
+        _nobody(server.name) if found is None else found.problem or f"{server.host} no longer has this tool")}
 
 
 def digest(person: Person, found: Iterable[Found]) -> str:

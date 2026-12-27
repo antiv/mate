@@ -196,6 +196,8 @@ async def translate_stream(
     # Parallel calls pause one update each, in the order they happen to finish: the
     # pauses are held until something else comes, and sent in the model's order.
     paused: list = []  # (interrupt, author)
+    # An agent of several is a graph in a graph, and both report its pause: the inner first
+    reported: list = []
 
     def flush() -> Iterator[Tuple[Dict[str, Any], bool]]:
         paused.sort(key=lambda p: call_order.get(_interrupt_call_id(p[0]), len(call_order)))
@@ -229,7 +231,9 @@ async def translate_stream(
                 for node, update in payload.items():
                     if node == "__interrupt__":
                         for interrupt in (update if isinstance(update, (list, tuple)) else [update]):
-                            paused.append((interrupt, event_author))
+                            if interrupt not in reported:
+                                reported.append(interrupt)
+                                paused.append((interrupt, event_author))
                         continue
                     if node not in _REACT_NODES or not isinstance(update, dict):
                         continue

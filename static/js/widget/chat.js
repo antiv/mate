@@ -440,15 +440,15 @@
         return { subtask: c.task, tool: c.tool, arguments: c.arguments };
       });
     }
+    // Whole, in a box that scrolls: nobody can approve what they aren't shown
     var argsJson = "";
     try { argsJson = JSON.stringify(shownArgs); } catch (e) { argsJson = ""; }
-    if (argsJson.length > 220) argsJson = argsJson.slice(0, 220) + "…";
     var html = '<div class="mate-confirm-card" data-fc-id="' + esc(fc.id) + '" style="border:1px solid #f59e0b;border-radius:12px;padding:12px;background:#fffbeb">';
     html += '<div style="font-size:12px;color:#b45309;font-weight:700">⚠ ' + esc(s.confirmTitle || en.confirmTitle) + '</div>';
     html += '<div style="font-weight:600;margin-top:4px;color:#0f172a;font-family:monospace;font-size:13px">' + esc(toolName) + '</div>';
     // ADK's own hint, for a tool without one, tells a client how to answer, not a person what is asked
     if (conf.hint && !/responding with a FunctionResponse/.test(conf.hint)) html += '<div style="font-size:13px;color:#475569;margin-top:2px">' + esc(conf.hint) + '</div>';
-    if (argsJson && argsJson !== "{}") html += '<div style="font-size:12px;color:#64748b;margin-top:4px;font-family:monospace;word-break:break-all">' + esc(argsJson) + '</div>';
+    if (argsJson && argsJson !== "{}") html += '<div style="font-size:12px;color:#64748b;margin-top:4px;font-family:monospace;word-break:break-all;max-height:180px;overflow:auto">' + esc(argsJson) + '</div>';
     // mateApprover (set by the server): "inbox" when only an administrator decides,
     // in the approvals inbox, so the card has no buttons; "either" when both may
     if (args.mateApprover === "inbox") {
@@ -828,20 +828,23 @@
         if (!parts.length) return;
 
         // Human-in-the-loop: tool confirmation request → approve/reject card
-        for (var ci = 0; ci < parts.length; ci++) {
-          var cfc = parts[ci].functionCall || parts[ci].function_call;
-          if (cfc && cfc.name === "adk_request_confirmation") {
-            _showTyping(false);
+        var asked = parts.map(function (p) { return p.functionCall || p.function_call; })
+          .filter(function (c) { return c && c.name === "adk_request_confirmation"; });
+        if (asked.length) {
+          _showTyping(false);
+          // One card for each call: the agent may ask for several at once
+          asked.forEach(function (cfc) {
+            activeAgentEl = null;
             _ensureBubble();
             activeAgentEl.innerHTML = _confirmationCardHtml(cfc);
             _watchCard(cfc, activeAgentEl.querySelector(".mate-confirm-card"));
-            confirmationShown = true;
-            activeAgentEl = null;
-            activeAgentText = "";
-            segmentText = "";
-            _scrollToBottom();
-            return;
-          }
+          });
+          confirmationShown = true;
+          activeAgentEl = null;
+          activeAgentText = "";
+          segmentText = "";
+          _scrollToBottom();
+          return;
         }
 
         var hasToolPart = false;

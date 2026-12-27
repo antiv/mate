@@ -193,6 +193,16 @@ class TestTranslateStream(unittest.TestCase):
         items = [((), "updates", {"child_agent": {"messages": [final]}})]
         self.assertEqual(_run(_collect(items)), [])
 
+    def test_a_pause_reported_twice_is_asked_once(self):
+        """An agent of several is a graph in a graph: both report its pause."""
+        from langgraph.types import Interrupt
+        first, second = Interrupt(value={"originalFunctionCall": {"id": "1"}}, id="a"), Interrupt(
+            value={"originalFunctionCall": {"id": "2"}}, id="b")
+        events = _run(_collect([
+            (("child:1",), "updates", {"__interrupt__": (first,)}), ((), "updates", {"__interrupt__": (first, second)})]))
+        self.assertEqual([(e["author"], e["content"]["parts"][0]["functionCall"]["args"]["originalFunctionCall"]["id"])
+                          for e, _ in events], [("child", "1"), ("my_agent", "2")])
+
 
 if __name__ == "__main__":
     unittest.main()

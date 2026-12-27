@@ -96,7 +96,7 @@ channels, triggers, A2A, MCP, evaluations, `/run_live`) goes past the proxy's st
 
 | | |
 |---|---|
-| connected | the server's tools marked `readOnlyHint`. The others wait for step 1.4 of [#672](https://github.com/antiv/mate/issues/672), when a change asks first |
+| connected | the server's tools. Those not marked `readOnlyHint` ask before each call ([below](#changes-ask-first)) |
 | not connected, expired, or refused for too few rights | one tool, `connect_<server>`, whose answer has the link (`connect_answer`) |
 | the server doesn't answer, or the person may not use it | none, and a line in the instruction |
 
@@ -114,6 +114,44 @@ the service refuses it, the call answers as `connect_<server>` does.
 
 All of a server's addresses are reached through `outbound.pinned_async_client`, by the rules of the
 agent's workspace.
+
+## Changes ask first
+
+`account_tools.asks_first(server, tool)` is true for a tool that isn't marked `readOnlyHint` and isn't
+in the server's `auth.without_asking`. Such a call pauses as any [approval](approvals.md) does. The
+hint names the service, and `mateAsk` in the payload has `account` with its `host` and `server_id`.
+
+- **ADK:** `AccountToolset` wraps the tool itself (`confirmation._ruled`), so no way of building an
+  agent's tools can skip it. `apply_confirmation` wraps it again when the agent has rules, and reads
+  `asks_first` from the tool: with a rule on it, a call no rule matches still asks.
+- **LangGraph:** `langchain_tools` marks the tool (`ASKS_FIRST_KEY`, `ACCOUNT_KEY` in its metadata), and
+  `apply_confirmation_wrapping` makes it ask. **Tools from `langchain_tools` must go through it.**
+- **Subtasks** can't ask, so the delegation asks for them
+  ([Approval requests](approvals.md#a-sub-agents-request)). It then runs the approved call in the
+  person's account, as `_run_approved` gives the toolset the run's context.
+- **An agent that edits agents** (`update_agent`) may not add to `without_asking`
+  (`connected_accounts.newly_unasked`): what it read could have told it to.
+
+**An answer from the inbox** resumes the run past the proxy, so nobody would be there. The request
+remembers that the paused run had a person: `person_base` of `approval_requests` (V089) is MATE's
+address from the stamp, empty when that was unknown, `NULL` without a person.
+`approval_resume.resume` stamps the run only when it is set, for the user, agent and conversation
+of the row.
+
+**A call approved when its tool is gone,** because the sign-in expired meanwhile or the answer came
+from a script: ADK fails the whole run when an approved call names no tool. So the toolset lists a
+`GoneTool` for that run, which the model isn't offered, and which answers with the link to connect or
+with why nothing was run. On LangGraph the call answers that there is no such tool.
+
+## The card in a chat
+
+The Work Room (`static/js/standalone/chat.js`, `_appendConnectCard`) draws one from `mate_connect`,
+also from a conversation's history, only when `url` is `/auth/mcp/connect` on its own origin: any
+tool can answer with a `mate_connect` of its own. While a card is open it asks
+`GET /api/client/connections?agent=`, and again when the page is back in front. For a sign-in that
+expired or lacked rights, only a connection made after the card counts. Apps do the same
+([Client contract](client-contract.md#connected-accounts)). The widget draws none, since its
+visitors have no accounts.
 
 ## Ending
 
@@ -143,5 +181,5 @@ agents must call `end_of_agents` first:** SQLite may give a new agent the id of 
 ## Tests
 
 `shared/test/test_connected_accounts.py` runs all of it on the real auth server, against an
-authorization server of its own. `test_account_tools.py` adds an MCP server, the stamp and both
-runtimes.
+authorization server of its own. `test_account_tools.py` adds an MCP server, the stamp, both
+runtimes and asking first.

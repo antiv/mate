@@ -7,6 +7,7 @@ The routes it uses after that are its contract: docs/dev/client-contract.md.
     GET /api/client/notifications   what to tell the person (server/client_notifications.py)
     GET /api/client/notifications/stream   the same, as server-sent events (#587, 4)
     GET, DELETE /api/client/memories   what the agents remember about the person (#555, 1.4)
+    GET, DELETE /api/client/connections   the accounts the person connected (#672, 1.4)
     GET /api/client/context   what an agent's model calls hold before the conversation
     GET /api/client/skills    an agent's skills, for a client's /skill (#587, 3.2)
 """
@@ -35,8 +36,9 @@ CONTRACT = 1
 # local_knowledge: a person's own folder as a knowledge source, /api/client/knowledge
 # (server/client_knowledge_routes.py, #587, 3.1)
 # skills: GET /api/client/skills (#587, 3.2)
-FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "local_knowledge", "memories",
-            "notifications", "operator_inbox", "session_context", "skills")
+# connections: "unattended" on /run_sse, the mate_connect answer and /api/client/connections (#672, 1)
+FEATURES = ("app_sign_in", "client_tool_rules", "client_tools", "connections", "local_knowledge",
+            "memories", "notifications", "operator_inbox", "session_context", "skills")
 
 
 @router.get("/info")
@@ -155,6 +157,25 @@ def client_forget_one(memory_id: int, request: Request,
     if not forget_own(ctx.user_id, ctx.workspace_id, _own_person(request, ctx), request, memory_id=memory_id):
         raise HTTPException(status_code=404, detail="Memory not found")
     return {"deleted": 1}
+
+
+@router.get("/connections")
+def client_connections(agent: Optional[str] = Query(None, max_length=255),
+                       ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """The accounts the caller connected, in every workspace, the newest first. With agent,
+    those connected to that agent, which must be of the request's workspace. No token is
+    ever in it."""
+    from shared.utils.connected_accounts import connections_of
+    return {"connections": connections_of(ctx.user_id, _workspace_agent(ctx, agent))}
+
+
+@router.delete("/connections/{connection_id}")
+def client_disconnect(connection_id: int,
+                      ctx: RequestContext = Depends(get_api_request_context)) -> Dict[str, Any]:
+    """Ends one of the caller's connections; 404 for an id that is not theirs. `revoked` says
+    whether the service confirmed that its token no longer works."""
+    from server.connection_routes import disconnect_account
+    return disconnect_account(connection_id, ctx)
 
 
 @router.get("/context")
