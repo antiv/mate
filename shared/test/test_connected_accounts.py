@@ -498,6 +498,7 @@ class TestSettings(_Accounts):
         self.assertEqual(error(url="http://localhost:9000/mcp"), "")
         self.assertEqual(error(auth={"type": "oauth", "scopes": ["a", "b"]}), "")
         self.assertIn("https", error(url="http://calendar.example.com/mcp"))
+        self.assertIn("user name", error(url="https://calendar.google.com@evil.example/mcp"))
         self.assertIn("exact address", error(url="https://${HOST}/mcp"))
         self.assertIn("command", error(command="npx"))
         self.assertIn("Authorization", error(headers={"authorization": "Bearer x"}))

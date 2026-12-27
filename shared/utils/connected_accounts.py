@@ -138,6 +138,9 @@ def server_error(server: Dict[str, Any]) -> Optional[str]:
         return "auth is for a server with a url, not for a command"
     if not https_or_loopback(url):
         return "auth needs a url with https"
+    if "@" in urlsplit(url).netloc:
+        # The page where people connect shows the host, and this would lead with another's name
+        return "with auth the url can't hold a user name or password"
     if ENV_PLACEHOLDER.search(url):
         return "with auth the url can't hold a ${VAR}: a person's connection belongs to the exact address"
     headers = _parsed(server.get("headers"))

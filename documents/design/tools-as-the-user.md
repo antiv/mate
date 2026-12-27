@@ -107,8 +107,8 @@ caller sent, only when all of these hold:
 
 The stamp names the person, the agent and the conversation, expires in five minutes and is
 signed with a key derived from `MATE_SECRET_KEY`, because the agent server's own port has no
-sign-in. Both runtimes check it once, when the run starts. It gives nothing to whoever
-reads it later in the session's events: the auth server always replaces it.
+sign-in. Both runtimes check it once, when the run starts, and neither keeps it in the
+session's events. The auth server replaces whatever stamp a request brings.
 
 **Runs nobody is at.** An app can start runs by itself: MATE Workroom's Automations send the
 person's own `/run_sse` on a schedule, with the same token as the chat. For the server the two

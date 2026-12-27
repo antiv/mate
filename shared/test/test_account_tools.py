@@ -13,18 +13,19 @@ import time
 import unittest
 from types import SimpleNamespace
 from typing import Any, AsyncIterator, Dict, List, Optional
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import httpx2
+from fastapi.testclient import TestClient
 from google.adk.models.llm_request import LlmRequest
 
 from server import person_stamp as stamping
 from shared.callbacks.person_plugin import PersonPlugin
 from shared.test.test_account_connections import ISSUER, SERVER
 from shared.test.test_connected_accounts import BASE, CONFIG, _Accounts
-from shared.test.test_cross_workspace import ALICE, B_ROOT, BOB
+from shared.test.test_cross_workspace import ALICE, B, B_ROOT, BOB, _platform_admin, auth_server
 from shared.utils import account_tools, agent_manager, connected_accounts, person_stamp
 from shared.utils.approval_service import CONFIRMATION_CALL_NAME
 from shared.utils.langgraph.agent_builder import AgentBuilder
@@ -203,6 +204,20 @@ class TestTheProxy(_Accounts):
         self.assertEqual([person_stamp.of_run(s["custom_metadata"], BOB, B_ROOT, SESSION) for s in sent], [PERSON, None])
         self.assertFalse(any("unattended" in s for s in sent))
 
+    def test_a_run_can_t_be_written_so_that_the_caller_s_stamp_goes_through(self) -> None:
+        import server.proxy_routes as proxy
+        body = {"app_name": B_ROOT, "user_id": BOB, "session_id": SESSION, "custom_metadata": {
+            person_stamp.METADATA_KEY: person_stamp.make(PERSON, SESSION)}}
+        client = TestClient(auth_server.app, headers=_platform_admin(B), base_url=BASE)
+        with patch.object(proxy.httpx.AsyncClient, "send", AsyncMock()) as send:
+            for path in ("/run_sse%3Fx=1", "/run_sse%23x", "/run_sse/", "/run/"):
+                self.assertEqual(client.post(path, json=body).status_code, 404, path)
+            send.assert_not_called()
+        for path in ("./run_sse", "x/../run_sse", "%72un_sse", "run%5Fsse", "%2e/run", "./a2a/b", "%612a/b"):
+            self.assertTrue(proxy._skips_the_checks(path), path)
+        for path in ("run", "run_sse", f"a2a/{B_ROOT}", "list-apps", f"apps/{B_ROOT}/users/{BOB}/sessions/a%2Fb"):
+            self.assertFalse(proxy._skips_the_checks(path), path)
+
 
 class TestTools(_Tools):
 
@@ -336,6 +351,7 @@ class TestAdk(_Tools):
         from google.genai import types
         self.connect()
         seen: List[List[str]] = []
+        saved: List[Any] = []
 
         class Model(BaseLlm):
             async def generate_content_async(self, llm_request: Any, stream: bool = False) -> AsyncIterator[LlmResponse]:
@@ -346,6 +362,7 @@ class TestAdk(_Tools):
                 yield LlmResponse(content=types.Content(role="model", parts=[part]))
 
         async def run(metadata: Optional[Dict[str, Any]]) -> None:
+            nonlocal saved
             sessions = InMemorySessionService()
             await sessions.create_session(app_name=B_ROOT, user_id=BOB, session_id=SESSION)
             runner = Runner(app_name=B_ROOT, session_service=sessions, plugins=[PersonPlugin()], agent=Agent(
@@ -353,9 +370,12 @@ class TestAdk(_Tools):
             async for _ in runner.run_async(user_id=BOB, session_id=SESSION, run_config=RunConfig(
                     custom_metadata=metadata), new_message=types.Content(role="user", parts=[types.Part(text="hi")])):
                 pass
+            session = await sessions.get_session(app_name=B_ROOT, user_id=BOB, session_id=SESSION)
+            saved = [e.custom_metadata for e in session.events]
 
-        asyncio.run(run({person_stamp.METADATA_KEY: person_stamp.make(PERSON, SESSION)}))
+        asyncio.run(run({person_stamp.METADATA_KEY: person_stamp.make(PERSON, SESSION), "kept": 1}))
         self.assertEqual(seen, [["delete_event", "list_events", "unmarked"]] * 2)
+        self.assertEqual(saved, [{"kept": 1}] * 4, "the stamp isn't saved with the conversation")
         self.assertEqual(len(self.mcp.calls), 1)
         seen.clear()
         asyncio.run(run({person_stamp.METADATA_KEY: person_stamp.make(PERSON, "another")}))

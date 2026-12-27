@@ -71,6 +71,14 @@ told so. Each approval is for that one call.
 - **When you are no longer connected** by the time a call is approved, nothing is done, and the
   agent asks you to connect again.
 
+## What an administrator can and can't do
+
+Nobody else can act in your account: not another member with the same agent, and not an
+administrator, also when they run the agent as you. But whoever sets up an agent decides what it
+is told and which other tools it has, and reading doesn't ask first. So an agent can be made to
+read something in your account while you talk to it, and to pass it on with another tool. Connect an
+account only to an agent whose administrators you trust with it, and allow no more rights than it needs.
+
 ## Seeing and ending connections
 
 Open the user menu (your initials, top right) and choose **Connected accounts**. The list
@@ -119,6 +127,10 @@ The server needs:
   own computer, at `http://localhost`, it can stay empty.
 - **An agent whose code doesn't run on the server,** its sub-agents too: that code could read
   the key. The code executor [in the sandbox](tools-and-mcp.md#where-an-agents-code-runs) is fine.
+
+An agent elsewhere on the same MATE whose code runs on the server, or an MCP server that MATE starts
+with a `command`, can still read the key, and with it everyone's accounts. Move such code to the
+sandbox, and start only commands you trust.
 
 | Field of `auth` | |
 |---|---|
