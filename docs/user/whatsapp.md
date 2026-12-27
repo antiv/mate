@@ -88,7 +88,9 @@ after that, only a template Meta approved goes through, which MATE doesn't send.
 agent answers a message at once, so this matters for two things.
 
 An operator's answer written more than a day after the person last wrote is kept in the
-conversation, but the **Handed over** page tells the operator the person didn't get it.
+conversation, but the **Handed over** page shows **Not delivered** under it, and why.
+WhatsApp sometimes refuses an answer only after it took it, so this can appear a little
+later.
 When the person writes again, the window opens again.
 
 The other is a request that waited for approval: the agent's answer is sent once it is

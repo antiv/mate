@@ -17,7 +17,7 @@ from server import whatsapp_routes
 from shared.test.test_cross_workspace import A, A_ROOT, B, B_ROOT, _platform_admin, _TwoWorkspaces
 from shared.utils import channels, handoff
 from shared.utils.channels import whatsapp
-from shared.utils.models import ChannelIntegration
+from shared.utils.models import ChannelIntegration, Handoff
 
 API = "/dashboard/api/channel-integrations"
 TOKEN = "EAAG-access-token"
@@ -53,6 +53,13 @@ class _WhatsApp(_TwoWorkspaces):
     def _sent(self) -> List[Dict[str, Any]]:
         return [json.loads(r.content) for r in self.asked if r.method == "POST"]
 
+    def _post(self, update: Dict[str, Any], secret: str = SECRET):
+        raw = json.dumps(update).encode()
+        signature = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+        return self.client.post("/integrations/whatsapp", content=raw,
+                                headers={"Content-Type": "application/json",
+                                         whatsapp.SIGNATURE_HEADER: signature})
+
     def _integration(self, workspace: int = A, **values: Any) -> int:
         session = self.Session()
         row = ChannelIntegration(**{
@@ -85,13 +92,6 @@ class TestWebhook(_WhatsApp):
         self._integration()
         self.run = AsyncMock(return_value="Hello")
         patch("shared.utils.agent_invoke.run_agent_message", self.run).start()
-
-    def _post(self, update: Dict[str, Any], secret: str = SECRET):
-        raw = json.dumps(update).encode()
-        signature = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
-        return self.client.post("/integrations/whatsapp", content=raw,
-                                headers={"Content-Type": "application/json",
-                                         whatsapp.SIGNATURE_HEADER: signature})
 
     def test_the_handshake_needs_an_integration_s_verify_token(self):
         ok = self.client.get("/integrations/whatsapp", params={
@@ -170,6 +170,46 @@ class TestOperator(_WhatsApp):
         self.answer = {"error": {"code": whatsapp.WINDOW_ERROR, "message": "Re-engagement message"}}
         self.assertEqual(channels.post_event(self._found(), handoff.operator_event("Late", "x")),
                          (False, whatsapp.OUTSIDE_WINDOW))
+
+    def _handed_over(self, session_id: str = f"whatsapp_{NUMBER}_38160111") -> Dict[str, Any]:
+        session = self.Session()
+        row = Handoff(status=handoff.TAKEN, workspace_id=A, agent_name=A_ROOT, app_name=A_ROOT, reason="tool",
+                      user_id=f"whatsapp_{NUMBER}_38160111", session_id=session_id)
+        session.add(row)
+        session.commit()
+        found = handoff.to_dict(row)
+        session.close()
+        return found
+
+    def _undelivered(self, found: Dict[str, Any]) -> Dict[str, str]:
+        return handoff.one(found["id"], ())["undelivered"]
+
+    def _status(self, ref: Any, status: str = "failed") -> int:
+        update = _update()
+        update["entry"][0]["changes"][0]["value"]["statuses"] = [{
+            "id": "wamid.1", "status": status, "recipient_id": "38160111", "biz_opaque_callback_data": ref,
+            "errors": [{"code": whatsapp.WINDOW_ERROR, "message": "Re-engagement message"}]}]
+        return self._post(update).status_code
+
+    def test_an_answer_refused_only_in_its_status_is_noted(self):
+        self._integration()
+        found = self._handed_over()
+        for text in ("One", "Two", "Three"):
+            channels.post_event(found, {**handoff.operator_event(text, "x"), "id": text})
+        one, two, three = [sent["biz_opaque_callback_data"] for sent in self._sent()]
+        self.assertEqual(self._status(three, "delivered"), 200)
+        self.assertEqual(self._undelivered(found), {})
+        for ref in (one, two, two):
+            self.assertEqual(self._status(ref), 200)
+        self.assertEqual(self._undelivered(found), {"One": whatsapp.OUTSIDE_WINDOW, "Two": whatsapp.OUTSIDE_WINDOW})
+
+    def test_a_status_notes_only_its_number_s_conversations(self):
+        self._integration()
+        other = self._handed_over("whatsapp_999_38160111")
+        self.assertEqual(self._status(channels.handoff_ref(other["id"], "e")), 200)
+        self.assertEqual(self._undelivered(other), {})
+        for ref in (None, 5, "mate_handoff:", "mate_handoff:x:e", "mate_handoff:1", "mate_handoff:12345:e"):
+            self.assertEqual(self._status(ref), 200)
 
     def test_not_with_another_workspace_s_number(self):
         self._integration(workspace=B)

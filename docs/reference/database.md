@@ -10,7 +10,7 @@ generated: true
 
 # Database reference
 
-**60** tables defined in `shared/utils/models.py`; migrations are at **V089**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
+**60** tables defined in `shared/utils/models.py`; migrations are at **V090**. Migrations apply automatically on startup and are the source of truth for the schema: the models describe it, the migrations create it.
 
 ## Migrations
 
@@ -107,6 +107,7 @@ A ✗ means that dialect has no file for that version. All dialects are in step.
 | V087 | account connections | ✓ | ✓ | ✓ |
 | V088 | code runs on the server | ✓ | ✓ | ✓ |
 | V089 | approval person | ✓ | ✓ | ✓ |
+| V090 | handoff undelivered | ✓ | ✓ | ✓ |
 
 ## `users`
 
@@ -996,6 +997,7 @@ Model `Handoff`. A conversation handed to a person, an operator of the workspace
 | `taken_at` | `DateTime` | — | — | — |
 | `closed_at` | `DateTime` | — | — | — |
 | `prepared_at` | `DateTime` | — | — | When the team was told and the summary written (handoff_prepare.py, V076) |
+| `undelivered` | `Text` | — | — | JSON: {event id: why the person's chat platform refused it} (V090) |
 
 ## `memory_extractions`
 

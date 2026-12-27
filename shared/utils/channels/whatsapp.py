@@ -30,7 +30,7 @@ import secrets
 from collections import OrderedDict
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from . import ChannelAdapter, Place, workspace_of_agent
+from . import ChannelAdapter, Place, handoff_ref, workspace_of_agent
 
 logger = logging.getLogger(__name__)
 
@@ -274,7 +274,8 @@ class WhatsAppAdapter(ChannelAdapter):
             return False, "the workspace has no active WhatsApp integration for that number"
         why = _error_of(call_blocking(token, f"{number}/messages", {
             "messaging_product": "whatsapp", "recipient_type": "individual", "to": wa_id,
-            "type": "text", "text": {"body": text[:MAX_TEXT]}}))
+            "type": "text", "text": {"body": text[:MAX_TEXT]},
+            "biz_opaque_callback_data": handoff_ref(found["id"], event["id"])}))
         return (True, "posted") if why is None else (False, why)
 
 

@@ -95,15 +95,21 @@ def _text_of(message: Dict[str, Any]) -> Optional[str]:
 
 
 def _not_delivered(status: Dict[str, Any], number: str) -> None:
-    """Note on its approval request that an answer didn't reach the person: Meta may take
-    a message and refuse it only in its status, with the ref it was sent with. Blocking."""
-    from shared.utils import approval_service
-    request_id = channels.approval_of_ref(status.get("biz_opaque_callback_data"))
-    if status.get("status") != "failed" or request_id is None:
+    """Note on its approval request, or its hand-over, that an answer didn't reach the
+    person: Meta may take a message and refuse it only in its status, with the ref it was
+    sent with. Blocking."""
+    from shared.utils import approval_service, handoff
+    if status.get("status") != "failed":
         return
+    ref, sessions = status.get("biz_opaque_callback_data"), whatsapp.session_of(number, "")
+    request_id, handed_over = channels.approval_of_ref(ref), channels.handoff_of_ref(ref)
     why = whatsapp.why_failed(status)
-    logger.warning("Approval request %s: the answer didn't reach the person: %s", request_id, why)
-    approval_service.note_undelivered(request_id, why, session_prefix=whatsapp.session_of(number, ""))
+    if request_id is not None:
+        logger.warning("Approval request %s: the answer didn't reach the person: %s", request_id, why)
+        approval_service.note_undelivered(request_id, why, session_prefix=sessions)
+    elif handed_over is not None:
+        logger.warning("Hand-over %s: an answer didn't reach the person: %s", handed_over[0], why)
+        handoff.note_undelivered(*handed_over, why, session_prefix=sessions)
 
 
 @router.post("")

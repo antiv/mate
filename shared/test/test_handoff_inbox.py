@@ -153,6 +153,9 @@ class TestTakeAnswerHandBack(_Inbox):
             response, _ = self._answer(self.alice, "of_a")
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["not_delivered"], "outside the window")
+        # And stays on the page after the notice is gone
+        noted = {response.json()["event"]["id"]: "outside the window"}
+        self.assertEqual(self.alice.get(API).json()["handoffs"][0]["undelivered"], noted)
         with patch("shared.utils.channels.post_event", return_value=(False, None)):
             response, _ = self._answer(self.alice, "of_a")
         self.assertNotIn("not_delivered", response.json())

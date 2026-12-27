@@ -398,6 +398,7 @@ MARKER = "mate_handoff"
 OPERATOR_AUTHOR = "operator"
 OPERATOR_MARKER = "mate_operator"
 MAX_ANSWER = 4000
+MAX_WHY = 500  # of the reason an answer did not reach the person
 
 
 def _operated_agents(session: Any, workspace_id: int, user_id: str) -> List[str]:
@@ -454,6 +455,7 @@ def to_dict(row: Any) -> Dict[str, Any]:
         "new_messages": row.new_messages or 0, "started_at": _when(row.started_at),
         "expires_at": _when(row.expires_at), "taken_at": _when(row.taken_at),
         "closed_at": _when(row.closed_at), "prepared_at": _when(row.prepared_at),
+        "undelivered": json.loads(row.undelivered or "{}"),
     }
 
 
@@ -725,6 +727,27 @@ def check_answer(found: Dict[str, Any], text: str) -> Tuple[Optional[str], List[
     return text, [], names
 
 
+def note_undelivered(handoff_id: int, event_id: str, why: str, session_prefix: str = "") -> None:
+    """Store why an answer or a notice, an event of the session, didn't reach the person's
+    chat platform. session_prefix: only for a session that starts with it. Never raises.
+    Blocking."""
+    from .models import Handoff
+    session = _session()
+    if session is None:
+        return
+    try:
+        row = session.query(Handoff).filter(
+            Handoff.id == handoff_id,
+            Handoff.session_id.startswith(session_prefix, autoescape=True)).with_for_update().first()
+        if row:
+            row.undelivered = json.dumps({**json.loads(row.undelivered or "{}"), event_id: why[:MAX_WHY]})
+            session.commit()
+    except Exception as e:
+        logger.warning("Undelivered answer not stored for hand-over %s: %s", handoff_id, e)
+    finally:
+        session.close()
+
+
 def hand_back(handoff_id: int, operator: str, filters: Tuple, *, is_admin: bool,
               now: Optional[datetime] = None) -> Tuple[int, Any]:
     """Ends an open hand-over: the conversation goes back to the agent. A member hands
@@ -810,5 +833,6 @@ def tell(found: Dict[str, Any], event: Dict[str, Any]) -> bool:
         ok, detail = post_event(found, event)
         if not ok and detail:
             logger.warning("Hand-over %s: not posted to its channel: %s", found.get("id"), detail)
+            note_undelivered(found["id"], event["id"], detail)
     return written
 

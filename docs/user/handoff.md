@@ -108,7 +108,8 @@ Slack team as the conversation.
 An operator's answer, and the notices, are sent to the person's chat the same way, by
 the workspace's integration of that bot or number. WhatsApp takes an answer only
 within 24 hours of the person's last message: a later one stays in the conversation,
-and the **Handed over** page tells the operator the person didn't get it. See
+and the **Handed over** page shows **Not delivered** under it, with why. The list marks
+such a conversation **not delivered**. See
 [Telegram](telegram.md) and [WhatsApp](whatsapp.md#the-24-hour-window).
 
 ## The team is told
