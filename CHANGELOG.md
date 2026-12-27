@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **JPEG and WebP images an agent makes are marked as AI-generated too** (#672, 3.3), as PNG images are. The picture isn't compressed again. See `docs/user/eu-ai-act.md`
 - **What a subagent's tools make appears in the conversation,** images too. It was lost when the subtask ended.
 - **Images an agent made stay in the widget and the standalone chat after the page is reloaded.**
 - **The Work Room opens a long conversation at its end** (#672, 3.4) without reading all of it, and **Show earlier messages** brings the rest a part at a time.

@@ -101,7 +101,8 @@ cut to 300 characters and XML-escaped.
 
 The marker is written **before the artifact is saved**, so every stored copy and
 every URL served from it carries the same bytes. Every image model goes through
-the same generation path, so every generated PNG is marked.
+the same generation path, so every generated PNG, JPEG and WebP is marked. One that its provider
+marked this way already is kept as it came.
 
 ### What this is and is not
 
@@ -110,15 +111,13 @@ the file; it does not prove it, and re-encoding the image strips it. C2PA adds
 cryptographic signing on top and is the natural next step, but it needs a signing
 identity that MATE has no way to provision on your behalf.
 
-Marking is written directly into the PNG rather than through an imaging library,
-because a PNG text chunk is less code than the dependency would be. If anything goes wrong, the original image is returned unchanged and
+Marking is written directly into the file rather than through an imaging library: the picture
+isn't decoded or compressed again, so its quality and its other metadata stay. Only an XMP packet
+that a JPEG or WebP already has is replaced, since such a file holds one. If anything goes wrong, the original image is returned unchanged and
 the failure is logged: an unmarked image is a compliance gap, but a corrupted one
 is a broken product, and the gap is the recoverable failure.
 
-Formats other than PNG are passed through unmarked, with a warning. Most image
-models return PNG, but some return JPEG or WebP; if marking matters for you, pick a
-model that returns PNG, or ask for it where the provider takes the parameter
-(`"output_format": "png"` for OpenAI's GPT Image models). If MATE grows
+Other formats, such as GIF, are passed through unmarked, with a warning in the log. If MATE grows
 audio or video generation, they need their own marking — this covers what it
 generates today.
 

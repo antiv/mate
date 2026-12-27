@@ -8,8 +8,8 @@ detected as artificially generated.
 The interoperable marker for this is the IPTC digital source type
 `trainedAlgorithmicMedia`, carried in an XMP packet — the same marker the major
 image generators write. It is embedded here directly rather than through an
-imaging library: MATE generates PNG, PNG metadata is an `iTXt` chunk, and writing
-one is less code than the dependency would be.
+imaging library: a packet is an `iTXt` chunk of a PNG, an APP1 segment of a JPEG and
+an `XMP ` chunk of a WebP, and the picture itself is never decoded or saved anew.
 
 This is a marker, not a signature. It states provenance to anything that reads
 the file; it does not prove it, and it can be stripped by re-encoding. C2PA
@@ -20,7 +20,7 @@ signing identity that MATE has no way to provision for its users.
 import logging
 import struct
 import zlib
-from typing import Optional
+from typing import Iterator, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +30,9 @@ PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 DIGITAL_SOURCE_TYPE = "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
 
 _XMP_KEYWORD = b"XML:com.adobe.xmp"
+_JPEG_XMP = b"http://ns.adobe.com/xap/1.0/\x00"
+# Flags of a WebP's VP8X chunk
+_WEBP_XMP, _WEBP_ALPHA = 0x04, 0x10
 
 _XMP_TEMPLATE = """<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -77,56 +80,162 @@ def _itxt_chunk(payload: bytes) -> bytes:
     )
 
 
-def mark_png_as_ai_generated(png_bytes: bytes,
-                             creator_tool: str = "MATE",
-                             description: str = "AI-generated image") -> bytes:
-    """
-    Return the PNG with an XMP packet marking it as AI-generated.
-
-    Returns the input unchanged if it is not a PNG, or if anything goes wrong:
-    an image that reaches the user unmarked is a compliance gap, but an image
-    corrupted while marking it is a broken product. The caller logs the gap.
-    """
-    if not png_bytes or not png_bytes.startswith(PNG_SIGNATURE):
-        logger.warning(
-            "Not marking generated content: expected a PNG, got %s bytes starting "
-            "%r. The file is passed through unmarked.",
-            len(png_bytes or b""), (png_bytes or b"")[:8])
-        return png_bytes
-
-    try:
-        # IHDR must stay first, so the marker goes immediately after it.
-        ihdr_length = struct.unpack(">I", png_bytes[8:12])[0]
-        ihdr_end = 8 + 4 + 4 + ihdr_length + 4
-        if png_bytes[12:16] != b"IHDR":
-            logger.warning("Not marking generated content: first chunk is not IHDR.")
-            return png_bytes
-
-        chunk = _itxt_chunk(build_xmp(creator_tool, description).encode("utf-8"))
-        return png_bytes[:ihdr_end] + chunk + png_bytes[ihdr_end:]
-    except Exception as exc:
-        logger.error("Failed to mark generated content, passing it through: %s", exc)
-        return png_bytes
+def _png_with_xmp(png: bytes, xmp: bytes) -> bytes:
+    # IHDR must stay first, so the marker goes immediately after it
+    if png[12:16] != b"IHDR":
+        raise ValueError("the PNG's first chunk is not IHDR")
+    ihdr_end = 8 + 4 + 4 + struct.unpack(">I", png[8:12])[0] + 4
+    return png[:ihdr_end] + _itxt_chunk(xmp) + png[ihdr_end:]
 
 
-def read_xmp(png_bytes: bytes) -> Optional[str]:
-    """The XMP packet embedded in a PNG, or None. Used to verify a round trip."""
-    if not png_bytes or not png_bytes.startswith(PNG_SIGNATURE):
-        return None
+def _png_xmp(png: bytes) -> Optional[bytes]:
     offset = 8
-    while offset + 8 <= len(png_bytes):
-        length = struct.unpack(">I", png_bytes[offset:offset + 4])[0]
-        chunk_type = png_bytes[offset + 4:offset + 8]
-        data = png_bytes[offset + 8:offset + 8 + length]
+    while offset + 8 <= len(png):
+        length = struct.unpack(">I", png[offset:offset + 4])[0]
+        chunk_type = png[offset + 4:offset + 8]
+        data = png[offset + 8:offset + 8 + length]
         if chunk_type == b"iTXt" and data.startswith(_XMP_KEYWORD + b"\x00"):
-            return data[len(_XMP_KEYWORD) + 5:].decode("utf-8", errors="replace")
+            return data[len(_XMP_KEYWORD) + 5:]
         if chunk_type == b"IEND":
             break
         offset += 12 + length
     return None
 
 
-def is_marked_as_ai_generated(png_bytes: bytes) -> bool:
+def _jpeg_segments(jpeg: bytes) -> Iterator[Tuple[int, int, int]]:
+    """(marker, start, end) of the segments before the picture's data."""
+    offset = 2
+    while True:
+        if jpeg[offset:offset + 1] != b"\xff" or offset + 4 > len(jpeg):
+            raise ValueError("the JPEG's segments can't be read")
+        marker = jpeg[offset + 1]
+        if marker == 0xFF:  # padding
+            offset += 1
+            continue
+        if marker == 0xDA:  # the picture's data starts
+            return
+        end = offset + 2 + struct.unpack(">H", jpeg[offset + 2:offset + 4])[0]
+        yield marker, offset, end
+        offset = end
+
+
+def _jpeg_with_xmp(jpeg: bytes, xmp: bytes) -> bytes:
+    """The packet goes after the JFIF and Exif segments, which readers want first. It takes
+    the place of one that is there: a JPEG has one."""
+    data = _JPEG_XMP + xmp
+    segment = b"\xff\xe1" + struct.pack(">H", len(data) + 2) + data
+    segments = list(_jpeg_segments(jpeg))
+    at = 2
+    for marker, start, end in segments:
+        if marker != 0xE0 and not (marker == 0xE1 and jpeg[start + 4:end].startswith(b"Exif\x00")):
+            break
+        at = end
+    marked, copied = jpeg[:at] + segment, at
+    for marker, start, end in segments:
+        if marker == 0xE1 and jpeg[start + 4:end].startswith(_JPEG_XMP):
+            marked, copied = marked + jpeg[copied:start], end
+    return marked + jpeg[copied:]
+
+
+def _jpeg_xmp(jpeg: bytes) -> Optional[bytes]:
+    return next((jpeg[start + 4 + len(_JPEG_XMP):end] for marker, start, end in _jpeg_segments(jpeg)
+                 if marker == 0xE1 and jpeg[start + 4:end].startswith(_JPEG_XMP)), None)
+
+
+def _webp_chunks(webp: bytes) -> List[Tuple[bytes, bytes]]:
+    end = 8 + struct.unpack("<I", webp[4:8])[0]
+    chunks, offset = [], 12
+    while offset < end:
+        kind, length = struct.unpack("<4sI", webp[offset:offset + 8])
+        data = webp[offset + 8:offset + 8 + length]
+        if len(data) != length:
+            raise ValueError("the WebP is cut short")
+        chunks.append((kind, data))
+        offset += 8 + length + length % 2
+    return chunks
+
+
+def _webp_header(kind: bytes, data: bytes) -> bytes:
+    """The VP8X chunk a simple WebP doesn't have, from its only chunk: only a file with one
+    may hold metadata. Sizes in it are one less than the picture's."""
+    if kind == b"VP8 " and data[3:6] == b"\x9d\x01\x2a":
+        width, height = (side & 0x3FFF for side in struct.unpack("<HH", data[6:10]))
+        alpha = False
+    elif kind == b"VP8L" and data[:1] == b"\x2f":
+        bits = struct.unpack("<I", data[1:5])[0]
+        width, height = (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+        alpha = bool(bits >> 28 & 1)
+    else:
+        raise ValueError("the WebP's first chunk isn't a picture")
+    return (struct.pack("<I", _WEBP_ALPHA if alpha else 0)
+            + (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little"))
+
+
+def _webp_with_xmp(webp: bytes, xmp: bytes) -> bytes:
+    chunks = [(kind, data) for kind, data in _webp_chunks(webp) if kind != b"XMP "]
+    if chunks[0][0] != b"VP8X":
+        chunks.insert(0, (b"VP8X", _webp_header(*chunks[0])))
+    header = chunks[0][1]
+    chunks[0] = (b"VP8X", bytes([header[0] | _WEBP_XMP]) + header[1:])
+    chunks.append((b"XMP ", xmp))
+    body = b"".join(struct.pack("<4sI", kind, len(data)) + data + b"\x00" * (len(data) % 2)
+                    for kind, data in chunks)
+    return b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WEBP" + body
+
+
+def _webp_xmp(webp: bytes) -> Optional[bytes]:
+    return next((data for kind, data in _webp_chunks(webp) if kind == b"XMP "), None)
+
+
+def _format(image: bytes) -> Optional[str]:
+    if image.startswith(PNG_SIGNATURE):
+        return "png"
+    if image.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    return "webp" if image[:4] == b"RIFF" and image[8:12] == b"WEBP" else None
+
+
+_WRITERS = {"png": _png_with_xmp, "jpeg": _jpeg_with_xmp, "webp": _webp_with_xmp}
+_READERS = {"png": _png_xmp, "jpeg": _jpeg_xmp, "webp": _webp_xmp}
+
+
+def mark_as_ai_generated(image: bytes, creator_tool: str = "MATE",
+                         description: str = "AI-generated image") -> bytes:
+    """
+    Return the PNG, JPEG or WebP with an XMP packet marking it as AI-generated. One its
+    provider marked that way already is returned as it came.
+
+    Returns the input unchanged if it is another format, or if anything goes wrong:
+    an image that reaches the user unmarked is a compliance gap, but an image
+    corrupted while marking it is a broken product. The caller logs the gap.
+    """
+    kind = _format(image or b"")
+    if kind is None:
+        logger.warning(
+            "Not marking generated content: expected a PNG, JPEG or WebP, got %s bytes starting "
+            "%r. The file is passed through unmarked.",
+            len(image or b""), (image or b"")[:8])
+        return image
+    if is_marked_as_ai_generated(image):
+        return image
+    try:
+        return _WRITERS[kind](image, build_xmp(creator_tool, description).encode("utf-8"))
+    except Exception as exc:
+        logger.error("Failed to mark generated content, passing it through: %s", exc)
+        return image
+
+
+def read_xmp(image: bytes) -> Optional[str]:
+    """The XMP packet embedded in a PNG, JPEG or WebP, or None."""
+    kind = _format(image or b"")
+    try:
+        xmp = _READERS[kind](image) if kind else None
+    except (ValueError, IndexError, struct.error):
+        return None
+    return xmp.decode("utf-8", errors="replace") if xmp is not None else None
+
+
+def is_marked_as_ai_generated(image: bytes) -> bool:
     """Whether the file carries the trained-algorithmic-media marker."""
-    xmp = read_xmp(png_bytes)
+    xmp = read_xmp(image)
     return bool(xmp and DIGITAL_SOURCE_TYPE in xmp)

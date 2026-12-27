@@ -127,7 +127,7 @@ class TestImageEditing(unittest.TestCase):
 
     def test_the_result_is_saved_as_an_artifact(self):
         context = _Context([_message("user", PNG)])
-        with patch.object(it, "mark_png_as_ai_generated", wraps=it.mark_png_as_ai_generated) as mark:
+        with patch.object(it, "mark_as_ai_generated", wraps=it.mark_as_ai_generated) as mark:
             result = self._edit(context)
         mark.assert_called_once()
         self.assertRegex(result["artifact"]["filename"], r"^edited_image_\d+\.png$")

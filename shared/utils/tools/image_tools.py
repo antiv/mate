@@ -26,7 +26,7 @@ from google.adk.tools.tool_context import ToolContext
 
 from .. import settings
 from ..outbound import is_internal_address
-from ..content_marking import is_marked_as_ai_generated, mark_png_as_ai_generated
+from ..content_marking import is_marked_as_ai_generated, mark_as_ai_generated
 from ..utils import ModelContext, model_context_of
 from ..context_values import context_values as _get_context_values
 
@@ -431,9 +431,9 @@ async def _generate_image_internal(prompt: str, tool_context: ToolContext = None
                 if image_bytes:
                     # EU AI Act Art. 50(2), from 2 December 2026: generated content
                     # must be machine-readably marked as such. Marked before the
-                    # artifact is saved so every copy carries it. Only PNG can be
-                    # marked; other formats are saved unmarked, with a warning.
-                    marked_bytes = mark_png_as_ai_generated(
+                    # artifact is saved so every copy carries it. PNG, JPEG and WebP
+                    # can be marked; others are saved unmarked, with a warning.
+                    marked_bytes = mark_as_ai_generated(
                         image_bytes, description=f"AI-generated image for prompt: {prompt}"[:300])
                     if not is_marked_as_ai_generated(marked_bytes):
                         logger.warning(
