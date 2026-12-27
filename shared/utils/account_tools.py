@@ -37,7 +37,7 @@ from . import connected_accounts
 from .account_connections import ConnectionsUnavailable, _now, _session, account_of
 from .models import AccountConnection, AgentConfig
 from .person_stamp import Person
-from .tools.mcp_tools import _parse_json_field, _resolve_env
+from .tools.mcp_tools import _parse_json_field, _resolve_env, for_model
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +257,7 @@ async def _listed(person: Person, server: AccountServer, connection: _Connection
         cursor: Optional[str] = None
         for _ in range(_MAX_PAGES):
             page = await session.list_tools(params=types.PaginatedRequestParams(cursor=cursor))
-            tools.extend(page.tools)
+            tools.extend(tool for tool in page.tools if for_model(tool))
             cursor = page.next_cursor
             if not cursor:
                 break

@@ -186,7 +186,7 @@ curl -u admin:mate -X POST http://localhost:8000/agents/creative_agent/mcp/tools
 
 ## External MCP Servers
 
-Agents can connect to external MCP servers via the `mcp_servers_config` field in the `agents_config` database table. The remote server's tools are exposed to the agent as ordinary tools.
+Agents can connect to external MCP servers via the `mcp_servers_config` field in the `agents_config` database table. The remote server's tools are exposed to the agent as ordinary tools. A tool the server marks as only for its own view (`_meta.ui.visibility` without `model`, from MCP Apps) is left out: `for_model()` in `mcp_tools.py`, for both runtimes and for connected accounts.
 
 Two transports are supported, chosen by what the server entry contains:
 

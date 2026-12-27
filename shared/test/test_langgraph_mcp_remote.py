@@ -12,6 +12,7 @@ The end-to-end tests start a real MCP server on a local port and call its tool.
 """
 
 import asyncio
+import json
 import os
 import socket
 import sys
@@ -20,11 +21,13 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from shared.utils.langgraph import mcp_client
+from shared.utils.tools.mcp_tools import for_model
 
 
 def _config(**servers):
@@ -179,6 +182,10 @@ class TestAgainstARealServer(unittest.TestCase):
             def picture(size: int) -> Image:
                 return Image(data=b"x" * size, format="png")
 
+            @mcp.tool(meta={"ui": {"visibility": ["app"]}})
+            def poll() -> str:
+                return "for the server's own view"
+
             @mcp.tool()
             def header(name: str, ctx: Context) -> str:
                 return ctx.request_context.request.headers.get(name, "")
@@ -223,6 +230,20 @@ class TestAgainstARealServer(unittest.TestCase):
         echo = next(t for t in tools if t.name == "echo")
         self.assertEqual(echo.description, "Echo the text back.")
         self.assertEqual(echo.args["text"]["type"], "string")
+
+    def test_a_tool_for_the_servers_own_view_is_not_the_models(self):
+        """On ADK too: the servers of this test are the same for both runtimes."""
+        from shared.utils.tools.mcp_tools import create_mcp_tools_from_config
+        config = _config(remote=self._entry("streamable_http"))
+
+        async def names():
+            langgraph = await mcp_client.create_mcp_tools(config, agent_name="a1")
+            [toolset] = create_mcp_tools_from_config({"name": "a1", "mcp_servers_config": json.dumps(config)})
+            try:
+                return [{t.name for t in langgraph}, {t.name for t in await toolset.get_tools()}]
+            finally:
+                await toolset.close()
+        self.assertEqual(asyncio.run(names()), [{"echo", "fail", "picture", "header"}] * 2)
 
     def test_both_transports(self):
         for transport in ("streamable_http", "sse"):
@@ -299,6 +320,15 @@ class TestAgainstARealServer(unittest.TestCase):
         with self.assertLogs("shared.utils.langgraph.mcp_client", "ERROR"):
             self.assertEqual(asyncio.run(run()), [])
         self.assertEqual(hits, [])
+
+
+class TestForModel(unittest.TestCase):
+
+    def test_by_visibility(self):
+        for meta, offered in ((None, True), ({}, True), ({"ui": {"resourceUri": "ui://a"}}, True), ({"ui": "x"}, True),
+                              ({"ui": {"visibility": ["model", "app"]}}, True), ({"ui": {"visibility": ["model"]}}, True),
+                              ({"ui": {"visibility": ["app"]}}, False), ({"ui": {"visibility": []}}, False)):
+            self.assertEqual(for_model(SimpleNamespace(meta=meta)), offered, meta)
 
 
 if __name__ == "__main__":
