@@ -139,10 +139,7 @@
     if (saved) {
       try {
         var msgs = JSON.parse(saved);
-        msgs.forEach(function (m) {
-          if (m.connect) _appendConnectCard(m.connect, m.at, m.author, true);
-          else _appendMessage(m.role, m.text, true, null, m.author);
-        });
+        _restoreMessages(msgs);
         if (greetingEl) greetingEl.style.display = "none";
       } catch (_) {}
     }
@@ -984,6 +981,13 @@
   }
 
   // --- DOM helpers -----------------------------------------------------
+  function _restoreMessages(msgs) {
+    msgs.forEach(function (m) {
+      if (m.connect) _appendConnectCard(m.connect, m.at, m.author, true);
+      else _appendMessage(m.role, m.text, true, null, m.author);
+    });
+  }
+
   function _appendMessage(role, text, skipSave, files, author) {
     var el = document.createElement("div");
     if (role === "agent") {
@@ -1244,6 +1248,18 @@
   function _scrollToBottom() {
     messagesEl.scrollTop = messagesEl.scrollHeight;
   }
+
+  // Messages from before the first one shown, which stays where it is on the screen. The
+  // Work Room loads them (workroom.html).
+  window.mateChatShowEarlier = function (msgs) {
+    var first = messagesEl.querySelector(".widget-message-wrapper, .widget-message");
+    var top = messagesEl.scrollTop, height = messagesEl.scrollHeight;
+    var last = messagesEl.lastChild;
+    _restoreMessages(msgs);
+    while (last.nextSibling) messagesEl.insertBefore(last.nextSibling, first);
+    messagesEl.scrollTop = top + messagesEl.scrollHeight - height;
+    _saveHistory();
+  };
 
   function _newChat() {
     _watchReset();

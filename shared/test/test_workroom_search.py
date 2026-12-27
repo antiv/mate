@@ -4,13 +4,18 @@ the agents of the welcome page, filtered in the browser, and the user's sessions
 an agent, whose messages GET /dashboard/api/workroom/sessions/search searches.
 """
 
+import asyncio
 import json
 import os
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from google.adk.events.event import Event
+from google.adk.sessions import DatabaseSessionService
+from google.genai import types
 from sqlalchemy import create_engine, text
 from sqlalchemy.pool import StaticPool
 
@@ -199,6 +204,107 @@ class TestWorkRoomSessions(_TwoWorkspaces):
     def test_the_page_is_bounded(self):
         self.assertEqual(self._list(limit=201).status_code, 422)
         self.assertEqual(self._list(offset=-1).status_code, 422)
+
+
+class TestReadingOneConversation(_TwoWorkspaces):
+    """GET /dashboard/api/workroom/sessions/events: a part at a time, the latest first."""
+
+    EVENTS = "/dashboard/api/workroom/sessions/events"
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, "adk.db")
+        self.adk = DatabaseSessionService(f"sqlite+aiosqlite:///{path}")
+        self.engine = create_engine(f"sqlite:///{path}")
+        self.addCleanup(self.engine.dispose)
+        patcher = patch.object(auth_server.dashboard_server, "_adk_session_engine", return_value=self.engine)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _adk_session(self, session_id: str, turns, user_id: str = auth.AUTH_USERNAME) -> None:
+        """turns: the texts of each; their first is the person's. All of a turn's events
+        have the same time."""
+        async def write():
+            session = await self.adk.create_session(app_name=A_ROOT, user_id=user_id, session_id=session_id)
+            for t, texts in enumerate(turns):
+                for n, part in enumerate(texts):
+                    await self.adk.append_event(session, Event(
+                        id=f"{session_id}-{t:02d}-{n}", invocation_id=f"{session_id}-turn-{t}",
+                        author=A_ROOT if n else "user", timestamp=1000.0 + t,
+                        content=types.Content(role="model" if n else "user", parts=[part])))
+            await self.adk.close()
+        asyncio.run(write())
+
+    def _read(self, session_id: str = "s", client=None, agent: str = A_ROOT, **params):
+        headers = {} if client else _platform_admin(A)
+        return (client or self.client).get(self.EVENTS, headers=headers,
+                                           params={"agent": agent, "session": session_id, **params})
+
+    @staticmethod
+    def _texts(part):
+        return [e["content"]["parts"][0].get("text") for e in part["events"]]
+
+    def test_the_latest_part_first_in_whole_turns(self):
+        self._adk_session("s", [[types.Part(text=f"{t}{n}") for n in range(3)] for t in range(5)])
+        response = self._read(limit=4)
+        self.assertEqual(response.status_code, 200, response.text)
+        part = response.json()
+        # Four events end in the middle of a turn: the rest of it comes too
+        self.assertEqual(self._texts(part), ["30", "31", "32", "40", "41", "42"])
+        part = self._read(limit=4, before=part["before"]).json()
+        self.assertEqual(self._texts(part), ["10", "11", "12", "20", "21", "22"])
+        part = self._read(limit=4, before=part["before"]).json()
+        self.assertEqual(self._texts(part), ["00", "01", "02"])
+        self.assertIsNone(part["before"])
+        # What fills a part exactly leaves nothing to ask for
+        self.assertIsNone(self._read(limit=15).json()["before"])
+
+    def test_events_are_as_the_agent_server_sends_them(self):
+        answer = {"mate_connect": {"url": "https://mate.test/x", "some_key": None}}
+        self._adk_session("s", [[types.Part(text="Hi"), types.Part(
+            function_response=types.FunctionResponse(id="1", name="calendar", response=answer))]])
+        event = self._read().json()["events"][1]
+        self.assertEqual(event["invocationId"], "s-turn-0")
+        self.assertEqual(event["timestamp"], 1000.0)
+        self.assertEqual(event["content"]["parts"][0]["functionResponse"]["name"], "calendar")
+        self.assertEqual(event["content"]["parts"][0]["functionResponse"]["response"]["mate_connect"]["url"],
+                         "https://mate.test/x")
+
+    def test_the_langgraph_runtime(self):
+        session = self.Session()
+        session.add(LangGraphSession(id="lg", app_name=A_ROOT, user_id=auth.AUTH_USERNAME))
+        session.add(LangGraphSession(id="empty", app_name=A_ROOT, user_id=auth.AUTH_USERNAME))
+        session.add(LangGraphSession(id="other-agent", app_name="ws_a_sub", user_id=auth.AUTH_USERNAME))
+        for n in range(6):
+            session.add(LangGraphEvent(id=f"e{n}", session_id="lg", invocation_id=f"t{n // 2}", author="user",
+                                       content=json.dumps({"role": "user", "parts": [{"text": str(n)}]}),
+                                       custom_metadata=json.dumps({"mate_operator": "Ana"}), timestamp=1000.5))
+        session.commit()
+        session.close()
+        with patch.dict(os.environ, {"AGENT_FRAMEWORK": "langgraph"}):
+            part = self._read("lg", limit=3).json()
+            self.assertEqual(self._texts(part), ["2", "3", "4", "5"])
+            self.assertEqual(part["events"][0]["customMetadata"], {"mate_operator": "Ana"})
+            part = self._read("lg", limit=3, before=part["before"]).json()
+            self.assertEqual((self._texts(part), part["before"]), (["0", "1"], None))
+            self.assertEqual(self._read("empty").json(), {"events": [], "before": None})
+            self.assertEqual(self._read("other-agent").status_code, 404)
+
+    def test_who_may_read(self):
+        # ADK makes its tables with the first session
+        self.assertEqual(self._read().status_code, 404)
+        self._adk_session("s", [[types.Part(text="His")]])
+        self._adk_session("hers", [[types.Part(text="Hers")]], user_id=ALICE)
+        alice = TestClient(auth_server.app, cookies=_signed_in(ALICE))
+        self.assertEqual(self._texts(self._read("hers", alice).json()), ["Hers"])
+        self.assertEqual(self._read("s", alice).status_code, 404)
+        self.assertEqual(self._read("hers").status_code, 404)
+        # Another session's event is no place in this one
+        self.assertEqual(self._read("hers", alice, before="s-00-0").status_code, 404)
+        self.assertEqual(self._read("hers", alice, agent=B_ROOT).status_code, 404)
+        self.assertEqual(self._read(limit=201).status_code, 422)
 
 
 if __name__ == "__main__":

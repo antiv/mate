@@ -356,6 +356,7 @@
         color: var(--text-primary);
     }
     .wr-chat-root.wr-restoring .widget-greeting { visibility: hidden; }
+    .wr-earlier { align-self: center; }
     .wr-chat-root:not(.wr-restoring) .widget-container:not(:has(.widget-message)) {
         justify-content: center;
         padding-bottom: 8vh;
@@ -1095,6 +1096,44 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
         return msgs;
     }
 
+    // ── One conversation, a part at a time, the latest first ────
+    var earlierBefore = null;    // where the part before the first message shown ends, if there is one
+
+    // The messages of the part before `before`; a part without any is skipped
+    function loadPart(before) {
+        return fetch("/dashboard/api/workroom/sessions/events?" + new URLSearchParams({ agent: AGENT, session: SESSION, before: before || "" }), {
+            credentials: "same-origin"
+        })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+            var msgs = eventsToMsgs(data.events);
+            if (!msgs.length && data.before) return loadPart(data.before);
+            earlierBefore = data.before;
+            return msgs;
+        });
+    }
+
+    function showEarlierButton() {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "wrEarlier";
+        btn.className = "wr-session-more wr-earlier";
+        btn.textContent = "Show earlier messages";
+        btn.addEventListener("click", function () {
+            btn.disabled = true;
+            loadPart(earlierBefore)
+            .then(function (msgs) {
+                // Gone when a new chat was started meanwhile
+                if (!btn.isConnected) return;
+                window.mateChatShowEarlier(msgs);
+                if (!earlierBefore) btn.remove();
+            })
+            .catch(function () { btn.textContent = "Earlier messages could not be loaded. Try again"; })
+            .finally(function () { btn.disabled = false; });
+        });
+        document.getElementById("widgetMessages").prepend(btn);
+    }
+
     // ── "New Conversation" link: clear session before navigating ─
     var newLink = document.getElementById("newConversationLink");
     if (newLink) {
@@ -1110,7 +1149,10 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
         var s = document.createElement("script");
         s.src = "/static/js/standalone/chat.js?v=" + Date.now();
         // An earlier conversation is shown by now, or there is nothing to show
-        s.onload = function () { document.querySelector(".wr-chat-root").classList.remove("wr-restoring"); };
+        s.onload = function () {
+            document.querySelector(".wr-chat-root").classList.remove("wr-restoring");
+            if (earlierBefore) showEarlierButton();
+        };
         document.body.appendChild(s);
     }
 
@@ -1352,18 +1394,18 @@ document.querySelectorAll("[data-invitation]").forEach(function (button) {
         localStorage.setItem(PREFIX + "_sid", SESSION);
 
         if (userId) {
-            // Fetch events, populate sessionStorage, then boot chat.js
-            fetch("/apps/" + AGENT + "/users/" + userId + "/sessions/" + SESSION, {
-                credentials: "same-origin"
+            // Fetch the latest part, populate sessionStorage, then boot chat.js. What is
+            // kept there is another conversation's.
+            sessionStorage.removeItem(PREFIX + "_msgs");
+            loadPart(null)
+            .catch(function () {
+                // Whole, from the agent server: it also reads the tables an old ADK made
+                return fetch("/apps/" + AGENT + "/users/" + userId + "/sessions/" + SESSION, { credentials: "same-origin" })
+                    .then(function (r) { return r.ok ? r.json() : {}; })
+                    .then(function (data) { return eventsToMsgs(data.events); });
             })
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) {
-                if (data) {
-                    var msgs = eventsToMsgs(data.events);
-                    if (msgs.length) {
-                        sessionStorage.setItem(PREFIX + "_msgs", JSON.stringify(msgs));
-                    }
-                }
+            .then(function (msgs) {
+                if (msgs.length) sessionStorage.setItem(PREFIX + "_msgs", JSON.stringify(msgs));
             })
             .catch(function () {})
             .finally(function () {

@@ -39,6 +39,9 @@ one (`TITLE_GEN_MODEL`) and otherwise by the first words of your message. An old
 without a name gets it with the next reply. It shows
 20; **Show more** adds 20 more.
 
+A long conversation opens at its end. **Show earlier messages** at the top of it brings the
+part before what you see.
+
 **Search sessions** above the list keeps the conversations whose name holds every
 word you type. Press Enter to search what was said as well: the conversations whose
 messages hold the words are added, each with the passage that matched. It searches
