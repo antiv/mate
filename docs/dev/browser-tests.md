@@ -54,7 +54,7 @@ Every page in `PAGES`, light and dark, at 1440×900 and 390×844:
 Also: the Visual Builder's boxes don't overlap, an agent is put on a model group and back
 on a model, a skill is added from the catalog through its review, several sessions are
 deleted, those chosen and those older than a number of days, and a Work Room
-conversation is answered and gets a name.
+conversation is answered and gets a name, and a long one opens at its end.
 
 `LOOK` is the script that finds layout problems; `test_looking_finds_what_is_broken`
 breaks a page and checks that it says so. It doesn't see what only looks wrong: colours,

@@ -439,6 +439,19 @@ and from **Search** in the header.
   (`USER_READABLE_PATHS`); an agent of another workspace, or one whose roles the
   caller doesn't hold, answers 404.
 
+## A conversation in the Work Room
+
+Opening one asks `GET /dashboard/api/workroom/sessions/events?agent=&session=&before=&limit=`
+(`DashboardServer._workroom_events`) for its latest 50 events, from the table of the
+runtime in use, in the shape the agent server sends them. A part starts with a whole turn:
+the rest of the oldest event's turn comes too. The answer's `before` is an event's id, and
+sent back it asks for the part before that event; it is null at the start of the
+conversation. **Show earlier messages** does that, and `mateChatShowEarlier` in
+`static/js/standalone/chat.js` puts the messages above the others without moving what is
+on the screen. It is in `USER_READABLE_PATHS`, for the caller's own conversations only.
+When the route fails, such as on tables that an old ADK made, the page reads the whole
+conversation from the agent server.
+
 ## Tests
 
 - `shared/test/js/data_table.test.js` covers searching, sorting, paging and

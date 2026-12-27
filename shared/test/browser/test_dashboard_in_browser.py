@@ -825,6 +825,36 @@ class TestDashboardInBrowser(unittest.TestCase):
         page.wait_for_function("document.querySelectorAll('#workroomSessionList a').length === 1")
         self.assertEqual(page.locator("#workroomSessionList a").get_attribute("title"), "Listed 07")
 
+    def test_a_long_conversation_opens_at_its_end(self) -> None:
+        agent, api = self.mate.agent, f"http://127.0.0.1:{self.mate.ports['agents']}"
+        now = datetime.now(timezone.utc).timestamp()  # an old one would be deleted with the old ones
+        turns = [(f"Question {n:02d}", f"Answer {n:02d}") for n in range(60)]
+        events = [{"id": f"long-{n:02d}-{role}", "invocationId": f"long-{n:02d}", "timestamp": now + n,
+                   "author": agent if role else "user",
+                   "content": {"role": "model" if role else "user", "parts": [{"text": said}]}}
+                  for n, turn in enumerate(turns) for role, said in enumerate(turn)]
+        httpx.post(f"{api}/apps/{agent}/users/{USERNAME}/sessions",
+                   json={"session_id": "long-one", "events": events}).raise_for_status()
+        messages = "[...document.querySelectorAll('.widget-message')].map(e => e.innerText.trim())"
+        for size, theme in (("desktop", "light"), ("phone", "dark")):
+            page = self._open(size, theme)
+            page.goto(self.mate.url + f"/dashboard/workroom?agent={agent}&session=long-one")
+            page.get_by_text("Answer 59").wait_for()
+            self.assertEqual(page.evaluate(messages), [said for turn in turns[35:] for said in turn])
+            self.assertEqual(self.problems + page.evaluate(LOOK), [], f"{size}, {theme}")
+            earlier = page.get_by_role("button", name="Show earlier messages")
+            earlier.scroll_into_view_if_needed()
+            was = page.get_by_text("Question 35").bounding_box()["y"]
+            earlier.click()
+            page.get_by_text("Question 10").wait_for(state="attached")
+            # What was read stays where it was on the screen
+            self.assertAlmostEqual(page.get_by_text("Question 35").bounding_box()["y"], was, delta=2)
+            earlier.click()
+            page.get_by_text("Question 00").wait_for(state="attached")
+            self.assertEqual(page.evaluate(messages), [said for turn in turns for said in turn])
+            self.assertFalse(earlier.is_visible())
+            self.assertEqual(self.problems, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4742,6 +4742,65 @@ class DashboardServer:
                               "updated_at": self._iso(self._sort_ts(r[1]))} for r in rows],
                 "total": total}
 
+    def _workroom_events(self, app_name: str, user_id: str, session_id: str,
+                         before: str = "", limit: int = 50) -> Optional[Dict[str, Any]]:
+        """A part of one of the user's sessions of the runtime in use, oldest event first:
+        {events, before}. The newest `limit` events, or those before the event `before`,
+        and the rest of the turn the oldest of them is in, so that a part starts with a
+        whole turn. The answer's `before` asks for the part before it; None at the start of
+        the session. None when the user has no such session, or it no such event."""
+        from sqlalchemy import inspect, text
+        with self._runtime_sessions() as (conn, table, _):
+            adk = table == "sessions"
+            if adk and not inspect(conn).has_table(table):
+                return None  # ADK makes its tables with the first session
+            key: Dict[str, Any] = {"app": app_name, "uid": user_id, "sid": session_id}
+            if not conn.execute(text(f"SELECT 1 FROM {table} WHERE app_name = :app AND user_id = :uid "
+                                     "AND id = :sid"), key).first():
+                return None
+            if adk:
+                source = "FROM events WHERE app_name = :app AND user_id = :uid AND session_id = :sid"
+                columns = "id, timestamp, invocation_id, event_data"
+            else:
+                source, key = "FROM lg_events WHERE session_id = :sid", {"sid": session_id}
+                columns = ("id, timestamp, invocation_id, author, content, actions, usage_metadata, "
+                           "custom_metadata")
+            older = "AND (timestamp < :at OR (timestamp = :at AND id < :id))"
+            newest = "ORDER BY timestamp DESC, id DESC"
+            where = ""
+            if before:
+                at = conn.execute(text(f"SELECT timestamp {source} AND id = :id"), {**key, "id": before}).first()
+                if at is None:
+                    return None
+                where, key = older, {**key, "at": at[0], "id": before}
+            rows = list(conn.execute(text(f"SELECT {columns} {source} {where} {newest} LIMIT :n"),
+                                     {**key, "n": limit}))
+            if rows:
+                oldest = {**key, "at": rows[-1].timestamp, "id": rows[-1].id}
+                start = conn.execute(text(f"SELECT timestamp, id {source} AND invocation_id = :turn {older} "
+                                          "ORDER BY timestamp, id LIMIT 1"),
+                                     {**oldest, "turn": rows[-1].invocation_id}).first()
+                if start:
+                    rows += conn.execute(
+                        text(f"SELECT {columns} {source} {older} "
+                             f"AND (timestamp > :from_at OR (timestamp = :from_at AND id >= :from_id)) {newest}"),
+                        {**oldest, "from_at": start.timestamp, "from_id": start.id})
+                    oldest.update(at=start.timestamp, id=start.id)
+                more = conn.execute(text(f"SELECT 1 {source} {older} LIMIT 1"), oldest).first()
+        return {"events": [self._wire_event(row, adk) for row in reversed(rows)],
+                "before": rows[-1].id if rows and more else None}
+
+    @staticmethod
+    def _wire_event(row: Any, adk: bool) -> Dict[str, Any]:
+        """A stored event as the agent server's own session route sends it."""
+        if not adk:
+            from shared.utils.models import LangGraphEvent
+            return LangGraphEvent(**row._mapping).to_adk_event()
+        from google.adk.events.event import Event
+        data = row.event_data if isinstance(row.event_data, dict) else json.loads(row.event_data or "{}")
+        event = Event.model_validate({**data, "id": row.id, "invocation_id": row.invocation_id})
+        return event.model_dump(mode="json", by_alias=True, exclude_none=True)
+
     # The Work Room's session search reads at most this many of the user's latest
     # events with the agent
     SESSION_SEARCH_MAX_EVENTS = 5000
@@ -10185,6 +10244,21 @@ class DashboardServer:
             await run_in_threadpool(self._require_usable_agent, ctx, agent)
             matches = await asyncio.to_thread(self._search_session_messages, agent, ctx.user_id, q)
             return {"sessions": matches}
+
+        @self.app.get("/dashboard/api/workroom/sessions/events", tags=["Dashboard - WorkRoom"])
+        def read_workroom_session(request: Request, agent: str = Query(..., min_length=1),
+                                  session: str = Query(..., min_length=1, max_length=255),
+                                  before: str = Query("", max_length=255),
+                                  limit: int = Query(50, ge=1, le=200),
+                                  ctx: RequestContext = Depends(get_request_context)):
+            """The latest part of one of the caller's own sessions with an agent of their
+            workspace, whole turns, oldest event first. The answer's before, sent back,
+            asks for the part before it."""
+            self._require_usable_agent(ctx, agent)
+            part = self._workroom_events(agent, ctx.user_id, session, before, limit)
+            if part is None:
+                raise HTTPException(status_code=404, detail="Session not found")
+            return part
 
         @self.app.post("/dashboard/api/workroom/title", tags=["Dashboard - WorkRoom"])
         async def generate_session_title(request: Request, ctx: RequestContext = Depends(get_request_context)):
