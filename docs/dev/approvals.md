@@ -148,12 +148,12 @@ every call its subtasks stopped at, as a confirmation of its own call:
 `require_confirmation` is applied by name to everything an agent is given:
 
 - **ADK** (`shared/utils/tools/confirmation.py`, from `ToolFactory`): a function becomes a
-  `FunctionTool` that asks; a tool object, and each tool a toolset lists, is told to ask
-  (`_require_confirmation`, which `FunctionTool` and `McpTool` read).
-  - A tool with `rules` is decided per call instead (`_ruled`). Its `run_async` is replaced on the instance, and `_require_confirmation` is off. The new `run_async` decides from `args`, then refuses, asks the way `FunctionTool` and `McpTool` do (`request_confirmation`, `skip_summarization`, then the rejection when answered no), or calls the original. A function becomes a `FunctionTool` for this, and an MCP tool is wrapped each time its toolset lists it.
+  `FunctionTool`. Then `run_async` of it, of a tool object, and of each tool a toolset lists, is
+  replaced on the instance (`_ruled`).
+  - The new `run_async` decides from `args` and the tool's `rules`; without rules it always asks. It refuses, asks the way `FunctionTool` and `McpTool` do (`request_confirmation`, `skip_summarization`), or calls the original. An MCP tool is wrapped each time its toolset lists it.
+  - ADK's own confirmation (`_require_confirmation`) is off. Its answer to a rejected call doesn't tell the model not to retry, and a model then often makes the same call again, with another card for the person. `approval_rules.rejection` does tell it, on both runtimes.
   - The original stays as `_mate_run_unasked` (`UNASKED_RUN`). A delegated call approved for its parent runs it, so it isn't decided again (`subagent_delegation_tool._run_call`).
   - A toolset that lists the same objects each time, as ADK's `SkillToolset` does, gets `_ruled` again on each listing. `_ruled` wraps the tool's `UNASKED_RUN` when it has one, so the rules apply once, not once per listing.
-  - Another tool object that runs here (its class has its own `run_async`, as `run_skill_script` does) and has no `_require_confirmation` asks through `_ruled` with no rules.
 - **LangGraph** (`shared/utils/langgraph/hitl.py`): a function and a LangChain tool, such as
   an MCP server's, pause with `interrupt()` before they run. With `rules`, `_decided`
   refuses, pauses with the rule's hint, or lets the call run.

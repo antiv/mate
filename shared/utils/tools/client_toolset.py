@@ -212,7 +212,7 @@ class ClientTool(LongRunningFunctionTool):
     async def run_async(self, *, args: Dict[str, Any], tool_context: Any) -> Any:
         if not self.ruled:
             return await super().run_async(args=args, tool_context=tool_context)
-        from ..approval_rules import ASK, ASK_DETAIL_KEY, REFUSE, ask_detail, ask_hint, refusal
+        from ..approval_rules import ASK, ASK_DETAIL_KEY, REFUSE, ask_detail, ask_hint, refusal, rejection
         invocation_id = getattr(tool_context, "invocation_id", None)
         call_id = getattr(tool_context, "function_call_id", None)
         if _take_handed(invocation_id, call_id):
@@ -236,7 +236,7 @@ class ClientTool(LongRunningFunctionTool):
                 tool_context.actions.skip_summarization = True
                 return {"error": "This tool call requires confirmation, please approve or reject."}
             if not confirmation.confirmed:
-                return {"error": "This tool call is rejected."}
+                return {"error": rejection(self.name)}
             # Approved: the next model step hands it to the client (take_approved)
             with _lock:
                 _approved.setdefault(invocation_id, {})[call_id] = types.FunctionCall(
