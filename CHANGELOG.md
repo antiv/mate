@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+2.7 lets agents work in people's own accounts, such as a calendar or a mailbox, with each person's consent, and runs agents' code in a sandbox (#672).
+
+**Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image. The first start adds V086 to V090: a table for connected accounts, two columns, where each agent's code runs, and another image model for the creative agent if it still has its first one.
+
+- **Agents that run code go on running it on the server,** as before, until a platform administrator moves them to the sandbox on their page. An agent that gets the code executor from now on needs the sandbox: `docker-compose.yml` starts it, and a MATE started another way needs it set up (`docs/dev/sandbox.md`).
+- **Connecting accounts needs `MATE_SECRET_KEY` and `MATE_PUBLIC_URL`,** and an agent that runs code on the server can't have any.
+- **An agent without a model answers with `gemini-3.5-flash-lite`,** unless `GEMINI_MODEL` names another.
+- **The usage log is kept whole,** as before, until you set `USAGE_RETENTION_DAYS`.
+
 ### Added
 
 - **Connected accounts** (#672, 1.2): an MCP server with `"auth": {"type": "oauth"}` is one each person signs in to with their own account. The agent page has **Check** for it, a page of MATE's asks the person before the service does, and **Connected accounts** in the user menu lists and ends their connections. A connection also ends with the agent, the server or the person's membership, and its token is revoked at the service. It needs `MATE_SECRET_KEY` and `MATE_PUBLIC_URL`. See `docs/user/connected-accounts.md`
@@ -14,7 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Changes in a connected account ask first** (#672, 1.4): a tool that the server doesn't mark as read-only asks the person in the chat before each call, on both runtimes, with the existing approval card and rules. An administrator can let named tools run without it (`without_asking` in the server's `auth`). When an administrator decides in the inbox, the approved call runs in the account of the person who asked. The Work Room shows a card to connect an account, which turns to **Connected**, and apps have `GET` and `DELETE /api/client/connections`. Migration V089. See `docs/user/connected-accounts.md`
 - **Connected accounts were reviewed against their design** (#672, 1.5): what was tried is in `docs/dev/connected-accounts.md`
 - **A sandbox for code** (#672, 2.2): `docker-compose.yml` starts a second service, `sandbox`, four small containers without a network, MATE's keys or its files. `docker-compose.sandbox.yml` starts it alone, for a MATE started another way, such as an application in Dokploy, and `MATE_SANDBOX=docker` uses the developer's own Docker for a MATE started outside it. See `docs/dev/sandbox.md`
-
 - **The release check runs code in the sandbox** (#672, 2.5), on both runtimes, and looks at the file it leaves. The sandbox was reviewed against its design: what was tried is in `docs/dev/sandbox.md`
 - **The release check uses a tool in a person's account** (#672, 5.1), on both runtimes, against a small service of its own: connecting, reading, a change that asks first, and disconnecting
 - **Files from an agent's code** (#672, 2.4), in the sandbox, on both runtimes: what the code or a skill's script saves in the folder `out`, such as a chart or a spreadsheet, appears in the conversation, up to 10 files and 20 MB from one run. The agent can name the conversation's files for a later run to use. See `docs/dev/sandbox.md`

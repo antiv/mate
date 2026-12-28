@@ -2,7 +2,7 @@
 code runs in the sandbox, so that the code can open them (docs/dev/code-executor.md)."""
 
 import asyncio
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 from urllib.parse import quote
 
 import httpx
