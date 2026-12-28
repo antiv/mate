@@ -21,7 +21,7 @@ covers:
 A client such as [MATE Workroom](https://github.com/antiv/mate_workroom), the desktop
 app, talks to a MATE server through the routes on this page. They are a contract:
 `shared/test/test_client_contract.py` (`TestClientInfo`, `TestDesktopClient`,
-`TestDesktopClientSettings`, `TestOperatorClient`) calls each of them on the real auth
+`TestDesktopClientSettings`, `TestOperatorClient`, `TestAdminClient`) calls each of them on the real auth
 server, so a release can't change one unnoticed. Nothing here is specific to one app.
 
 Every other route, the rest of `/dashboard/api/` included, belongs to the dashboard and
@@ -151,6 +151,36 @@ POST /dashboard/api/workroom/title
 names the session, keeps the name in `state._title` and answers `{"title": "..."}`. A
 session that already has a title keeps it. The name is the first words of the first
 message, or a model's, when the server sets `TITLE_GEN_MODEL`.
+
+**The list, a page at a time** (2.6):
+
+```
+GET /dashboard/api/workroom/sessions?agent=bot&q=&offset=0&limit=20
+```
+
+answers the person's own sessions with the agent, newest first, by title and without
+their state, which the agent server's list sends whole:
+
+```json
+{"sessions": [{"id": "...", "title": "Today", "updated_at": "2026-12-05T10:00:00+00:00"}], "total": 41}
+```
+
+`q` keeps the titles that hold every word of it, and `limit` is at most 200.
+
+**One conversation, a part at a time** (2.7):
+
+```
+GET /dashboard/api/workroom/sessions/events?agent=bot&session=...&before=&limit=50
+```
+
+answers `{"events": [...], "before": "..."}`: the latest events, oldest first, in the shape
+of the history. A part starts with a whole turn, so it may hold more than `limit` (at most
+200). `before`, sent back, gives the part before it, and is null at the start of the
+conversation. Another person's session is a 404.
+
+Both answer 404 for an agent of another workspace, or one the person may not chat with. A
+server that is older than one of them answers 403 to a member and 404 to an admin: use the
+agent server's routes then.
 
 ## A message
 
@@ -693,9 +723,81 @@ finds the person's own sessions with the agent whose messages hold every word of
 first word. `title` is `""` for a session without one, and missing before 2.6. An agent of another
 workspace, or one the person may not chat with, answers 404.
 
+## For an admin of the workspace
+
+These are for an owner or admin of the workspace (`is_admin` in `GET /api/client/me`).
+Anyone else gets 403. A row of another workspace is a 404.
+
+**Projects.** `GET /dashboard/api/projects` answers
+`{"projects": [{"id": 1, "name": "Default", "description": "...", ...}]}`.
+
+**Agents.**
+
+| Route | Answer |
+|---|---|
+| `GET /dashboard/api/agents` | `{"configs": [{"id": 1, "name": "bot", ...}]}`, every agent, subagents and disabled ones too |
+| `POST /dashboard/api/agents` | a form; `{"success": true, "message": "..."}` |
+| `PUT /dashboard/api/agents/{id}` | a form; the same, and the agent server loads the agent again |
+| `DELETE /dashboard/api/agents/{id}?delete_folder=true` | `{"success": true, ...}` |
+| `POST /dashboard/api/agents/{name}/create-folder` | `{"success": true, "skipped": false, ...}`: what a new root agent needs to be loaded; `skipped` when it has one |
+| `POST /dashboard/api/agents/{name}/reinitialize` | the agent server's `{"success": true, ...}` after loading it again |
+| `POST /dashboard/api/agents/generate` | a draft, not saved, from `{"prompt": "...", "project_id": 1}`: `name`, `type`, `description`, `instruction`, `model_name`, `skills`, `tool_config`, `generator_model` and `notes` |
+
+- The form's fields are those of a config: `name`, `type`, `project_id`, `model_name`,
+  `model_base_url`, `model_api_key`, `fallback_model`, `ai_disclosure`,
+  `ai_disclosure_waiver`, `description`, `instruction`, `parent_agents`,
+  `allowed_for_roles`, `tool_config`, `mcp_servers_config`, `planner_config`,
+  `generate_content_config`, `input_schema`, `output_schema`, `include_contents`,
+  `guardrail_config`, `max_iterations`, `disabled`, `hardcoded`, `expose_as_model` and
+  `debug_mode`. `name`, `type`, `project_id`, `description` and `instruction` are
+  required.
+- **A `PUT` replaces the whole config.** Send every field as it was read, a list or an
+  object as JSON, with only what the person changed. A field left out is cleared.
+  Secrets are read as placeholders, and one sent back keeps the stored value.
+- `success` can be false in a 200: check it. A field the server refuses is a 400 with why in
+  `detail`. A 409 with `conversations_to_delete` means a new `retention_days` would
+  delete that many conversations: ask, then send again with `confirm_retention=true`.
+
+**Memory blocks** of an agent's project, under
+`/dashboard/api/agents/{name}/memory-blocks`:
+
+| Route | Answer |
+|---|---|
+| `GET ...?label_search=&value_search=` | `{"success": true, "blocks": [...], "block_count": 2}`, each with `block_id`, `label`, `value`, `description`, `metadata`, `created_at` and `updated_at` |
+| `POST ...` | a form: `label`, `value`, `description`, `character_limit`, `read_only`, `preserve_on_migration` |
+| `PUT .../{block_id}` | the same form without `label`; `value` is required |
+| `DELETE .../{block_id}` | `{"success": true, ...}` |
+
+What goes wrong, such as an agent without memory blocks, is a 200 with `{"success": false,
+"error": "..."}`. `metadata` holds `limit`, `read_only` and `preserve_on_migration`, those
+that are set.
+
+**Skills** of the workspace. To list those one agent has, a member too, use
+[An agent's skills](#an-agents-skills).
+
+| Route | Answer |
+|---|---|
+| `GET /dashboard/api/skills` | `{"skills": [...]}`, each with `id`, `name`, `description`, `version` and `updated_at` |
+| `GET /dashboard/api/skills/{id}` | `{"skill": {...}}`, with `skill_md` and `files`, a path to its text |
+| `GET /dashboard/api/skills/catalog` | `{"skills": [...]}`, those MATE ships, whole, with `in_workspace` |
+| `POST /dashboard/api/skills` | `{"skill": {...}}`, from `{"skill_md": "...", "files": {}}` |
+| `PUT /dashboard/api/skills/{id}` | `{"skill": {...}, "agents": ["bot"]}`, from the same body: a new version, and the agents that have it are loaded again |
+| `DELETE /dashboard/api/skills/{id}` | `{"deleted": true}`; 409 while an agent has it |
+| `POST /dashboard/api/skills/generate` | a draft, not saved, from `{"request": "..."}`: `{"check": {"skill_md", "files", "errors", "notes", ...}, "model": "..."}` |
+
+A skill that isn't valid is a 400 with why in `detail`.
+
+**Limits.** `GET /dashboard/api/rate-limits?scope=user` answers `{"configs": [...]}`, each
+with `scope`, `scope_id` (the user id), `requests_per_minute`, `tokens_per_hour`,
+`tokens_per_day`, `tokens_per_month`, `max_tokens_per_request`, `usd_per_day`,
+`usd_per_month` and `action_on_limit`; a limit that isn't set is null.
+`GET /dashboard/api/rate-limits/usage?user_id=...` answers what the user has spent:
+`requests_last_min`, `tokens_last_hour`, `tokens_last_day`, `tokens_last_month`,
+`usd_last_day` and `usd_last_month`.
+
 ## Changing the contract
 
 A change that makes a test of `TestDesktopClient`, `TestDesktopClientSettings`,
-`TestOperatorClient` or `TestClientInfo` change is a
+`TestOperatorClient`, `TestAdminClient` or `TestClientInfo` change is a
 breaking change for clients. It raises `CONTRACT` in `server/client_routes.py` and goes
 in the release notes. A new feature a client can check for goes in `FEATURES`.
