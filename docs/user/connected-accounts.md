@@ -184,7 +184,10 @@ one. A secret typed in is hidden once saved, as [other keys](tools-and-mcp.md#ke
   for a client of the type **Web application**. Google suggests every right the server has, so
   name the ones you need in `scopes`.
 - **GitHub:** the `issuer` is `https://github.com/login/oauth`, and the server
-  `https://api.githubcopilot.com/mcp/`.
+  `https://api.githubcopilot.com/mcp/`. GitHub has no address where MATE could end its access, so
+  after **Disconnect** each person also removes MATE under
+  [Authorized OAuth Apps](https://github.com/settings/applications); until then the token MATE had
+  stays valid at GitHub.
 
 The agent gets the service's list of tools anew every five minutes. When the service wants
 a right that isn't in `scopes`, connecting again wouldn't give it, so the agent answers with the

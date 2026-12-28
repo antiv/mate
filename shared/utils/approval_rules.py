@@ -300,6 +300,11 @@ def refusal(tool_name: str, decision: Decision) -> str:
             "Do not retry it with these arguments unless the user changes them.")
 
 
+def rejection(tool_name: str) -> str:
+    """What the agent is told of a call the person rejected."""
+    return f"The user rejected the execution of '{tool_name}'. Do not retry unless asked."
+
+
 def ask_hint(tool_name: str, decision: Decision, account: Optional[Dict[str, str]] = None) -> str:
     """The hint of the confirmation a rule asks for: its reason, or that a rule asks.
     account: for a tool that acts in an account the person connected, whose service."""

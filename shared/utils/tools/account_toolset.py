@@ -13,7 +13,7 @@ from google.genai import types
 from mcp import types as mcp_types
 
 from .. import account_tools
-from ..approval_rules import ASK_DETAIL_KEY
+from ..approval_rules import ASK_DETAIL_KEY, rejection
 from ..approval_service import CONFIRMATION_CALL_NAME
 from ..person_stamp import Person, current
 from .confirmation import _ruled
@@ -72,7 +72,7 @@ class GoneTool(BaseTool):
     async def run_async(self, *, args: Dict[str, Any], tool_context: Any) -> Any:
         confirmation = tool_context.tool_confirmation
         if confirmation and not confirmation.confirmed:
-            return {"error": "This tool call is rejected."}
+            return {"error": rejection(self.name)}
         return self._answer
 
 

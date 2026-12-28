@@ -21,7 +21,7 @@ import uuid
 from typing import Annotated, Any, Callable, Dict, List, Optional
 
 from shared.utils.approval_rules import (
-    ASK, ASK_DETAIL_KEY, REFUSE, Decision, Rule, ask_detail, ask_hint, decide, refusal,
+    ASK, ASK_DETAIL_KEY, REFUSE, Decision, Rule, ask_detail, ask_hint, decide, refusal, rejection,
 )
 
 logger = logging.getLogger(__name__)
@@ -90,10 +90,6 @@ def wait_for_decision(confirmation_id: str, call_id: str, tool_name: str, args: 
             return bool(decisions[confirmation_id])
 
 
-def _rejection(tool_name: str) -> str:
-    return f"The user rejected the execution of '{tool_name}'. Do not retry unless asked."
-
-
 async def _decided(call_id: str, tool_name: str, args: Any, rules: Optional[List[Rule]], listed: bool,
                    agent_name: str, account: Optional[Dict[str, str]] = None) -> Optional[str]:
     """None when the call may run; otherwise what the agent is told instead. Without
@@ -101,7 +97,7 @@ async def _decided(call_id: str, tool_name: str, args: Any, rules: Optional[List
     if not rules:
         asks = Decision(ASK)
         return None if _approved(call_id, tool_name, args, ask_hint(tool_name, asks, account),
-                                 {ASK_DETAIL_KEY: ask_detail(asks, account)}) else _rejection(tool_name)
+                                 {ASK_DETAIL_KEY: ask_detail(asks, account)}) else rejection(tool_name)
     decision = decide(rules, args, listed)
     if decision.outcome == REFUSE:
         from shared.utils.approval_service import log_refusal
@@ -114,7 +110,7 @@ async def _decided(call_id: str, tool_name: str, args: Any, rules: Optional[List
         return refusal(tool_name, decision)
     if decision.outcome == ASK and not _approved(call_id, tool_name, args, ask_hint(tool_name, decision, account),
                                                  {ASK_DETAIL_KEY: ask_detail(decision, account)}):
-        return _rejection(tool_name)
+        return rejection(tool_name)
     return None
 
 

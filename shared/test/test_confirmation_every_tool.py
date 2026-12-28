@@ -24,8 +24,10 @@ from google.adk.runners import InMemoryRunner
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.base_toolset import BaseToolset
 from google.adk.tools.function_tool import FunctionTool
+from google.adk.tools.tool_confirmation import ToolConfirmation
 from google.genai import types
 
+from shared.utils.approval_rules import rejection
 from shared.utils.langgraph import mcp_client
 from shared.utils.langgraph.hitl import CONFIRMATIONS_KEY, apply_confirmation_wrapping, pending_confirmations
 from shared.utils.tools.confirmation import apply_confirmation
@@ -90,6 +92,7 @@ class TestMcpToolsAskOnAdk(unittest.TestCase):
 
     def setUp(self) -> None:
         RAN.clear()
+        self.answers: List[Any] = []
 
     def _run(self, tool: str, answer: Optional[bool] = None) -> List[Any]:
         """The calls the agent asked to be confirmed."""
@@ -107,6 +110,7 @@ class TestMcpToolsAskOnAdk(unittest.TestCase):
                 async for event in runner.run_async(user_id="u", session_id=session.id,
                                                     new_message=types.Content(role="user", parts=[part])):
                     calls += [c for c in event.get_function_calls() if c.name == CONFIRMATION]
+                    self.answers += [r.response for r in event.get_function_responses() if r.name == tool]
                 return calls
 
             asked = await send(types.Part(text="go"))
@@ -133,6 +137,7 @@ class TestMcpToolsAskOnAdk(unittest.TestCase):
     def test_rejected(self) -> None:
         self._run("refund", answer=False)
         self.assertEqual(RAN, [])
+        self.assertEqual(self.answers[-1], {"error": rejection("refund")})
 
     def test_a_tool_not_named_runs(self) -> None:
         self.assertEqual(self._run("look_up"), [])
@@ -234,15 +239,17 @@ class TestAToolThatCannotAsk(unittest.TestCase):
             inner = asyncio.run(left[-1].get_tools())
         self.assertEqual(len(left), 2)
         self.assertIs(left[0], given)
-        self.assertTrue(asyncio.run(given.check_require_confirmation({}, MagicMock())))
         self.assertEqual([t.name for t in inner], ["local", "free"])
         self.assertEqual(len(logs.output), 2)
-        # The local tool asks before it runs
-        context = MagicMock()
-        context.tool_confirmation = None
-        answer = asyncio.run(inner[0].run_async(args={}, tool_context=context))
-        self.assertIn("requires confirmation", answer["error"])
-        context.request_confirmation.assert_called_once()
+        for tool in (given, inner[0]):
+            # It asks before it runs, and rejected says that the call isn't to be made again
+            context = MagicMock(tool_confirmation=None)
+            answer = asyncio.run(tool.run_async(args={}, tool_context=context))
+            self.assertIn("requires confirmation", answer["error"])
+            context.request_confirmation.assert_called_once()
+            context.tool_confirmation = ToolConfirmation(confirmed=False)
+            self.assertEqual(asyncio.run(tool.run_async(args={}, tool_context=context)),
+                             {"error": rejection(tool.name)})
 
     def test_langgraph(self) -> None:
         class Other:

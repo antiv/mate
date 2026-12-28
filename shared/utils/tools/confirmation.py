@@ -1,14 +1,15 @@
 """
 Tools that ask before they run, on ADK: the ones named in an agent's require_confirmation.
 
-A plain function becomes a FunctionTool that asks. A tool object, and each tool of a
-toolset (an MCP server's, known only when it is listed), is told to ask. One that can't
-be is left out: a tool an administrator said must ask never runs without asking.
+A plain function becomes a FunctionTool. It, a tool object, and each tool of a toolset (an
+MCP server's, known only when it is listed) get a run_async that asks the way ADK's own
+confirmation does (_ruled). ADK's own isn't used: it doesn't tell the agent not to repeat a
+rejected call. A tool that can't ask is left out: one an administrator said must ask never
+runs without asking.
 
 A tool with rules on its arguments (require_confirmation.rules, approval_rules.py) is
-decided per call instead (_ruled): its run_async decides from the arguments the model
-sent, and refuses, asks the way ADK's own confirmation does, or runs. Any tool can be
-decided so, an MCP server's included.
+decided per call: its run_async decides from the arguments the model sent, and refuses,
+asks or runs.
 
 A tool that acts in an account the person connected (account_toolset.AccountTool) asks
 without being named; rules on it can only refuse more, or say why it asks.
@@ -22,7 +23,7 @@ from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.base_toolset import BaseToolset
 from google.adk.tools.function_tool import FunctionTool
 
-from ..approval_rules import ASK, ASK_DETAIL_KEY, REFUSE, Rule, ask_detail, ask_hint, decide, refusal
+from ..approval_rules import ASK, ASK_DETAIL_KEY, REFUSE, Rule, ask_detail, ask_hint, decide, refusal, rejection
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ def _ruled(tool: BaseTool, rules: List[Rule], listed: bool, agent_name: str) -> 
                 tool_context.actions.skip_summarization = True
                 return {"error": "This tool call requires confirmation, please approve or reject."}
             if not confirmation.confirmed:
-                return {"error": "This tool call is rejected."}
+                return {"error": rejection(tool.name)}
         return await original(args=args, tool_context=tool_context)
 
     tool.run_async = run_async
@@ -71,22 +72,13 @@ def _ruled(tool: BaseTool, rules: List[Rule], listed: bool, agent_name: str) -> 
 def _asking(tool: Any, agent_name: str, rules: Optional[List[Rule]] = None, listed: bool = True) -> Optional[Any]:
     """The tool, asking (or decided by its rules); None when it can't."""
     name = getattr(tool, "__name__", None) or getattr(tool, "name", None)
-    if rules:
-        tool = tool if isinstance(tool, BaseTool) else FunctionTool(tool) if callable(tool) else None
-        if tool is not None:
-            logger.info(f"Tool {name} is decided by {len(rules)} rule(s) (agent {agent_name})")
-            return _ruled(tool, rules, listed, agent_name)
-    elif not isinstance(tool, BaseTool) and callable(tool):
-        logger.info(f"Tool {name} requires user confirmation (agent {agent_name})")
-        return FunctionTool(tool, require_confirmation=True)
-    # FunctionTool and McpTool: what their require_confirmation parameter sets
-    elif hasattr(tool, "_require_confirmation"):
-        tool._require_confirmation = True
-        return tool
-    # Another tool that runs here (run_skill_script): asked on every call, as a rule would
-    elif isinstance(tool, BaseTool) and type(tool).run_async is not BaseTool.run_async:
-        logger.info(f"Tool {name} requires user confirmation (agent {agent_name})")
-        return _ruled(tool, [], True, agent_name)
+    if not isinstance(tool, BaseTool) and callable(tool):
+        tool = FunctionTool(tool)
+    if isinstance(tool, BaseTool) and (rules or hasattr(tool, "_require_confirmation")
+                                       or type(tool).run_async is not BaseTool.run_async):
+        logger.info(f"Tool {name} is decided by {len(rules)} rule(s) (agent {agent_name})" if rules
+                    else f"Tool {name} requires user confirmation (agent {agent_name})")
+        return _ruled(tool, rules or [], listed if rules else True, agent_name)
     logger.error(f"Tool {name} of agent {agent_name} is left out: it is in require_confirmation, "
                  f"and a {type(tool).__name__} can't ask")
     return None

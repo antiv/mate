@@ -22,11 +22,12 @@ The route in is prompt injection: anyone who can prompt an agent that has
 delegation enabled could ask for a child with a shell.
 """
 
+import asyncio
 import json
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -176,7 +177,10 @@ class TestChildKeepsParentSafeguards(unittest.TestCase):
         wrapped = [t for t in tools if getattr(t, "name", None) == "execute_python_code"]
         self.assertEqual(len(wrapped), 1)
         self.assertIsInstance(wrapped[0], FunctionTool)
-        self.assertTrue(wrapped[0]._require_confirmation)
+        context = MagicMock(tool_confirmation=None)
+        answer = asyncio.run(wrapped[0].run_async(args={}, tool_context=context))
+        self.assertIn("requires confirmation", answer["error"])
+        context.request_confirmation.assert_called_once()
 
     def test_the_parents_guardrails_apply_to_the_child(self):
         import asyncio

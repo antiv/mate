@@ -3,9 +3,11 @@
 ToolFactory and custom tool tests without complex mocking.
 """
 
+import asyncio
 import unittest
 import sys
 import os
+from unittest.mock import MagicMock
 
 # Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -31,7 +33,10 @@ class TestCoreFunctionality(unittest.TestCase):
 
         wrapped = [t for t in result if isinstance(t, FunctionTool) and t.name == 'update_user_profile']
         self.assertEqual(len(wrapped), 1)
-        self.assertTrue(wrapped[0]._require_confirmation)
+        context = MagicMock(tool_confirmation=None)
+        answer = asyncio.run(wrapped[0].run_async(args={}, tool_context=context))
+        self.assertIn("requires confirmation", answer["error"])
+        context.request_confirmation.assert_called_once()
         # Tools not listed stay unwrapped
         unwrapped_names = [getattr(t, '__name__', None) for t in result if not isinstance(t, FunctionTool)]
         self.assertIn('get_user_profile', unwrapped_names)
