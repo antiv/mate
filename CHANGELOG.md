@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A file's name can no longer lead to another person's files.** Someone signed in could save a file in a conversation of their own under a name with `..` in it, and so write over a file of somebody else's, if they knew its conversation's id. This was so with files kept in the local folder (the default) or in Supabase. Such names are now refused by all three stores.
 
+### Fixed
+
+- **Reload All builds loaded agents anew on the ADK runtime.** It cleared nothing there: an agent that had already answered kept its old configuration until it was saved or the server restarted. The same reload runs after a template is imported
+
 ## [2.6.0] - 2026-12-24
 
 2.6 makes MATE a secure backend for client apps (#649): a mobile or desktop app calls an agent with a key that may be in the app, gets JSON it can read, and its conversations aren't kept longer than they need to be.
