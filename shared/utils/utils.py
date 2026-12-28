@@ -1035,6 +1035,7 @@ def reload_agent_cache(
         Dict with success status, message, and reloaded agent names
     """
     from shared.utils.agent_manager import get_agent_manager
+    from shared.utils.workspaces import agents_above
     
     try:
         agent_manager = get_agent_manager()
@@ -1054,6 +1055,16 @@ def reload_agent_cache(
         
         # Collect all parent agents
         collect_parents(agent_name, candidate_names)
+        
+        # And the graphs that name one of them as a node without being its parent
+        session = agent_manager.get_session()
+        if session:
+            try:
+                candidate_names |= agents_above(session, agent_name)
+            except Exception as e:
+                logger.warning(f"Error collecting the graphs above {agent_name}: {e}")
+            finally:
+                session.close()
         
         if len(candidate_names) > 1:
             logger.info(f"Reloading {agent_name} and {len(candidate_names) - 1} parent agent(s): {sorted(candidate_names - {agent_name})}")

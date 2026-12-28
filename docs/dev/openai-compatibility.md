@@ -190,7 +190,7 @@ This is about MATE. The model's provider, LangSmith or an OpenTelemetry collecto
 their own settings say ([What leaves your server](../user/what-leaves-your-server.md)).
 
 How it works (`shared/utils/unstored_conversations.py`): the session's id starts with
-`openai_once_`, by which the readers above leave it out. A row in `conversation_deletions`
+`openai_once_`, by which the readers above leave it out; the guardrail log also wants the row below. A row in `conversation_deletions`
 (the session, when it is due, the attempts, no text) is written before the run. After the
 answer the auth server asks the agent server to delete the session. The job
 `unstored_conversations` runs every minute, deletes once more what is due, and removes the

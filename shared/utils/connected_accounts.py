@@ -207,13 +207,22 @@ def oauth_settings(auth: Dict[str, Any]) -> ServerSettings:
 # ── Whose, and where ──────────────────────────────────────────────────────
 
 def _tree(session: Session, agent: AgentConfig) -> List[AgentConfig]:
-    """The agent and those below it in its workspace, the agent first."""
+    """The agent and those below it in its workspace, the agent first. A graph's nodes are
+    below it too, also those it isn't the parent of."""
     from .agent_move import agent_tree
-    from .workspaces import config_workspace, in_projects_of
+    from .workspaces import config_workspace, graph_node_names, in_projects_of
     everyone = session.query(AgentConfig).filter(
         *in_projects_of(AgentConfig.project_id, config_workspace(session, agent.id))).all()
     by_name = {a.name: a for a in everyone}
-    return [by_name[name] for name in agent_tree(everyone, agent.name) if name in by_name]
+    found: Dict[str, AgentConfig] = {}
+    todo = [agent.name]
+    while todo:
+        for name in agent_tree(everyone, todo.pop(0)):
+            if name in by_name and name not in found:
+                found[name] = by_name[name]
+                if by_name[name].type == "graph":
+                    todo += [n for n in graph_node_names(by_name[name].planner_config) if n in by_name]
+    return list(found.values())
 
 
 def servers_of(session: Session, agent_config_id: int) -> List[Server]:

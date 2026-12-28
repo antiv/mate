@@ -62,6 +62,10 @@ one fails with "has type 'graph' which is not supported by the langgraph runtime
 A node that is an agent has to be an agent of the graph agent's own workspace.
 Saving a `planner_config` that names an agent of another workspace answers "Not an
 agent of this workspace", and a graph agent saved that way earlier doesn't load.
+It doesn't have to be the graph agent's sub-agent. It is built with the graph, from its
+saved configuration, so what holds for the graph's sub-agents holds for it too: which
+tools it gets, and whether the graph can use [connected accounts](connected-accounts.md).
+A graph agent whose nodes lead back to itself doesn't load.
 
 ## Draw the routing in the Visual Builder
 

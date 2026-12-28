@@ -262,13 +262,15 @@ class TestNobodyReadsIt(_Database, unittest.TestCase):
     def test_the_guardrail_log(self) -> None:
         service = GuardrailLogService.__new__(GuardrailLogService)
         service.db_client = self.db
-        for sid in ("openai_once_u1_1", "openai_sess_u1_1"):
+        unstored.begin("bot", "u1", "openai_once_u1_1", "k")
+        # The last one has the prefix, but /v1 didn't make it
+        for sid in ("openai_once_u1_1", "openai_sess_u1_1", "openai_once_mine"):
             service.log_trigger("r", "pii", "input", "block", agent_name="bot", session_id=sid,
                                 matched_content="4711", details="card 4711")
         with self.Session() as session:
             self.assertEqual(session.query(GuardrailLog.guardrail_type, GuardrailLog.matched_content,
                                            GuardrailLog.details).order_by(GuardrailLog.id).all(),
-                             [("pii", None, None), ("pii", "4711", "card 4711")])
+                             [("pii", None, None)] + [("pii", "4711", "card 4711")] * 2)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,8 @@ The SDK does OAuth itself: discovery, PKCE, registration, `iss`, refresh and rev
 ## Whose a connection is
 
 A person, a root agent's row id, and the server's exact address. A server in a sub-agent's
-settings belongs to the root of the tree too. The row id survives a rename, and a changed
+settings belongs to the root of the tree too, and so does one of a graph's node that isn't a
+sub-agent (`_tree`). The row id survives a rename, and a changed
 address finds no connection.
 
 `usable_server(user, agent, url)` says whether a connection may be used now: the server is

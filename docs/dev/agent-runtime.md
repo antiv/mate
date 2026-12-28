@@ -30,7 +30,7 @@ agent, and then through one model call.
    | `type` | Built as | Notes |
    |---|---|---|
    | `llm` | ADK `Agent` | Model, instruction, tools, sub-agents, planner, callbacks. |
-   | `graph` | `GraphWorkflow` | Edges, router nodes and join nodes come from `planner_config`. |
+   | `graph` | `GraphWorkflow` | Edges, router nodes and join nodes come from `planner_config`. An agent it names that isn't its sub-agent is built with it, from its row (`_build_node`), never taken from the cache: the cached one has the tools it could have before it was a node. |
    | `loop` | `GraphWorkflow` with a loop condition | Stops at `max_iterations`. |
 
 3. Tools come from `ToolFactory.create_tools(config)`; see
@@ -184,7 +184,8 @@ The wizard's site analyzer stays on the environment: it is the platform's own.
 
 Agents are built once and cached. Saving an agent in the dashboard posts to
 `/api/reload-agent/<name>` on the agent server, which clears the caches for that
-agent and its parents; the next request rebuilds it. `/api/reload-all-agents` clears
+agent, its parents and the graphs that name it as a node (`agents_above`); the next request
+rebuilds it. `/api/reload-all-agents` clears
 everything. Editing the database by hand needs one of these calls or a restart.
 
 `/api/rename-artifacts` (`{"names": {"<old>": "<new>"}}`) moves agents' artifacts to
