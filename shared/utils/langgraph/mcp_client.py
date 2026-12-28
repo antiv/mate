@@ -33,7 +33,7 @@ from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamable_http_client
 
 from shared.utils.mcp_limits import raise_event_limit
-from shared.utils.tools.mcp_tools import _parse_json_field, _resolve_env, has_auth, resolve_mcp_command
+from shared.utils.tools.mcp_tools import _parse_json_field, _resolve_env, for_model, has_auth, resolve_mcp_command
 
 logger = logging.getLogger(__name__)
 
@@ -228,7 +228,7 @@ async def _server_tools(connection: Dict[str, Any]) -> List[StructuredTool]:
                 break
         else:
             raise RuntimeError(f"more than {MAX_TOOL_PAGES} pages of tools")
-    return [_langchain_tool(tool, connection) for tool in tools]
+    return [_langchain_tool(tool, connection) for tool in tools if for_model(tool)]
 
 
 def _connections(mcp_servers_config: Any, agent_name: str,

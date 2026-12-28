@@ -51,6 +51,19 @@ def resolve_mcp_command(command: str) -> Optional[str]:
     return None
 
 
+def for_model(tool: Any) -> bool:
+    """Whether an MCP server's tool is for the model. One whose `_meta.ui.visibility` leaves the
+    model out is for the server's own view (MCP Apps), and a client must not offer it."""
+    ui = (tool.meta or {}).get("ui")
+    visibility = ui.get("visibility") if isinstance(ui, dict) else None
+    return not isinstance(visibility, list) or "model" in visibility
+
+
+def _offered(tool: Any, readonly_context: Any = None) -> bool:
+    """for_model, as ADK's tool_filter."""
+    return for_model(tool.raw_mcp_tool)
+
+
 def create_mcp_toolset_command(
     command: str,
     args: List[str],
@@ -92,6 +105,7 @@ def create_mcp_toolset_command(
         env_vars.update(env)
 
         mcp_toolset = McpToolset(
+            tool_filter=_offered,
             connection_params=StdioConnectionParams(
                 timeout=float(timeout),
                 server_params=StdioServerParameters(
@@ -167,6 +181,7 @@ def create_mcp_toolset_http(
 
         params_cls = SseConnectionParams if transport == "sse" else StreamableHTTPConnectionParams
         mcp_toolset = McpToolset(
+            tool_filter=_offered,
             connection_params=params_cls(
                 url=url,
                 headers=headers or None,

@@ -232,6 +232,11 @@ class TestTools(_Tools):
         self.assertIsNotNone(self.rows()[0].last_used_at)
         self.assertFalse(any(self.reached), "a workspace other than Default reaches no internal address")
 
+    def test_a_tool_for_the_servers_own_view_is_left_out(self) -> None:
+        self.connect()
+        self.mcp.tools.append({**_tool("poll", True), "_meta": {"ui": {"visibility": ["app"]}}})
+        self.assertNotIn("poll", [t.name for t in self.find().tools])
+
     def test_nobody_else_gets_the_list_or_the_account(self) -> None:
         self.connect()
         self.find()
