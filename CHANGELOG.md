@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Reload All builds loaded agents anew on the ADK runtime.** It cleared nothing there: an agent that had already answered kept its old configuration until it was saved or the server restarted. The same reload runs after a template is imported
 - **A new widget key takes effect on loaded agents at once.** Creating or deleting a key, or giving it another agent, reloads the agents, so which tools they have follows the key without a reload by hand
+- **A graph agent builds the agents its nodes name from their saved configuration**, also those that aren't its sub-agents. It took them as they were loaded earlier, with the tools they had then, and didn't load at all when they weren't. Saving such an agent reloads the graph too
+- **Connected accounts look at the nodes of a graph agent as at its sub-agents** (#672): a node that runs code on the server keeps the graph from using people's accounts, and a node's own server can be signed in to
 - **The guardrail log leaves the text out only of conversations that `/v1` was asked not to store**, whatever a session is called
 - **An agent on the ADK runtime is told not to repeat a call the person rejected**, as on LangGraph. A model often made the same call again at once, so the person got another card for it
 - **Tools that an MCP server keeps for its own view aren't offered to the agent** (#672): a server with MCP Apps marks them with `visibility: ["app"]`, and the model got them too, on both runtimes

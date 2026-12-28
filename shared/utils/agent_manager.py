@@ -10,7 +10,8 @@ This module handles:
 import json
 import logging
 import os
-from typing import Dict, List, Optional, Any, Type
+from contextvars import ContextVar
+from typing import Dict, List, Optional, Any, Tuple, Type
 from google.adk.planners import BuiltInPlanner, PlanReActPlanner
 from google.adk import Workflow
 from google.adk.agents import LlmAgent
@@ -104,6 +105,10 @@ class SchemaAgent(LlmAgent):
                 raise
             event.actions.state_delta[self.output_key] = "".join(
                 part.text or "" for part in event.content.parts if not part.thought)
+
+
+# The graphs whose nodes are being built, the outermost first (AgentManager._build_node)
+_graphs_being_built: ContextVar[Tuple[str, ...]] = ContextVar("graphs_being_built", default=())
 
 
 class GraphWorkflow(Workflow):
@@ -243,6 +248,22 @@ class AgentManager:
             return agent_workspace(session, agent_name) == agent_workspace(session, other_name)
         finally:
             session.close()
+
+    def _build_node(self, graph_name: str, node_config: AgentConfig) -> Any:
+        """An agent that a graph names as a node without being its parent, built from its
+        config. ValueError when it can't be, or when it leads back to the graph."""
+        above = _graphs_being_built.get()
+        if node_config.name == graph_name or node_config.name in above or graph_name in above:
+            raise ValueError(f"Node '{node_config.name}' of graph agent {graph_name} leads back to the graph")
+        token = _graphs_being_built.set(above + (graph_name,))
+        try:
+            node = self._initialize_agent_with_subagents(node_config)
+        finally:
+            _graphs_being_built.reset(token)
+        if not node:
+            raise ValueError(f"Node '{node_config.name}' of graph agent {graph_name} could not be built: "
+                             f"{self.last_error}")
+        return node
 
     def initialize_agent_from_config(self, config: AgentConfig, sub_agents: List[Any] = None) -> Any:
         """Initialize an agent from its configuration."""
@@ -551,6 +572,8 @@ class AgentManager:
                         name=rn_name
                     )
 
+                named_nodes = {}
+
                 def resolve_node(node_name: str):
                     if node_name == "START":
                         return START
@@ -558,6 +581,14 @@ class AgentManager:
                         return router_map[node_name]
                     if node_name in subagent_map:
                         return subagent_map[node_name]
+                    if node_name in named_nodes:
+                        return named_nodes[node_name]
+                    node_config = self.get_root_agent_by_name(node_name)
+                    if node_config and self._same_workspace(agent_name, node_name):
+                        # Built with the graph, as its sub-agents are: one loaded earlier has the
+                        # tools it was given before it was a node here
+                        named_nodes[node_name] = self._build_node(agent_name, node_config)
+                        return named_nodes[node_name]
                     if node_name in self.initialized_agents:
                         # Loaded agents are every workspace's: only one of the graph's own may be a node
                         if not self._same_workspace(agent_name, node_name):

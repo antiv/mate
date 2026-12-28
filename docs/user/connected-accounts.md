@@ -125,8 +125,8 @@ The server needs:
   stored encrypted.
 - **`MATE_PUBLIC_URL`,** MATE's `https` address: the service sends people back there. On your
   own computer, at `http://localhost`, it can stay empty.
-- **An agent whose code doesn't run on the server,** its sub-agents too: that code could read
-  the key. The code executor [in the sandbox](tools-and-mcp.md#where-an-agents-code-runs) is fine.
+- **An agent whose code doesn't run on the server,** its sub-agents and the nodes of its graphs
+  too: that code could read the key. The code executor [in the sandbox](tools-and-mcp.md#where-an-agents-code-runs) is fine.
 
 An agent elsewhere on the same MATE whose code runs on the server, or an MCP server that MATE starts
 with a `command`, can still read the key, and with it everyone's accounts. Move such code to the

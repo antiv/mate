@@ -487,6 +487,35 @@ class TestEnding(_Accounts):
             accounts.usable_server(ALICE, self.agent, SERVER)
 
 
+class TestNodesOfAGraph(_Accounts):
+    """An agent that a graph names as a node counts as one below it, its sub-agent or not."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        with self.Session() as session:
+            session.add_all([
+                AgentConfig(name="b_graph", type="graph", project_id=self.ids["project_b"],
+                            parent_agents=json.dumps([B_ROOT]), planner_config=json.dumps(
+                                {"edges": [["START", "b_node", "a_router"], ["b_node", "b_graph"]]})),
+                AgentConfig(name="b_node", type="llm", project_id=self.ids["project_b"])])
+            session.commit()
+
+    def test_a_node_that_runs_code_on_the_server(self) -> None:
+        accounts.usable_server(BOB, self.agent, SERVER)
+        self.configure("b_node", None, tool_config='{"code_executor": {"run_in": "server"}}')
+        with self.assertRaisesRegex(accounts.ConnectionsUnavailable, "runs code on the server"):
+            accounts.usable_server(BOB, self.agent, SERVER)
+        self.configure("b_node", None, tool_config='{"code_executor": true}')  # in the sandbox
+        accounts.usable_server(BOB, self.agent, SERVER)
+
+    def test_a_node_s_own_server(self) -> None:
+        self.configure(B_ROOT, None)
+        with self.assertRaises(accounts.ConnectionsUnavailable):
+            accounts.usable_server(BOB, self.agent, SERVER)
+        self.configure("b_node", CONFIG)
+        self.assertEqual(accounts.usable_server(BOB, self.agent, SERVER).agent_name, "b_node")
+
+
 class TestSettings(_Accounts):
 
     def test_what_is_refused(self) -> None:
