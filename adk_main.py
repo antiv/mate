@@ -366,15 +366,12 @@ try:
             agent_manager.clear_initialized_agents()
             print(f"✅ [ADK] Cleared AgentManager cache")
             
-            # Clear all from AgentLoader and runners
-            import sys
-            agent_modules = [name for name in sys.modules.keys() if name.startswith('agents.') and name.endswith('.agent')]
-            
-            for module_name in agent_modules:
-                agent_name = module_name.replace('agents.', '').replace('.agent', '')
+            # Clear all from AgentLoader, whose modules are named after the agent alone
+            loaded = list(agent_loader._agent_cache)
+            for agent_name in loaded:
                 agent_loader.remove_agent_from_cache(agent_name)
             
-            print(f"✅ [ADK] Cleared AgentLoader cache for {len(agent_modules)} agents")
+            print(f"✅ [ADK] Cleared AgentLoader cache for {len(loaded)} agents")
             
             # Mark all runners for cleanup
             all_runner_names = list(adk_web_server.runner_dict.keys())

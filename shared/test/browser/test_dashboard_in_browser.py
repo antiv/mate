@@ -855,6 +855,26 @@ class TestDashboardInBrowser(unittest.TestCase):
             self.assertFalse(earlier.is_visible())
             self.assertEqual(self.problems, [])
 
+    def test_reload_all_builds_a_loaded_agent_anew(self) -> None:
+        """No page, but the only suite that runs adk_main.py."""
+        agent, api = self.mate.agent, f"http://127.0.0.1:{self.mate.ports['agents']}"
+
+        def tool_tokens() -> int:
+            answer = httpx.get(f"{api}/api/agent-setup/{agent}", timeout=60)
+            return answer.raise_for_status().json()["server_tool_catalog_tokens"]
+
+        def set_tools(tool_config: Any) -> None:
+            with closing(sqlite3.connect(os.path.join(self.mate.dir, "mate.db"))) as db, db:
+                db.execute("UPDATE agents_config SET tool_config = ? WHERE name = ?", (tool_config, agent))
+            httpx.post(f"{api}/api/reload-all-agents", timeout=60).raise_for_status()
+
+        with closing(sqlite3.connect(os.path.join(self.mate.dir, "mate.db"))) as db:
+            [tools] = db.execute("SELECT tool_config FROM agents_config WHERE name = ?", (agent,)).fetchone()
+        before = tool_tokens()
+        self.addCleanup(set_tools, tools)
+        set_tools(json.dumps({"code_executor": {"run_in": "server"}}))
+        self.assertNotEqual(tool_tokens(), before)
+
 
 if __name__ == "__main__":
     unittest.main()
