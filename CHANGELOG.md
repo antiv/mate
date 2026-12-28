@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reload All builds loaded agents anew on the ADK runtime.** It cleared nothing there: an agent that had already answered kept its old configuration until it was saved or the server restarted. The same reload runs after a template is imported
 - **Tools that an MCP server keeps for its own view aren't offered to the agent** (#672): a server with MCP Apps marks them with `visibility: ["app"]`, and the model got them too, on both runtimes
 - **An operator's answer that didn't reach the person says so** (#672, 3.5): the **Handed over** page shows **Not delivered** and why under the message, and in the list. This includes an answer WhatsApp takes and refuses only afterwards, about which nothing was said before. Migration V090.
 - **An approval card shows the whole of the arguments**, in a box that scrolls. It cut them at 220 characters, so a person could approve what they hadn't seen.
