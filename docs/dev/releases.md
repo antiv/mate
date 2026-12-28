@@ -92,14 +92,20 @@ virtualenv with the release's `requirements.lock`. It:
    may refuse the widget's visitors), or with `--widget-agent`. Without a model key, it
    sends nothing to a model and says what it skipped. A provider's error, such as a 503
    from an overloaded model, fails the check it happened in.
-7. **Checks agents of its own**, with a model key. Before the start it writes three agents
+7. **Checks agents of its own**, with a model key. Before the start it writes four agents
    into the copy, `release_check_root` with a tool, its sub-agent
-   `release_check_helper`, and `release_check_coder` with the code executor, on the model of the first agent exposed as a model that has no
-   endpoint of its own, or on `--model`. The agent must call its tool, hand over to the
+   `release_check_helper`, `release_check_coder` with the code executor, and
+   `release_check_calendar` with an MCP server that people sign in to, on the model of the
+   first agent exposed as a model that has no endpoint of its own, or on `--model`. The agent must call its tool, hand over to the
    sub-agent and, with `--image-model`, edit an image. The third must run code in the
    [sandbox](sandbox.md) that leaves a file with the right content. For that the script builds
    the release's sandbox image as `mate-sandbox`, over the one a developer may have under that
-   name, and starts MATE with `MATE_SANDBOX=docker`. Then the script makes an
+   name, and starts MATE with `MATE_SANDBOX=docker`. The fourth uses a
+   [connected account](connected-accounts.md) at a small service that the script itself runs
+   on `127.0.0.1`: signed in, the person is asked to connect, connects through MATE's page
+   and reads an event; a script with their password can't read it; a deletion runs only after
+   the person approves it; disconnecting revokes the token. A real service's sign-in still has
+   to be tried by hand. Then the script makes an
    [app key](../user/app-keys.md) for it, checks that the key reaches nothing else, and uses
    it for a streamed answer, `response_format`, a PDF, a tool of the app's own and
    `store: false`. The words the answers must have are random, so a model can't guess them.
