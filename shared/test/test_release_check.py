@@ -7,12 +7,17 @@ import os
 import struct
 import tempfile
 import unittest
+from urllib.parse import parse_qs, urlsplit
 from unittest.mock import MagicMock, patch
 
+import httpx
+
 from scripts.release_check.__main__ import model_keys
+from scripts.release_check.account_service import AccountService
 from scripts.release_check.checks import landed_on_login, reply_text, run_error, sse_events
 from scripts.release_check.mate import ROOT, dashboard_pages, server_env
-from scripts.release_check.own_agents import CODER_AGENT, HELPER_AGENT, OwnAgents, calls, pdf_with, red_square
+from scripts.release_check.own_agents import (ACCOUNT_AGENT, CODER_AGENT, HELPER_AGENT, OwnAgents, calls,
+                                              pdf_with, red_square)
 from scripts.release_check.postgres import dump_versions
 
 
@@ -119,7 +124,7 @@ class TestOwnAgents(unittest.TestCase):
 
     def test_the_agents_in_the_copy(self):
         self.agents.add()
-        _, block, root, helper, coder = self.sql
+        _, block, root, helper, coder, account = self.sql
         self.assertIn(self.agents.note, block)
         self.assertIn("'openai/it''s'", root)
         self.assertIn('"image_editing": {"model": "openai/gpt-image-1"}', root)
@@ -130,6 +135,9 @@ class TestOwnAgents(unittest.TestCase):
         self.assertIn(CODER_AGENT, coder)
         self.assertIn('{"code_executor": true}', coder)
         self.assertIn("'llm', false, false, false", coder)
+        self.assertIn(ACCOUNT_AGENT, account)
+        self.assertIn(f'{{"url": "{self.agents.service.url}/mcp", "auth": {{"type": "oauth"}}}}', account)
+        self.assertNotIn("mcpServers", root + helper + coder)
 
     def test_a_tool_counts_only_when_it_ran_and_its_result_was_told(self):
         ran = self._event(functionResponse={"name": "get_shared_block", "response": {}})
@@ -157,6 +165,11 @@ class TestOwnAgents(unittest.TestCase):
         self.assertIn("isn't running", self._with(self._event(functionResponse={
             "name": "execute_python_code", "response": failed}))._code())
 
+    def test_an_account_nobody_was_asked_to_connect(self):
+        self.agents.http = httpx.Client(base_url="http://mate.test")
+        with patch("scripts.release_check.own_agents.httpx.Client"):
+            self.assertIn("wasn't asked", self._with(self._event(text="Nothing today"))._account("admin", "pw"))
+
     def test_an_edit_s_error_is_told_on_both_runtimes(self):
         failed = {"success": False, "error": "no key"}
         for response in (failed, {"result": json.dumps(failed)}):
@@ -168,6 +181,34 @@ class TestOwnAgents(unittest.TestCase):
         from shared.utils import pdf_text
         self.assertEqual(pdf_text.pdf_text(pdf_with("Number 12")), "Number 12")
         self.assertTrue(red_square().startswith(b"\x89PNG"))
+
+
+class TestAccountService(unittest.TestCase):
+    def setUp(self):
+        self.service = AccountService()
+        self.service.start()
+        self.addCleanup(self.service.stop)
+        self.http = httpx.Client(base_url=self.service.url, trust_env=False)
+        self.addCleanup(self.http.close)
+
+    def _token(self, verifier: str) -> httpx.Response:
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(b"right").digest()).decode().rstrip("=")
+        sent = self.http.get("/authorize", params={"redirect_uri": "http://mate.test/back", "state": "s",
+                                                   "code_challenge": challenge})
+        answer = parse_qs(urlsplit(sent.headers["location"]).query)
+        self.assertEqual((answer["state"], answer["iss"]), (["s"], [self.service.url]))
+        return self.http.post("/token", data={"code": answer["code"][0], "code_verifier": verifier})
+
+    def test_its_tools_need_a_token_that_still_works(self):
+        refused = self.http.post("/mcp", json={})
+        self.assertEqual(refused.status_code, 401)
+        self.assertIn("/.well-known/oauth-protected-resource", refused.headers["www-authenticate"])
+        self.assertEqual(self._token("wrong").status_code, 400)
+        token = self._token("right").json()["access_token"]
+        signed_in = {"Authorization": f"Bearer {token}"}
+        self.assertNotEqual(self.http.post("/mcp", json={}, headers=signed_in).status_code, 401)
+        self.http.post("/revoke", data={"token": token})
+        self.assertEqual(self.http.post("/mcp", json={}, headers=signed_in).status_code, 401)
 
 
 if __name__ == "__main__":

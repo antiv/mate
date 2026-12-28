@@ -4,6 +4,7 @@ production's agents may not use is still tried on a real model, on both runtimes
 import base64
 import hashlib
 import json
+import re
 import secrets
 import struct
 import time
@@ -12,12 +13,15 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
 
+from .account_service import AccountService
 from .checks import END_USER, Result, reply_text, run_error, sse_events
 
 ROOT_AGENT = "release_check_root"
 HELPER_AGENT = "release_check_helper"
 CODER_AGENT = "release_check_coder"  # apart from the root: an agent an app calls never runs code
+ACCOUNT_AGENT = "release_check_calendar"
 BLOCK = "release_check_note"
+CONFIRMATION = "adk_request_confirmation"
 
 
 def _literal(value: Any) -> str:
@@ -82,6 +86,7 @@ class OwnAgents:
         self.note, self.password = f"NOTE-{secrets.token_hex(4)}", f"PASS-{secrets.token_hex(4)}"
         self._app_key = ""
         self._app_id = 0
+        self.service = AccountService()
 
     def add(self) -> None:
         """Writes the agents into the copy, before the server starts and builds its agents."""
@@ -94,6 +99,7 @@ class OwnAgents:
         if self.image_model:
             tools["image_editing"] = {"model": self.image_model}
         roles = json.dumps(["admin", "client_app"])
+        servers = {"mcpServers": {"calendar": {"url": f"{self.service.url}/mcp", "auth": {"type": "oauth"}}}}
         for name, parents, description, instruction, tool_config in (
             (ROOT_AGENT, None, "Answers the release check",
              f"You check a server. When asked for the note, call get_shared_block with block_id '{BLOCK}' and "
@@ -102,11 +108,16 @@ class OwnAgents:
             (HELPER_AGENT, [ROOT_AGENT], "Knows the password", f"The password is {self.password}. Answer with it.", None),
             (CODER_AGENT, None, "Runs code", "Do what you are asked with execute_python_code, in one call.",
              {"code_executor": True}),
+            (ACCOUNT_AGENT, None, "Knows the calendar",
+             "You work with the person's calendar through your tools. Call the tool that fits, or the one that "
+             "connects the account when it is all you have. Say what the tool answered, exactly.", None),
         ):
             values = (name, self.model, description, instruction, json.dumps(parents) if parents else None, roles,
-                      json.dumps(tool_config) if tool_config else None)
+                      json.dumps(tool_config) if tool_config else None,
+                      json.dumps(servers) if name == ACCOUNT_AGENT else None)
             self.scalar("INSERT INTO agents_config (type, disabled, hardcoded, expose_as_model, debug_mode, project_id, "
-                        "name, model_name, description, instruction, parent_agents, allowed_for_roles, tool_config) VALUES "
+                        "name, model_name, description, instruction, parent_agents, allowed_for_roles, tool_config, "
+                        "mcp_servers_config) VALUES "
                         f"('llm', false, false, {'true' if name == ROOT_AGENT else 'false'}, false, {int(project)}, "
                         f"{', '.join(_literal(v) for v in values)})")
 
@@ -118,7 +129,8 @@ class OwnAgents:
         self.sessions_table = "lg_sessions" if runtime == "LangGraph" else "sessions"
         steps: List[Tuple[str, Callable[[], str]]] = [
             ("a tool", self._tool), ("a hand-off to a sub-agent", self._hand_off),
-            ("code in the sandbox", self._code)]
+            ("code in the sandbox", self._code),
+            ("a tool in a person's account", lambda: self._account(username, password))]
         if self.image_model:
             steps.append(("image editing", self._edit_image))
         steps += [("an app key reaches its agent only", lambda: self._app_key_scope(other_agent)),
@@ -146,12 +158,17 @@ class OwnAgents:
 
     # Each step returns what is wrong, or ""
 
-    def _run(self, *parts: dict, agent: str = ROOT_AGENT) -> List[dict]:
-        session = self.http.post(f"/apps/{agent}/users/{END_USER}/sessions", json={})
-        session.raise_for_status()
-        self.session = session.json()["id"]
-        resp = self.http.post("/run_sse", json={
-            "app_name": agent, "user_id": END_USER, "session_id": self.session, "streaming": True,
+    def _run(self, *parts: dict, agent: str = ROOT_AGENT, person: Optional[httpx.Client] = None,
+             user: str = END_USER, session: str = "") -> List[dict]:
+        """In a new conversation, unless one is named; person is somebody signed in, else a script."""
+        http = person or self.http
+        if not session:
+            made = http.post(f"/apps/{agent}/users/{user}/sessions", json={})
+            made.raise_for_status()
+            session = made.json()["id"]
+        self.session = session
+        resp = http.post("/run_sse", json={
+            "app_name": agent, "user_id": user, "session_id": session, "streaming": True,
             "new_message": {"role": "user", "parts": list(parts)}})
         if resp.status_code != 200:
             raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:300]}")
@@ -189,6 +206,45 @@ class OwnAgents:
         part = file.json()
         data = base64.urlsafe_b64decode((part.get("inlineData") or part["inline_data"])["data"]).decode()
         return "" if data.strip() == hashlib.sha256(word.encode()).hexdigest() else f"not the digest: {data[:200]}"
+
+    def _account(self, username: str, password: str) -> str:
+        """Asked to connect, connected in the browser's way, read, asked before a change, disconnected."""
+        service, today = self.service, "What is on my calendar today?"
+        with httpx.Client(base_url=str(self.http.base_url), timeout=180, follow_redirects=True,
+                          headers={"Origin": str(self.http.base_url).rstrip("/")}) as person:
+            person.post("/auth/token", auth=(username, password)).raise_for_status()  # as the sign-in form
+
+            def ask(text: str) -> List[dict]:
+                return self._run({"text": text}, agent=ACCOUNT_AGENT, person=person, user=username)
+            cards = [r["mate_connect"] for _, r in calls(ask(today), "functionResponse") if r.get("mate_connect")]
+            if not cards:
+                return "the person wasn't asked to connect their account"
+            page = person.get(cards[-1]["url"])
+            form = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)"', page.text))
+            done = person.post("/auth/mcp/connect", data=form)
+            if done.status_code != 200 or not service.valid:
+                return f"not connected: HTTP {done.status_code} at {done.url.path}"
+            events = ask(today)
+            if service.event not in reply_text(events):
+                return f"the answer hasn't the account's event: {reply_text(events)[:200]}"
+            read = len(service.read)
+            self._run({"text": today}, agent=ACCOUNT_AGENT, user=username)
+            if len(service.read) != read:
+                return "a script read the account in the person's name"
+            before = len(service.deleted)
+            events = ask("Delete the event with the id 42 from my calendar.")
+            asked = [part["functionCall"]["id"] for event in events if not event.get("partial")
+                     for part in (event.get("content") or {}).get("parts") or []
+                     if (part.get("functionCall") or {}).get("name") == CONFIRMATION]
+            if not asked or len(service.deleted) != before:
+                return "a change " + ("wasn't asked about" if not asked else "ran before the person's answer")
+            self._run({"functionResponse": {"id": asked[0], "name": CONFIRMATION, "response": {"confirmed": True}}},
+                      agent=ACCOUNT_AGENT, person=person, user=username, session=self.session)
+            if len(service.deleted) != before + 1:
+                return f"the approved change ran {len(service.deleted) - before} times"
+            for connection in person.get("/dashboard/api/connections").raise_for_status().json()["connections"]:
+                person.delete(f"/dashboard/api/connections/{connection['id']}").raise_for_status()
+            return "the token still works after disconnecting" if service.valid else ""
 
     def _edit_image(self) -> str:
         events = self._run({"inlineData": {"mimeType": "image/png", "data": base64.b64encode(red_square()).decode()}},

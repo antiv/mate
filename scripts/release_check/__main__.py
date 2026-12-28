@@ -73,6 +73,7 @@ def main(argv: List[str]) -> int:
     db = Postgres(args.dump, args.postgres_image, args.restore_image)
     workdir = new_workdir()
     mate = Mate(args.ref, workdir)
+    own = None
     try:
         commit = mate.unpack()
         print(f"Checking {args.ref} ({commit[:10]}) on {os.path.basename(args.dump)}, PostgreSQL {db.server_version}")
@@ -93,7 +94,6 @@ def main(argv: List[str]) -> int:
             print(f"  turned off {count} {label}")
         # Asked before the check's own agents are there: an agent of production's an app key must not reach
         exposed = db.scalar("SELECT name FROM agents_config WHERE expose_as_model AND NOT disabled ORDER BY id LIMIT 1")
-        own = None
         if keys:
             model = args.model or db.scalar(
                 "SELECT model_name FROM agents_config WHERE expose_as_model AND NOT disabled AND model_name <> '' "
@@ -102,6 +102,7 @@ def main(argv: List[str]) -> int:
                 raise RuntimeError("No agent exposed as a model to take a model from; name one with --model")
             print(f"- adding the check's own agents, on {model}")
             own = OwnAgents(db.scalar, model, args.image_model)
+            own.service.start()
             own.add()
             print("- building the sandbox")
             mate.build_sandbox()
@@ -123,7 +124,8 @@ def main(argv: List[str]) -> int:
             print("- the check's own agents")
             clients += own.check(mate.url, mate.username, mate.password, "ADK", exposed)
         if not keys:
-            clients.append(Result("tools, a hand-off, code in the sandbox, an app key and LangGraph", None, "no model key given (--model-key)"))
+            clients.append(Result("tools, a hand-off, code in the sandbox, a person's account, an app key and LangGraph",
+                                  None, "no model key given (--model-key)"))
         elif not args.image_model:
             clients.append(Result("image editing", None, "no image model given (--image-model)"))
         agent = args.agent[0] if args.agent else db.scalar("SELECT name FROM agents_config ORDER BY id LIMIT 1")
@@ -147,6 +149,8 @@ def main(argv: List[str]) -> int:
         return 1
     finally:
         mate.stop()
+        if own:
+            own.service.stop()
         db.remove()
         if args.keep:
             print(f"Kept: {workdir}")
