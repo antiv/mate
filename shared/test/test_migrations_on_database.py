@@ -27,8 +27,8 @@ from shared.utils import models
 from shared.utils.migration_system import MigrationSystem
 
 URL = os.getenv("MATE_MIGRATIONS_URL")
-# The last migration of the last release (2.6.0), from which an installation upgrades
-RELEASED = 85
+# The last migration of the last release (2.7.0), from which an installation upgrades
+RELEASED = 90
 
 
 def _attempt(store: Any, key: Any, expected: str, value: str) -> bool:

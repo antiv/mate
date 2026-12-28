@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-28
+
 2.7 lets agents work in people's own accounts, such as a calendar or a mailbox, with each person's consent, and runs agents' code in a sandbox (#672).
 
 **Before upgrading,** back up the database, and afterwards reinstall the dependencies (`pip install -r requirements.lock`) or pull the image. The first start adds V086 to V090: a table for connected accounts, two columns, where each agent's code runs, and another image model for the creative agent if it still has its first one.
