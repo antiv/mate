@@ -49,6 +49,13 @@ def is_unstored(session_id: Any) -> bool:
     return isinstance(session_id, str) and session_id.startswith(PREFIX)
 
 
+def keeps_no_text(session: Session, session_id: Any) -> bool:
+    """is_unstored, and /v1 made the conversation: whoever starts a session elsewhere picks
+    its id, and with this prefix would keep their own text out of the guardrail log."""
+    return is_unstored(session_id) and session.query(ConversationDeletion.id).filter_by(
+        session_id=session_id).first() is not None
+
+
 def new_session_id(user_id: str) -> str:
     return f"{PREFIX}{user_id}_{secrets.token_hex(8)}"
 

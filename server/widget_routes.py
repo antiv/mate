@@ -1213,6 +1213,17 @@ def _require_target(session: Session, ctx: RequestContext, project_id: Optional[
         raise HTTPException(status_code=404, detail=f"{missing} not found")
 
 
+def _reload_agents() -> None:
+    """Which tools an agent gets depends on whether a widget key reaches it (ToolFactory), and
+    an agent that is loaded keeps the tools it has. All of them, since the key reaches the
+    agent's tree and the nodes of its graphs too. An agent server that isn't reached builds
+    its agents when it starts."""
+    try:
+        httpx.post(f"http://{ADK_HOST}:{ADK_PORT}/api/reload-all-agents", timeout=30.0).raise_for_status()
+    except httpx.HTTPError as e:
+        logger.warning("The agents were not reloaded after a widget key changed: %s", e)
+
+
 @dashboard_widget_router.get("/widget-keys", tags=["Dashboard - Widget Keys"])
 def list_widget_keys(
     request: Request,
@@ -1274,6 +1285,7 @@ def create_widget_key(
         session.add(wk)
         session.commit()
         session.refresh(wk)
+        _reload_agents()
         try:
             from shared.utils.audit_service import log, ACTION_KEY_CREATE, RESOURCE_WIDGET_KEY
             log(ctx.user_id, ACTION_KEY_CREATE, RESOURCE_WIDGET_KEY, resource_id=str(wk.id), details={"agent_name": agent_name, "project_id": project_id}, request=request,
@@ -1304,6 +1316,7 @@ def update_widget_key(
         raise HTTPException(status_code=500, detail="Database unavailable")
     try:
         wk = _workspace_key(session, ctx, key_id)
+        agent_before = wk.agent_name
         if isinstance(data.get("agent_name"), str):
             _require_target(session, ctx, agent_name=data["agent_name"].strip())
         for field in ("label", "is_active", "allowed_origins", "widget_config", "agent_name"):
@@ -1316,6 +1329,8 @@ def update_widget_key(
                 setattr(wk, field, val)
         session.commit()
         session.refresh(wk)
+        if wk.agent_name != agent_before:
+            _reload_agents()
         try:
             from shared.utils.audit_service import log, ACTION_KEY_UPDATE, RESOURCE_WIDGET_KEY
             log(ctx.user_id, ACTION_KEY_UPDATE, RESOURCE_WIDGET_KEY, resource_id=str(key_id), details={"agent_name": wk.agent_name}, request=request,
@@ -1350,6 +1365,7 @@ def delete_widget_key(
         delete_of_widget_key(session, key_id)
         session.delete(wk)
         session.commit()
+        _reload_agents()
         try:
             from shared.utils.audit_service import log, ACTION_KEY_DELETE, RESOURCE_WIDGET_KEY
             log(ctx.user_id, ACTION_KEY_DELETE, RESOURCE_WIDGET_KEY, resource_id=str(key_id), details={"agent_name": agent_name}, request=request,

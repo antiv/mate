@@ -856,7 +856,7 @@ class TestDashboardInBrowser(unittest.TestCase):
             self.assertEqual(self.problems, [])
 
     def test_reload_all_builds_a_loaded_agent_anew(self) -> None:
-        """No page, but the only suite that runs adk_main.py."""
+        """No page, but the only suite that runs adk_main.py. A widget key relies on it too."""
         agent, api = self.mate.agent, f"http://127.0.0.1:{self.mate.ports['agents']}"
 
         def tool_tokens() -> int:

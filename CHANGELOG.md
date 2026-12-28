@@ -52,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Reload All builds loaded agents anew on the ADK runtime.** It cleared nothing there: an agent that had already answered kept its old configuration until it was saved or the server restarted. The same reload runs after a template is imported
+- **A new widget key takes effect on loaded agents at once.** Creating or deleting a key, or giving it another agent, reloads the agents, so which tools they have follows the key without a reload by hand
+- **The guardrail log leaves the text out only of conversations that `/v1` was asked not to store**, whatever a session is called
 - **An agent on the ADK runtime is told not to repeat a call the person rejected**, as on LangGraph. A model often made the same call again at once, so the person got another card for it
 - **Tools that an MCP server keeps for its own view aren't offered to the agent** (#672): a server with MCP Apps marks them with `visibility: ["app"]`, and the model got them too, on both runtimes
 - **An operator's answer that didn't reach the person says so** (#672, 3.5): the **Handed over** page shows **Not delivered** and why under the message, and in the list. This includes an answer WhatsApp takes and refuses only afterwards, about which nothing was said before. Migration V090.

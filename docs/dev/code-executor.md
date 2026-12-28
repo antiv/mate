@@ -150,6 +150,8 @@ All these checks are `ToolFactory.code_executor_allowed(config)`. A skill's scri
 
 A widget key counts whether or not it is currently active. Reactivating an inactive key is a dashboard toggle that does not touch the agent configuration, so an inactive key represents exposure waiting to happen. To use the executor on such an agent, delete the widget key, or take the agent out of the tree the key opens.
 
+An agent gets its tools when it is loaded, so creating or deleting a widget key, or giving it another agent, reloads the agents (`_reload_agents` in `server/widget_routes.py`).
+
 | Variable | Effect |
 |---|---|
 | `MATE_ALLOW_CODE_EXECUTOR_ON_WIDGET` | `1`, `true`, or `yes` skips the widget check. Only set this if the widget key is not reachable by untrusted users. |
